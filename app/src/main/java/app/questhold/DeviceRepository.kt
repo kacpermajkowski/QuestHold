@@ -1,0 +1,184 @@
+package app.questhold
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import org.json.JSONObject
+import org.signal.libsignal.protocol.IdentityKeyPair
+import java.net.URL
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.net.ssl.HttpsURLConnection
+
+class Vault(context: Context) {
+    private val file = AtomicFile(context.noBackupFilesDir.resolve("device.bin"))
+    private val alias = "questhold.device.v1"
+    private val key by lazy {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build())
+            generateKey()
+        }
+    }
+    fun read(): JSONObject = if (!file.baseFile.exists()) JSONObject() else
+        JSONObject(String(Box.open(key,file.readFully(),alias),Charsets.UTF_8))
+    fun save(state: JSONObject) {
+        val data = Box.seal(key,state.toString().toByteArray(),alias)
+        val out = file.startWrite()
+        try {
+            out.write(data)
+            file.finishWrite(out)
+        } catch (e: Exception) {
+            file.failWrite(out)
+            throw e
+        }
+    }
+}
+
+data class Device(val id:String,val name:String,val seen:String)
+data class Snapshot(val name:String, val avatar:String, val lang:String, val theme:Int,
+                    val id:String, val devices:List<Device>, val linked:Boolean)
+data class Invitation(val qr:String,val label:String = "") {
+    val code get() = fingerprint(qr).take(8).chunked(4).joinToString(" ")
+}
+class DeviceRepository(private val vault: Vault) {
+    private val local = vault.read()
+    private val model = Build.MODEL.take(80).ifBlank { "Android" }
+    private val identity by lazy {
+        if (local.has("identity")) IdentityKeyPair(local.bytes("identity"))
+        else IdentityKeyPair.generate().also { local.put("identity",it.serialize().b64()); save() }
+    }
+    private val id get() = local.optString("id")
+    private fun save() = vault.save(local)
+    private var waiting: Pair<Invitation,Transfer>? = null
+    private var candidate: Pair<Invitation,String>? = null
+    val enabled = BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
+
+    fun snapshot(): Snapshot {
+        val items = local.optJSONArray("devices")
+        return Snapshot(local.optString("name"),local.optString("avatar"),local.optString("lang"),
+            local.optInt("theme"),id, if(items == null) listOf(Device(id,model,"")) else
+            List(items.length()) {
+                val row = items.getJSONObject(it)
+                Device(row.getString("device"),row.getString("label"),row.getString("seen"))
+            },local.has("owner"))
+    }
+    fun preferences(lang:String, theme:Int) {
+        local.put("lang",lang).put("theme",theme)
+        save()
+    }
+    fun profile(name:String, avatar:String) {
+        require(name.trim().length in 1..40)
+        identity
+        local.put("name",name.trim()).put("avatar",avatar)
+        if (!local.has("profileKey")) local.put("profileKey",randomKey().b64())
+        save()
+    }
+    private fun post(path:String, body:JSONObject, token:String? = null): JSONObject {
+        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + path)
+        val conn = url.openConnection() as HttpsURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 10000
+            conn.readTimeout = 15000
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            conn.setRequestProperty("Content-Type","application/json")
+            if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
+            return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+        } finally { conn.disconnect() }
+    }
+    private fun authenticate() {
+        check(enabled)
+        if(local.optLong("until") < System.currentTimeMillis() + 60000) {
+            val session = if(local.has("refresh")) post("/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token",local.getString("refresh")))
+                else post("/auth/v1/signup",JSONObject().put("data",JSONObject()))
+            val nextId = session.getJSONObject("user").getString("id")
+            require(id.isBlank() || id == nextId)
+            local.put("id",nextId).put("access",session.getString("access_token"))
+                .put("refresh",session.getString("refresh_token"))
+                .put("until",System.currentTimeMillis()+session.getLong("expires_in")*1000)
+            save()
+        }
+    }
+    private fun rpc(op:String, args:JSONObject = JSONObject()):JSONObject {
+        authenticate()
+        return post("/rest/v1/rpc/qh_device",JSONObject().put("op",op).put("args",args),local.getString("access"))
+    }
+    private fun update(response:JSONObject) {
+        local.put("owner",response.getString("owner")).put("devices",response.getJSONArray("devices"))
+        save()
+    }
+    fun sync() {
+        check(local.has("name"))
+        update(if(local.has("owner")) rpc("list") else rpc("register",
+            JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
+    }
+    fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
+    fun begin(): Invitation {
+        check(!local.has("name"))
+        if(id.isBlank()) authenticate()
+        val transfer = Transfer(id,identity)
+        val ticket = rpc("start",JSONObject().put("bundle",transfer.bundle).put("label",model)).getString("ticket")
+        local.remove("pending")
+        save()
+        val invite = Invitation("qh1:$ticket:${randomKey().b64()}:${fingerprint(transfer.bundle)}")
+        waiting = invite to transfer
+        return invite
+    }
+    fun inspect(qr:String):Invitation {
+        require(qr.matches(Regex("qh1:[0-9a-f-]{36}:[A-Za-z0-9_-]{43}:[A-Za-z0-9_-]{43}")))
+        val ticket = UUID.fromString(qr.split(':')[1]).toString()
+        val result = rpc("inspect",JSONObject().put("ticket",ticket))
+        val bundle = result.getString("bundle")
+        require(fingerprint(bundle) == qr.substringAfterLast(':'))
+        val invitation = Invitation(qr,result.getString("label"))
+        candidate = invitation to bundle
+        return invitation
+    }
+    fun grant(invitation:Invitation) {
+        val (expected,bundle) = checkNotNull(candidate)
+        require(expected == invitation)
+        val payload = JSONObject().put("name",local.getString("name")).put("owner",local.getString("owner"))
+            .put("profileKey",local.getString("profileKey"))
+            .put("proof",invitation.qr.split(':')[2])
+        val envelope = Transfer(id,identity).send(bundle,invitation.qr.substringAfterLast(':'),payload)
+        update(rpc("grant",JSONObject().put("ticket",invitation.qr.split(':')[1]).put("envelope",envelope)))
+        candidate = null
+    }
+    fun collect():Boolean {
+        if (local.has("pending")) return finishPairing()
+        val (invite,transfer) = checkNotNull(waiting)
+        val ticket = invite.qr.split(':')[1]
+        val args = JSONObject().put("ticket",ticket)
+        val response = rpc("poll",args)
+        if(response.isNull("envelope")) return false
+        val profile = transfer.receive(response.getString("sender"),response.getString("envelope"))
+        // Only a device that saw the QR knows this value. Never send it to the relay in plaintext.
+        require(profile.getString("proof") == invite.qr.split(':')[2])
+        profile.remove("proof")
+        local.put("pending",profile.put("ticket",ticket))
+        save()
+        return finishPairing()
+    }
+    fun pending() = local.has("pending")
+    fun finishPairing():Boolean {
+        val profile = local.getJSONObject("pending")
+        val result = rpc("accept",JSONObject().put("ticket",profile.getString("ticket")))
+        require(profile.getString("owner") == result.getString("owner"))
+        local.put("name",profile.getString("name")).put("profileKey",profile.getString("profileKey"))
+        local.remove("pending")
+        update(result)
+        waiting = null
+        return true
+    }
+}
