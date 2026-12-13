@@ -14,6 +14,7 @@ await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
 await db.exec(readFileSync('supabase/migrations/202612130006_push.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612140004_access_sync.sql','utf8'))
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -57,5 +58,19 @@ await db.exec('reset role; set role service_role')
 const result=(await db.query('select public.qh_dispatch() as batch')).rows[0].batch
 assert.equal(result[0].token,'btoken')
 assert.deepEqual((await db.query('select public.qh_dispatch($1) as batch',[JSON.stringify(result)])).rows[0].batch,[])
+async function expectSync(action) {
+  await db.exec('reset role; set role authenticated')
+  const response=await action()
+  await db.exec('reset role; set role service_role')
+  const batch=(await db.query('select public.qh_dispatch() as batch')).rows[0].batch
+  assert.deepEqual(batch.map(item=>item.token),['btoken'])
+  await db.query('select public.qh_dispatch($1)',[JSON.stringify(batch)])
+  return response
+}
+const added=await expectSync(()=>hold(a,'createRole',{h,title:'Team',color:1}))
+const role=added.holds[0].roles[0].id
+await expectSync(()=>hold(a,'assign',{h,role,person,enabled:true}))
+await expectSync(()=>hold(a,'assign',{h,role,person,enabled:false}))
+await expectSync(()=>hold(a,'kick',{h,person}))
 console.log('PASS default loop denied, keeper allowed, push queued, admin-only dispatch, acknowledgment')
 await db.close()
