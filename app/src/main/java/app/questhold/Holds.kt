@@ -41,7 +41,7 @@ fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val hold=vm.groups.rows("holds").find { it.str("id")==vm.active } ?: return
     val rights=hold.getJSONObject("rights")
     fun can(vararg keys:String)=keys.any { rights.optInt(it,-1)>=0 }
-    val tabs=linkedMapOf("" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
+    val tabs=linkedMapOf("chat" to (if(pl)"Czat" else "Chat"),"" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
     if(can("invite","manageInvites","cancelInvite")) tabs["invites"]=if(pl)"Zaproś" else "Invites"
     if(can("edit","limit")) tabs["settings"]=if(pl)"Opcje" else "Settings"
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
@@ -164,7 +164,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             Surface(modifier=full,shape=RoundedCornerShape(15.dp)) {
                 Column(Modifier.padding(horizontal=8.dp,vertical=3.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable {open("")}.padding(vertical=9.dp,horizontal=4.dp),
+                        Row(Modifier.weight(1f).clickable {open("chat")}.padding(vertical=9.dp,horizontal=4.dp),
                             verticalAlignment=Alignment.CenterVertically) {
                             Text(row.str("icon"),fontSize=23.sp,maxLines=1,modifier=Modifier.width(38.dp))
                             Column {

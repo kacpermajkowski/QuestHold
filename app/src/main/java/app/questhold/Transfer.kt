@@ -39,11 +39,16 @@ object Box {
 }
 
 // One-time Signal sessions for transferring secrets. Never reuse this transient store for chat.
-class Transfer(private val device: String, private val identity: IdentityKeyPair) {
-    private val reg = SecureRandom().nextInt(16380) + 1
+class Transfer(private val device: String, private val identity: IdentityKeyPair, private val saved:JSONObject?=null) {
+    private val reg = saved?.getInt("reg") ?: (SecureRandom().nextInt(16380) + 1)
     private val store = InMemorySignalProtocolStore(identity, reg)
     private var consumed = false
     val bundle: String by lazy {
+        if(saved!=null) {
+            store.storeSignedPreKey(1,SignedPreKeyRecord(saved.bytes("signed")))
+            store.storeKyberPreKey(1,KyberPreKeyRecord(saved.bytes("kyber")))
+            return@lazy saved.getString("bundle")
+        }
         val ec = ECKeyPair.generate()
         val pq = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
         val a = identity.privateKey.calculateSignature(ec.publicKey.serialize())
@@ -57,6 +62,10 @@ class Transfer(private val device: String, private val identity: IdentityKeyPair
             .put("pq",pq.publicKey.serialize().b64()).put("b",b.b64()).toString()
     }
 
+    fun snapshot():JSONObject = JSONObject().put("bundle",bundle).put("reg",reg)
+        .put("signed",store.loadSignedPreKey(1).serialize().b64())
+        .put("kyber",store.loadKyberPreKey(1).serialize().b64())
+
     fun send(raw: String, expectedHash: String, payload: JSONObject): String {
         require(fingerprint(raw) == expectedHash)
         val obj = JSONObject(raw)
@@ -68,12 +77,15 @@ class Transfer(private val device: String, private val identity: IdentityKeyPair
         return SessionCipher(store,address).encrypt(content.toString().toByteArray()).serialize().b64()
     }
 
-    @Synchronized fun receive(sender: String, ciphertext: String): JSONObject {
+    @Synchronized fun receive(sender: String, ciphertext: String, expectedIdentity:String?=null): JSONObject {
         check(!consumed)
+        val hash=fingerprint(bundle)
         val address = SignalProtocolAddress(UUID.fromString(sender).toString(),1)
-        val data = SessionCipher(store,address).decrypt(PreKeySignalMessage(ciphertext.bytes64()))
+        val message=PreKeySignalMessage(ciphertext.bytes64())
+        require(expectedIdentity==null || expectedIdentity==message.identityKey.serialize().b64())
+        val data = SessionCipher(store,address).decrypt(message)
         val obj = JSONObject(String(data,Charsets.UTF_8))
-        require(obj.getString("recipient") == fingerprint(bundle))
+        require(obj.getString("recipient") == hash)
         consumed = true
         return obj.getJSONObject("payload")
     }

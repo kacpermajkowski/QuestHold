@@ -1,0 +1,212 @@
+package app.questhold
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
+    fun t(p:String,e:String)=if(pl)p else e
+    val ctx=LocalContext.current
+    val lifecycle=(ctx as MainActivity).lifecycle
+    val prefs=ctx.getSharedPreferences("routing",0)
+    val h=g.getString("id")
+    val me=vm.groups.value("me")
+    val keeper=me==g.value("keeper")
+    fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
+    val roles=g.rows("roles")
+    val mine=g.rows("members").find {it.value("person")==me}?.strings("roles").orEmpty()
+    val eligible=roles.filter {can("sendRole") && (keeper || it.optBoolean("outside") || it.value("id") in mine)}
+    fun label(id:String)=if(id.isEmpty())t("Wszyscy","Everyone") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
+    var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty()) }
+    var opened by remember { mutableStateOf(emptySet<String>()) }
+    var letters by remember { mutableStateOf(emptyList<Letter>()) }
+    var limit by remember { mutableIntStateOf(60) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var edit by remember { mutableStateOf("") }
+    var reply by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf("") }
+    var actions by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    val list=rememberLazyListState()
+    val scope=rememberCoroutineScope()
+    val colors=MaterialTheme.colorScheme
+    val full=Modifier.fillMaxWidth()
+    val current=letters.find {it.id==selected && it.payload!=null}
+    val editing=letters.find {it.id==edit}
+    val target=editing?.role ?: audience
+    val valid=(target.isBlank() || eligible.any {it.value("id")==target}) && (edit.isEmpty() || editing?.payload!=null)
+    fun act(block:Channel.()->Unit,success:()->Unit={}) {
+        if(working) return
+        working=true
+        scope.launch {
+            try {
+                vm.channel(h,block)
+                success()
+                selected=""
+                error=""
+                refresh++
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){error=t("Operacja nie powiodła się. Sprawdź dostęp i połączenie.","Failed. Check permissions and connection.")}
+            finally {working=false}
+        }
+    }
+    DisposableEffect(lifecycle) {
+        val observer=LifecycleEventObserver { _,event->
+            if(event==Lifecycle.Event.ON_PAUSE) { opened=emptySet(); selected="";letters=emptyList();edit="";reply="";draft="" }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(refresh,limit,opened) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while(isActive) {
+                val visible=list.layoutInfo.visibleItemsInfo.map {it.key.toString()}.toSet()
+                val previous=letters
+                val access=opened
+                try {
+                    letters=vm.channel(h){ inbox(previous,limit,access,visible) }
+                    loading=false
+                } catch(e:CancellationException){throw e}
+                catch(_:Exception){loading=false;error=t("Brak synchronizacji czatu","Chat unavailable")}
+                delay(if(vm.relay)1600 else 6000)
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
+        Row(full,verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick={menu=true},enabled=edit.isBlank() && can("send")) {
+                    Text(label(target),maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                    (listOf("")+eligible.map {it.getString("id")}).forEach { id ->
+                        DropdownMenuItem(text={Text(label(id))},onClick={audience=id;prefs.edit().putString(h,id).apply();menu=false})
+                    }
+                }
+            }
+            IconButton(onClick={search=!search;query=""}) {Icon(Icons.Default.Search,t("Szukaj","Search"))}
+        }
+        if(search) OutlinedTextField(query,{query=it},full,singleLine=true,placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
+        if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
+        if(loading) LinearProgressIndicator(full)
+        val shown=letters.filter {query.isBlank() || it.text.contains(query,true)}
+        val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null}
+        if(pin!=null) Text("📌 "+pin.text,full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
+            maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=13.sp)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if(!loading && shown.isEmpty()) Text(if(query.isEmpty())t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
+                Modifier.align(Alignment.Center),color=colors.onSurfaceVariant)
+            LazyColumn(state=list,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxSize()) {
+                items(shown,key={it.id}) { m ->
+                    val own=m.author==me
+                    val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
+                    var taps by remember { mutableIntStateOf(0) }
+                    var last by remember { mutableLongStateOf(0L) }
+                    Row(full,horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
+                        Surface(shape=RoundedCornerShape(16.dp),color=if(own && unlocked)colors.surfaceVariant else colors.surface,
+                            modifier=Modifier.widthIn(max=300.dp).combinedClickable(onClick={
+                                if(unlocked){selected=m.id;actions=false}
+                                else if(keeper && m.role.isNotBlank()) {
+                                    val now=android.os.SystemClock.elapsedRealtime()
+                                    taps=if(now-last<650)taps+1 else 1
+                                    last=now
+                                    if(taps>=3){opened=opened+m.role;taps=0}
+                                }
+                            },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
+                            Column(Modifier.padding(horizontal=12.dp,vertical=7.dp)) {
+                                if(!unlocked) {
+                                    Text("🔒 "+when {
+                                        !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
+                                        keeper && m.role.isNotBlank() && m.role !in opened -> label(m.role)+t(" · stuknij 3 razy"," · tap 3 times")
+                                        else -> t("Oczekiwanie na klucz","Waiting for a key")
+                                    },fontSize=13.sp,color=colors.onSurfaceVariant)
+                                } else {
+                                    val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null }
+                                    Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+                                    if(parent!=null) Text("↳ "+parent.text,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
+                                    Text(m.text,fontSize=16.sp,lineHeight=21.sp)
+                                    val count=m.receipts.filter {it.value("id")!=m.author}
+                                    val emojis=m.receipts.joinToString(""){it.value("emoji")}
+                                    val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+                                    Text(emojis+" "+time+(if(m.raw.optBoolean("edited"))t(" · edytowano"," · edited") else "")+
+                                        (if(own)"  ✓"+count.size+"  ✓✓"+count.count{it.optBoolean("seen")} else "")+
+                                        (if(m.receipts.any {it.optBoolean("keeper")})"  👁 K" else ""),fontSize=11.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+                if(letters.size>=limit && limit<500) item {TextButton(onClick={limit=(limit+60).coerceAtMost(500)}) { Text(t("Starsze","Older")) }}
+            }
+        }
+        if(edit.isNotEmpty() || reply.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+            IconButton(onClick={edit="";reply="";draft=""}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
+        }
+        if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
+        else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(draft,{if(it.length<=4000) draft=it},Modifier.weight(1f),maxLines=4,enabled=!working,
+                shape=RoundedCornerShape(24.dp),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
+            IconButton(enabled=valid && draft.isNotBlank() && !working,onClick={
+                val body=draft.trim();val parent=reply;val change=edit
+                act({send(target,body,parent,change)}) {
+                    draft="";reply="";edit="";query="";search=false;scope.launch{list.scrollToItem(0)}
+                }
+            }) {Icon(Icons.Default.Send,t("Wyślij","Send"))}
+        }
+    }
+    if(current!=null) {
+        val id=current.id
+        val own=current.author==me
+        val others=current.receipts
+        AlertDialog(onDismissRequest={selected=""},title={Text(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"))},
+            text={Column(Modifier.verticalScroll(rememberScrollState())) {
+                if(actions) {
+                    if(can("react") && can("send")) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        for(emoji in listOf("👍","❤️","😂","🎉","😮","😢")) Text(emoji,Modifier.clickable {
+                            val value=if(others.any{it.value("id")==me && it.value("emoji")==emoji}) "" else emoji
+                            act({action("react",id,JSONObject().put("emoji",value))})
+                        }.padding(7.dp),fontSize=20.sp)
+                    }
+                    if(can("send")) TextButton(onClick={reply=id;edit="";selected=""}){Text(t("Odpowiedz","Reply"))}
+                    if(own && can("send") && can("editMessage")) TextButton(onClick={
+                        edit=id;reply=current.payload?.value("reply").orEmpty();draft=current.text;selected=""
+                    }){Text(t("Edytuj","Edit"))}
+                    if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
+                    if(can(if(own)"removeMessage" else "moderate")) {
+                        var sure by remember { mutableStateOf(false) }
+                        TextButton(onClick={if(sure)act({action("delete",id)}) else sure=true}){Text(if(sure)t("Potwierdź usunięcie","Confirm deletion") else t("Usuń","Delete"),color=colors.error)}
+                    }
+                    Text(t("Odczyt i dostarczenie","Read and delivery"),fontWeight=FontWeight.Bold)
+                }
+                others.filter{actions || it.optBoolean("seen")}.forEach {
+                    Text((if(it.optBoolean("seen"))"✓✓ " else "✓ ")+it.value("name")+(if(it.optBoolean("keeper"))" 👁 Keeper" else "")+" "+it.value("emoji"))
+                }
+            }},confirmButton={TextButton(onClick={selected=""}){Text("OK")}})
+    }
+}

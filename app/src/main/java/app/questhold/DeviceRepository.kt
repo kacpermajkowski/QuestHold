@@ -132,9 +132,29 @@ class DeviceRepository(private val vault: Vault) {
             JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
+    private var published=false
+    private val chat by lazy {
+        val keys=local.optJSONObject("signal") ?: Transfer(id,identity).snapshot().also {local.put("signal",it);save()}
+        ChatCrypto(id,identity,keys)
+    }
+    fun call(name:String,op:String,args:JSONObject):JSONObject {
+        authenticate()
+        return post("/rest/v1/rpc/qh_"+name,JSONObject().put("op",op).put("args",args),local.getString("access"))
+    }
+    fun publish() {
+        if(!published && local.has("owner")) {
+            call("chat","publish",JSONObject().put("bundle",chat.bundle))
+            published=true
+        }
+    }
+    fun channel(h:String):Channel {
+        publish()
+        return Channel(h,chat,local.getString("owner")) { name,op,args->call(name,op,args.put("h",h)) }
+    }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     fun holds(op:String,args:JSONObject):JSONObject {
         if(!local.has("owner")) sync()
+        publish()
         authenticate()
         val response = post("/rest/v1/rpc/qh_hold",JSONObject().put("op",op)
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))

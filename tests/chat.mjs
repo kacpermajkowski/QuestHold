@@ -1,0 +1,64 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+const db = new PGlite()
+const [a,b,c] = Array.from({length:3}, () => randomUUID())
+await db.exec(`create role anon; create role authenticated;
+create schema auth; create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
+insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
+await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
+await db.exec('set role authenticated')
+async function run(user,op,args={}) {
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_device($1,$2) as r',[op,JSON.stringify(args)])).rows[0].r
+}
+const hold = async (user,op,args={})=>{
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_hold($1,$2) as r',[op,JSON.stringify({nick:user[0],...args})])).rows[0].r
+}
+for(const id of [a,b,c]) await run(id,'register',{key:id,label:'A'})
+const {selected:h}=await hold(a,'create',{title:'Alpha'})
+
+const chat=async (user,op,args={})=>{
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_chat($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
+}
+for(const device of [a,b,c]) await chat(device,'publish',{bundle:JSON.stringify({device,identity:device})})
+await assert.rejects(chat(b,'list'))
+const {code}=await hold(a,'invite',{h,uses:-1,review:false})
+const person=(await hold(b,'join',{code})).me
+await hold(c,'join',{code})
+const role=(await hold(a,'createRole',{h,title:'Private',color:1})).holds[0].roles[0].id
+const id=randomUUID(), signature='s'.repeat(64), body='x'.repeat(100)
+const msg={id,role,signature,body,packets:{[a]:body}}
+await assert.rejects(chat(b,'send',msg))
+await assert.rejects(chat(a,'send',{...msg,packets:{[b]:body}}))
+await chat(a,'send',msg)
+const first=async user=>(await chat(user,'list')).items[0]
+assert.equal((await first(a)).body,body)
+assert.equal((await first(c)).body,undefined)
+await hold(a,'assign',{h,role,person,enabled:true})
+assert.equal((await first(b)).packet,null)
+await chat(a,'share',{id,signature,packets:{[b]:body}})
+assert.equal((await first(b)).packet,body)
+await chat(b,'receipts',{states:{[id]:'read'}})
+await chat(b,'react',{id,emoji:'👍'})
+assert.equal((await first(a)).receipts[0].emoji,'👍')
+await chat(a,'pin',{id})
+assert.equal((await first(b)).pin,true)
+await hold(a,'assign',{h,role,person,enabled:false})
+assert.equal((await first(b)).packet,undefined)
+await assert.rejects(chat(b,'react',{id,emoji:'❤️'}))
+await chat(a,'edit',{...msg,body:'edited'+body})
+assert.equal((await first(a)).edited,true)
+await chat(a,'delete',{id})
+assert.equal((await chat(b,'list')).items.length,0)
+const def=(await hold(a,'list')).holds[0].roles.at(-1).id
+await hold(a,'rules',{h,role:def,key:'send',value:'no'})
+await assert.rejects(chat(b,'send',{...msg,role:null}))
+console.log('PASS membership, role envelope isolation, history, revocation, read receipts, reactions, pin/edit/delete, read-only')
+await db.close()

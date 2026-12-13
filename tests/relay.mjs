@@ -1,4 +1,4 @@
-// Loopback-only test harness. Only the two application RPCs are exposed.
+// Loopback-only test harness. Only application RPCs are exposed.
 import {PGlite} from '@electric-sql/pglite'
 import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
@@ -23,7 +23,7 @@ createServer(async(req,res)=>{
     if(req.method!=='POST') throw Error('POST only')
     let raw=''
     req.setEncoding('utf8')
-    for await(const bytes of req){raw+=bytes;if(raw.length>64000)throw Error('size')}
+    for await(const bytes of req){raw+=bytes;if(raw.length>16000000)throw Error('size')}
     const body=JSON.parse(raw)
     const signup=req.url==='/auth/v1/signup'
     const refresh=req.url==='/auth/v1/token?grant_type=refresh_token'
@@ -32,7 +32,7 @@ createServer(async(req,res)=>{
     const user=(await db.query(signup?'insert into auth.users(token) values($1) returning id':'select id from auth.users where token=$1',[token])).rows[0]
     if(!user) throw Error('unknown')
     if(signup||refresh) return res.end(JSON.stringify({user,expires_in:3600,access_token:token,refresh_token:token}))
-    const rpc={'/rest/v1/rpc/qh_device':'qh_device','/rest/v1/rpc/qh_hold':'qh_hold'}[req.url]
+    const rpc={'/rest/v1/rpc/qh_device':'qh_device','/rest/v1/rpc/qh_hold':'qh_hold','/rest/v1/rpc/qh_chat':'qh_chat'}[req.url]
     if(!rpc) throw Error('unknown RPC')
     const data=await db.transaction(async tx=>{
       await tx.query("select set_config('qh.user',$1,true)",[user.id])

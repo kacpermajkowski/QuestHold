@@ -93,6 +93,9 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var active by mutableStateOf("")
     var detail by mutableStateOf("")
     private val io = Mutex()
+    suspend fun <T> channel(h:String,block:Channel.()->T):T = io.withLock {
+        withContext(Dispatchers.IO) { repo.channel(h).block() }
+    }
     var offline by mutableStateOf(false)
     suspend fun pollLocal() {
         if(busy || state?.linked!=true || !relay || !home || editing) return
@@ -267,7 +270,12 @@ fun QuestHold(vm:AccountModel) {
                 else HorizontalDivider(thickness=2.dp,color=colors.surfaceVariant)
                 if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
                 if(ready && vm.home && vm.online && vm.active.isNotBlank() &&
-                    vm.detail in listOf("","roles","invites","members","settings")) HoldTabs(vm,pl)
+                    vm.detail in listOf("","roles","invites","members","settings","chat")) HoldTabs(vm,pl)
+                if(ready && vm.home && vm.detail=="chat") {
+                    val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
+                    if(group!=null) key(vm.active){ ChatView(vm,group,pl) }
+                    return@Column
+                }
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=14.dp,vertical=8.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error) {
