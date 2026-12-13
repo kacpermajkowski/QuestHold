@@ -180,7 +180,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         profileCheck=System.currentTimeMillis()
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
-    private var published=local.optBoolean("published")
+    private var published=local.optBoolean("publishedSenderKeys")
     private val chat by lazy {
         val keys=local.optJSONObject("signal") ?: Transfer(id,identity).snapshot().also {local.put("signal",it);save()}
         ChatCrypto(id,identity,keys)
@@ -192,9 +192,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun publish() {
         if(!published && local.has("owner")) {
-            call("chat","publish",JSONObject().put("bundle",chat.bundle))
+            call("chat","publish",JSONObject().put("bundle",chat.bundle).put("senderKeys",true))
             published=true
-            local.put("published",true)
+            local.put("publishedSenderKeys",true)
             save()
         }
     }
@@ -298,6 +298,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             val updated=response.rows("holds").find{it.value("id")==h}
             if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
+                chat.forgetHold(h)
                 local.remove("cached:$h:chat")
                 local.remove("cached:$h:game")
             }

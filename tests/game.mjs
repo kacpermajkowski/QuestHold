@@ -13,7 +13,7 @@ await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
-for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar']) {
+for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs']) {
   await db.exec(readFileSync('supabase/migrations/'+migration+'.sql','utf8'))
 }
 const dates=await db.query(`select
@@ -59,7 +59,14 @@ assert.ok(board.holds[0].members.find(m=>m.person===owner).roles.includes(def))
 await hold(a,'rules',{h,role:def,key:'sendRole',value:'no'})
 assert.ok((await hold(a,'list')).holds[0].rights.sendRole>0)
 const everyone={id:randomUUID(),role:def,body:'x'.repeat(64),signature:'s'.repeat(64),packets:{[a]:'a'.repeat(64)}}
-await chat(b,'send',everyone)
+const priorEpoch=(await chat(a,'list')).epoch
+const team=(await hold(a,'createRole',{h,title:'Team',color:1})).holds[0].roles[0].id
+await hold(a,'assign',{h,role:team,person,enabled:true})
+await hold(a,'assign',{h,role:team,person,enabled:false})
+const epoch=(await chat(a,'list')).epoch
+assert.ok(epoch && epoch!==priorEpoch)
+await assert.rejects(chat(b,'send',{...everyone,epoch:priorEpoch}),/audience changed/)
+await chat(b,'send',{...everyone,epoch})
 assert.equal((await chat(a,'list')).defaultRole,def)
 const first=(await chat(a,'list')).items[0]
 await chat(a,'receipts',{states:{[first.id]:'read'},versions:{[first.id]:'older revision'}})
