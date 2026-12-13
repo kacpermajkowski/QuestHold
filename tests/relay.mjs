@@ -1,0 +1,44 @@
+// Loopback-only test harness. Only the two application RPCs are exposed.
+import {PGlite} from '@electric-sql/pglite'
+import {createServer} from 'node:http'
+import {randomBytes} from 'node:crypto'
+import {readFileSync,readdirSync} from 'node:fs'
+const db = new PGlite('.tools/relay-data')
+await db.exec(`create schema if not exists auth;
+create table if not exists auth.users(id uuid primary key default gen_random_uuid(),token text unique);
+create table if not exists auth.applied(name text primary key);
+create or replace function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
+do $$ begin if not exists(select from pg_roles where rolname='anon') then
+create role anon; create role authenticated; end if; end $$;`)
+for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql')).sort()){
+  if((await db.query('select 1 from auth.applied where name=$1',[name])).rows.length) continue
+  await db.transaction(async tx=>{
+    await tx.exec(readFileSync('supabase/migrations/'+name,'utf8'))
+    await tx.query('insert into auth.applied values ($1)',[name])
+  })
+}
+createServer(async(req,res)=>{
+  res.setHeader('content-type','application/json')
+  try {
+    if(req.method!=='POST') throw Error('POST only')
+    let raw=''
+    req.setEncoding('utf8')
+    for await(const bytes of req){raw+=bytes;if(raw.length>64000)throw Error('size')}
+    const body=JSON.parse(raw)
+    const signup=req.url==='/auth/v1/signup'
+    const refresh=req.url==='/auth/v1/token?grant_type=refresh_token'
+    const token=signup?randomBytes(32).toString('hex'):refresh?body.refresh_token:req.headers.authorization?.slice(7)
+    if(!token) throw Error('auth')
+    const user=(await db.query(signup?'insert into auth.users(token) values($1) returning id':'select id from auth.users where token=$1',[token])).rows[0]
+    if(!user) throw Error('unknown')
+    if(signup||refresh) return res.end(JSON.stringify({user,expires_in:3600,access_token:token,refresh_token:token}))
+    const rpc={'/rest/v1/rpc/qh_device':'qh_device','/rest/v1/rpc/qh_hold':'qh_hold'}[req.url]
+    if(!rpc) throw Error('unknown RPC')
+    const data=await db.transaction(async tx=>{
+      await tx.query("select set_config('qh.user',$1,true)",[user.id])
+      await tx.exec('set local role authenticated')
+      return (await tx.query('select public.'+rpc+'($1,$2) as r',[body.op,JSON.stringify(body.args)])).rows[0].r
+    })
+    res.end(JSON.stringify(data))
+  } catch(e) {res.statusCode=400;res.end(JSON.stringify({message:e.message}))}
+}).listen(17841,'127.0.0.1',()=>console.log('QuestHold local relay ready'))
