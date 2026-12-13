@@ -155,6 +155,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             !home -> home=true
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
             detail=="invite" -> detail="invites"
+            detail in sections -> {active="";detail=""}
             detail.isNotEmpty() -> detail=""
             else -> active=""
         }
@@ -273,11 +274,7 @@ fun QuestHold(vm:AccountModel) {
             isAppearanceLightNavigationBars = !dark
         }
     }
-    val colors = if(dark) darkColorScheme(primary=Color(0xFF80D6C8),onPrimary=Color(0xFF003831),
-        background=Color(0xFF101515),surface=Color(0xFF191F1F),surfaceVariant=Color(0xFF243634),
-        onSurfaceVariant=Color(0xFFBDCDCA)) else lightColorScheme(primary=Color(0xFF006B60),
-        onPrimary=Color.White,background=Color(0xFFF4F7F6),surface=Color.White,
-        surfaceVariant=Color(0xFFDFEFEB),onSurfaceVariant=Color(0xFF405451))
+    val colors = holdColors(dark)
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ if(it)Sync.run(view.context.applicationContext) }
@@ -286,20 +283,51 @@ fun QuestHold(vm:AccountModel) {
     BackHandler(enabled = (invitation != null || vm.editing) && !vm.busy) {
         vm.qr = null; vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
     }
-    MaterialTheme(colorScheme=colors) {
+    MaterialTheme(colorScheme=colors,shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(12.dp))) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
             val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
             val showBack=ready && vm.online && (!vm.home || vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
+            val chosen=vm.groups.rows("holds").find {it.value("id")==vm.active}
+            val root=ready && vm.home && chosen!=null && vm.detail in sections
+            var search by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
+            var editingEntry by remember(vm.active,vm.detail){mutableStateOf(false)}
+            val states=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             Column(Modifier.safeDrawingPadding().imePadding()) {
+              Column(Modifier.weight(1f)) {
                 if(vm.revoked){
                     Text(t("To urządzenie zostało odłączone. Aby połączyć je ponownie, wyczyść dane aplikacji i zeskanuj nowy kod QR.",
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                    if(root) {
+                        var switch by remember { mutableStateOf(false) }
+                        Box(Modifier.weight(1f)) {
+                            Row(Modifier.heightIn(min=56.dp).clickable{switch=true}.padding(start=8.dp),
+                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.size(32.dp).background(colors.primary,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
+                                    Glyph("flag",20,colors.onPrimary)
+                                }
+                                Text(chosen!!.value("title"),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
+                                Glyph("down",16)
+                            }
+                            DropdownMenu(switch,{switch=false}) {
+                                vm.groups.rows("holds").forEach { group ->
+                                    DropdownMenuItem(text={ Text(group.value("icon")+"  "+group.value("title")) },
+                                        onClick={switch=false;vm.active=group.value("id");vm.notice="";vm.error=false})
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(text={Text(t("Wszystkie Holdy","All Holds"))},onClick={switch=false;vm.back()})
+                                DropdownMenuItem(text={Text(t("Odśwież","Refresh"))},onClick={switch=false;vm.hold("list")})
+                            }
+                        }
+                        if(vm.detail=="chat") IconButton(onClick={search=!search}){
+                            Icon(if(search)Icons.Default.Close else Icons.Default.Search,t("Szukaj","Search"))
+                        }
+                    } else {
                     if(showBack) IconButton(onClick=vm::back) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack,t("Wstecz","Back"))
                     } else Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.padding(horizontal=7.dp).size(30.dp))
@@ -311,12 +339,13 @@ fun QuestHold(vm:AccountModel) {
                         else -> "QuestHold"
                     }
                     Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.5).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
                     if(profile!=null && (!ready || !vm.home || !vm.online)) {
                         TextButton(onClick={vm.prefs(if(pl) "en" else "pl",profile.theme)},enabled=!vm.busy) {
                             Text(if(pl) "English" else "Polski")
                         }
                     } else if(profile!=null) {
-                        IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
+                        if(!root) IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
                             Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
                         }
                         IconButton(onClick={vm.home=false;vm.error=false;vm.notice=""}) {
@@ -325,25 +354,23 @@ fun QuestHold(vm:AccountModel) {
                     }
                 }
                 if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                else HorizontalDivider(thickness=2.dp,color=colors.surfaceVariant)
+                else HorizontalDivider(color=colors.outlineVariant)
                 if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
                 if(vm.pendingCount>0) Text(t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount,Modifier.padding(horizontal=14.dp),fontSize=13.sp)
                 if(vm.rejected>0) TextButton(onClick=vm::dismissConflict){
                     Text(t("Odrzucone zmiany po synchronizacji: ","Changes rejected during sync: ")+vm.rejected+" · OK",color=colors.error)
                 }
-                if(ready && vm.home && vm.online && vm.active.isNotBlank() &&
-                    vm.detail in listOf("","roles","invites","members","settings","chat","quest","reward","penalty")) HoldTabs(vm,pl)
                 if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
-                    if(group!=null) key(vm.active,vm.detail){ EntryView(vm,group,pl,vm.detail) }
+                    if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){ EntryView(vm,group,pl,vm.detail){editingEntry=it} }
                     return@Column
                 }
                 if(ready && vm.home && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
-                    if(group!=null) key(vm.active){ ChatView(vm,group,pl) }
+                    if(group!=null) key(vm.active){ ChatView(vm,group,pl,search) }
                     return@Column
                 }
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=14.dp,vertical=8.dp),
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
@@ -388,7 +415,7 @@ fun QuestHold(vm:AccountModel) {
                 if(new || vm.editing) {
                     var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
                     val avatar = vm.photo ?: profile.avatar
-                    Heading(if(new) t("Twój profil","Your profile") else t("Edytuj profil","Edit profile"))
+                    Heading(if(new) t("Witaj w QuestHold","Welcome to QuestHold") else t("Edytuj profil","Edit profile"))
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.clip(CircleShape).clickable(onClickLabel=t("Zmień zdjęcie","Change photo")){picker.launch("image/*")}) {
                             Avatar(name,avatar,62)
@@ -397,7 +424,7 @@ fun QuestHold(vm:AccountModel) {
                         OutlinedTextField(name,{ if(it.length<=40) name=it },Modifier.weight(1f),singleLine=true,
                             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
                             keyboardActions=KeyboardActions(onDone={if(name.isNotBlank()) vm.save(name,avatar)}),
-                            label={ Text(t("Pseudonim","Display name")) },shape=RoundedCornerShape(14.dp))
+                            label={ Text(t("Pseudonim","Display name")) },shape=RoundedCornerShape(10.dp))
                     }
                     if(avatar.isNotEmpty()) TextButton(onClick={vm.photo=""}) { Text(t("Usuń zdjęcie","Remove photo")) }
                     if(new) Panel {
@@ -405,7 +432,7 @@ fun QuestHold(vm:AccountModel) {
                         Text(t("Utrata wszystkich połączonych urządzeń oznacza utratę dostępu do profilu.",
                             "If you lose all linked devices, you lose access to this profile."))
                     }
-                    Button(onClick={vm.save(name,avatar)},modifier=wide,enabled=name.isNotBlank() && !vm.busy) {
+                    Button(onClick={vm.save(name,avatar)},shape=RoundedCornerShape(10.dp),modifier=wide,enabled=name.isNotBlank() && !vm.busy) {
                         Text(if(new) t("Utwórz profil","Create profile") else t("Zapisz","Save"))
                     }
                     if(!new) TextButton(onClick={vm.editing=false; vm.photo=null}) { Text(t("Anuluj","Cancel")) }
@@ -459,7 +486,9 @@ fun QuestHold(vm:AccountModel) {
                     "Local build · Supabase is not configured. Pairing is unavailable."),fontSize=13.sp,color=colors.onSurfaceVariant)
                 else if(vm.relay) Text(t("Serwer testowy na komputerze","Local test server"),fontSize=13.sp,color=colors.onSurfaceVariant)
             }
-        }
+              }
+              if(root && !editingEntry && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
+            }
         }
         vm.confirm?.let { data ->
             AlertDialog(onDismissRequest={vm.confirm=null},title={Text(data.label)},
@@ -487,10 +516,11 @@ fun QuestHold(vm:AccountModel) {
     }
 }
 @Composable fun Heading(title:String) {
-    Text(title,Modifier.fillMaxWidth().padding(top=4.dp),fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
+    Text(title,Modifier.fillMaxWidth().padding(top=4.dp),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
 }
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
-    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp)) {
-        Column(Modifier.padding(horizontal=13.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
     }
 }

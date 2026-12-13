@@ -1,4 +1,4 @@
-param([string]$Version = '0.6.1', [switch]$Software, [switch]$BootOnly)
+param([string]$Version = '0.7.0', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
@@ -7,7 +7,7 @@ $env:ANDROID_AVD_HOME = "$root\.tools\avd"
 $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 $emu = "$env:ANDROID_HOME\emulator\emulator.exe"
 $apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
-if (!(Test-Path $apk)) { throw "Missing $apk" }
+if (!$BootOnly -and !(Test-Path $apk)) { throw "Missing $apk" }
 if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\default\x86_64\system.img")) { throw "Missing Android 33 image" }
 if ([version]$Version -ge [version]'0.2.0') {
     $connection=Get-NetTCPConnection -LocalPort 17841 -State Listen -ErrorAction SilentlyContinue
@@ -22,6 +22,7 @@ foreach ($i in 0,1) {
     $id = @('QuestHold_A','QuestHold_B')[$i]
     $port = 5554 + 2*$i
     $dir = "$env:ANDROID_AVD_HOME\$id.avd"
+    if ($devices -match "emulator-$port\s+offline") { continue }
     if ($devices -match "emulator-$port\s") {
         $current = & $adb -s "emulator-$port" emu avd name
         if ($current -notcontains $id) { throw "Port $port occupied by another emulator" }
@@ -57,7 +58,8 @@ skin.name=720x1440
     }
     $left = 40 + $i*470
     "window.x=$left","window.y=50","window.scale=0.5" | Set-Content "$dir\emulator-user.ini" -Encoding ascii
-    $options = @('-avd',$id,'-port',$port,'-gpu','swiftshader_indirect','-no-snapshot','-no-boot-anim','-no-metrics','-no-audio')
+    $options = @('-avd',$id,'-port',$port,'-gpu','swiftshader_indirect','-no-boot-anim','-no-metrics','-no-audio')
+    if ($ColdBoot) { $options += '-no-snapshot-load' }
     if ($Software) { $options += @('-accel','off') }
     Start-Process -FilePath $emu -ArgumentList $options -RedirectStandardOutput "$root\.tools\$id.out.log" -RedirectStandardError "$root\.tools\$id.err.log"
 }
@@ -68,12 +70,24 @@ foreach ($i in 0,1) {
     do {
         Start-Sleep 2
         if((Get-Date) -gt $deadline) { throw "$serial boot timed out" }
-        $ready = & $adb -s $serial shell getprop sys.boot_completed 2>$null
+        $ready = $null
+        if ((& $adb devices) -match "^$serial\s+device$") {
+            try { $ready = & $adb -s $serial shell getprop sys.boot_completed 2>$null }
+            catch { $ready = $null }
+        }
     } until ($ready -eq '1')
+    $expected = @('QuestHold_A','QuestHold_B')[$i]
+    if ((& $adb -s $serial emu avd name) -notcontains $expected) { throw "Wrong AVD on $serial" }
     & $adb -s $serial shell input keyevent 82
     & $adb -s $serial shell svc power stayon true
     if ([version]$Version -ge [version]'0.2.0') { & $adb -s $serial reverse tcp:17841 tcp:17841 }
-    & $adb -s $serial install -r $apk
-    if($LASTEXITCODE) {throw "Install failed on $serial"}
-    & $adb -s $serial shell am start -W -n app.questhold/.MainActivity
+    # Reinstalling terminates the process restored by Quick Boot.
+    $packageInfo = & $adb -s $serial shell dumpsys package app.questhold
+    $installed = $packageInfo -match ('^\s*versionName=' + [regex]::Escape($Version) + '\s*$')
+    if ($Reinstall -or !$installed) {
+        & $adb -s $serial install -r $apk
+        if($LASTEXITCODE) {throw "Install failed on $serial"}
+    }
+    $foreground = & $adb -s $serial shell dumpsys activity activities | Select-String 'ResumedActivity.*app\.questhold/'
+    if (!$foreground) { & $adb -s $serial shell am start -W -n app.questhold/.MainActivity }
 }

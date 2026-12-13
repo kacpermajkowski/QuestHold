@@ -1,5 +1,12 @@
 package app.questhold
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.shape.CircleShape
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
@@ -39,7 +46,7 @@ fun Choice(label:String,current:String,values:Map<String,String>,change:(String)
     }
 }
 @Composable
-fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
+fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
     val lifecycle=(ctx as MainActivity).lifecycle
@@ -52,7 +59,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
-    var mode by remember { mutableStateOf("active") }
+    var mode by rememberSaveable { mutableStateOf("active") }
     var form by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -95,14 +102,18 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
             }
         }
     }
-    BackHandler(enabled=form!="") {form="";error=""}
+    LaunchedEffect(form){onEditing(form.isNotEmpty())}
+    BackHandler(enabled=form!="" || expanded!="") {
+        if(form!="")form="" else expanded=""
+        error=""
+    }
     confirm?.let { action ->
         AlertDialog(onDismissRequest={confirm=null},title={Text(action.first)},
             confirmButton={TextButton(onClick={confirm=null;action.second()}){Text(t("Potwierdź","Confirm"))}},
             dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=12.dp)) {
-        if(quest && !enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
+    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
+        if(form!="" && quest && !enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
             permit.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }){Text(t("Włącz powiadomienia","Enable notifications"))}
         if(busy) LinearProgressIndicator(full)
@@ -144,10 +155,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                 g.rows("members").any {it.value("person")==target && role in it.strings("roles")})) &&
                 (penalty.isBlank() || deadline!="" && target!="") &&
                 (unit=="" || (every.toIntOrNull() ?: 0) in 1..(max[unit] ?: 0)) && (quest || reward || desc.isNotBlank())
-            Row(full,verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={form="";error=""}) {Text(t("Anuluj","Cancel"))}
-                Spacer(Modifier.weight(1f))
-                Button(enabled=ok && !busy,onClick={
+            fun saveEntry() {
+                    if(!ok || busy)return
                     val options=JSONObject().put("autoFail",fail).put("reward",prize.isNotBlank()).put("penalty",penalty.isNotBlank())
                         .put("minutes",duration.toIntOrNull()).put("validDays",validity.toIntOrNull())
                     if(alarms.isNotEmpty())options.put("alarms",org.json.JSONArray(alarms))
@@ -158,15 +167,20 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                     val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty).put("files",org.json.JSONArray(files)).put("audio",audio)
                     val id=current?.id.orEmpty()
                     execute { storeEntry(args,clear,id) }
-                }){Text(t("Zapisz","Save"))}
+            }
+            Row(full,verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick={form="";error=""}) {Text(t("Anuluj","Cancel"))}
+                Spacer(Modifier.weight(1f))
+                Action(t("Zapisz","Save"),enabled=ok && !busy){saveEntry()}
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(title,{title=it.take(100)},full,label={Text(t("Nazwa","Name"))},singleLine=true)
-                if(quest || !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(if(quest)t("Opis","Description") else t("Powód","Reason"))},maxLines=6)
-                if(quest && can("attach")) Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
-                    AddFile(vm,h,pl){files=files+it}
-                    files.forEach { f-> TextButton(onClick={files=files-f}){Text("📎 "+f.value("name")+" ×")} }
-                }
+                val focus=remember { FocusRequester() }
+                LaunchedEffect(Unit) { if(current==null)focus.requestFocus() }
+                OutlinedTextField(title,{title=it.take(100)},full.focusRequester(focus),
+                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                    keyboardActions=KeyboardActions(onDone={saveEntry()}),
+                    label={Text(if(quest)t("Co jest do zrobienia?","What needs doing?") else t("Nazwa","Name"))},singleLine=true)
+                if(!quest && !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(t("Powód","Reason"))},maxLines=6)
                 Panel {
                     if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people){giver=it}
                     Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,
@@ -189,8 +203,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                         Switch(fail,{fail=it})
                     }
                 }
-                if(quest) TextButton(onClick={more=!more}){Text(t("Nagroda, kara i cykl","Reward, penalty and schedule") + if(more)" ▲" else " ▼")}
+                if(quest) TextButton(onClick={more=!more}){Text(t("Opis, pliki, nagroda, kara i cykl","Description, files, reward, penalty and schedule") + if(more)" ▲" else " ▼")}
                 if(quest && more) {
+                    OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(t("Opis","Description"))},maxLines=6)
+                    if(can("attach")){
+                        AddFile(vm,h,pl){files=files+it}
+                        files.forEach { f-> TextButton(onClick={files=files-f}){Text("📎 "+f.value("name")+" ×")} }
+                    }
                     if(can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
                     if(prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,label={Text(t("Ważność w dniach","Valid for days"))})
                     if(can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara (wymaga terminu i osoby)","Penalty (needs deadline and person)"))})
@@ -242,21 +261,66 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
             }
             return@Column
         }
-        Row(full.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            if(create) FilledIconButton(onClick={form="new"}) {Icon(Icons.Default.Add,t("Dodaj","Add"))}
-            val modes=linkedMapOf("active" to t("Aktywne","Active"))
-            if(!quest) modes["given"]=t("Przyznane","Given")
-            modes["archive"]=t("Archiwum","Archive")
-            modes.forEach{(key,title)->FilterChip(mode==key,{mode=key},{Text(title)})}
+        val colors=MaterialTheme.colorScheme
+        val modes=linkedMapOf("active" to t("Aktywne","Active"))
+        if(quest)modes["mine"]=t("Dla mnie","For me")
+        modes["given"]=if(quest)t("Zlecone","Assigned") else t("Przyznane","Given")
+        modes["archive"]=t("Archiwum","Archive")
+        var filter by remember { mutableStateOf(false) }
+        val state=rememberLazyListState()
+        LaunchedEffect(mode){ if(state.firstVisibleItemIndex>0 && entries.isNotEmpty())state.scrollToItem(0) }
+        Row(full.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text(when{quest->t("Zadania","Quests");reward->t("Nagrody","Rewards");else->t("Kary","Penalties")},
+                Modifier.weight(1f),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
+            Box {
+                IconButton(onClick={filter=true},modifier=Modifier.semantics { contentDescription=t("Filtr","Filter") }){Glyph("filter")}
+                DropdownMenu(filter,{filter=false}) {
+                    modes.forEach { (key,title)->
+                        DropdownMenuItem(text={Text(title)},onClick={mode=key;expanded="";filter=false},
+                            trailingIcon={if(key==mode)Glyph("check")})
+                    }
+                }
+            }
+            if(create)Action(t("Dodaj","Add"),"plus"){form="new"}
         }
-        val items=entries.filter {it.kind==kind && when(mode) {
+        if(mode!="active")TextButton(onClick={mode="active"}){Text(modes.getValue(mode));Glyph("close",16)}
+        val today=LocalDate.now()
+        fun group(e:Entry):Int {
+            if(mode=="archive")return 0
+            if(!quest)return when {
+                e.state=="review" -> 0
+                e.state=="running" -> 1
+                e.giver==me -> 3
+                else -> 2
+            }
+            val due=e.row.value("deadline")
+            if(due=="")return 4
+            if(e.row.optBoolean("overdue"))return 0
+            val date=OffsetDateTime.parse(due).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
+            return when { date<today->0; date==today->1; date==today.plusDays(1)->2; else->3 }
+        }
+        val labels=when {
+            mode=="archive" -> listOf(t("Zakończone","Closed"))
+            quest -> listOf(t("Po terminie","Overdue"),t("Dzisiaj","Today"),t("Jutro","Tomorrow"),t("Później","Later"),t("Bez terminu","No deadline"))
+            else -> listOf(t("Czas na sprzeciw","Under review"),t("W toku","In progress"),
+                if(reward)t("Do odebrania","To redeem") else t("Oczekujące","Pending"),t("Przyznane przeze mnie","Given by me"))
+        }
+        val groups=entries.filter {it.kind==kind && when(mode) {
             "archive"->it.closed
-            "given"->it.giver==me
+            "given"->!it.closed && it.giver==me
+            "mine"->!it.closed && it.recipient==me
             else->!it.closed
-        }}
-        if(items.isEmpty()) Text(t("Brak wpisów","No entries"),Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)) {
-            items(items,key={it.id}) { e->
+        }}.groupBy(::group).toSortedMap()
+        if(groups.isEmpty()) Text(t("Brak wpisów w tym widoku","Nothing here yet"),Modifier.padding(vertical=24.dp),color=colors.onSurfaceVariant)
+        LazyColumn(state=state,contentPadding=PaddingValues(bottom=16.dp)) {
+          groups.forEach { (section,raw) ->
+            item(key="section-$section") {
+                Text(labels[section]+"   "+raw.size,Modifier.padding(top=12.dp,bottom=4.dp),
+                    fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=18.sp,
+                    color=if(section==0 && quest && mode!="archive")colors.error else colors.onSurfaceVariant)
+            }
+            val rows=if(quest && mode!="archive")raw.sortedBy{it.row.value("deadline")} else raw
+            itemsIndexed(rows,key={_,entry->entry.id}) { index,e->
                 val self=e.recipient==me
                 val byMe=e.giver==me
                 val data=e.row
@@ -287,7 +351,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                             Text(volunteers.mapNotNull{people[it]}.joinToString(),fontSize=12.sp)
                         }
                     }
-                    if(!quest && more) {
+                    if(open && !quest && more) {
                         if(e.state=="running" || e.state=="review") {
                             val until=OffsetDateTime.parse(data.getString("finish")).toEpochSecond()
                             var left by remember(until){mutableLongStateOf((until-Instant.now().epochSecond).coerceAtLeast(0))}
@@ -312,7 +376,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                             val allowed=!data.optBoolean("disputed") || g.optBoolean("retry")
                             val review=e.state=="review"
                             val active=e.state=="active"
-                            Row(full.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Column(full) {
                                 if((active || review) && (immediate || (keeper && !self && !byMe) || (active && requester && allowed))) {
                                     val label=when {
                                         review -> t("Zatwierdź","Approve")
@@ -358,7 +422,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                             if(e.cfg.has("unit")) Text("↻ "+e.cfg.value("every")+" "+e.cfg.value("unit"))
                             if(data.value("completed_by")!="") Text("✓ "+people[data.value("completed_by")].orEmpty())
                         }
-                        Row(full.horizontalScroll(rememberScrollState())) {
+                        Column(full) {
                             if(quest && !e.closed) {
                                 if(byMe || keeper) {
                                     TextButton(onClick={form=e.id}){Text(t("Edytuj","Edit"))}
@@ -376,6 +440,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                     }
                 }
             }
+          }
         }
     }
 }

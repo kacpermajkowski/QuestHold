@@ -1,0 +1,153 @@
+package app.questhold
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+
+internal val sections = listOf("quest","chat","reward","penalty","")
+
+internal fun holdColors(dark:Boolean): ColorScheme {
+    val ink = Color(if(dark) 0xFFEFF5F1 else 0xFF172C27)
+    val paper = Color(if(dark) 0xFF151E1C else 0xFFFFFFFF)
+    val accent = Color(if(dark) 0xFF8DDCC1 else 0xFF106453)
+    val soft = Color(if(dark) 0xFF204339 else 0xFFE3F2EB)
+    return (if(dark) darkColorScheme() else lightColorScheme()).copy(
+        primary=accent, onPrimary=paper, secondary=accent, onSecondary=paper,
+        primaryContainer=soft, onPrimaryContainer=ink, secondaryContainer=soft, onSecondaryContainer=ink,
+        surface=paper, background=paper, onSurface=ink, onBackground=ink,
+        surfaceVariant=soft, onSurfaceVariant=Color(if(dark) 0xFFB0C2BA else 0xFF54665F),
+        surfaceContainer=Color(if(dark) 0xFF202E29 else 0xFFF3F6F4),
+        outline=Color(if(dark) 0xFF93A69E else 0xFF778B82),
+        outlineVariant=Color(if(dark) 0xFF30413A else 0xFFE4E9E6),
+        error=Color(if(dark) 0xFFFFAB9D else 0xFFA23629)
+    )
+}
+
+private val outlines = mapOf(
+    "flag" to "M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0",
+    "task" to "M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h9M8 11l4 4L21 5",
+    "chat" to "M21 11a9 8.5 0 0 1-9 8.5 11 11 0 0 1-4-.8L3 21l1.5-5A9 8.5 0 1 1 21 11ZM8 10h8m-8 4h5",
+    "gift" to "M3 8h18v5H3zM5 13v8h14v-8M12 8v13M12 8C1 8 6-4 12 8c6-12 11 0 0 0",
+    "time" to "M5 3h14M5 21h14M7 3v3q0 3 5 6-5 3-5 6v3m10-18v3q0 3-5 6 5 3 5 6v3M9 17h6",
+    "people" to "M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M9 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8Zm7 1a4 4 0 0 1 0 7m2 3q4 1 4 6",
+    "down" to "m6 9 6 6 6-6",
+    "right" to "m9 6 6 6-6 6",
+    "plus" to "M12 4v16M4 12h16",
+    "close" to "M5 5l14 14M19 5 5 19",
+    "check" to "m4 12 5 5 11-11",
+    "filter" to "M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5ZM15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z",
+    "clock" to "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 7v5l3 2",
+    "search" to "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14Zm5 12 6 6",
+    "lock" to "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2",
+    "send" to "m3 3 18 9-18 9 3-9zM6 12h15",
+    "shield" to "m12 2 8 3v6q0 6-8 11-8-5-8-11V5zM9 11l2 2 4-4",
+    "sun" to "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+    "moon" to "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+    "mail" to "M3 5h18v14H3zM3 5l9 8 9-8",
+    "phone" to "M6 2h12v20H6ZM11 18h2",
+    "repeat" to "m15 2 4 4-4 4M19 6H8q-5 0-5 6m6 10-4-4 4-4m-4 4h11q5 0 5-6"
+)
+
+@Composable
+internal fun Glyph(name:String, size:Int=21, tint:Color=LocalContentColor.current, bold:Boolean=false) {
+    val path=remember(name){PathParser().parsePathString(outlines.getValue(name)).toPath()}
+    Canvas(Modifier.size(size.dp)) {
+        scale(this.size.width / 24f, pivot=androidx.compose.ui.geometry.Offset.Zero) {
+            drawPath(path,tint,style=Stroke(if(bold)2.2f else 1.7f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+        }
+    }
+}
+
+@Composable
+internal fun Action(label:String, symbol:String?=null, enabled:Boolean=true, click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp))
+        .clickable(enabled=enabled,role=Role.Button,onClick=click),contentAlignment=Alignment.Center) {
+        Row(Modifier.background(if(enabled)c.primary else c.surfaceContainer,RoundedCornerShape(10.dp))
+            .padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            val ink=if(enabled)c.onPrimary else c.onSurfaceVariant
+            if(symbol!=null) Glyph(symbol,17,ink,true)
+            Text(label,color=ink,fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=20.sp)
+        }
+    }
+}
+
+@Composable
+internal fun Initials(name:String) {
+    val c=MaterialTheme.colorScheme
+    val letters=name.trim().split(" ").filter{it.isNotBlank()}.take(2).joinToString(""){it.take(1)}.uppercase()
+    Box(Modifier.size(30.dp).background(c.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
+        Text(letters,color=c.primary,fontWeight=FontWeight.Bold,fontSize=11.sp,lineHeight=14.sp,maxLines=1)
+    }
+}
+
+@Composable
+internal fun SectionLabel(label:String) {
+    Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
+        fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(role=Role.Button,onClick=click).padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Glyph(symbol,tint=c.primary)
+        Column(Modifier.weight(1f)) {
+            Text(label,fontWeight=FontWeight.Medium,fontSize=16.sp,lineHeight=22.sp)
+            if(meta.isNotEmpty()) Text(meta,color=c.onSurfaceVariant,fontSize=13.sp,lineHeight=18.sp)
+        }
+        Glyph("right",16,c.onSurfaceVariant)
+    }
+    HorizontalDivider(color=c.outlineVariant)
+}
+
+@Composable
+internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
+    val c=MaterialTheme.colorScheme
+    val labels=if(pl) listOf("Zadania","Czat","Nagrody","Kary","Hold") else listOf("Quests","Chat","Rewards","Penalties","Hold")
+    val symbols=listOf("task","chat","gift","time","people")
+    var showMore by remember { mutableStateOf(false) }
+    fun go(index:Int){ vm.detail=sections[index];vm.notice="";vm.error=false;showMore=false }
+    HorizontalDivider(color=c.outlineVariant)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact=maxWidth.value / LocalDensity.current.fontScale < 308f
+        Row(Modifier.fillMaxWidth()) {
+            repeat(if(compact)3 else 5) { index ->
+                val menu=compact && index==2
+                val selected=if(menu) vm.detail !in sections.take(2) else vm.detail==sections[index]
+                val ink=if(selected)c.primary else c.onSurfaceVariant
+                Column(Modifier.weight(1f).selectable(selected,role=Role.Tab) {
+                    if(menu)showMore=true else go(index)
+                },horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(Modifier.width(28.dp).height(3.dp).background(if(selected)ink else Color.Transparent))
+                    Column(Modifier.heightIn(min=57.dp).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
+                        Glyph(if(menu)"down" else symbols[index],21,ink,selected)
+                        Text(if(menu) (if(pl)"Więcej" else "More") else labels[index],color=ink,fontSize=12.sp,
+                            lineHeight=16.sp,fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd)) {
+            DropdownMenu(showMore,{showMore=false}) {
+                for(index in 2..4) DropdownMenuItem(text={Text(labels[index])},onClick={go(index)})
+            }
+        }
+    }
+}

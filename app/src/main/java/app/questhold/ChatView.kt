@@ -23,7 +23,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
+fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
     val lifecycle=(ctx as MainActivity).lifecycle
@@ -35,7 +35,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
     val roles=g.rows("roles")
     val mine=g.rows("members").find {it.value("person")==me}?.strings("roles").orEmpty()
     val eligible=roles.filter {can("sendRole") && (keeper || it.optBoolean("outside") || it.value("id") in mine)}
-    fun label(id:String)=if(id.isEmpty())t("Wszyscy","Everyone") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
+    fun label(id:String)=if(id.isEmpty())t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
     var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty()) }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
@@ -53,7 +53,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
     var selected by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     val list=rememberLazyListState()
@@ -123,20 +122,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
-        Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                TextButton(onClick={menu=true},enabled=edit.isBlank() && can("send")) {
-                    Text(label(target),maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Icon(Icons.Default.ArrowDropDown,null)
-                }
-                DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                    (listOf("")+eligible.map {it.getString("id")}).forEach { id ->
-                        DropdownMenuItem(text={Text(label(id))},onClick={audience=id;prefs.edit().putString(h,id).apply();menu=false})
-                    }
-                }
-            }
-            IconButton(onClick={search=!search;query=""}) {Icon(Icons.Default.Search,t("Szukaj","Search"))}
-        }
+        LaunchedEffect(search) { if(!search)query="" }
         if(search) OutlinedTextField(query,{query=it},full,singleLine=true,placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
         if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
         if(loading) LinearProgressIndicator(full)
@@ -159,26 +145,36 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         }
         val shown=(letters+system).filter {query.isBlank() || (it.text.contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
             .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
-        val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null}
+        val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null && (!keeper || it.role.isBlank() || it.role in opened)}
         if(pin!=null) Text("📌 "+pin.text,full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
             maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=13.sp)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if(!loading && shown.isEmpty()) Text(if(query.isEmpty())t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
                 Modifier.align(Alignment.Center),color=colors.onSurfaceVariant)
             LazyColumn(state=list,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxSize()) {
-                items(shown,key={it.id}) { m ->
+                itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
                     val own=m.author==me
                     val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
                     if(m.raw.optBoolean("system") && unlocked) {
                         Text(m.text,Modifier.fillMaxWidth().padding(6.dp),color=colors.onSurfaceVariant,fontSize=13.sp,lineHeight=17.sp,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                        return@items
+                        return@itemsIndexed
                     }
                     var taps by remember { mutableIntStateOf(0) }
                     var last by remember { mutableLongStateOf(0L) }
-                    Row(full,horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
-                        Surface(shape=RoundedCornerShape(16.dp),color=if(own && unlocked)colors.surfaceVariant else colors.surface,
-                            modifier=Modifier.widthIn(max=300.dp).combinedClickable(onClick={
+                    val older=shown.getOrNull(index+1)
+                    val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
+                        older.role==m.role && !older.raw.optBoolean("system") &&
+                        m.raw.value("sent").take(10)==older.raw.value("sent").take(10) &&
+                        java.time.Duration.between(OffsetDateTime.parse(older.raw.value("sent")),OffsetDateTime.parse(m.raw.value("sent"))).seconds<300
+                    Row(full.padding(top=if(grouped)0.dp else 8.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
+                        if(!own && unlocked) {
+                            if(!grouped) Initials(m.raw.value("name")) else Spacer(Modifier.width(30.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Surface(shape=RoundedCornerShape(if(own)14.dp else 4.dp,if(own)4.dp else 14.dp,14.dp,14.dp),
+                            color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
+                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).combinedClickable(onClick={
                                 if(unlocked){selected=m.id;actions=false}
                                 else if(keeper && m.role.isNotBlank()) {
                                     val now=android.os.SystemClock.elapsedRealtime()
@@ -195,11 +191,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                                         else -> t("Oczekiwanie na klucz","Waiting for a key")
                                     },fontSize=13.sp,color=colors.onSurfaceVariant)
                                 } else {
-                                    val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null }
-                                    Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
+                                    val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
+                                    if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                                     if(parent!=null) Text("↳ "+parent.text,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
                                     m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
-                                    if(m.text!="") Text(m.text,fontSize=16.sp,lineHeight=21.sp)
+                                    if(m.text!="") Text(m.text,fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
                                     val emojis=m.receipts.joinToString(""){it.value("emoji")}
                                     val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -214,6 +210,24 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                 if(letters.size>=limit && limit<500) item {TextButton(onClick={limit=(limit+60).coerceAtMost(500)}) { Text(t("Starsze","Older")) }}
             }
         }
+        HorizontalDivider(color=colors.outlineVariant)
+        if(can("send")) {
+        Row(full,verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick={menu=true},enabled=edit.isBlank() && can("send")) {
+                    Glyph("people",16)
+                    Spacer(Modifier.width(6.dp))
+                    Text(label(target),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Icon(Icons.Default.ArrowDropDown,null)
+                }
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                    (listOf("")+eligible.map {it.getString("id")}).forEach { id ->
+                        DropdownMenuItem(text={Text(label(id))},onClick={audience=id;prefs.edit().putString(h,id).apply();menu=false})
+                    }
+                }
+            }
+        }
+        }
         if(edit.isNotEmpty() || reply.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
             Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             IconButton(onClick={edit="";reply="";draft="";file=null}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
@@ -221,15 +235,15 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         if(typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),fontSize=12.sp)
         file?.let {f->TextButton(onClick={file=null}){Text("📎 "+f.value("name")+" ×")}}
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
-        else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+        else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
             if(can("attach") && edit.isBlank()) AddFile(vm,h,pl,voice=true){file=it}
             OutlinedTextField(draft,{if(it.length<=4000) {draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},Modifier.weight(1f),maxLines=4,enabled=!working,
-                shape=RoundedCornerShape(24.dp),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
+                shape=RoundedCornerShape(10.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=colors.surfaceContainer,unfocusedContainerColor=colors.surfaceContainer,focusedContainerColor=colors.surfaceContainer),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
             IconButton(enabled=valid && (draft.isNotBlank() || file!=null) && !working,onClick={
                 val body=draft.trim();val parent=reply;val change=edit
                 val attachment=file
                 act({send(target,body,parent,change,attachment)}) {
-                    draft="";file=null;reply="";edit="";query="";search=false;scope.launch{list.scrollToItem(0)}
+                    draft="";file=null;reply="";edit="";query="";scope.launch{list.scrollToItem(0)}
                 }
             }) {Icon(Icons.AutoMirrored.Filled.Send,t("Wyślij","Send"))}
         }

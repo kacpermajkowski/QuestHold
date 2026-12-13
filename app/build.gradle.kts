@@ -9,8 +9,9 @@ tasks.withType<Test>().configureEach {
     environment("QH_INTEGRATION",integration)
     if(integration=="1") outputs.upToDateWhen { false }
 }
+val localRelay = providers.gradleProperty("questHoldLocal").orNull == "true"
 val config = Properties().apply {
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    if (!localRelay) rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 android {
     namespace = "app.questhold"
@@ -19,8 +20,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.6.4"
+        versionCode = 13
+        versionName = "0.7.0"
         for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY","FIREBASE_APP_ID","FIREBASE_PROJECT_ID","FIREBASE_SENDER_ID","FIREBASE_API_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }
