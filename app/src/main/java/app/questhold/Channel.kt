@@ -17,9 +17,9 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         return rpc("chat",op,args)
     }
     fun directory(limit:Int=1)=action("list",args=JSONObject().put("limit",limit))
-    fun send(scope:String,text:String,reply:String,edit:String) {
+    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null) {
         val targets=crypto.recipients(directory(),scope)
-        val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets)
+        val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets,file)
         action(if(edit.isBlank()) "send" else "edit",args=data)
     }
     fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>):List<Letter> {

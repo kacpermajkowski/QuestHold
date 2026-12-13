@@ -103,6 +103,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
             val old=current?.clear ?: JSONObject()
             var title by remember { mutableStateOf(old.value("title")) }
             var desc by remember { mutableStateOf(old.value("desc")) }
+            var files by remember { mutableStateOf(old.rows("files")) }
             var giver by remember { mutableStateOf(current?.giver ?: me) }
             var target by remember { mutableStateOf(current?.recipient.orEmpty()) }
             var visibility by remember { mutableStateOf(current?.row?.value("visibility") ?: if(quest)"all" else "private") }
@@ -135,7 +136,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                     val args=JSONObject().put("kind",kind).put("visibility",visibility).put("giver",giver)
                         .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
                         .put("deadline",deadline.ifBlank{null}).put("config",options)
-                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty)
+                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty).put("files",org.json.JSONArray(files))
                     val id=current?.id.orEmpty()
                     execute { storeEntry(args,clear,id) }
                 }){Text(t("Zapisz","Save"))}
@@ -143,6 +144,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(title,{title=it.take(100)},full,label={Text(t("Nazwa","Name"))},singleLine=true)
                 if(quest || !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(if(quest)t("Opis","Description") else t("Powód","Reason"))},maxLines=6)
+                if(quest && can("attach")) Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically) {
+                    AddFile(vm,h,pl){files=files+it}
+                    files.forEach { f-> TextButton(onClick={files=files-f}){Text("📎 "+f.value("name")+" ×")} }
+                }
                 Panel {
                     if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people){giver=it}
                     Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,
@@ -270,7 +275,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                     if(open && more) {
                         val clear=e.clear!!
                         if(data.value("parent")!="") Text((if(reward)t("Za wykonanie: ","For completing: ") else t("Przekroczony termin: ","Deadline missed: "))+clear.value("title"))
-                        else if(clear.value("desc")!="") Text(clear.value("desc"))
+                        else if(clear.value("desc")!="") clear.value("desc").lines().filter{it.isNotBlank()}.forEach { line->
+                            Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(14.dp)) {
+                                Text(line,Modifier.padding(10.dp))
+                            }
+                        }
+                        if(quest) clear.rows("files").forEach {OpenFile(vm,h,pl,it)}
                         if(quest) {
                             if(clear.value("reward")!="") Text("🎁 "+clear.value("reward"))
                             if(clear.value("penalty")!="") Text("⏳ "+clear.value("penalty"))

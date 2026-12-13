@@ -97,6 +97,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         withContext(Dispatchers.IO) { repo.channel(h).block() }
     }
     var offline by mutableStateOf(false)
+    private var nextRestore=0L
     suspend fun pollLocal() {
         if(busy || state?.linked!=true || !relay || !home || editing) return
         try {
@@ -104,6 +105,14 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 val fresh = withContext(Dispatchers.IO) { repo.holds("list",JSONObject()) }
                 if (!busy) {
                     groups = fresh
+                    if(android.os.SystemClock.elapsedRealtime()>nextRestore) {
+                        nextRestore=android.os.SystemClock.elapsedRealtime()+30000
+                        withContext(Dispatchers.IO) {
+                            fresh.rows("holds").forEach { group ->
+                                repo.channel(group.getString("id")).restoreFiles(getApplication())
+                            }
+                        }
+                    }
                     offline = false
                     if(active.isNotBlank() && fresh.rows("holds").none {it.optString("id")==active}) {
                         active=""; detail=""
@@ -155,6 +164,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     }
     init { load() }
     fun load() = task {
+        getApplication<Application>().cacheDir.resolve("open").listFiles()?.filter {it.isFile}?.forEach {it.delete()}
         repo = DeviceRepository(Vault(getApplication()))
         groups = repo.cachedHolds()
         state = repo.snapshot()

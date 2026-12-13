@@ -31,11 +31,11 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
         }
         return packets
     }
-    fun encrypt(h:String,role:String,id:String,text:String,reply:String,targets:List<JSONObject>):JSONObject {
-        require(targets.isNotEmpty() && text.isNotBlank() && text.length<=4000)
+    fun encrypt(h:String,role:String,id:String,text:String,reply:String,targets:List<JSONObject>,file:JSONObject?=null):JSONObject {
+        require(targets.isNotEmpty() && (text.isNotBlank() || file!=null) && text.length<=6000)
         val key=randomKey()
         val binding=context(h,role,id,device)
-        val content=JSONObject().put("text",text).put("reply",reply)
+        val content=JSONObject().put("text",text).put("reply",reply).put("file",file)
         val body=Box.seal(SecretKeySpec(key,"AES"),content.toString().toByteArray(),binding).b64()
         val signature=identity.privateKey.calculateSignature("$binding/$body".toByteArray()).b64()
         return JSONObject().put("id",id).put("role",role.ifEmpty { null }).put("body",body)

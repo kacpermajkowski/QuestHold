@@ -43,6 +43,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
     var error by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
+    var file by remember { mutableStateOf<JSONObject?>(null) }
     var edit by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf("") }
@@ -76,7 +77,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
     }
     DisposableEffect(lifecycle) {
         val observer=LifecycleEventObserver { _,event->
-            if(event==Lifecycle.Event.ON_PAUSE) { opened=emptySet(); selected="";letters=emptyList();edit="";reply="";draft="" }
+            if(event==Lifecycle.Event.ON_PAUSE) {
+                opened=emptySet(); selected="";letters=emptyList()
+                if(edit!=""){draft="";file=null;edit=""}
+                reply=""
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -149,7 +154,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null }
                                     Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                                     if(parent!=null) Text("↳ "+parent.text,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
-                                    Text(m.text,fontSize=16.sp,lineHeight=21.sp)
+                                    m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
+                                    if(m.text!="") Text(m.text,fontSize=16.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
                                     val emojis=m.receipts.joinToString(""){it.value("emoji")}
                                     val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -168,14 +174,17 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
             Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             IconButton(onClick={edit="";reply="";draft=""}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
         }
+        file?.let {f->TextButton(onClick={file=null}){Text("📎 "+f.value("name")+" ×")}}
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(can("attach") && edit.isBlank()) AddFile(vm,h,pl,voice=true){file=it}
             OutlinedTextField(draft,{if(it.length<=4000) draft=it},Modifier.weight(1f),maxLines=4,enabled=!working,
                 shape=RoundedCornerShape(24.dp),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
-            IconButton(enabled=valid && draft.isNotBlank() && !working,onClick={
+            IconButton(enabled=valid && (draft.isNotBlank() || file!=null) && !working,onClick={
                 val body=draft.trim();val parent=reply;val change=edit
-                act({send(target,body,parent,change)}) {
-                    draft="";reply="";edit="";query="";search=false;scope.launch{list.scrollToItem(0)}
+                val attachment=file
+                act({send(target,body,parent,change,attachment)}) {
+                    draft="";file=null;reply="";edit="";query="";search=false;scope.launch{list.scrollToItem(0)}
                 }
             }) {Icon(Icons.Default.Send,t("Wyślij","Send"))}
         }
@@ -195,7 +204,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                     }
                     if(can("send")) TextButton(onClick={reply=id;edit="";selected=""}){Text(t("Odpowiedz","Reply"))}
                     if(own && can("send") && can("editMessage")) TextButton(onClick={
-                        edit=id;reply=current.payload?.value("reply").orEmpty();draft=current.text;selected=""
+                        edit=id;reply=current.payload?.value("reply").orEmpty();draft=current.text;file=current.payload?.optJSONObject("file");selected=""
                     }){Text(t("Edytuj","Edit"))}
                     if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
                     if(can(if(own)"removeMessage" else "moderate")) {
