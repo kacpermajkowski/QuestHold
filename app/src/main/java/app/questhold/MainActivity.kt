@@ -38,13 +38,19 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private val vm: AccountModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(savedInstanceState==null) vm.link(intent)
         enableEdgeToEdge()
         setContent { QuestHold(vm) }
+    }
+    override fun onNewIntent(intent:android.content.Intent) {
+        super.onNewIntent(intent)
+        vm.link(intent)
     }
 }
 
@@ -59,13 +65,42 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var notice by mutableStateOf("")
     var photo by mutableStateOf<String?>(null)
     val online get() = repo.enabled
+    val relay get() = repo.relay
+    var home by mutableStateOf(true)
+    var groups by mutableStateOf(JSONObject())
+    var active by mutableStateOf("")
+    var detail by mutableStateOf("")
+    var operation by mutableStateOf("")
+    var incoming by mutableStateOf("")
+    fun link(intent:android.content.Intent) {
+        val uri=intent.data ?: return
+        if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
+            incoming=uri.toString()
+            active=""; detail="join"; home=true
+        }
+    }
+    fun hold(op:String, args:JSONObject = JSONObject()) = task {
+        operation = op
+        if(active.isNotBlank()) args.put("h",active)
+        val result = repo.holds(op,args)
+        groups = result
+        if(op in setOf("create","join") && !result.optBoolean("pending")) active = result.getString("selected")
+        if(op in setOf("leave","delete")) active = ""
+        if(op in setOf("create","join","settings","deleteRole","createRole","editRole","transfer")) detail = ""
+        if(op=="invite") detail="invites"
+        if(result.optBoolean("pending")) notice = "pending"
+    }
     init { load() }
     fun load() = task {
         repo = DeviceRepository(Vault(getApplication()))
+        groups = repo.cachedHolds()
         state = repo.snapshot()
         if (repo.pending()) repo.finishPairing()
         state = repo.snapshot()
-        if(repo.enabled && repo.snapshot().name.isNotBlank()) repo.sync()
+        if(repo.enabled && repo.snapshot().name.isNotBlank()) {
+            repo.sync()
+            groups = repo.holds("list",JSONObject())
+        }
     }
     fun task(block:suspend () -> Unit) {
         if(busy) return
@@ -77,7 +112,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { block() }
                 state = repo.snapshot()
             } catch(e:CancellationException) { throw e }
-            catch(e:Exception) { error = true }
+            catch(e:Exception) { error = true; notice=e.message.orEmpty() }
             finally { busy = false }
         }
     }
@@ -86,7 +121,10 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         state = repo.snapshot()
         editing = false
         photo = null
-        if(online) repo.sync()
+        if(online) {
+            repo.sync()
+            groups = repo.holds("list",JSONObject())
+        }
     }
     fun prefs(lang:String, theme:Int) = task { repo.preferences(lang,theme) }
     fun start() = task { qr = repo.begin() }
@@ -126,7 +164,9 @@ fun QuestHold(vm:AccountModel) {
     }
     MaterialTheme(colorScheme=colors) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
+            val scroll = rememberScrollState()
+            LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
+            Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)
                 .padding(horizontal=22.dp,vertical=20.dp),horizontalAlignment=Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -143,6 +183,12 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(vm.error) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
+                        else if(profile.name.isNotBlank() && vm.home) when(vm.notice) {
+                            "full" -> t("Brak wolnych miejsc.","Hold is full.")
+                            "unavailable" -> t("Nie możesz dołączyć ponownie.","Cannot join again.")
+                            "rank","denied","self role","self order","rule" -> t("Brak uprawnień do tej zmiany.","Insufficient permissions.")
+                            else -> t("Nie udało się zapisać lub odświeżyć danych. Sprawdź połączenie i uprawnienia.","Could not save or refresh. Check connectivity and permissions.")
+                        }
                         else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
                             "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
@@ -163,6 +209,19 @@ fun QuestHold(vm:AccountModel) {
                     return@Column
                 }
                 val new = profile.name.isEmpty()
+                if(!new && !vm.editing && vm.online) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(t("Holdy","Holds"), t("Profil","Profile")).forEachIndexed { index,label ->
+                            SegmentedButton(selected=vm.home==(index==0), onClick={
+                                vm.home=index==0; vm.error=false; vm.notice=""
+                            },shape=SegmentedButtonDefaults.itemShape(index,2)) {Text(label)}
+                        }
+                    }
+                    if(vm.home) {
+                        Holds(vm,pl)
+                        return@Column
+                    }
+                }
                 if(new || vm.editing) {
                     var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
                     val avatar = vm.photo ?: profile.avatar
@@ -230,6 +289,7 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(!vm.online) Text(t("Wersja lokalna · Bez połączenia z Supabase. Parowanie jest niedostępne.",
                     "Local build · Supabase is not configured. Pairing is unavailable."),fontSize=13.sp,color=colors.onSurfaceVariant)
+                else if(vm.relay) Text(t("Serwer testowy na komputerze","Local test server"),fontSize=13.sp,color=colors.onSurfaceVariant)
             }
         }
         vm.confirm?.let { data ->
@@ -257,10 +317,10 @@ fun QuestHold(vm:AccountModel) {
         else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=36.sp,color=MaterialTheme.colorScheme.primary)
     }
 }
-@Composable private fun Heading(title:String) {
+@Composable fun Heading(title:String) {
     Text(title,Modifier.fillMaxWidth().padding(top=16.dp),fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
 }
-@Composable private fun Panel(content:@Composable ColumnScope.()->Unit) {
+@Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
     Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
     }

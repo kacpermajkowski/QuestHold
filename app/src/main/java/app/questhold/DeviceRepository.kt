@@ -12,7 +12,7 @@ import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
-import javax.net.ssl.HttpsURLConnection
+import java.net.HttpURLConnection
 
 class Vault(context: Context) {
     private val file = AtomicFile(context.noBackupFilesDir.resolve("device.bin"))
@@ -57,7 +57,10 @@ class DeviceRepository(private val vault: Vault) {
     private fun save() = vault.save(local)
     private var waiting: Pair<Invitation,Transfer>? = null
     private var candidate: Pair<Invitation,String>? = null
-    val enabled = BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
+    val relay = BuildConfig.DEBUG && BuildConfig.SUPABASE_URL.isBlank() &&
+        Build.HARDWARE in setOf("ranchu","goldfish")
+    val enabled = relay || (BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank())
+    private val endpoint = if(relay) "http://127.0.0.1:17841" else BuildConfig.SUPABASE_URL.trimEnd('/')
 
     fun snapshot(): Snapshot {
         val items = local.optJSONArray("devices")
@@ -80,8 +83,8 @@ class DeviceRepository(private val vault: Vault) {
         save()
     }
     private fun post(path:String, body:JSONObject, token:String? = null): JSONObject {
-        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') + path)
-        val conn = url.openConnection() as HttpsURLConnection
+        val url = URL(endpoint + path)
+        val conn = url.openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 10000
@@ -92,12 +95,17 @@ class DeviceRepository(private val vault: Vault) {
             if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
             conn.doOutput = true
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
+            if(conn.responseCode !in 200..299) {
+                val message = conn.errorStream?.bufferedReader()?.use { it.readText() }
+                throw IllegalStateException(runCatching { JSONObject(message ?: "{}").optString("message") }.getOrDefault(""))
+            }
             return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally { conn.disconnect() }
     }
     private fun authenticate() {
         check(enabled)
+        require(local.optString("endpoint",endpoint)==endpoint)
+        local.put("endpoint",endpoint)
         if(local.optLong("until") < System.currentTimeMillis() + 60000) {
             val session = if(local.has("refresh")) post("/auth/v1/token?grant_type=refresh_token",
                 JSONObject().put("refresh_token",local.getString("refresh")))
@@ -124,6 +132,16 @@ class DeviceRepository(private val vault: Vault) {
             JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
+    fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
+    fun holds(op:String,args:JSONObject):JSONObject {
+        if(!local.has("owner")) sync()
+        authenticate()
+        val response = post("/rest/v1/rpc/qh_hold",JSONObject().put("op",op)
+            .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
+        local.put("holds",response)
+        save()
+        return response
+    }
     fun begin(): Invitation {
         check(!local.has("name"))
         if(id.isBlank()) authenticate()

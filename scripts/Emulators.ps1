@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.0', [switch]$Software, [switch]$BootOnly)
+param([string]$Version = '0.2.0', [switch]$Software, [switch]$BootOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
@@ -9,6 +9,13 @@ $emu = "$env:ANDROID_HOME\emulator\emulator.exe"
 $apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
 if (!(Test-Path $apk)) { throw "Missing $apk" }
 if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\default\x86_64\system.img")) { throw "Missing Android 33 image" }
+if ([version]$Version -ge [version]'0.2.0') {
+    $connection=Get-NetTCPConnection -LocalPort 17841 -State Listen -ErrorAction SilentlyContinue
+    if (!$connection) {
+        Copy-Item "$root\tests\relay.mjs" "$root\.tools\relay.mjs"
+        Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $root -ArgumentList '.tools/relay.mjs' -WindowStyle Hidden -RedirectStandardOutput "$root\.tools\relay.log" -RedirectStandardError "$root\.tools\relay.err.log"
+    }
+}
 & $adb start-server
 $devices = (& $adb devices) -join "\n"
 foreach ($i in 0,1) {
@@ -65,6 +72,7 @@ foreach ($i in 0,1) {
     } until ($ready -eq '1')
     & $adb -s $serial shell input keyevent 82
     & $adb -s $serial shell svc power stayon true
+    if ([version]$Version -ge [version]'0.2.0') { & $adb -s $serial reverse tcp:17841 tcp:17841 }
     & $adb -s $serial install -r $apk
     if($LASTEXITCODE) {throw "Install failed on $serial"}
     & $adb -s $serial shell am start -W -n app.questhold/.MainActivity
