@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONObject
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 
 class MainActivity : ComponentActivity() {
     private val vm: AccountModel by viewModels()
@@ -47,6 +59,16 @@ class MainActivity : ComponentActivity() {
         if(savedInstanceState==null) vm.link(intent)
         enableEdgeToEdge()
         setContent { QuestHold(vm) }
+        lifecycleScope.run {
+            launch {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    while (isActive) {
+                        delay(3500)
+                        vm.pollLocal()
+                    }
+                }
+            }
+        }
     }
     override fun onNewIntent(intent:android.content.Intent) {
         super.onNewIntent(intent)
@@ -70,8 +92,36 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var groups by mutableStateOf(JSONObject())
     var active by mutableStateOf("")
     var detail by mutableStateOf("")
-    var operation by mutableStateOf("")
+    private val io = Mutex()
+    var offline by mutableStateOf(false)
+    suspend fun pollLocal() {
+        if(busy || state?.linked!=true || !relay || !home || editing) return
+        try {
+            io.withLock {
+                val fresh = withContext(Dispatchers.IO) { repo.holds("list",JSONObject()) }
+                if (!busy) {
+                    groups = fresh
+                    offline = false
+                    if(active.isNotBlank() && fresh.rows("holds").none {it.optString("id")==active}) {
+                        active=""; detail=""
+                    }
+                }
+            }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { offline=true }
+    }
+    fun back() {
+        error=false; notice=""
+        when {
+            !home -> home=true
+            detail.startsWith("role:") || detail=="createRole" -> detail="roles"
+            detail=="invite" -> detail="invites"
+            detail.isNotEmpty() -> detail=""
+            else -> active=""
+        }
+    }
     var incoming by mutableStateOf("")
+    var lastInvite by mutableStateOf("")
     fun link(intent:android.content.Intent) {
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
@@ -80,14 +130,24 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun hold(op:String, args:JSONObject = JSONObject()) = task {
-        operation = op
-        if(active.isNotBlank()) args.put("h",active)
+        if(active.isNotBlank() && !args.has("h")) args.put("h",active)
+        val oldRoles=groups.rows("holds").find {it.optString("id")==active}?.rows("roles")?.map {it.optString("id")}.orEmpty()
         val result = repo.holds(op,args)
         groups = result
         if(op in setOf("create","join") && !result.optBoolean("pending")) active = result.getString("selected")
         if(op in setOf("leave","delete")) active = ""
-        if(op in setOf("create","join","settings","deleteRole","createRole","editRole","transfer")) detail = ""
-        if(op=="invite") detail="invites"
+        offline=false
+        if(op in setOf("create","join","settings","transfer","leave","delete")) detail = ""
+        if(op=="deleteRole") detail="roles"
+        if(op=="createRole") {
+            val added=result.rows("holds").find {it.optString("id")==active}?.rows("roles")?.firstOrNull {it.optString("id") !in oldRoles}
+            detail=if(added==null) "roles" else "role:"+added.getString("id")
+        }
+        if(op=="invite") {
+            lastInvite=result.getString("code")
+            active=args.getString("h")
+            detail="invites"
+        }
         if(result.optBoolean("pending")) notice = "pending"
     }
     init { load() }
@@ -109,7 +169,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         notice = ""
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { block() }
+                io.withLock { withContext(Dispatchers.IO) { block() } }
                 state = repo.snapshot()
             } catch(e:CancellationException) { throw e }
             catch(e:Exception) { error = true; notice=e.message.orEmpty() }
@@ -150,6 +210,14 @@ fun QuestHold(vm:AccountModel) {
     val pl = (profile?.lang.orEmpty().ifEmpty { Locale.getDefault().language }) == "pl"
     fun t(p:String,e:String) = if(pl) p else e
     val dark = when(profile?.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val view = androidx.compose.ui.platform.LocalView.current
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window
+        if(window!=null) androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
     val colors = if(dark) darkColorScheme(primary=Color(0xFF80D6C8),onPrimary=Color(0xFF003831),
         background=Color(0xFF101515),surface=Color(0xFF191F1F),surfaceVariant=Color(0xFF243634),
         onSurfaceVariant=Color(0xFFBDCDCA)) else lightColorScheme(primary=Color(0xFF006B60),
@@ -165,22 +233,43 @@ fun QuestHold(vm:AccountModel) {
     MaterialTheme(colorScheme=colors) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
+            val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
+            val showBack=ready && vm.online && (!vm.home || vm.active.isNotEmpty() || vm.detail.isNotEmpty())
+            BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
-            Column(Modifier.safeDrawingPadding().imePadding().verticalScroll(scroll)
-                .padding(horizontal=22.dp,vertical=20.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.size(38.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("QuestHold",fontWeight=FontWeight.Bold,fontSize=22.sp,letterSpacing=(-0.7).sp)
-                    Spacer(Modifier.weight(1f))
-                    if(profile != null) {
+            Column(Modifier.safeDrawingPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                    if(showBack) IconButton(onClick=vm::back) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack,t("Wstecz","Back"))
+                    } else Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.padding(horizontal=7.dp).size(30.dp))
+                    val selected=vm.groups.rows("holds").find {it.optString("id")==vm.active}
+                    val label=when {
+                        !ready -> "QuestHold"
+                        !vm.home || !vm.online -> t("Profil","Profile")
+                        selected!=null -> selected.optString("icon")+" "+selected.optString("title")
+                        else -> "QuestHold"
+                    }
+                    Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.5).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(profile!=null && (!ready || !vm.home || !vm.online)) {
                         TextButton(onClick={vm.prefs(if(pl) "en" else "pl",profile.theme)},enabled=!vm.busy) {
                             Text(if(pl) "English" else "Polski")
                         }
+                    } else if(profile!=null) {
+                        IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
+                            Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
+                        }
+                        IconButton(onClick={vm.home=false;vm.error=false;vm.notice=""}) {
+                            Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,34)}
+                        }
                     }
                 }
-                if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                else HorizontalDivider(thickness=2.dp,color=colors.surfaceVariant)
+                if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
+                if(ready && vm.home && vm.online && vm.active.isNotBlank() &&
+                    vm.detail in listOf("","roles","invites","members","settings")) HoldTabs(vm,pl)
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=14.dp,vertical=8.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
                         else if(profile.name.isNotBlank() && vm.home) when(vm.notice) {
@@ -194,7 +283,7 @@ fun QuestHold(vm:AccountModel) {
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
                 }
                 if(profile == null) return@Column
-                val wide = Modifier.fillMaxWidth().heightIn(min=52.dp)
+                val wide = Modifier.fillMaxWidth().heightIn(min=46.dp)
                 if(invitation != null) {
                     Heading(t("Połącz urządzenie","Link device"))
                     Text(t("Na połączonym telefonie wybierz „Dodaj urządzenie”. Zeskanuj kod i porównaj znaki na obu ekranach. Kod jest ważny 5 minut.",
@@ -210,13 +299,6 @@ fun QuestHold(vm:AccountModel) {
                 }
                 val new = profile.name.isEmpty()
                 if(!new && !vm.editing && vm.online) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(t("Holdy","Holds"), t("Profil","Profile")).forEachIndexed { index,label ->
-                            SegmentedButton(selected=vm.home==(index==0), onClick={
-                                vm.home=index==0; vm.error=false; vm.notice=""
-                            },shape=SegmentedButtonDefaults.itemShape(index,2)) {Text(label)}
-                        }
-                    }
                     if(vm.home) {
                         Holds(vm,pl)
                         return@Column
@@ -226,15 +308,17 @@ fun QuestHold(vm:AccountModel) {
                     var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
                     val avatar = vm.photo ?: profile.avatar
                     Heading(if(new) t("Twój profil","Your profile") else t("Edytuj profil","Edit profile"))
-                    Text(t("Ten pseudonim będzie widoczny we wszystkich Twoich holdach.",
-                        "This name will appear in all your holds."), modifier=Modifier.fillMaxWidth(),color=colors.onSurfaceVariant)
-                    Avatar(name,avatar)
-                    Row {
-                        TextButton(onClick={picker.launch("image/*")}) { Text(t("Wybierz zdjęcie","Choose photo")) }
-                        if(avatar.isNotEmpty()) TextButton(onClick={vm.photo=""}) { Text(t("Usuń","Remove")) }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.clip(CircleShape).clickable(onClickLabel=t("Zmień zdjęcie","Change photo")){picker.launch("image/*")}) {
+                            Avatar(name,avatar,62)
+                            Icon(Icons.Default.Edit,null,Modifier.align(Alignment.BottomEnd).background(colors.primary,CircleShape).padding(4.dp).size(16.dp),tint=colors.onPrimary)
+                        }
+                        OutlinedTextField(name,{ if(it.length<=40) name=it },Modifier.weight(1f),singleLine=true,
+                            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
+                            keyboardActions=KeyboardActions(onDone={if(name.isNotBlank()) vm.save(name,avatar)}),
+                            label={ Text(t("Pseudonim","Display name")) },shape=RoundedCornerShape(14.dp))
                     }
-                    OutlinedTextField(name,{ if(it.length<=40) name=it },Modifier.fillMaxWidth(),singleLine=true,
-                        label={ Text(t("Pseudonim","Display name")) },shape=RoundedCornerShape(16.dp))
+                    if(avatar.isNotEmpty()) TextButton(onClick={vm.photo=""}) { Text(t("Usuń zdjęcie","Remove photo")) }
                     if(new) Panel {
                         Text(t("Bez hasła","No password"),fontWeight=FontWeight.Bold)
                         Text(t("Utrata wszystkich połączonych urządzeń oznacza utratę dostępu do profilu.",
@@ -248,9 +332,12 @@ fun QuestHold(vm:AccountModel) {
                         Text(t("Mam już profil","I already have a profile"))
                     }
                 } else {
-                    Avatar(profile.name,profile.avatar)
-                    Text(profile.name,fontSize=26.sp,fontWeight=FontWeight.Bold)
-                    TextButton(onClick={vm.editing=true}) { Text(t("Edytuj profil","Edit profile")) }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable{vm.editing=true}.padding(6.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Avatar(profile.name,profile.avatar,54)
+                        Text(profile.name,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        Icon(Icons.Default.Edit,t("Edytuj profil","Edit profile"),Modifier.size(20.dp))
+                    }
                     Panel {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(t("Urządzenia","Devices")+" · "+profile.devices.size,fontWeight=FontWeight.Bold,
@@ -292,6 +379,7 @@ fun QuestHold(vm:AccountModel) {
                 else if(vm.relay) Text(t("Serwer testowy na komputerze","Local test server"),fontSize=13.sp,color=colors.onSurfaceVariant)
             }
         }
+        }
         vm.confirm?.let { data ->
             AlertDialog(onDismissRequest={vm.confirm=null},title={Text(data.label)},
                 text={Text(t("Potwierdź tylko wtedy, gdy oba urządzenia pokazują ten sam kod.",
@@ -307,21 +395,21 @@ fun QuestHold(vm:AccountModel) {
     }
 }
 
-@Composable private fun Avatar(name:String,avatar:String) {
-    Box(Modifier.size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+@Composable private fun Avatar(name:String,avatar:String,size:Int) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment=Alignment.Center) {
         if(avatar.isNotEmpty()) {
             val bitmap = remember(avatar) { avatar.bytes64().let { BitmapFactory.decodeByteArray(it,0,it.size) } }
             Image(bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        } else if(name.isBlank()) Icon(Icons.Default.Person,null,Modifier.size(44.dp),tint=MaterialTheme.colorScheme.primary)
-        else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=36.sp,color=MaterialTheme.colorScheme.primary)
+        } else if(name.isBlank()) Icon(Icons.Default.Person,null,Modifier.size((size/2).dp),tint=MaterialTheme.colorScheme.primary)
+        else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=(size*0.42).sp,color=MaterialTheme.colorScheme.primary)
     }
 }
 @Composable fun Heading(title:String) {
-    Text(title,Modifier.fillMaxWidth().padding(top=16.dp),fontSize=30.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
+    Text(title,Modifier.fillMaxWidth().padding(top=4.dp),fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
 }
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
-    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(15.dp)) {
+        Column(Modifier.padding(horizontal=13.dp,vertical=9.dp),verticalArrangement=Arrangement.spacedBy(4.dp),content=content)
     }
 }

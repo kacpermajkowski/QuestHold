@@ -138,6 +138,8 @@ class DeviceRepository(private val vault: Vault) {
         authenticate()
         val response = post("/rest/v1/rpc/qh_hold",JSONObject().put("op",op)
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
+        val previous=cachedHolds()
+        if(op=="list" && previous.toString()==response.toString()) return previous
         local.put("holds",response)
         save()
         return response

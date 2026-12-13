@@ -1,18 +1,19 @@
-# QuestHold 0.2.0 · Holdy i role
+# QuestHold 0.2.1 · Kompaktowy widok holdów
 
 ## Test na komputerze
 
 Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.ps1`. Skrypt korzysta z lokalnego SDK i obrazu AOSP Android 13 w .tools, dwóch osobnych AVD QuestHold_A i QuestHold_B oraz Node i PGlite w .tools/node_modules. Nie czyści danych przy ponownym uruchomieniu. Porty ADB to 5554 i 5556.
 
 1. Utwórz dwa różne profile. „Mam już profil” łączy dwa urządzenia z jedną osobą i służy do innego testu.
-2. Na A załóż hold, otwórz Zaproszenia i wygeneruj zaproszenie z akceptacją. Przytrzymaj kod pod QR, zaznacz i skopiuj.
-3. Na B wybierz Dołącz do holdu i wklej kod. Działa również link questhold://join/ z 32-znakowym kodem bez myślników.
-4. Na A odśwież listę i zaakceptuj wniosek w sekcji Członkowie. Na B naciśnij ikonę odświeżenia.
-5. Na A utwórz rolę, otwórz ją ponownie i przydziel osobie B. Ustaw uprawnienia. Po odświeżeniu sprawdź efekty na B.
+2. Na A wybierz „Nowy” i utwórz hold. Ikona udostępniania obok nazwy generuje jednorazowe zaproszenie z akceptacją. Wybierz „Kopiuj”, żeby skopiować link. Inne rodzaje zaproszeń znajdziesz w zakładce „Zaproś”.
+3. Na B wybierz „Dołącz” i wklej link lub kod. Możesz również zeskanować QR.
+4. Na A zaakceptuj wniosek bezpośrednio na liście holdów. Na lokalnym serwerze aktywny widok synchronizuje się co 3,5 sekundy. Możesz też odświeżyć go ręcznie.
+5. Na A wybierz „Role” przy nazwie holdu. Utwórz rolę, przypisz członka i ustaw uprawnienia. Znak ✓ daje uprawnienie, × je odbiera, a — pozostawia decyzję niższym rolom. Sprawdź efekt na B.
+6. Dotknij awatara w nagłówku, żeby przejść do profilu, języka, urządzeń i motywu.
 
-Debug na emulatorze bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Zmiany wymagają połączenia, odczyt korzysta z ostatniej zapisanej kopii, odświeżanie jest ręczne. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
+Debug na emulatorze bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Zmiany wymagają połączenia, odczyt korzysta z ostatniej zapisanej kopii, poza testowym serwerem odświeżanie jest ręczne. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
 
-Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.2.0` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
+Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.2.1` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
 
 Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](LICENSE). Kierunek dalszych prac opisują [plan](PLAN.md) i [uprawnienia](UPRAWNIENIA.md).
 
