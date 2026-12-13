@@ -21,6 +21,7 @@ import java.time.OffsetDateTime
 
 object Sync {
     val lock=Mutex()
+    @Volatile var openChat:String?=null
     private var instance:DeviceRepository?=null
     private val worker=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     @Synchronized fun repository(c:Context):DeviceRepository {
@@ -51,6 +52,7 @@ object Sync {
                 Reminders.retain(c,groups.map{it.value("id")}.toSet())
                 groups.forEach {
                     val channel=repo.channel(it.value("id"))
+                    if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang)
                     channel.restoreFiles(c)
                     Reminders.reconcile(c,channel,channel.entries(emptyList()))
                 }
@@ -58,6 +60,28 @@ object Sync {
         } catch(e:CancellationException){throw e}
         catch(_:Exception){ /* Local alarms stay scheduled through network outages. */ }
         finally{done()}
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun notifyChat(ctx:Context,ch:Channel,language:String) {
+        val nm=ctx.getSystemService(NotificationManager::class.java)
+        val latest=ch.directory(25)
+        val pending=latest.rows("items").filter { msg ->
+            msg.value("packet").isNotBlank() && msg.value("author")!=ch.me &&
+                msg.rows("receipts").none {it.value("id")==ch.me}
+        }
+        if(pending.isEmpty())return
+        val states=JSONObject()
+        pending.forEach {states.put(it.value("id"),"delivered")}
+        ch.action("receipts",args=JSONObject().put("states",states))
+        if(!nm.areNotificationsEnabled() || openChat==ch.h)return
+        val pl=language.ifBlank{java.util.Locale.getDefault().language}=="pl"
+        nm.createNotificationChannel(NotificationChannel("chat",if(pl)"Czat" else "Chat",NotificationManager.IMPORTANCE_DEFAULT))
+        val intent=Intent(ctx,MainActivity::class.java).putExtra("hold",ch.h).putExtra("chat",true)
+        val tap=PendingIntent.getActivity(ctx,ch.h.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        nm.notify(ch.h,24,Notification.Builder(ctx,"chat").setSmallIcon(R.drawable.mark)
+            .setContentTitle("QuestHold").setContentText(if(pl)"Nowa wiadomość" else "New message")
+            .setAutoCancel(true).setContentIntent(tap).build())
     }
 }
 class RefreshJob:JobService(){
@@ -70,7 +94,11 @@ class RefreshJob:JobService(){
 }
 class QuestPush:FirebaseMessagingService(){
     override fun onNewToken(token:String){Sync.register(applicationContext,token)}
-    override fun onMessageReceived(message:RemoteMessage){Sync.run(applicationContext)}
+    override fun onMessageReceived(message:RemoteMessage){
+        if(message.data["event"]!="sync")return
+        getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(8472,ComponentName(this,RefreshJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setOverrideDeadline(8000L).build())
+    }
 }
 class ReminderReceiver:BroadcastReceiver(){
     override fun onReceive(c:Context,intent:Intent){

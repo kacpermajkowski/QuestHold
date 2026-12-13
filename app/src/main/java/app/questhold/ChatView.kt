@@ -79,15 +79,22 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         }
     }
     DisposableEffect(lifecycle) {
+        Sync.openChat=h
+        ctx.getSystemService(android.app.NotificationManager::class.java).cancel(h,24)
         val observer=LifecycleEventObserver { _,event->
+            if(event==Lifecycle.Event.ON_RESUME) {
+                Sync.openChat=h
+                ctx.getSystemService(android.app.NotificationManager::class.java).cancel(h,24)
+            }
             if(event==Lifecycle.Event.ON_PAUSE) {
+                Sync.openChat=null
                 opened=emptySet(); selected="";letters=emptyList()
                 if(edit!=""){draft="";file=null;edit=""}
                 reply=""
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose { lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
     LaunchedEffect(refresh,limit,opened) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -208,7 +215,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         }
         if(edit.isNotEmpty() || reply.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
             Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            IconButton(onClick={edit="";reply="";draft=""}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
+            IconButton(onClick={edit="";reply="";draft="";file=null}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
         }
         if(typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),fontSize=12.sp)
         file?.let {f->TextButton(onClick={file=null}){Text("📎 "+f.value("name")+" ×")}}

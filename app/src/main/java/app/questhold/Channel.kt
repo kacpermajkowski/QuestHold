@@ -33,12 +33,12 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             val prior=old[id]
             val allowed=row.optBoolean("access") && row.value("packet").isNotBlank()
             val hidden=role.isNotEmpty() && data.value("keeper")==me && role !in opened
+            val receipt=row.rows("receipts").find { it.value("id")==me }
+            if(allowed && receipt==null) states.put(id,"delivered")
             if(!allowed || hidden) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
                 prior.key to prior.payload else runCatching { crypto.open(h,row) }.getOrNull() ?: return@map Letter(row,null,null)
-            val receipt=row.rows("receipts").find { it.value("id")==me }
             if(id in visible && receipt?.optBoolean("seen")!=true) states.put(id,"read")
-            else if(receipt==null) states.put(id,"delivered")
             if(budget>0) {
                 val covered=row.strings("covered")
                 val missing=crypto.recipients(data,role).filter { it.value("id") !in covered }

@@ -77,5 +77,8 @@ class RepositoryJourneyTest {
         assertEquals("avatar",first.snapshot().avatar)
         first.revoke(next.snapshot().id)
         assertThrows(IllegalStateException::class.java){next.sync()}
+        assertTrue(next.revoked)
+        assertEquals(0,next.cachedHolds().length())
+        assertThrows(IllegalStateException::class.java){next.channel("previous")}
     }
 }

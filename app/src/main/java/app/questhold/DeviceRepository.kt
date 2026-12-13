@@ -137,10 +137,21 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun sync() {
         check(local.has("name"))
-        update(if(local.has("owner")) rpc("list") else rpc("register",
-            JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
+        try {
+            update(if(local.has("owner")) rpc("list") else rpc("register",
+                JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
+        } catch(e:IllegalStateException) {
+            if(e.message=="Device revoked") {
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","signal","profileKey")}.toList()
+                    .forEach {local.remove(it)}
+                local.put("revoked",true)
+                save()
+            }
+            throw e
+        }
         syncProfile()
     }
+    val revoked get()=local.optBoolean("revoked")
     private var profileCheck=0L
     private fun syncProfile() {
         val revision=local.value("profileRev")
@@ -188,6 +199,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         post("/rest/v1/rpc/qh_register_push",JSONObject().put("token",token),local.getString("access"))
     }
     fun channel(h:String):Channel {
+        check(!revoked){"Device revoked"}
         publish()
         return Channel(h,chat,local.getString("owner")) { name,op,args->offlineCall(h,name,op,args.put("h",h)) }
     }
@@ -237,6 +249,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     fun holds(op:String,args:JSONObject):JSONObject {
+        check(!revoked){"Device revoked"}
         if(!local.has("owner")) sync()
         publish()
         authenticate()

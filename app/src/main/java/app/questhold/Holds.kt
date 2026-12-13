@@ -41,23 +41,30 @@ fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val hold=vm.groups.rows("holds").find { it.str("id")==vm.active } ?: return
     val rights=hold.getJSONObject("rights")
     fun can(vararg keys:String)=keys.any { rights.optInt(it,-1)>=0 }
-    val tabs=linkedMapOf("quest" to (if(pl)"Zadania" else "Quests"),"chat" to (if(pl)"Czat" else "Chat"),"reward" to (if(pl)"Nagrody" else "Rewards"),"penalty" to (if(pl)"Kary" else "Penalties"),"" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
-    if(can("invite","manageInvites","cancelInvite")) tabs["invites"]=if(pl)"Zaproś" else "Invites"
-    if(can("edit","limit")) tabs["settings"]=if(pl)"Opcje" else "Settings"
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {
-        tabs.forEach { (key,title)->
-            val selected=vm.detail==key
-            val color=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(Modifier.widthIn(min=68.dp).width(IntrinsicSize.Max).selectable(selected,role=androidx.compose.ui.semantics.Role.Tab) {
-                vm.detail=key;vm.error=false;vm.notice=""
-            },horizontalAlignment=Alignment.CenterHorizontally) {
-                Box(Modifier.heightIn(min=46.dp),contentAlignment=Alignment.Center){
-                    Text(title,Modifier.padding(horizontal=10.dp),color=color,fontSize=14.sp,fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium)
+    val main=linkedMapOf("quest" to (if(pl)"Zadania" else "Quests"),"chat" to (if(pl)"Czat" else "Chat"),
+        "reward" to (if(pl)"Nagrody" else "Rewards"),"penalty" to (if(pl)"Kary" else "Penalties"),"" to "Hold")
+    val admin=linkedMapOf("" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
+    if(can("invite","manageInvites","cancelInvite")) admin["invites"]=if(pl)"Zaproś" else "Invites"
+    if(can("edit","limit")) admin["settings"]=if(pl)"Opcje" else "Settings"
+    val manage=vm.detail in admin
+    @Composable fun tabs(labels:Map<String,String>,current:String,secondary:Boolean) {
+        Row(Modifier.fillMaxWidth().background(if(secondary)MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface)) {
+            labels.forEach { (key,title)->
+                val selected=current==key
+                val color=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.weight(1f).selectable(selected,role=androidx.compose.ui.semantics.Role.Tab) {
+                    vm.detail=key;vm.error=false;vm.notice=""
+                },horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(Modifier.heightIn(min=46.dp),contentAlignment=Alignment.Center){
+                        Text(title,color=color,fontSize=13.sp,lineHeight=16.sp,fontWeight=if(selected) FontWeight.Bold else FontWeight.Medium)
+                    }
+                    HorizontalDivider(thickness=2.dp,color=if(selected)color else Color.Transparent)
                 }
-                HorizontalDivider(thickness=2.dp,color=if(selected)color else Color.Transparent)
             }
         }
     }
+    tabs(main,if(manage)"" else vm.detail,false)
+    if(manage) tabs(admin,vm.detail,true)
 }
 
 @Composable

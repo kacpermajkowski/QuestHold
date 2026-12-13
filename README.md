@@ -1,4 +1,6 @@
-# QuestHold 0.2.1 · Kompaktowy widok holdów
+# QuestHold 0.6.3 · Wersja testowa
+
+**Stan dystrybucji.** Ostatnią wersją na A i B pozostaje 0.6.1. Skrypt startowy domyślnie utrzymuje tę wersję. Checkpointy 0.6.2 i 0.6.3 są przechowywane lokalnie bez instalowania.
 
 ## Test na komputerze
 
@@ -11,9 +13,9 @@ Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.
 5. Na A wybierz „Role” przy nazwie holdu. Utwórz rolę, przypisz członka i ustaw uprawnienia. Znak ✓ daje uprawnienie, × je odbiera, a — pozostawia decyzję niższym rolom. Sprawdź efekt na B.
 6. Dotknij awatara w nagłówku, żeby przejść do profilu, języka, urządzeń i motywu.
 
-Debug na emulatorze bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Zmiany wymagają połączenia, odczyt korzysta z ostatniej zapisanej kopii, poza testowym serwerem odświeżanie jest ręczne. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
+Debug na emulatorze bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Po pobraniu danych aplikacja buforuje listy i kolejkuje dostępne operacje czatu oraz zadań, nagród i kar. Zarządzanie holdem, parowanie i wysłanie nowego pliku wymagają sieci. W razie konfliktu serwer przyjmuje pierwszą poprawną operację. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
 
-Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.2.1` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
+Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.6.3` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
 
 Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](LICENSE). Kierunek dalszych prac opisują [plan](PLAN.md) i [uprawnienia](UPRAWNIENIA.md).
 
@@ -36,7 +38,7 @@ Pliki wynikowe znajdują się w app/build/outputs/apk/debug. Wersje testowe wyma
 
 ## Test z serwerem
 
-W projekcie testowym Supabase włącz Anonymous Sign-Ins i zastosuj kolejno [migrację urządzeń](supabase/migrations/202612130001_devices.sql) i [migrację holdów](supabase/migrations/202612130002_holds.sql). Dodaj do lokalnego, ignorowanego przez Git pliku local.properties poniższe wpisy i przebuduj APK. Nie umieszczaj w APK sekretów serwera ani service_role.
+W projekcie testowym Supabase włącz Anonymous Sign-Ins i zastosuj wszystkie [migracje SQL](supabase/migrations) w kolejności nazw. Dodaj do lokalnego, ignorowanego przez Git pliku local.properties poniższe wpisy i przebuduj APK. Nie umieszczaj w APK sekretów serwera ani service_role.
 
 ```properties
 SUPABASE_URL=https://PROJECT_REF.supabase.co
@@ -55,11 +57,32 @@ Test SQL na lokalnym PostgreSQL w PGlite używa testowej funkcji auth.uid(). Z k
 npm.cmd install --prefix tests --ignore-scripts --no-save @electric-sql/pglite@0.6.3
 node tests/devices.mjs
 node tests/holds.mjs
+node tests/chat.mjs
+node tests/game.mjs
+node tests/blobs.mjs
+node tests/alerts.mjs
+node tests/sync.mjs
 ```
 
-## Granice obecnej wersji
+Przy działającym lokalnym serwerze na porcie 17841 uruchom także `.\gradlew.bat -PlocalIntegration=1 :app:testDebugUnitTest`. Scenariusze integracyjne używają jednorazowych tożsamości testowych i sprzątają utworzone holdy. Sprawdzają szyfrowanie i działanie klienta JVM. Android Keystore wymaga odrębnego testu na Androidzie.
 
-- Klucz urządzenia libsignal oraz prywatny stan aplikacji są przechowywane w pliku szyfrowanym AES-GCM z kluczem Android Keystore. Jednorazowe sesje Signal służą do przekazania początkowego pseudonimu i klucza profilu. Zdjęcie i późniejsze zmiany profilu pozostają lokalne.
-- Backend zna identyfikatory, modele urządzeń, klucze publiczne i czas ostatniej synchronizacji. Parowanie wymaga sieci. Poświadczenia nie dają dostępu do tabel prywatnych przez publiczne API.
-- RoleKeys i przekazanie klucza nagrody to prototypy sprawdzane testami JVM. Nie są jeszcze podłączone do członkostw i interfejsu. Przed wydaniem potrzebne są trwałe sesje czatu, dystrybucja kluczy, rotacja po odłączeniu, testy na urządzeniach i przegląd bezpieczeństwa.
-- Nazwy, opisy grup, pseudonimy i konfiguracja ról są obecnie metadanymi serwera. Zaproszenie używa kodu szesnastkowego, linku lub QR. Integracja dystrybucji kluczy z rolami, kolejka offline, czat, zadania, nagrody, kary i FCM pozostają w planie.
+## Testy funkcjonalne
+
+- Zakładki Zadania, Czat, Nagrody, Kary i Hold są dostępne po otwarciu grupy. Od 0.6.2 kod zaproszenia można też podać jako 16 angielskich słów.
+- W czacie wybór odbiorców pozostaje do następnej zmiany. Stuknięcie wyświetla czytających, przytrzymanie otwiera reakcje, szczegóły dostarczenia i akcje. Keeper odsłania rolę trzema stuknięciami. Wyjście lub utrata aktywności czyści ten wybór.
+- Zadanie bez przypisanego wykonawcy może mieć wielu chętnych i jednego zwycięzcę. Nagroda przepada po terminie, a kara powstaje raz. W trybie z dalszym wykonaniem zadanie pozostaje otwarte.
+- Pierwsze zgłoszenie kary przez odbiorcę rozpoczyna 14 dni na sprzeciw. Dopiero po tym okresie bez sprzeciwu rusza pełny czas kary. Dawca może zacząć wcześniej. Test SQL przyspiesza koniec obu okresów w osobnej bazie.
+- Włącz zgodę na powiadomienia z ekranu zadań lub profilu. Zapisz regułę przyciskiem „Dodaj przypomnienie”, a następnie zapisz zadanie. Android może opóźniać alarmy, wyciszać powiadomienia albo umożliwić ich usunięcie.
+
+## Opcjonalny FCM
+
+Zarejestruj aplikację `app.questhold` w Firebase. Budowa z obsługą push wymaga czterech dodatkowych właściwości w local.properties. Są to FIREBASE_APP_ID, FIREBASE_PROJECT_ID, FIREBASE_SENDER_ID i FIREBASE_API_KEY. Nie umieszczaj kluczy serwerowych w APK.
+
+W Supabase funkcja [deliver](supabase/functions/deliver/index.ts) używa sekretów FCM_SERVICE_ACCOUNT (JSON z kontem usługi) i QUESTHOLD_CRON_SECRET. Po wdrożeniu wywołuj ją przez Supabase Cron metodą POST z autoryzacją projektu i nagłówkiem x-questhold-cron zawierającym sekret. Rozsądny początek to raz na minutę. Wysyłany jest sygnał synchronizacji bez treści. Bez harmonogramu terminy rozliczane są przy odczycie bądź zmianie danych. Emulatory AOSP korzystają z lokalnego serwera i nie testują FCM.
+
+## Ograniczenia
+
+- To wersja debug. Nie przeprowadzono audytu bezpieczeństwa ani wdrożenia Supabase lub Firebase. Nie używaj poufnych danych. Do publicznego wydania potrzebne są osobne podpisy, weryfikacja numerem telefonu i testy na fizycznych urządzeniach.
+- Treść każdej wersji wiadomości otrzymuje osobny klucz AES-GCM. Urządzenia dostają klucze w kopertach libsignal. Nie ma trwałych par sesji Double Ratchet ani wspólnego stałego klucza roli. Historia dla nowych członków wymaga dostępności uprawnionego urządzenia z poprzednimi kluczami i otwarcia odpowiedniej historii. Nie ma gwarancji usunięcia kopii offline. Serwer widzi metadane, w tym pseudonimy i role.
+- Lokalna pamięć korzysta z zaszyfrowanych plików i Android Keystore. Załączniki mają limit 8 MB i roboczy okres przechowywania 30 dni. Kopie serwerowe przechowywane są w PostgreSQL. Docelowe przeniesienie do Storage i pomiar limitów Free pozostają otwarte. Wyszukiwanie obejmuje załadowany wycinek rozmowy, maksymalnie 500 ostatnich wiadomości.
+- Dostępne są wiadomości tekstowe, załączniki, nagrania i reakcje. Nie ma pełnej zgodności z funkcjami Signala, w szczególności katalogu naklejek, rozmów audio i wideo oraz prywatnych wątków. Przypomnienia cykliczne i kolory ról mają ograniczone możliwości konfiguracji. Synchronizacja korzysta z odpytywania. Dostęp do plików spoza bufora i historia zależą od sieci.

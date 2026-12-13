@@ -95,7 +95,14 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     private val io = Sync.lock
     var pendingCount by mutableIntStateOf(0)
     var rejected by mutableIntStateOf(0)
-    private fun counts() {pendingCount=repo.queued;rejected=repo.rejected}
+    var revoked by mutableStateOf(false)
+    private fun counts() {
+        pendingCount=repo.queued;rejected=repo.rejected
+        if(repo.revoked && !revoked) {
+            revoked=true; groups=JSONObject(); active="";detail=""
+            viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }
+        }
+    }
     fun dismissConflict()=task {repo.acknowledge();counts()}
     suspend fun <T> channel(h:String,block:Channel.()->T):T = io.withLock {
         try {withContext(Dispatchers.IO) { repo.channel(h).block() }} finally { counts() }
@@ -103,11 +110,20 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var offline by mutableStateOf(false)
     private var nextRestore=0L
     private var nextAlertSync=0L
+    private var nextDeviceCheck=0L
     suspend fun pollLocal() {
-        if(busy || state?.linked!=true || (!relay && pendingCount==0 && !offline) || !home || editing) return
+        if(busy || state?.linked!=true || revoked) return
+        val deviceCheck=android.os.SystemClock.elapsedRealtime()>=nextDeviceCheck
+        if(!deviceCheck && ((!relay && pendingCount==0 && !offline) || !home || editing)) return
         try {
             io.withLock {
-                val fresh = withContext(Dispatchers.IO) { repo.holds("list",JSONObject()) }
+                val fresh = withContext(Dispatchers.IO) {
+                    if(deviceCheck) {
+                        nextDeviceCheck=android.os.SystemClock.elapsedRealtime()+30000
+                        repo.sync()
+                    }
+                    repo.holds("list",JSONObject())
+                }
                 counts()
                 if (!busy) {
                     groups = fresh
@@ -131,7 +147,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 }
             }
         } catch(e:CancellationException) { throw e }
-        catch(_:Exception) { offline=true }
+        catch(_:Exception) { counts();offline=true }
     }
     fun back() {
         error=false; notice=""
@@ -146,7 +162,9 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var incoming by mutableStateOf("")
     var lastInvite by mutableStateOf("")
     fun link(intent:android.content.Intent) {
-        intent.getStringExtra("hold")?.let { active=it;detail="quest";home=true }
+        intent.getStringExtra("hold")?.takeIf{it.matches(Regex("[0-9a-f-]{36}"))}?.let {
+            active=it;detail=if(intent.getBooleanExtra("chat",false))"chat" else "quest";home=true
+        }
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
             incoming=uri.toString()
@@ -201,7 +219,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             } catch(e:CancellationException) { throw e }
             catch(e:java.io.IOException) {offline=true;error=state?.linked!=true}
             catch(e:Exception) { error = true; notice=e.message.orEmpty() }
-            finally { busy = false }
+            finally { if(::repo.isInitialized) counts(); busy = false }
         }
     }
     fun save(name:String, avatar:String) = task {
@@ -276,6 +294,11 @@ fun QuestHold(vm:AccountModel) {
             BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
             Column(Modifier.safeDrawingPadding().imePadding()) {
+                if(vm.revoked){
+                    Text(t("To urządzenie zostało odłączone. Aby połączyć je ponownie, wyczyść dane aplikacji i zeskanuj nowy kod QR.",
+                        "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
+                    return@Column
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                     if(showBack) IconButton(onClick=vm::back) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack,t("Wstecz","Back"))
