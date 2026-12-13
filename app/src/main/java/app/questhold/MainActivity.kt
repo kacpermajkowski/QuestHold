@@ -93,17 +93,22 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var active by mutableStateOf("")
     var detail by mutableStateOf("")
     private val io = Sync.lock
+    var pendingCount by mutableIntStateOf(0)
+    var rejected by mutableIntStateOf(0)
+    private fun counts() {pendingCount=repo.queued;rejected=repo.rejected}
+    fun dismissConflict()=task {repo.acknowledge();counts()}
     suspend fun <T> channel(h:String,block:Channel.()->T):T = io.withLock {
-        withContext(Dispatchers.IO) { repo.channel(h).block() }
+        try {withContext(Dispatchers.IO) { repo.channel(h).block() }} finally { counts() }
     }
     var offline by mutableStateOf(false)
     private var nextRestore=0L
     private var nextAlertSync=0L
     suspend fun pollLocal() {
-        if(busy || state?.linked!=true || !relay || !home || editing) return
+        if(busy || state?.linked!=true || (!relay && pendingCount==0 && !offline) || !home || editing) return
         try {
             io.withLock {
                 val fresh = withContext(Dispatchers.IO) { repo.holds("list",JSONObject()) }
+                counts()
                 if (!busy) {
                     groups = fresh
                     if(android.os.SystemClock.elapsedRealtime()>nextAlertSync) {
@@ -172,6 +177,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun load() = task {
         getApplication<Application>().cacheDir.resolve("open").listFiles()?.filter {it.isFile}?.forEach {it.delete()}
         repo = Sync.repository(getApplication())
+        counts()
         groups = repo.cachedHolds()
         state = repo.snapshot()
         if (repo.pending()) repo.finishPairing()
@@ -192,6 +198,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 io.withLock { withContext(Dispatchers.IO) { block() } }
                 state = repo.snapshot()
             } catch(e:CancellationException) { throw e }
+            catch(e:java.io.IOException) {offline=true;error=state?.linked!=true}
             catch(e:Exception) { error = true; notice=e.message.orEmpty() }
             finally { busy = false }
         }
@@ -288,6 +295,10 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else HorizontalDivider(thickness=2.dp,color=colors.surfaceVariant)
                 if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
+                if(vm.pendingCount>0) Text(t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount,Modifier.padding(horizontal=14.dp),fontSize=13.sp)
+                if(vm.rejected>0) TextButton(onClick=vm::dismissConflict){
+                    Text(t("Odrzucone zmiany po synchronizacji: ","Changes rejected during sync: ")+vm.rejected+" · OK",color=colors.error)
+                }
                 if(ready && vm.home && vm.online && vm.active.isNotBlank() &&
                     vm.detail in listOf("","roles","invites","members","settings","chat","quest","reward","penalty")) HoldTabs(vm,pl)
                 if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {

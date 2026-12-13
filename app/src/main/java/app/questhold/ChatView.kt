@@ -38,6 +38,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
     var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty()) }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
+    var events by remember { mutableStateOf(emptyList<Entry>()) }
+    var typing by remember { mutableStateOf("") }
+    var lastTyped by remember { mutableLongStateOf(0L) }
     var limit by remember { mutableIntStateOf(60) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -93,7 +96,17 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                 val previous=letters
                 val access=opened
                 try {
-                    letters=vm.channel(h){ inbox(previous,limit,access,visible) }
+                    val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700 && draft.isNotBlank() && valid
+                    val priorEvents=events
+                    val result=vm.channel(h){
+                        val mail=inbox(previous,limit,access,visible)
+                        if(recent && can("send"))runCatching {rpc("sync","typing",JSONObject().put("role",target.ifBlank{null}))}
+                        val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
+                        Triple(mail,entries(priorEvents),names)
+                    }
+                    letters=result.first
+                    events=result.second
+                    typing=result.third
                     loading=false
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception){loading=false;error=t("Brak synchronizacji czatu","Chat unavailable")}
@@ -119,7 +132,25 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
         if(search) OutlinedTextField(query,{query=it},full,singleLine=true,placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
         if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
         if(loading) LinearProgressIndicator(full)
-        val shown=letters.filter {query.isBlank() || it.text.contains(query,true)}
+        val system=events.filter{it.clear!=null && (it.kind=="quest" || it.kind=="penalty")}.flatMap { e->
+            val role=if(e.row.value("visibility")=="role")e.row.value("audience") else ""
+            fun event(tag:String,time:String,description:String):Letter {
+                val raw=JSONObject().put("id",e.id+tag).put("sent",time).put("name","QuestHold")
+                    .put("system",true).put("role",role).put("access",true)
+                return Letter(raw,JSONObject().put("text",description+" · "+e.title),null)
+            }
+            buildList {
+                add(event("new",e.row.value("created"),if(e.kind=="quest")t("Dodano zadanie","Quest created") else t("Nałożono karę","Penalty given")))
+                if(e.kind=="quest" && e.closed) add(event("end",e.row.value("changed"),when(e.state){
+                    "done"->t("Wykonano","Completed");"late"->t("Wykonano po terminie","Completed late")
+                    "failed"->t("Porażka","Failed");else->t("Anulowano","Cancelled")
+                }))
+                if(e.kind=="quest" && e.row.optBoolean("overdue") && e.cfg.optBoolean("reward"))
+                    add(event("lost",e.row.value("deadline"),t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
+            }
+        }
+        val shown=(letters+system).filter {query.isBlank() || (it.text.contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
+            .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
         val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null}
         if(pin!=null) Text("📌 "+pin.text,full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
             maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=13.sp)
@@ -130,6 +161,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                 items(shown,key={it.id}) { m ->
                     val own=m.author==me
                     val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
+                    if(m.raw.optBoolean("system") && unlocked) {
+                        Text(m.text,Modifier.fillMaxWidth().padding(6.dp),color=colors.onSurfaceVariant,fontSize=13.sp,lineHeight=17.sp,
+                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        return@items
+                    }
                     var taps by remember { mutableIntStateOf(0) }
                     var last by remember { mutableLongStateOf(0L) }
                     Row(full,horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
@@ -174,11 +210,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
             Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             IconButton(onClick={edit="";reply="";draft=""}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
         }
+        if(typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),fontSize=12.sp)
         file?.let {f->TextButton(onClick={file=null}){Text("📎 "+f.value("name")+" ×")}}
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
             if(can("attach") && edit.isBlank()) AddFile(vm,h,pl,voice=true){file=it}
-            OutlinedTextField(draft,{if(it.length<=4000) draft=it},Modifier.weight(1f),maxLines=4,enabled=!working,
+            OutlinedTextField(draft,{if(it.length<=4000) {draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},Modifier.weight(1f),maxLines=4,enabled=!working,
                 shape=RoundedCornerShape(24.dp),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
             IconButton(enabled=valid && (draft.isNotBlank() || file!=null) && !working,onClick={
                 val body=draft.trim();val parent=reply;val change=edit

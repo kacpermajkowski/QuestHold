@@ -1,0 +1,65 @@
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+const db = new PGlite()
+const [a,b,c] = Array.from({length:3}, () => randomUUID())
+await db.exec(`create role anon; create role authenticated;
+create schema auth; create table auth.users(id uuid primary key);
+create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
+insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
+await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612130007_sync.sql','utf8'))
+await db.exec('set role authenticated')
+async function run(user,op,args={}) {
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_device($1,$2) as r',[op,JSON.stringify(args)])).rows[0].r
+}
+const hold = async (user,op,args={})=>{
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_hold($1,$2) as r',[op,JSON.stringify({nick:user[0],...args})])).rows[0].r
+}
+for(const id of [a,b,c]) await run(id,'register',{key:id,label:'A'})
+const {selected:h}=await hold(a,'create',{title:'Alpha'})
+
+const chat=async (user,op,args={})=>{
+  await db.query("select set_config('qh.user',$1,false)",[user])
+  return (await db.query('select public.qh_chat($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
+}
+for(const device of [a,b,c]) await chat(device,'publish',{bundle:JSON.stringify({device,identity:device})})
+await assert.rejects(chat(b,'list'))
+const {code}=await hold(a,'invite',{h,uses:-1,review:false})
+const person=(await hold(b,'join',{code})).me
+await hold(c,'join',{code})
+
+const game=async (user,op,args={})=>{
+ await db.query("select set_config('qh.user',$1,false)",[user])
+ return (await db.query('select public.qh_game($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
+}
+const list=async (who=a)=>(await game(who,'list')).entries
+const create=async (config={},opts={})=>{
+ const id=randomUUID()
+ await game(a,'new',{kind:'quest',visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
+ return id
+}
+const id=await create({reward:true})
+
+const sync=async(user,op,args={})=>{
+ await db.query("select set_config('qh.user',$1,false)",[user])
+ return (await db.query('select public.qh_sync($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
+}
+const job={job:randomUUID(),kind:'game',command:'take',data:{h,id}}
+await sync(b,'commit',job)
+assert.equal((await sync(b,'commit',job)).replayed,true)
+assert.equal((await list())[0].volunteers.length,1)
+await sync(a,'typing')
+assert.equal((await sync(b,'presence')).names.length,1)
+const done={...job,command:'complete',job:randomUUID()}
+await sync(c,'commit',done)
+await assert.rejects(sync(b,'commit',done))
+assert.equal((await list()).filter(x=>x.kind==='reward').length,1)
+console.log('PASS replay, presence, offline race')
+await db.close()

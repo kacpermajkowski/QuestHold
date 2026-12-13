@@ -13,6 +13,8 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import java.net.HttpURLConnection
+import java.io.IOException
+import org.json.JSONArray
 
 class Vault(context: Context, name:String="device") {
     private val file = AtomicFile(context.noBackupFilesDir.resolve("$name.bin"))
@@ -95,6 +97,7 @@ class DeviceRepository(private val vault: Vault) {
             if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
             conn.doOutput = true
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            if(conn.responseCode>=500 || conn.responseCode==429) throw IOException("Temporary failure")
             if(conn.responseCode !in 200..299) {
                 val message = conn.errorStream?.bufferedReader()?.use { it.readText() }
                 throw IllegalStateException(runCatching { JSONObject(message ?: "{}").optString("message") }.getOrDefault(""))
@@ -132,7 +135,7 @@ class DeviceRepository(private val vault: Vault) {
             JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
-    private var published=false
+    private var published=local.optBoolean("published")
     private val chat by lazy {
         val keys=local.optJSONObject("signal") ?: Transfer(id,identity).snapshot().also {local.put("signal",it);save()}
         ChatCrypto(id,identity,keys)
@@ -145,6 +148,8 @@ class DeviceRepository(private val vault: Vault) {
         if(!published && local.has("owner")) {
             call("chat","publish",JSONObject().put("bundle",chat.bundle))
             published=true
+            local.put("published",true)
+            save()
         }
     }
     fun registerPush(token:String) {
@@ -153,16 +158,71 @@ class DeviceRepository(private val vault: Vault) {
     }
     fun channel(h:String):Channel {
         publish()
-        return Channel(h,chat,local.getString("owner")) { name,op,args->call(name,op,args.put("h",h)) }
+        return Channel(h,chat,local.getString("owner")) { name,op,args->offlineCall(h,name,op,args.put("h",h)) }
+    }
+    val queued get()=local.optJSONArray("pendingOps")?.length() ?: 0
+    val rejected get()=local.optInt("rejected")
+    fun acknowledge(){local.remove("rejected");save()}
+    private fun enqueue(item:JSONObject) {
+        val queue=local.optJSONArray("pendingOps") ?: JSONArray()
+        local.put("pendingOps",queue.put(item))
+        save()
+    }
+    private fun flush() {
+        val queue=local.optJSONArray("pendingOps") ?: return
+        while(queue.length()>0) {
+            try { call("sync","commit",queue.getJSONObject(0)) }
+            catch(e:IllegalStateException) {local.put("rejected",rejected+1)}
+            queue.remove(0)
+            save()
+        }
+    }
+    private fun offlineCall(h:String,name:String,op:String,args:JSONObject):JSONObject {
+        val cacheKey="cached:$h:$name"
+        val write=(name=="game" && op !in listOf("list","share")) ||
+            (name=="chat" && op in setOf("send","edit","delete","pin","react"))
+        if(write) {
+            val item=JSONObject().put("job",UUID.randomUUID().toString()).put("kind",name).put("h",h).put("command",op).put("data",args)
+            try {
+                flush()
+                return call("sync","commit",item)
+            } catch(_:IOException) {
+                enqueue(item)
+                return JSONObject().put("queued",true)
+            }
+        }
+        val list=op=="list" && (name=="chat" || name=="game")
+        try {
+            val data=call(name,op,args)
+            if(list && !(name=="chat" && args.optInt("limit")==1 && local.has(cacheKey))) {
+                if(local.optJSONObject(cacheKey)?.toString()!=data.toString()) {local.put(cacheKey,data);save()}
+            }
+            return data
+        } catch(e:IOException) {
+            if(list) return local.optJSONObject(cacheKey) ?: throw e
+            if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
+            throw e
+        }
     }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     fun holds(op:String,args:JSONObject):JSONObject {
         if(!local.has("owner")) sync()
         publish()
         authenticate()
+        flush()
         val response = post("/rest/v1/rpc/qh_hold",JSONObject().put("op",op)
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
         val previous=cachedHolds()
+        val permitted=response.rows("holds").map{it.value("id")}.toSet()
+        previous.rows("holds").forEach { old->
+            val h=old.value("id")
+            val updated=response.rows("holds").find{it.value("id")==h}
+            if(h !in permitted || old.optJSONArray("roles").toString()!=updated?.optJSONArray("roles").toString() ||
+                old.optJSONArray("members").toString()!=updated?.optJSONArray("members").toString() || old.value("keeper")!=updated?.value("keeper")) {
+                local.remove("cached:$h:chat")
+                local.remove("cached:$h:game")
+            }
+        }
         if(op=="list" && previous.toString()==response.toString()) return previous
         local.put("holds",response)
         save()
