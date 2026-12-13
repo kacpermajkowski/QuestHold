@@ -184,7 +184,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun call(name:String,op:String,args:JSONObject):JSONObject {
         authenticate()
-        return post("/rest/v1/rpc/qh_"+name,JSONObject().put("op",op).put("args",args),local.getString("access"))
+        val path=if(name=="blob" && !relay) "/functions/v1/media" else "/rest/v1/rpc/qh_"+name
+        return post(path,JSONObject().put("op",op).put("args",args),local.getString("access"))
     }
     fun publish() {
         if(!published && local.has("owner")) {

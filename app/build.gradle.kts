@@ -19,8 +19,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.6.3"
+        versionCode = 12
+        versionName = "0.6.4"
         for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY","FIREBASE_APP_ID","FIREBASE_PROJECT_ID","FIREBASE_SENDER_ID","FIREBASE_API_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }

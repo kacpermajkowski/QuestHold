@@ -288,6 +288,22 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                         }
                     }
                     if(!quest && more) {
+                        if(e.state=="running" || e.state=="review") {
+                            val until=OffsetDateTime.parse(data.getString("finish")).toEpochSecond()
+                            var left by remember(until){mutableLongStateOf((until-Instant.now().epochSecond).coerceAtLeast(0))}
+                            LaunchedEffect(until) {
+                                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                                    while(isActive) {
+                                        left=(until-Instant.now().epochSecond).coerceAtLeast(0)
+                                        if(left==0L)break
+                                        delay(1000)
+                                    }
+                                }
+                            }
+                            val days=if(left>=86400) (left/86400).toString()+" d " else ""
+                            Text(t("Pozostało ","Remaining ")+days+"%02d:%02d:%02d".format(left/3600%24,left/60%60,left%60),
+                                fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                        }
                         if(data.optBoolean("requested") && !e.closed) Text(t("Prośba o realizację","Redemption requested"),color=MaterialTheme.colorScheme.primary)
                         if(e.cfg.optInt("minutes")>0 && !reward) Text(e.cfg.optInt("minutes").toString()+" min",fontSize=13.sp)
                         if(!e.closed) {

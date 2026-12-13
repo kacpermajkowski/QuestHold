@@ -1,6 +1,6 @@
-# QuestHold 0.6.3 · Wersja testowa
+# QuestHold 0.6.4 · Wersja testowa
 
-**Stan dystrybucji.** Ostatnią wersją na A i B pozostaje 0.6.1. Skrypt startowy domyślnie utrzymuje tę wersję. Checkpointy 0.6.2 i 0.6.3 są przechowywane lokalnie bez instalowania.
+**Stan dystrybucji.** Ostatnią wersją na A i B pozostaje 0.6.1. Skrypt startowy domyślnie utrzymuje tę wersję. Checkpointy od 0.6.2 do 0.6.4 są przechowywane lokalnie bez instalowania.
 
 ## Test na komputerze
 
@@ -15,7 +15,7 @@ Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.
 
 Debug na emulatorze bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Po pobraniu danych aplikacja buforuje listy i kolejkuje dostępne operacje czatu oraz zadań, nagród i kar. Zarządzanie holdem, parowanie i wysłanie nowego pliku wymagają sieci. W razie konfliktu serwer przyjmuje pierwszą poprawną operację. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
 
-Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.6.3` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
+Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.6.4` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
 
 Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](LICENSE). Kierunek dalszych prac opisują [plan](PLAN.md) i [uprawnienia](UPRAWNIENIA.md).
 
@@ -62,6 +62,7 @@ node tests/game.mjs
 node tests/blobs.mjs
 node tests/alerts.mjs
 node tests/sync.mjs
+node tests/storage.mjs
 ```
 
 Przy działającym lokalnym serwerze na porcie 17841 uruchom także `.\gradlew.bat -PlocalIntegration=1 :app:testDebugUnitTest`. Scenariusze integracyjne używają jednorazowych tożsamości testowych i sprzątają utworzone holdy. Sprawdzają szyfrowanie i działanie klienta JVM. Android Keystore wymaga odrębnego testu na Androidzie.
@@ -78,11 +79,13 @@ Przy działającym lokalnym serwerze na porcie 17841 uruchom także `.\gradlew.b
 
 Zarejestruj aplikację `app.questhold` w Firebase. Budowa z obsługą push wymaga czterech dodatkowych właściwości w local.properties. Są to FIREBASE_APP_ID, FIREBASE_PROJECT_ID, FIREBASE_SENDER_ID i FIREBASE_API_KEY. Nie umieszczaj kluczy serwerowych w APK.
 
+Aby udostępnić pliki, w projekcie Supabase z aktywnym Storage wdróż [funkcję media](supabase/functions/media/index.ts). Ostatnia migracja tworzy prywatny bucket questhold-private. Brak wdrożenia funkcji uniemożliwi przesyłanie załączników w trybie chmurowym.
+
 W Supabase funkcja [deliver](supabase/functions/deliver/index.ts) używa sekretów FCM_SERVICE_ACCOUNT (JSON z kontem usługi) i QUESTHOLD_CRON_SECRET. Po wdrożeniu wywołuj ją przez Supabase Cron metodą POST z autoryzacją projektu i nagłówkiem x-questhold-cron zawierającym sekret. Rozsądny początek to raz na minutę. Wysyłany jest sygnał synchronizacji bez treści. Bez harmonogramu terminy rozliczane są przy odczycie bądź zmianie danych. Emulatory AOSP korzystają z lokalnego serwera i nie testują FCM.
 
 ## Ograniczenia
 
 - To wersja debug. Nie przeprowadzono audytu bezpieczeństwa ani wdrożenia Supabase lub Firebase. Nie używaj poufnych danych. Do publicznego wydania potrzebne są osobne podpisy, weryfikacja numerem telefonu i testy na fizycznych urządzeniach.
 - Treść każdej wersji wiadomości otrzymuje osobny klucz AES-GCM. Urządzenia dostają klucze w kopertach libsignal. Nie ma trwałych par sesji Double Ratchet ani wspólnego stałego klucza roli. Historia dla nowych członków wymaga dostępności uprawnionego urządzenia z poprzednimi kluczami i otwarcia odpowiedniej historii. Nie ma gwarancji usunięcia kopii offline. Serwer widzi metadane, w tym pseudonimy i role.
-- Lokalna pamięć korzysta z zaszyfrowanych plików i Android Keystore. Załączniki mają limit 8 MB i roboczy okres przechowywania 30 dni. Kopie serwerowe przechowywane są w PostgreSQL. Docelowe przeniesienie do Storage i pomiar limitów Free pozostają otwarte. Wyszukiwanie obejmuje załadowany wycinek rozmowy, maksymalnie 500 ostatnich wiadomości.
+- Lokalna pamięć korzysta z zaszyfrowanych plików i Android Keystore. Załączniki mają limit 8 MB i roboczy okres przechowywania 30 dni. Tryb lokalny przechowuje zaszyfrowane kopie w PGlite. Wariant chmurowy używa prywatnego Supabase Storage. Wymaga jeszcze testu na rzeczywistym projekcie i pomiaru limitów Free. Automatyczne sprzątanie jest częścią harmonogramu funkcji deliver. Wyszukiwanie obejmuje załadowany wycinek rozmowy, maksymalnie 500 ostatnich wiadomości.
 - Dostępne są wiadomości tekstowe, załączniki, nagrania i reakcje. Nie ma pełnej zgodności z funkcjami Signala, w szczególności katalogu naklejek, rozmów audio i wideo oraz prywatnych wątków. Przypomnienia cykliczne i kolory ról mają ograniczone możliwości konfiguracji. Synchronizacja korzysta z odpytywania. Dostęp do plików spoza bufora i historia zależą od sieci.

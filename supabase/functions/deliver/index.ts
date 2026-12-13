@@ -21,6 +21,18 @@ Deno.serve(async request => {
   if (request.method!=="POST" || request.headers.get("x-questhold-cron")!==env("QUESTHOLD_CRON_SECRET"))
     return new Response(null,{status:403})
   const batch=await dispatch([])
+  const service=env("SUPABASE_SERVICE_ROLE_KEY")
+  const headers={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"}
+  const expiry=await fetch(env("SUPABASE_URL")+"/rest/v1/rpc/qh_expired_objects",{method:"POST",headers,body:"{}"})
+  if(!expiry.ok) throw new Error("Cannot list expired objects")
+  const prefixes=await expiry.json()
+  if(prefixes.length) {
+    const cleanup=await fetch(env("SUPABASE_URL")+"/storage/v1/object/questhold-private",{
+      method:"DELETE",headers,body:JSON.stringify({prefixes})
+    })
+    if(!cleanup.ok) throw new Error("Cannot remove expired objects")
+    await cleanup.body?.cancel()
+  }
   if (!batch.length) return Response.json({sent:0})
   const account=JSON.parse(env("FCM_SERVICE_ACCOUNT"))
   const endpoint="https://oauth2.googleapis.com/token"

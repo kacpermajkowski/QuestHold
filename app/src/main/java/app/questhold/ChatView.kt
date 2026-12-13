@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -230,7 +231,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean) {
                 act({send(target,body,parent,change,attachment)}) {
                     draft="";file=null;reply="";edit="";query="";search=false;scope.launch{list.scrollToItem(0)}
                 }
-            }) {Icon(Icons.Default.Send,t("Wyślij","Send"))}
+            }) {Icon(Icons.AutoMirrored.Filled.Send,t("Wyślij","Send"))}
         }
     }
     if(current!=null) {
