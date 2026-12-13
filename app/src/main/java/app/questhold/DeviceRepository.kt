@@ -16,7 +16,11 @@ import java.net.HttpURLConnection
 import java.io.IOException
 import org.json.JSONArray
 
-class Vault(context: Context, name:String="device") {
+interface StateStore {
+    fun read():JSONObject
+    fun save(state:JSONObject)
+}
+class Vault(context: Context, name:String="device"):StateStore {
     private val file = AtomicFile(context.noBackupFilesDir.resolve("$name.bin"))
     private val alias = "questhold.$name.v1"
     private val key by lazy {
@@ -27,9 +31,9 @@ class Vault(context: Context, name:String="device") {
             generateKey()
         }
     }
-    fun read(): JSONObject = if (!file.baseFile.exists()) JSONObject() else
+    override fun read(): JSONObject = if (!file.baseFile.exists()) JSONObject() else
         JSONObject(String(Box.open(key,file.readFully(),alias),Charsets.UTF_8))
-    fun save(state: JSONObject) {
+    override fun save(state: JSONObject) {
         val data = Box.seal(key,state.toString().toByteArray(),alias)
         val out = file.startWrite()
         try {
@@ -48,9 +52,10 @@ data class Snapshot(val name:String, val avatar:String, val lang:String, val the
 data class Invitation(val qr:String,val label:String = "") {
     val code get() = fingerprint(qr).take(8).chunked(4).joinToString(" ")
 }
-class DeviceRepository(private val vault: Vault) {
+class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MODEL,
+    hardware:String=Build.HARDWARE, private val connected:()->Boolean={true}) {
     private val local = vault.read()
-    private val model = Build.MODEL.take(80).ifBlank { "Android" }
+    private val model = deviceName.take(80).ifBlank { "Android" }
     private val identity by lazy {
         if (local.has("identity")) IdentityKeyPair(local.bytes("identity"))
         else IdentityKeyPair.generate().also { local.put("identity",it.serialize().b64()); save() }
@@ -60,7 +65,7 @@ class DeviceRepository(private val vault: Vault) {
     private var waiting: Pair<Invitation,Transfer>? = null
     private var candidate: Pair<Invitation,String>? = null
     val relay = BuildConfig.DEBUG && BuildConfig.SUPABASE_URL.isBlank() &&
-        Build.HARDWARE in setOf("ranchu","goldfish")
+        hardware in setOf("ranchu","goldfish")
     val enabled = relay || (BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank())
     private val endpoint = if(relay) "http://127.0.0.1:17841" else BuildConfig.SUPABASE_URL.trimEnd('/')
 
@@ -80,11 +85,12 @@ class DeviceRepository(private val vault: Vault) {
     fun profile(name:String, avatar:String) {
         require(name.trim().length in 1..40)
         identity
-        local.put("name",name.trim()).put("avatar",avatar)
+        local.put("name",name.trim()).put("avatar",avatar).put("profileDirty",true)
         if (!local.has("profileKey")) local.put("profileKey",randomKey().b64())
         save()
     }
     private fun post(path:String, body:JSONObject, token:String? = null): JSONObject {
+        if(!connected()) throw IOException("Offline")
         val url = URL(endpoint + path)
         val conn = url.openConnection() as HttpURLConnection
         try {
@@ -133,6 +139,31 @@ class DeviceRepository(private val vault: Vault) {
         check(local.has("name"))
         update(if(local.has("owner")) rpc("list") else rpc("register",
             JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
+        syncProfile()
+    }
+    private var profileCheck=0L
+    private fun syncProfile() {
+        val revision=local.value("profileRev")
+        val args=JSONObject().put("rev",revision)
+        val op=when {
+            local.optBoolean("profileDirty") -> "put"
+            revision.isBlank() -> "init"
+            else -> "get"
+        }
+        val key=javax.crypto.spec.SecretKeySpec(local.bytes("profileKey"),"AES")
+        val binding="qh-profile-v1/"+local.getString("owner")
+        if(op!="get") {
+            val clear=JSONObject().put("name",local.getString("name")).put("avatar",local.optString("avatar"))
+            args.put("envelope",Box.seal(key,clear.toString().toByteArray(),binding).b64())
+        }
+        val response=call("profile",op,args)
+        if(!response.isNull("envelope")) {
+            val profile=JSONObject(String(Box.open(key,response.bytes("envelope"),binding),Charsets.UTF_8))
+            local.put("name",profile.getString("name")).put("avatar",profile.getString("avatar"))
+                .put("profileRev",response.getString("rev")).remove("profileDirty")
+            save()
+        }
+        profileCheck=System.currentTimeMillis()
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
     private var published=local.optBoolean("published")
@@ -210,15 +241,16 @@ class DeviceRepository(private val vault: Vault) {
         publish()
         authenticate()
         flush()
-        val response = post("/rest/v1/rpc/qh_hold",JSONObject().put("op",op)
+        if(local.optBoolean("profileDirty") || System.currentTimeMillis()-profileCheck>12000) syncProfile()
+        val response = post("/rest/v1/rpc/qh_board",JSONObject().put("op",op)
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
         val previous=cachedHolds()
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
         previous.rows("holds").forEach { old->
             val h=old.value("id")
             val updated=response.rows("holds").find{it.value("id")==h}
-            if(h !in permitted || old.optJSONArray("roles").toString()!=updated?.optJSONArray("roles").toString() ||
-                old.optJSONArray("members").toString()!=updated?.optJSONArray("members").toString() || old.value("keeper")!=updated?.value("keeper")) {
+            if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
+                old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 local.remove("cached:$h:chat")
                 local.remove("cached:$h:game")
             }

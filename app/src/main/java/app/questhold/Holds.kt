@@ -113,8 +113,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
         val scan=rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { value->code=value } }
         Heading(t("Dołącz do holdu","Join a hold"))
-        Field(t("Link lub kod","Link or code"),code){code=it}
-        val token=code.trim().substringAfterLast('/').replace("-","").replace(" ","").lowercase()
+        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4)
+        val token=InvitePhrase.decode(code)
         Button(onClick={vm.hold("join",JSONObject().put("code",token))},modifier=full,
             enabled=!vm.busy && token.matches(Regex("[a-f0-9]{32}"))) {Text(t("Dołącz","Join"))}
         OutlinedButton(onClick={scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))},modifier=full){
@@ -214,7 +214,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                 banned -> t("Zablokowany","Banned")
                                 person==g.str("keeper") -> "Keeper"
                                 else -> roles.filter {m.hasRole(it.str("id"))}.joinToString {it.str("title")}
-                            },fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if(actions.isNotEmpty()) Box {
@@ -265,6 +265,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val image=remember(code){BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,480,480)}
                 Image(image.asImageBitmap(),"QR",Modifier.size(148.dp).align(Alignment.CenterHorizontally))
                 androidx.compose.foundation.text.selection.SelectionContainer {Text(code.chunked(4).joinToString("-"))}
+                val phrase=remember(code){InvitePhrase.encode(code)}
+                Text(phrase,Modifier.clickable {clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",phrase))}.padding(vertical=6.dp),
+                    color=MaterialTheme.colorScheme.primary,fontSize=14.sp,lineHeight=19.sp)
                 }
                 Row {
                     TextButton(onClick={

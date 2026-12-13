@@ -111,6 +111,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 counts()
                 if (!busy) {
                     groups = fresh
+                    state = repo.snapshot()
                     if(android.os.SystemClock.elapsedRealtime()>nextAlertSync) {
                         nextAlertSync=android.os.SystemClock.elapsedRealtime()+15000
                         Sync.run(getApplication())
@@ -220,7 +221,15 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun approve(data:Invitation) = task { repo.grant(data); confirm = null; notice = "approved" }
     fun refresh() = task { repo.sync() }
     fun remove(device:Device) = task { repo.revoke(device.id) }
-    fun collect() = task { if(repo.collect()) qr = null else notice = "waiting" }
+    fun collect() = task {
+        if(repo.collect()) {
+            qr = null
+            state=repo.snapshot()
+            repo.sync()
+            groups=repo.holds("list",JSONObject())
+            Sync.start(getApplication())
+        } else notice = "waiting"
+    }
     fun avatar(uri:android.net.Uri) = task {
         val src = ImageDecoder.createSource(getApplication<Application>().contentResolver,uri)
         val image = ImageDecoder.decodeBitmap(src) { decoder,info,_ ->
