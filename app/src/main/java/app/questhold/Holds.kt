@@ -41,7 +41,7 @@ fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val hold=vm.groups.rows("holds").find { it.str("id")==vm.active } ?: return
     val rights=hold.getJSONObject("rights")
     fun can(vararg keys:String)=keys.any { rights.optInt(it,-1)>=0 }
-    val tabs=linkedMapOf("quest" to (if(pl)"Zadania" else "Quests"),"chat" to (if(pl)"Czat" else "Chat"),"" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
+    val tabs=linkedMapOf("quest" to (if(pl)"Zadania" else "Quests"),"chat" to (if(pl)"Czat" else "Chat"),"reward" to (if(pl)"Nagrody" else "Rewards"),"penalty" to (if(pl)"Kary" else "Penalties"),"" to (if(pl)"Osoby" else "People"),"roles" to (if(pl)"Role" else "Roles"))
     if(can("invite","manageInvites","cancelInvite")) tabs["invites"]=if(pl)"Zaproś" else "Invites"
     if(can("edit","limit")) tabs["settings"]=if(pl)"Opcje" else "Settings"
     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {

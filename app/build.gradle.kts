@@ -3,6 +3,12 @@ plugins {
     id("com.android.application") version "9.0.1"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
+tasks.withType<Test>().configureEach {
+    val integration = providers.gradleProperty("localIntegration").orElse("0").get()
+    inputs.property("localIntegration",integration)
+    environment("QH_INTEGRATION",integration)
+    if(integration=="1") outputs.upToDateWhen { false }
+}
 val config = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -13,8 +19,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
         for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }

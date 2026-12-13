@@ -227,9 +227,50 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                             Text(volunteers.mapNotNull{people[it]}.joinToString(),fontSize=12.sp)
                         }
                     }
+                    if(!quest && more) {
+                        if(data.optBoolean("requested") && !e.closed) Text(t("Prośba o realizację","Redemption requested"),color=MaterialTheme.colorScheme.primary)
+                        if(e.cfg.optInt("minutes")>0 && !reward) Text(e.cfg.optInt("minutes").toString()+" min",fontSize=13.sp)
+                        if(!e.closed) {
+                            val immediate=if(reward) self else byMe
+                            val requester=if(reward) byMe else self
+                            val allowed=!data.optBoolean("disputed") || g.optBoolean("retry")
+                            val review=e.state=="review"
+                            val active=e.state=="active"
+                            Row(full.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                if((active || review) && (immediate || (keeper && !self && !byMe) || (active && requester && allowed))) {
+                                    val label=when {
+                                        review -> t("Zatwierdź","Approve")
+                                        !immediate && requester -> t("Zgłoś wykonanie","Submit claim")
+                                        reward -> t("Zrealizuj","Redeem")
+                                        e.cfg.optInt("minutes")>0 -> t("Rozpocznij","Start")
+                                        else -> t("Wykonano","Executed")
+                                    }
+                                    Button(onClick={doIt("start")},enabled=!busy){Text(label)}
+                                }
+                                if(review && (immediate || keeper)) TextButton(onClick={doIt("contest")}){Text(t("Sprzeciw","Contest"))}
+                                if(active && reward && self && !data.optBoolean("requested"))
+                                    TextButton(onClick={doIt("request")}){Text(t("Poproś o realizację","Request redemption"))}
+                                if(!reward && (byMe || keeper)) {
+                                    if(e.state=="running") TextButton(onClick={doIt("finish")}) {Text(t("Zakończ","Finish"))}
+                                    TextButton(onClick={ask("cancel",t("Anuluj","Cancel"))}){Text(t("Anuluj","Cancel"))}
+                                }
+                            }
+                            if(review) Text(if(reward)t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
+                                else t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection."),fontSize=12.sp,lineHeight=16.sp)
+                            if(!reward && open && (byMe || keeper) && e.cfg.optInt("minutes")>0) {
+                                var shorter by remember { mutableStateOf("") }
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    OutlinedTextField(shorter,{shorter=it.filter(Char::isDigit).take(6)},Modifier.weight(1f),label={Text(t("Łącznie min","Total min"))})
+                                    TextButton(enabled=(shorter.toIntOrNull() ?: -1) in 0 until e.cfg.optInt("minutes"),
+                                        onClick={doIt("shorten",JSONObject().put("minutes",shorter.toInt()))}){Text(t("Skróć","Shorten"))}
+                                }
+                            }
+                        }
+                    }
                     if(open && more) {
                         val clear=e.clear!!
-                        if(clear.value("desc")!="") Text(clear.value("desc"))
+                        if(data.value("parent")!="") Text((if(reward)t("Za wykonanie: ","For completing: ") else t("Przekroczony termin: ","Deadline missed: "))+clear.value("title"))
+                        else if(clear.value("desc")!="") Text(clear.value("desc"))
                         if(quest) {
                             if(clear.value("reward")!="") Text("🎁 "+clear.value("reward"))
                             if(clear.value("penalty")!="") Text("⏳ "+clear.value("penalty"))
