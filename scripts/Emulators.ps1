@@ -1,4 +1,4 @@
-param([string]$Version = '0.7.0', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall)
+param([string]$Version = '0.7.1', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
@@ -8,8 +8,12 @@ $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 $emu = "$env:ANDROID_HOME\emulator\emulator.exe"
 $apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
 if (!$BootOnly -and !(Test-Path $apk)) { throw "Missing $apk" }
-if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\default\x86_64\system.img")) { throw "Missing Android 33 image" }
-if ([version]$Version -ge [version]'0.2.0') {
+$cloud = [version]$Version -ge [version]'0.7.1'
+$tag = if ($cloud) {'google_apis'} else {'default'}
+$display = if ($cloud) {'Google APIs'} else {'Default'}
+$ids = if ($cloud) {@('QuestHold_Cloud_A','QuestHold_Cloud_B')} else {@('QuestHold_A','QuestHold_B')}
+if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\$tag\x86_64\system.img")) { throw "Missing Android 33 image" }
+if (!$cloud -and [version]$Version -ge [version]'0.2.0') {
     $connection=Get-NetTCPConnection -LocalPort 17841 -State Listen -ErrorAction SilentlyContinue
     if (!$connection) {
         Copy-Item "$root\tests\relay.mjs" "$root\.tools\relay.mjs"
@@ -19,7 +23,7 @@ if ([version]$Version -ge [version]'0.2.0') {
 & $adb start-server
 $devices = (& $adb devices) -join "\n"
 foreach ($i in 0,1) {
-    $id = @('QuestHold_A','QuestHold_B')[$i]
+    $id = $ids[$i]
     $port = 5554 + 2*$i
     $dir = "$env:ANDROID_AVD_HOME\$id.avd"
     if ($devices -match "emulator-$port\s+offline") { continue }
@@ -48,9 +52,9 @@ hw.camera.back=virtualscene
 hw.camera.front=none
 hw.audioInput=no
 disk.dataPartition.size=3G
-image.sysdir.1=system-images\android-33\default\x86_64\
-tag.id=default
-tag.display=Default
+image.sysdir.1=system-images\android-33\$tag\x86_64\
+tag.id=$tag
+tag.display=$display
 showDeviceFrame=no
 skin.dynamic=yes
 skin.name=720x1440
@@ -76,11 +80,11 @@ foreach ($i in 0,1) {
             catch { $ready = $null }
         }
     } until ($ready -eq '1')
-    $expected = @('QuestHold_A','QuestHold_B')[$i]
+    $expected = $ids[$i]
     if ((& $adb -s $serial emu avd name) -notcontains $expected) { throw "Wrong AVD on $serial" }
     & $adb -s $serial shell input keyevent 82
     & $adb -s $serial shell svc power stayon true
-    if ([version]$Version -ge [version]'0.2.0') { & $adb -s $serial reverse tcp:17841 tcp:17841 }
+    if (!$cloud -and [version]$Version -ge [version]'0.2.0') { & $adb -s $serial reverse tcp:17841 tcp:17841 }
     # Reinstalling terminates the process restored by Quick Boot.
     $packageInfo = & $adb -s $serial shell dumpsys package app.questhold
     $installed = $packageInfo -match ('^\s*versionName=' + [regex]::Escape($Version) + '\s*$')

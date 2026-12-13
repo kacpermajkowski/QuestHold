@@ -20,13 +20,27 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.7.0"
+        versionCode = 14
+        versionName = "0.7.1"
+        if (!localRelay) {
+            val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
+                "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",
+                "gcm_defaultSenderId" to "FIREBASE_SENDER_ID")
+            for ((name, key) in resources) {
+                val value = config.getProperty(key, "")
+                require(value.isNotBlank()) { "Missing $key in local.properties. Use -PquestHoldLocal=true for local tests." }
+                resValue("string", name, value)
+            }
+            require(config.getProperty("SUPABASE_URL","").startsWith("https://") &&
+                config.getProperty("SUPABASE_PUBLISHABLE_KEY","").startsWith("sb_publishable_")) {
+                "Missing Supabase URL or publishable key"
+            }
+        }
         for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY","FIREBASE_APP_ID","FIREBASE_PROJECT_ID","FIREBASE_SENDER_ID","FIREBASE_API_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures { resValues = true; compose = true; buildConfig = true }
     packaging.jniLibs {
         excludes += "**/libsignal_jni_testing.so"
         useLegacyPackaging = true

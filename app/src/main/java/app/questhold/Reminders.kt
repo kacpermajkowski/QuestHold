@@ -41,7 +41,14 @@ object Sync {
         run(ctx)
     }
     fun register(c:Context,token:String) {
-        worker.launch {runCatching {lock.withLock{repository(c).registerPush(token)}}}
+        worker.launch {
+            runCatching {
+                lock.withLock {
+                    val repo=repository(c)
+                    if(repo.snapshot().linked && !repo.revoked && !repo.relay)repo.registerPush(token)
+                }
+            }
+        }
     }
     fun run(c:Context,done:()->Unit={}):Job=worker.launch {
         try {

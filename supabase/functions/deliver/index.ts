@@ -1,4 +1,4 @@
-// Invoke from Supabase Cron with a service JWT and the separate x-questhold-cron secret.
+// Invoke from Supabase Cron with the private x-questhold-cron secret from Vault.
 import { SignJWT, importPKCS8 } from "npm:jose@5.9.6"
 
 function env(key: string) {
@@ -18,7 +18,8 @@ async function dispatch(ack: Partial<Device>[]): Promise<Device[]> {
   return await response.json()
 }
 Deno.serve(async request => {
-  if (request.method!=="POST" || request.headers.get("x-questhold-cron")!==env("QUESTHOLD_CRON_SECRET"))
+  const secret=env("QUESTHOLD_CRON_SECRET")
+  if (request.method!=="POST" || secret.length<32 || request.headers.get("x-questhold-cron")!==secret)
     return new Response(null,{status:403})
   const batch=await dispatch([])
   const service=env("SUPABASE_SERVICE_ROLE_KEY")

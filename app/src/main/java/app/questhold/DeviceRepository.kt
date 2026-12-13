@@ -21,8 +21,11 @@ interface StateStore {
     fun save(state:JSONObject)
 }
 class Vault(context: Context, name:String="device"):StateStore {
-    private val file = AtomicFile(context.noBackupFilesDir.resolve("$name.bin"))
-    private val alias = "questhold.$name.v1"
+    // Keep emulator-only sessions and pending local operations isolated from cloud accounts.
+    private val scope = if(BuildConfig.SUPABASE_URL.isBlank()) name else
+        name+"-"+fingerprint(BuildConfig.SUPABASE_URL.trimEnd('/')).take(16)
+    private val file = AtomicFile(context.noBackupFilesDir.resolve("$scope.bin"))
+    private val alias = "questhold.$scope.v1"
     private val key by lazy {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {

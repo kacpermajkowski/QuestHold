@@ -1,21 +1,21 @@
-# QuestHold 0.7.0 · Wersja testowa
+# QuestHold 0.7.1 · Wersja testowa
 
-**Stan dystrybucji.** A i B używają lokalnego wariantu 0.7.0. Skrypt zachowuje dane i wznawia stan przez Quick Boot. Zamknij okna emulatorów normalnie i poczekaj na zapis przed kolejnym uruchomieniem. Opcja `-ColdBoot` pomija odczyt migawki, a `-Reinstall` wymusza ponowne zainstalowanie APK bez czyszczenia danych.
+**Stan dystrybucji.** A i B domyślnie uruchamiają wariant chmurowy 0.7.1. Skrypt zachowuje dane i wznawia stan przez Quick Boot. Zamknij okna emulatorów normalnie i poczekaj na zapis przed kolejnym uruchomieniem. Opcja `-ColdBoot` pomija odczyt migawki, a `-Reinstall` wymusza ponowne zainstalowanie APK bez czyszczenia danych.
 
 ## Test na komputerze
 
-Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.ps1`. Skrypt korzysta z lokalnego SDK i obrazu AOSP Android 13 w .tools, dwóch osobnych AVD QuestHold_A i QuestHold_B oraz Node i PGlite w .tools/node_modules. Nie czyści danych przy ponownym uruchomieniu. Porty ADB to 5554 i 5556.
+Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.ps1`. Skrypt używa dwóch emulatorów Android 13 Google APIs, QuestHold_Cloud_A i QuestHold_Cloud_B, na portach ADB 5554 i 5556. Lokalna para QuestHold_A i QuestHold_B zachowuje wcześniejsze profile i dane. Można ją uruchomić z parametrem `-Version 0.7.0` po zamknięciu pary chmurowej. Supabase przydziela chmurowym profilom nowe tożsamości.
 
 1. Utwórz dwa różne profile. „Mam już profil” łączy dwa urządzenia z jedną osobą i służy do innego testu.
 2. Na A wybierz „Nowy” i utwórz Hold. W sekcji Hold wybierz „Zaproś”, następnie „Utwórz jednorazowe z akceptacją” i „Kopiuj”. Wybierz „Inne”, żeby dostosować parametry.
 3. Na B wybierz „Dołącz” i wklej link lub kod. Możesz również zeskanować QR.
-4. Na A zaakceptuj wniosek bezpośrednio na liście holdów. Na lokalnym serwerze aktywny widok synchronizuje się co 3,5 sekundy. Możesz też odświeżyć go ręcznie.
+4. Na A zaakceptuj wniosek bezpośrednio na liście holdów. W chmurze urządzenia pobierają zmiany z Supabase. Firebase sygnalizuje synchronizację w tle. Możesz też odświeżyć go ręcznie.
 5. Na A wybierz „Role” przy nazwie holdu. Utwórz rolę, przypisz członka i ustaw uprawnienia. Znak ✓ daje uprawnienie, × je odbiera, a — pozostawia decyzję niższym rolom. Sprawdź efekt na B.
 6. Dotknij awatara w nagłówku, żeby przejść do profilu, języka, urządzeń i motywu.
 
 Debug na emulatorze z parametrem kompilacji `-PquestHoldLocal=true` lub bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Po pobraniu danych aplikacja buforuje listy i kolejkuje dostępne operacje czatu oraz zadań, nagród i kar. Zarządzanie holdem, parowanie i wysłanie nowego pliku wymagają sieci. W razie konfliktu serwer przyjmuje pierwszą poprawną operację. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
 
-Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.7.0` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
+Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.7.1` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
 
 Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](LICENSE). Kierunek dalszych prac opisują [plan](PLAN.md) i [uprawnienia](UPRAWNIENIA.md).
 
@@ -31,7 +31,7 @@ Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](L
 Wymagane są JDK 21, Android SDK Platform 35, Build Tools 36.0.0 i ustawione ANDROID_HOME lub sdk.dir. Na Windows uruchom z katalogu projektu:
 
 ```powershell
-.\gradlew.bat -PquestHoldLocal=true :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
 Pliki wynikowe znajdują się w app/build/outputs/apk/debug. Wersje testowe wymagają tego samego klucza debug do aktualizacji bez utraty danych.
@@ -81,11 +81,11 @@ Zarejestruj aplikację `app.questhold` w Firebase. Budowa z obsługą push wymag
 
 Aby udostępnić pliki, w projekcie Supabase z aktywnym Storage wdróż [funkcję media](supabase/functions/media/index.ts). Ostatnia migracja tworzy prywatny bucket questhold-private. Brak wdrożenia funkcji uniemożliwi przesyłanie załączników w trybie chmurowym.
 
-W Supabase funkcja [deliver](supabase/functions/deliver/index.ts) używa sekretów FCM_SERVICE_ACCOUNT (JSON z kontem usługi) i QUESTHOLD_CRON_SECRET. Po wdrożeniu wywołuj ją przez Supabase Cron metodą POST z autoryzacją projektu i nagłówkiem x-questhold-cron zawierającym sekret. Rozsądny początek to raz na minutę. Wysyłany jest sygnał synchronizacji bez treści. Bez harmonogramu terminy rozliczane są przy odczycie bądź zmianie danych. Emulatory AOSP korzystają z lokalnego serwera i nie testują FCM.
+W Supabase funkcja [deliver](supabase/functions/deliver/index.ts) używa sekretów FCM_SERVICE_ACCOUNT (JSON z kontem usługi) i QUESTHOLD_CRON_SECRET. Po wdrożeniu wywołuj ją przez Supabase Cron metodą POST z nagłówkiem x-questhold-cron zawierającym sekret. W aktualnym wdrożeniu zadanie `questhold-deliver` działa co minutę i pobiera sekret z Vault. Wysyłany jest sygnał synchronizacji bez treści. Bez harmonogramu terminy rozliczane są przy odczycie bądź zmianie danych. Do testu FCM używamy obrazu Google APIs.
 
 ## Ograniczenia
 
-- To wersja debug. Nie przeprowadzono audytu bezpieczeństwa ani wdrożenia Supabase lub Firebase. Nie używaj poufnych danych. Do publicznego wydania potrzebne są osobne podpisy, weryfikacja numerem telefonu i testy na fizycznych urządzeniach.
+- To wersja debug. Supabase i Firebase są skonfigurowane do testów. Audyt bezpieczeństwa pozostaje do wykonania. Nie używaj poufnych danych. Do publicznego wydania potrzebne są osobne podpisy, weryfikacja numerem telefonu i testy na fizycznych urządzeniach.
 - Treść każdej wersji wiadomości otrzymuje osobny klucz AES-GCM. Urządzenia dostają klucze w kopertach libsignal. Nie ma trwałych par sesji Double Ratchet ani wspólnego stałego klucza roli. Historia dla nowych członków wymaga dostępności uprawnionego urządzenia z poprzednimi kluczami i otwarcia odpowiedniej historii. Nie ma gwarancji usunięcia kopii offline. Serwer widzi metadane, w tym pseudonimy i role.
 - Lokalna pamięć korzysta z zaszyfrowanych plików i Android Keystore. Załączniki mają limit 8 MB i roboczy okres przechowywania 30 dni. Tryb lokalny przechowuje zaszyfrowane kopie w PGlite. Wariant chmurowy używa prywatnego Supabase Storage. Wymaga jeszcze testu na rzeczywistym projekcie i pomiaru limitów Free. Automatyczne sprzątanie jest częścią harmonogramu funkcji deliver. Wyszukiwanie obejmuje załadowany wycinek rozmowy, maksymalnie 500 ostatnich wiadomości.
 - Dostępne są wiadomości tekstowe, załączniki, nagrania i reakcje. Nie ma pełnej zgodności z funkcjami Signala, w szczególności katalogu naklejek, rozmów audio i wideo oraz prywatnych wątków. Przypomnienia cykliczne i kolory ról mają ograniczone możliwości konfiguracji. Synchronizacja korzysta z odpytywania. Dostęp do plików spoza bufora i historia zależą od sieci.
