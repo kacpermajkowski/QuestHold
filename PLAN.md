@@ -29,12 +29,12 @@ Natywny Android na telefony, Kotlin, Jetpack Compose i Material 3. Propozycja gr
 - Opcjonalny opis ma formę dymków tekstowych i multimedialnych z plikami, linkami i emoji. Zleceniodawca może edytować opis oraz pozostałe parametry aktywnego zadania. Zmiana widoczności wymaga zmiany kluczy.
 - „Podejmuję się” sygnalizuje zamiar. Wiele osób może go zadeklarować i wycofać. Wykonanie zgłasza przypisany wykonawca, a przy jego braku dowolna osoba z dostępem. Serwer przyjmuje pierwsze prawidłowe zgłoszenie, zamyka zadanie i rozlicza je raz. Keeper ma nadrzędne uprawnienia.
 - Bez terminu wykonanie daje nagrodę, jeśli ją ustawiono. Po terminie nagroda przepada. Kara wymaga terminu i wykonawcy. Po przekroczeniu terminu jest przyznawana raz, niezależnie od tego, czy zadanie pozostaje otwarte, czy automatycznie kończy się porażką. Edycja nie znosi naliczonej kary ani nie nalicza jej ponownie.
-- Zleceniodawca może anulować zadanie bez naliczania nagrody lub kary. Cztery wyniki archiwalne to wykonanie w terminie, wykonanie po terminie, porażka i anulowanie. Propozycja dla bezterminowych zadań to pierwszy wynik z etykietą „Wykonano”.
+- Tylko zleceniodawca może anulować zadanie bez naliczania nagrody lub kary. Cztery wyniki archiwalne to wykonanie w terminie, wykonanie po terminie, porażka i anulowanie. Propozycja dla bezterminowych zadań to pierwszy wynik z etykietą „Wykonano”.
 - Odnowienie według harmonogramu lub po zamknięciu poprzedniej instancji. Odstępy to 1–167 godzin, 1–30 dni, 1–53 tygodnie, 1–11 miesięcy lub co rok. Każda instancja ma osobne rozliczenie. Propozycja dla brakującego dnia to ostatni dzień miesiąca w strefie harmonogramu.
 
 ## Nagrody i kary
 
-Są opisowymi zobowiązaniami. Zawierają nazwę z obsługą emoji oraz strony. Kara zawiera też powód. Z zadania dziedziczą widoczność. Ręczne są domyślnie prywatne, z opcją roli lub całego holdu. Obie strony i Keeper mają dostęp.
+Są opisowymi zobowiązaniami. Nie można przyznać sobie nagrody ani kary, również przez zadanie otwarte lub wskazanie innego dawcy. Zawierają nazwę z obsługą emoji oraz strony. Kara zawiera też powód. Z zadania dziedziczą widoczność. Ręczne są domyślnie prywatne, z opcją roli lub całego holdu. Obie strony i Keeper mają dostęp.
 
 | Zdarzenie | Skutek |
 |---|---|
@@ -48,7 +48,7 @@ Są opisowymi zobowiązaniami. Zawierają nazwę z obsługą emoji oraz strony. 
 
 ## Czat, klucze i pliki
 
-- Jeden czat na hold. Odbiorcą jest hold albo jedna rola. Nadawca należy do roli lub rola pozwala na wiadomości spoza niej. Wybrany zakres pozostaje aktywny w danym holdzie. Po utracie prawa wysyłka jest blokowana do ponownego wyboru, bez automatycznego rozszerzenia widoczności.
+- Jeden czat na hold. Odbiorcą jest Default (cały hold, w tym Keeper) albo jedna dodatkowa rola. Nadawca należy do roli lub rola pozwala na wiadomości spoza niej. Wybrany zakres pozostaje aktywny w danym holdzie. Po utracie prawa wysyłka jest blokowana do ponownego wyboru, bez automatycznego rozszerzenia widoczności.
 - Poza zakresem widać fakt wysłania i wymaganą rolę. Potrójne stuknięcie Keepera odsłania tę rolę na bieżącą sesję. Propozycja końca sesji to opuszczenie czatu, zmiana holdu, blokada lub przejście aplikacji do tła. Samo odblokowanie roli nie oznacza odczytu całej historii.
 - Odczyt następuje po pokazaniu odszyfrowanej treści na ekranie. Ikona sygnalizuje odczyt przez Keepera. Stuknięcie pokazuje czytających, przytrzymanie otwiera pełne listy dostarczeń i odczytów. Dostarczenie oznacza odbiór przez co najmniej jedno urządzenie użytkownika, nie zapis na serwerze. Ukryty dymek nie liczy się jako odczyt. Potwierdzenia offline synchronizują się później.
 - Zakres podstawowy obejmuje odpowiedzi, reakcje, edycję, usuwanie, zdjęcia, filmy, pliki, głos, naklejki, GIF-y, wskaźnik pisania, odczyty, wyszukiwanie lokalne i przypinanie. Cytowanie nie może ujawnić treści szerszej grupie. Do późniejszego ustalenia pozostają znikające wiadomości, jednorazowe multimedia, połączenia i rozmowy prywatne.

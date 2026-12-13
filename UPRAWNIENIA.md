@@ -1,6 +1,6 @@
 # QuestHold · Uprawnienia do akceptacji
 
-„Tak” i „Nie” oznaczają początkowe ustawienia Default. Keeper może je zmieniać. Role dodatkowe startują z „Nie ustawiono”. Każde uprawnienie rozstrzyga pierwsze jawne Tak lub Nie od góry stosu. Default jest zawsze na dole i nie ma opcji „Nie ustawiono”. Keeper ma wyłącznie niezmienną rolę Keeper i pełne uprawnienia. Ról systemowych nie można przypisać, odebrać ani usunąć.
+„Tak” i „Nie” oznaczają początkowe ustawienia Default. Keeper może je zmieniać. Role dodatkowe startują z „Nie ustawiono”. Każde uprawnienie rozstrzyga pierwsze jawne Tak lub Nie od góry stosu. Default jest zawsze na dole i nie ma opcji „Nie ustawiono”. Keeper należy do Default. Niezmienna rola Keeper ma najwyższy priorytet i przyznaje wszystkie uprawnienia. Ról systemowych nie można przypisać, odebrać ani usunąć.
 
 ## Hold i role
 
@@ -18,7 +18,7 @@
 | Usuwanie niższych ról | Nie |
 | Zarządzanie członkostwem niższych ról | Nie |
 
-Proponowana granica delegacji to rola, która skutecznie przyznała dane uprawnienie. Zmiany tylko poniżej niej. Nie można modyfikować własnych przypisań, nadawać praw, których samemu się nie ma, ani obchodzić ograniczeń przez zmianę kolejności, wyjątki, zaproszenie czy usunięcie roli. Moderacja dotyczy tylko osób o niższej najwyższej roli. Tryb listy włącza wybrane osoby, tryb wyjątków obejmuje wszystkich poza wykluczonymi i Keeperem.
+Proponowana granica delegacji to rola, która skutecznie przyznała dane uprawnienie. Zmiany tylko poniżej niej. Nie można modyfikować własnych przypisań, nadawać praw, których samemu się nie ma, ani obchodzić ograniczeń przez zmianę kolejności, wyjątki, zaproszenie czy usunięcie roli. Moderacja dotyczy tylko osób o niższej najwyższej roli. Tryb listy włącza wybrane osoby, tryb wyjątków obejmuje wszystkich poza wykluczonymi.
 
 Tylko Keeper przekazuje własność, usuwa hold, zmienia Default i decyduje o ponowieniu zgłoszeń po sprzeciwie. Wyjście z holdu i zarządzanie własnymi urządzeniami nie zależą od ról.
 
@@ -56,7 +56,7 @@ Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga także prawa za
 | Usuwanie własnych zadań | Nie |
 | Usuwanie cudzych widocznych zadań | Nie |
 
-Archiwizacja wynika ze statusu końcowego. Własne zadanie na potrzeby archiwizacji oznacza zadanie utworzone przez daną osobę. Edycja i anulowanie należą do zleceniodawcy oraz Keepera. Edycja respektuje te same ograniczenia opcji co formularz tworzenia. Wykonanie zależy od przypisania i widoczności. Deklaracja zamiaru niczego nie rezerwuje.
+Archiwizacja wynika ze statusu końcowego. Własne zadanie na potrzeby archiwizacji oznacza zadanie utworzone przez daną osobę. Edycja należy do zleceniodawcy oraz Keepera. Tylko zleceniodawca może anulować zadanie. Zadanie dla siebie nie przyznaje nagrody ani kary. Edycja respektuje te same ograniczenia opcji co formularz tworzenia. Wykonanie zależy od przypisania i widoczności. Deklaracja zamiaru niczego nie rezerwuje.
 
 ## Nagrody i kary
 

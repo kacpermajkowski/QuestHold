@@ -12,6 +12,14 @@ await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'
 await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
+await db.exec('create role service_role')
+for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar']) {
+  await db.exec(readFileSync('supabase/migrations/'+migration+'.sql','utf8'))
+}
+const dates=await db.query(`select
+  qh_private.advance_date('2024-01-31 12:00Z','{"unit":"month","every":1}',2)='2024-03-31 12:00Z' as march,
+  qh_private.advance_date('2024-03-30 12:00Z','{"unit":"day","every":1,"zone":"Europe/Warsaw"}',1)='2024-03-31 11:00Z' as dst`)
+assert.deepEqual(dates.rows[0],{march:true,dst:true})
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -44,6 +52,37 @@ const create=async (config={},opts={})=>{
  await game(a,'new',{kind:'quest',visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
  return id
 }
+const board=await hold(a,'list')
+const owner=board.me
+const def=board.holds[0].roles.at(-1).id
+assert.ok(board.holds[0].members.find(m=>m.person===owner).roles.includes(def))
+await hold(a,'rules',{h,role:def,key:'sendRole',value:'no'})
+assert.ok((await hold(a,'list')).holds[0].rights.sendRole>0)
+const everyone={id:randomUUID(),role:def,body:'x'.repeat(64),signature:'s'.repeat(64),packets:{[a]:'a'.repeat(64)}}
+await chat(b,'send',everyone)
+assert.equal((await chat(a,'list')).defaultRole,def)
+const first=(await chat(a,'list')).items[0]
+await chat(a,'receipts',{states:{[first.id]:'read'},versions:{[first.id]:'older revision'}})
+assert.equal((await chat(a,'list')).items[0].receipts,null)
+await chat(a,'send',{...everyone,id:randomUUID(),role:null})
+const newest=(await chat(a,'list',{limit:1})).items[0]
+const older=await chat(a,'list',{limit:1,before:newest.sent,beforeId:newest.id})
+assert.equal(older.items[0].id,first.id)
+for(const kind of ['reward','penalty']) {
+  await assert.rejects(create({},{kind,recipient:owner}),/yourself/)
+  await assert.rejects(create({[kind]:true},{recipient:owner,deadline:'2030-01-01'}),/self-assigned/)
+}
+await assert.rejects(create({},{kind:'reward',giver:person,recipient:owner}),/yourself/)
+await assert.rejects(create({},{kind:'reward',giver:person,recipient:person}),/yourself/)
+const personal=await create({},{recipient:owner})
+await game(a,'take',{id:personal})
+await game(a,'complete',{id:personal})
+const open=await create({reward:true})
+await game(a,'complete',{id:open})
+assert.ok(!(await list()).some(x=>x.parent===open))
+const delegated=await create({},{giver:person})
+await assert.rejects(game(a,'cancel',{id:delegated}))
+await game(b,'cancel',{id:delegated})
 const id=await create({reward:true})
 await game(b,'take',{id})
 await game(c,'complete',{id})

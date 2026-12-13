@@ -215,7 +215,35 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         local.put("pendingOps",queue.put(item))
         save()
     }
+    private fun queueReceipts(h:String,args:JSONObject) {
+        val pending=local.optJSONObject("receipts") ?: JSONObject()
+        val batch=pending.optJSONObject(h) ?: JSONObject().put("h",h)
+            .put("states",JSONObject()).put("versions",JSONObject())
+        val states=batch.getJSONObject("states")
+        val versions=batch.getJSONObject("versions")
+        val before=batch.toString()
+        val incoming=args.getJSONObject("states")
+        incoming.keys().forEach { id ->
+            val signature=args.getJSONObject("versions").getString(id)
+            if(versions.value(id)!=signature || states.value(id)!="read") {
+                states.put(id,incoming.getString(id))
+                versions.put(id,signature)
+            }
+        }
+        if(batch.toString()!=before) {
+            local.put("receipts",pending.put(h,batch))
+            save()
+        }
+    }
     private fun flush() {
+        local.optJSONObject("receipts")?.let { pending ->
+            for(h in pending.keys().asSequence().toList()) {
+                try { call("chat","receipts",pending.getJSONObject(h)) }
+                catch(_:IllegalStateException) { /* Access was revoked or the Hold was removed. */ }
+                pending.remove(h)
+                save()
+            }
+        }
         val queue=local.optJSONArray("pendingOps") ?: return
         while(queue.length()>0) {
             try { call("sync","commit",queue.getJSONObject(0)) }
@@ -238,7 +266,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 return JSONObject().put("queued",true)
             }
         }
-        val list=op=="list" && (name=="chat" || name=="game")
+        val list=op=="list" && !args.has("before") && (name=="chat" || name=="game")
         try {
             val data=call(name,op,args)
             if(list && !(name=="chat" && args.optInt("limit")==1 && local.has(cacheKey))) {
@@ -247,6 +275,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             return data
         } catch(e:IOException) {
             if(list) return local.optJSONObject(cacheKey) ?: throw e
+            if(name=="chat" && op=="list" && args.has("before"))return JSONObject()
+            if(name=="chat" && op=="receipts" && args.has("versions"))queueReceipts(h,args)
             if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
             throw e
         }

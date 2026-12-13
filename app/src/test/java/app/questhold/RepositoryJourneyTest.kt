@@ -55,7 +55,7 @@ class RepositoryJourneyTest {
             assertEquals(0,resumed.queued)
             assertEquals(1,resumed.rejected)
             assertEquals("Pending message",a.inbox(emptyList(),60,emptySet(),emptySet()).single().text)
-            assertEquals(1,a.entries(emptyList()).count {it.kind=="reward"})
+            assertEquals(0,a.entries(emptyList()).count {it.kind=="reward"})
         } finally {owner.holds("delete",JSONObject().put("h",h))}
     }
     @Test fun pairAndRevoke(){

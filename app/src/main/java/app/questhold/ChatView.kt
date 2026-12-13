@@ -34,9 +34,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
     val roles=g.rows("roles")
     val mine=g.rows("members").find {it.value("person")==me}?.strings("roles").orEmpty()
-    val eligible=roles.filter {can("sendRole") && (keeper || it.optBoolean("outside") || it.value("id") in mine)}
-    fun label(id:String)=if(id.isEmpty())t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
-    var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty()) }
+    val defaultRole=roles.find { it.optInt("priority")==0 }?.value("id")
+    val eligible=roles.filter {it.optInt("priority")>0 && can("sendRole") && (keeper || it.optBoolean("outside") || it.value("id") in mine)}
+    fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Wszyscy · Default","Everyone · Default") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
+    var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
     var events by remember { mutableStateOf(emptyList<Entry>()) }
@@ -61,8 +62,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     val full=Modifier.fillMaxWidth()
     val current=letters.find {it.id==selected && it.payload!=null}
     val editing=letters.find {it.id==edit}
-    val target=editing?.role ?: audience
-    val valid=(target.isBlank() || eligible.any {it.value("id")==target}) && (edit.isEmpty() || editing?.payload!=null)
+    val target=editing?.raw?.value("role") ?: audience
+    val valid=(target.isBlank() || target==defaultRole || eligible.any {it.value("id")==target}) && (edit.isEmpty() || editing?.payload!=null)
     fun act(block:Channel.()->Unit,success:()->Unit={}) {
         if(working) return
         working=true
@@ -101,7 +102,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             while(isActive) {
                 val visible=list.layoutInfo.visibleItemsInfo.map {it.key.toString()}.toSet()
                 val previous=letters
-                val access=opened
+                val access=opened+listOfNotNull(defaultRole)
                 try {
                     val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700 && draft.isNotBlank() && valid
                     val priorEvents=events
@@ -127,7 +128,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
         if(loading) LinearProgressIndicator(full)
         val system=events.filter{it.clear!=null && (it.kind=="quest" || it.kind=="penalty")}.flatMap { e->
-            val role=if(e.row.value("visibility")=="role")e.row.value("audience") else ""
+            val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
             fun event(tag:String,time:String,description:String):Letter {
                 val raw=JSONObject().put("id",e.id+tag).put("sent",time).put("name","QuestHold")
                     .put("system",true).put("role",role).put("access",true)
@@ -139,6 +140,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     "done"->t("Wykonano","Completed");"late"->t("Wykonano po terminie","Completed late")
                     "failed"->t("Porażka","Failed");else->t("Anulowano","Cancelled")
                 }))
+                if(e.kind=="quest") {
+                    for(reminder in e.chatReminders(me,limit)) {
+                        add(event(reminder.id,reminder.time.toString(),reminder.text))
+                    }
+                }
                 if(e.kind=="quest" && e.row.optBoolean("overdue") && e.cfg.optBoolean("reward"))
                     add(event("lost",e.row.value("deadline"),t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
             }
@@ -195,7 +201,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                                     if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                                     if(parent!=null) Text("↳ "+parent.text,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
                                     m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
-                                    if(m.text!="") Text(m.text,fontSize=15.sp,lineHeight=21.sp)
+                                    if(m.text!="") Text(linkedText(m.text),fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
                                     val emojis=m.receipts.joinToString(""){it.value("emoji")}
                                     val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -207,7 +213,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                         }
                     }
                 }
-                if(letters.size>=limit && limit<500) item {TextButton(onClick={limit=(limit+60).coerceAtMost(500)}) { Text(t("Starsze","Older")) }}
+                if(letters.size>=limit) item {TextButton(onClick={limit+=60}) { Text(t("Starsze","Older")) }}
             }
         }
         HorizontalDivider(color=colors.outlineVariant)

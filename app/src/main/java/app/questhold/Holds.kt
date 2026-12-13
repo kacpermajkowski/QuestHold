@@ -209,7 +209,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                             if(role!=null) Box(Modifier.padding(end=5.dp).size(8.dp).background(Color(role.optInt("color") or 0xff000000.toInt()),CircleShape))
                             Text(when {
                                 banned -> t("Zablokowany","Banned")
-                                person==g.str("keeper") -> "Keeper"
+                                person==g.str("keeper") -> "Keeper · "+roles.filter {m.hasRole(it.str("id"))}.joinToString {it.str("title")}
                                 else -> roles.filter {m.hasRole(it.str("id"))}.joinToString {it.str("title")}
                             } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -355,7 +355,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(!default && mutable && level("assign")>priority) {
             Panel {
                 Text(t("Członkowie roli","Role members"),fontWeight=FontWeight.Bold)
-                active.filter {it.str("person")!=me && it.str("person")!=g.str("keeper")}.forEach { m ->
+                active.filter {boss || it.str("person") !in setOf(me,g.str("keeper"))}.forEach { m ->
                     Toggle(m.str("nickname"),m.hasRole(id)) {
                         vm.hold("assign",data().put("person",m.str("person")).put("enabled",it))
                     }

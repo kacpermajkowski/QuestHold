@@ -79,8 +79,12 @@ object Sync {
         }
         if(pending.isEmpty())return
         val states=JSONObject()
-        pending.forEach {states.put(it.value("id"),"delivered")}
-        ch.action("receipts",args=JSONObject().put("states",states))
+        val versions=JSONObject()
+        pending.forEach {
+            states.put(it.value("id"),"delivered")
+            versions.put(it.value("id"),it.getString("signature"))
+        }
+        ch.action("receipts",args=JSONObject().put("states",states).put("versions",versions))
         if(!nm.areNotificationsEnabled() || openChat==ch.h)return
         val pl=language.ifBlank{java.util.Locale.getDefault().language}=="pl"
         nm.createNotificationChannel(NotificationChannel("chat",if(pl)"Czat" else "Chat",NotificationManager.IMPORTANCE_DEFAULT))
@@ -153,7 +157,9 @@ object Reminders {
                 val deadline=e.row.value("deadline").takeIf{it!=""}?.let{OffsetDateTime.parse(it).toInstant().toEpochMilli()}
                 val delay=rule.optLong("min")*60000L
                 val at=if(rule.value("type")=="before") (deadline ?: continue)-delay else now
-                val state=JSONObject(rule.toString()).put("h",ch.h).put("title",e.title).put("when",at)
+                val note=e.clear?.optJSONObject("reminderText")?.value(rule.value("id")).orEmpty()
+                val title=if(note.isBlank()) e.title else e.title+" · "+note
+                val state=JSONObject(rule.toString()).put("h",ch.h).put("title",title).put("when",at)
                     .put("end",if(e.cfg.optBoolean("autoFail"))deadline else null)
                 if(rule.value("sound")=="custom") {
                     val file=e.clear?.optJSONObject("audio")

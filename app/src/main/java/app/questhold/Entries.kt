@@ -2,6 +2,7 @@ package app.questhold
 
 import org.json.JSONObject
 import java.util.UUID
+import java.time.Instant
 
 data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?) {
     val id=row.getString("id")
@@ -13,6 +14,36 @@ data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?)
     val cfg=row.getJSONObject("config")
     val title=clear?.value(if(row.value("parent").isBlank())"title" else kind).orEmpty()
 }
+internal data class ChatReminder(val id:String,val time:Instant,val text:String)
+
+// Derive the timeline from the encrypted quest so offline clients agree on event IDs.
+internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):List<ChatReminder> {
+    val notes=clear?.optJSONObject("reminderText") ?: return emptyList()
+    val start=Instant.parse(row.value("created"))
+    val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(Instant::parse)
+    val end=when {
+        closed -> Instant.parse(row.value("changed"))
+        cfg.optBoolean("autoFail") && due!=null -> due
+        else -> now
+    }.coerceAtMost(now)
+    return buildList {
+        for(rule in cfg.rows("alarms")) {
+            if(rule.optBoolean("only") && recipient!=me) continue
+            val key=rule.value("id")
+            val text=notes.value(key)
+            if(text.isBlank()) continue
+            val seconds=rule.optLong("min")*60L
+            val first=if(rule.value("type")=="before") (due ?: continue).minusSeconds(seconds).coerceAtLeast(start) else start
+            if(first>end) continue
+            val repeat=rule.value("type")=="cycle" && seconds>0
+            val last=if(repeat) java.time.Duration.between(first,end).seconds/seconds else 0L
+            for(index in last downTo maxOf(0L,last-limit+1)) {
+                add(ChatReminder("$key/$index",first.plusSeconds(index*seconds),text))
+            }
+        }
+    }
+}
+
 fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject {
     if(id.isNotBlank()) args.put("id",id)
     return rpc("game",op,args)

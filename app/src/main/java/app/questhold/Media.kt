@@ -3,21 +3,21 @@ package app.questhold
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
+import androidx.compose.ui.text.LinkAnnotation
 import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +28,19 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import javax.crypto.spec.SecretKeySpec
+
+internal fun linkedText(text:String)=buildAnnotatedString {
+    val matcher=android.util.Patterns.WEB_URL.matcher(text)
+    var start=0
+    while(matcher.find()) {
+        val link=matcher.group()
+        if(!link.startsWith("https://",true) && !link.startsWith("http://",true)) continue
+        append(text.substring(start,matcher.start()))
+        withLink(LinkAnnotation.Url(link)) { append(link) }
+        start=matcher.end()
+    }
+    append(text.substring(start))
+}
 
 private fun Context.copyOfBlob(id:String)=File(noBackupFilesDir,"blob-"+UUID.fromString(id))
 private fun Context.readSmall(uri:Uri):ByteArray {
@@ -122,6 +135,8 @@ fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Bo
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie, film lub plik" else "Photo, video or file")},onClick={menu=false;picker.launch("*/*")})
+            DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
+            DropdownMenuItem(text={Text(if(pl)"Naklejka" else "Sticker")},onClick={menu=false;picker.launch("image/webp")})
             DropdownMenuItem(text={Text(if(pl)"Nagraj głos" else "Record voice")},onClick={menu=false;mic.launch(Manifest.permission.RECORD_AUDIO)})
         }
     }
@@ -131,7 +146,7 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var status by remember(meta.value("id")){mutableStateOf("")}
-    var image by remember(meta.value("id")){mutableStateOf<android.graphics.Bitmap?>(null)}
+    var image by remember(meta.value("id")){mutableStateOf<android.graphics.drawable.Drawable?>(null)}
     val mime=meta.getString("mime")
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)){uri->
         if(uri!=null) scope.launch {
@@ -139,20 +154,33 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
             catch(_:Exception){status=if(pl)"Błąd zapisu" else "Save failed"}
         }
     }
-    image?.let{Image(it.asImageBitmap(),null,Modifier.heightIn(max=190.dp))}
+    image?.let { preview ->
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory={ android.widget.ImageView(it).apply { adjustViewBounds=true } },
+            modifier=Modifier.heightIn(max=190.dp),
+            update={ it.setImageDrawable(preview) }
+        )
+        DisposableEffect(preview) {
+            val animation=preview as? android.graphics.drawable.Animatable
+            animation?.start()
+            onDispose { animation?.stop() }
+        }
+    }
     TextButton(onClick={
         scope.launch {
             status="…"
             try {
                 val raw=vm.channel(h){download(ctx,meta)}
                 status=""
-                if(mime.startsWith("image/") && image==null && mime!="image/gif"){
+                if(mime.startsWith("image/") && image==null){
                     image=withContext(Dispatchers.IO){
-                        val opts=BitmapFactory.Options().apply {inJustDecodeBounds=true}
-                        BitmapFactory.decodeByteArray(raw,0,raw.size,opts)
-                        opts.inSampleSize=(maxOf(opts.outWidth,opts.outHeight)/640).coerceAtLeast(1)
-                        opts.inJustDecodeBounds=false
-                        BitmapFactory.decodeByteArray(raw,0,raw.size,opts)
+                        val source=android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(raw))
+                        try {
+                            android.graphics.ImageDecoder.decodeDrawable(source) { decoder,info,_ ->
+                                val largest=maxOf(info.size.width,info.size.height)
+                                decoder.setTargetSampleSize(((largest+639)/640).coerceAtLeast(1))
+                            }
+                        } catch(_:java.io.IOException) { null }
                     }
                     if(image!=null)return@launch
                 }

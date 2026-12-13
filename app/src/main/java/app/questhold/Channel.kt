@@ -6,7 +6,7 @@ import java.util.UUID
 data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?) {
     val id=raw.getString("id")
     val text=payload?.value("text").orEmpty()
-    val role=raw.value("role")
+    val role=raw.value("role").takeUnless {raw.optBoolean("defaultAudience")}.orEmpty()
     val receipts=raw.rows("receipts")
     val author=raw.value("author")
 }
@@ -27,12 +27,24 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         val old=previous.associateBy { it.id }
         val states=JSONObject()
         var budget=8
-        val messages=data.rows("items").map { row ->
+        val rows=data.rows("items").toMutableList()
+        while(rows.size>=500 && rows.size<limit) {
+            val cursor=rows.last()
+            val count=minOf(500,limit-rows.size)
+            val page=action("list",args=JSONObject().put("limit",count)
+                .put("before",cursor.getString("sent")).put("beforeId",cursor.getString("id"))).rows("items")
+            if(page.isEmpty() || page.first().value("id")==rows.first().value("id")) break
+            rows.addAll(page)
+            if(page.size<count) break
+        }
+        val messages=rows.map { row ->
             val id=row.getString("id")
             val role=row.value("role")
             val prior=old[id]
             val allowed=row.optBoolean("access") && row.value("packet").isNotBlank()
-            val hidden=role.isNotEmpty() && data.value("keeper")==me && role !in opened
+            val defaultAudience=role.isNotEmpty() && role==data.value("defaultRole")
+            if(defaultAudience) row.put("defaultAudience",true)
+            val hidden=role.isNotEmpty() && !defaultAudience && data.value("keeper")==me && role !in opened
             val receipt=row.rows("receipts").find { it.value("id")==me }
             if(allowed && receipt==null) states.put(id,"delivered")
             if(!allowed || hidden) return@map Letter(row,null,null)
@@ -50,7 +62,14 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             }
             Letter(row,body,key)
         }
-        if(states.length()>0) action("receipts",args=JSONObject().put("states",states))
+        if(states.length()>0) {
+            val versions=JSONObject()
+            for(row in rows) {
+                val id=row.getString("id")
+                if(states.has(id)) versions.put(id,row.getString("signature"))
+            }
+            action("receipts",args=JSONObject().put("states",states).put("versions",versions))
+        }
         return messages
     }
 }
