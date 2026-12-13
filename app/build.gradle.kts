@@ -13,8 +13,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
         for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }

@@ -270,7 +270,12 @@ fun QuestHold(vm:AccountModel) {
                 else HorizontalDivider(thickness=2.dp,color=colors.surfaceVariant)
                 if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
                 if(ready && vm.home && vm.online && vm.active.isNotBlank() &&
-                    vm.detail in listOf("","roles","invites","members","settings","chat")) HoldTabs(vm,pl)
+                    vm.detail in listOf("","roles","invites","members","settings","chat","quest","reward","penalty")) HoldTabs(vm,pl)
+                if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {
+                    val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
+                    if(group!=null) key(vm.active,vm.detail){ EntryView(vm,group,pl,vm.detail) }
+                    return@Column
+                }
                 if(ready && vm.home && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) key(vm.active){ ChatView(vm,group,pl) }

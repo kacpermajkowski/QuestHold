@@ -1,0 +1,259 @@
+package app.questhold
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.time.*
+import java.time.format.DateTimeFormatter
+
+internal fun localTime(s:String):String=if(s.isBlank())"" else OffsetDateTime.parse(s).atZoneSameInstant(ZoneId.systemDefault())
+    .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+
+@Composable
+fun Choice(label:String,current:String,values:Map<String,String>,change:(String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().heightIn(min=46.dp).clickable{expanded=true},verticalAlignment=Alignment.CenterVertically) {
+            Text(label,Modifier.weight(1f),fontSize=14.sp)
+            Text(values[current] ?: "—",Modifier.widthIn(max=165.dp),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.ArrowDropDown,null)
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+            values.forEach { (k,v)-> DropdownMenuItem(text={Text(v)},onClick={change(k);expanded=false}) }
+        }
+    }
+}
+@Composable
+fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
+    fun t(p:String,e:String)=if(pl)p else e
+    val ctx=LocalContext.current
+    val lifecycle=(ctx as MainActivity).lifecycle
+    val me=vm.groups.value("me")
+    val h=g.value("id")
+    val keeper=me==g.value("keeper")
+    fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
+    val people=g.rows("members").filter{it.value("status")=="active"}.associate{it.value("person") to it.value("nickname")}
+    val roles=g.rows("roles").associate{it.value("id") to it.value("title")}
+    val full=Modifier.fillMaxWidth()
+    val scope=rememberCoroutineScope()
+    var entries by remember { mutableStateOf(emptyList<Entry>()) }
+    var mode by remember { mutableStateOf("active") }
+    var form by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val quest=kind=="quest"
+    val reward=kind=="reward"
+    val create=can(if(quest)"quest" else if(reward)"giveReward" else "givePenalty")
+    val statuses=mapOf("active" to t("Aktywne","Active"),"done" to t("Wykonano","Done"),"late" to t("Po terminie","Late"),
+        "failed" to t("Porażka","Failed"),"cancelled" to t("Anulowano","Cancelled"),"review" to t("Czas na sprzeciw","Under review"),
+        "running" to t("W toku","Running"),"executed" to t("Wykonano","Executed"),"redeemed" to t("Zrealizowano","Redeemed"),"expired" to t("Wygasła","Expired"))
+    fun execute(block:Channel.()->Unit) {
+        if(busy)return
+        busy=true;error=""
+        scope.launch {
+            try {
+                vm.channel(h,block)
+                form="";refresh++
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){error=t("Nie zapisano. Sprawdź uprawnienia, termin, widoczność i połączenie.","Could not save. Check permissions, deadline, visibility and connection.")}
+            finally{busy=false}
+        }
+    }
+    LaunchedEffect(refresh) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while(isActive) {
+                val previous=entries
+                try { entries=vm.channel(h){entries(previous)} }
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){error=t("Nie udało się odświeżyć.","Refresh failed.")}
+                delay(if(vm.relay)3000 else 12000)
+            }
+        }
+    }
+    BackHandler(enabled=form!="") {form="";error=""}
+    confirm?.let { action ->
+        AlertDialog(onDismissRequest={confirm=null},title={Text(action.first)},
+            confirmButton={TextButton(onClick={confirm=null;action.second()}){Text(t("Potwierdź","Confirm"))}},
+            dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal=12.dp)) {
+        if(busy) LinearProgressIndicator(full)
+        if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+        if(form.isNotEmpty()) {
+            val current=entries.find {it.id==form}
+            val cfg=current?.cfg ?: JSONObject()
+            val old=current?.clear ?: JSONObject()
+            var title by remember { mutableStateOf(old.value("title")) }
+            var desc by remember { mutableStateOf(old.value("desc")) }
+            var giver by remember { mutableStateOf(current?.giver ?: me) }
+            var target by remember { mutableStateOf(current?.recipient.orEmpty()) }
+            var visibility by remember { mutableStateOf(current?.row?.value("visibility") ?: if(quest)"all" else "private") }
+            var role by remember { mutableStateOf(current?.row?.value("audience").orEmpty()) }
+            var deadline by remember { mutableStateOf(current?.row?.value("deadline").orEmpty()) }
+            var fail by remember { mutableStateOf(cfg.optBoolean("autoFail")) }
+            var prize by remember { mutableStateOf(old.value("reward")) }
+            var penalty by remember { mutableStateOf(old.value("penalty")) }
+            var duration by remember { mutableStateOf(cfg.value("minutes")) }
+            var validity by remember { mutableStateOf(cfg.value("validDays")) }
+            var unit by remember { mutableStateOf(cfg.value("unit")) }
+            var every by remember { mutableStateOf(cfg.value("every").ifEmpty{"1"}) }
+            var schedule by remember { mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"}) }
+            var more by remember { mutableStateOf(current!=null) }
+            val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),
+                "week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
+            val max=mapOf("hour" to 167,"day" to 30,"week" to 53,"month" to 11,"year" to 1)
+            val ok=title.isNotBlank() && (quest || target!="") && (visibility!="private" || target!="") &&
+                (visibility!="role" || role!="" && (!quest || target=="" || target==g.value("keeper") ||
+                g.rows("members").any {it.value("person")==target && role in it.strings("roles")})) &&
+                (penalty.isBlank() || deadline!="" && target!="") &&
+                (unit=="" || (every.toIntOrNull() ?: 0) in 1..(max[unit] ?: 0)) && (quest || reward || desc.isNotBlank())
+            Row(full,verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick={form="";error=""}) {Text(t("Anuluj","Cancel"))}
+                Spacer(Modifier.weight(1f))
+                Button(enabled=ok && !busy,onClick={
+                    val options=JSONObject().put("autoFail",fail).put("reward",prize.isNotBlank()).put("penalty",penalty.isNotBlank())
+                        .put("minutes",duration.toIntOrNull()).put("validDays",validity.toIntOrNull())
+                    if(unit!="") options.put("repeat",true).put("unit",unit).put("every",every.toInt()).put("schedule",schedule)
+                    val args=JSONObject().put("kind",kind).put("visibility",visibility).put("giver",giver)
+                        .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
+                        .put("deadline",deadline.ifBlank{null}).put("config",options)
+                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty)
+                    val id=current?.id.orEmpty()
+                    execute { storeEntry(args,clear,id) }
+                }){Text(t("Zapisz","Save"))}
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(title,{title=it.take(100)},full,label={Text(t("Nazwa","Name"))},singleLine=true)
+                if(quest || !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(if(quest)t("Opis","Description") else t("Powód","Reason"))},maxLines=6)
+                Panel {
+                    if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people){giver=it}
+                    Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,
+                        if(quest)mapOf("" to t("Dowolny","Anyone"))+people else people){target=it}
+                    if(!quest || can("visibility")) Choice(t("Widoczność","Visibility"),visibility,
+                        mapOf("all" to t("Wszyscy","Everyone"),"private" to t("Prywatne","Private"),"role" to t("Rola","Role"))){visibility=it}
+                    if(visibility=="role") Choice(t("Rola","Role"),role,roles){role=it}
+                    if(quest || reward) Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={
+                            val date=if(deadline=="") ZonedDateTime.now().plusHours(1) else OffsetDateTime.parse(deadline).atZoneSameInstant(ZoneId.systemDefault())
+                            DatePickerDialog(ctx,{_,y,m,d->
+                                TimePickerDialog(ctx,{_,hr,min->deadline=LocalDateTime.of(y,m+1,d,hr,min).atZone(ZoneId.systemDefault()).toInstant().toString()},
+                                    date.hour,date.minute,true).show()
+                            },date.year,date.monthValue-1,date.dayOfMonth).show()
+                        }){Text(if(deadline=="")t("+ Termin","+ Deadline") else localTime(deadline))}
+                        if(deadline!="") IconButton(onClick={deadline=""}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
+                    }
+                    if(quest && deadline!="") Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text(t("Automatyczna porażka po terminie","Fail automatically when overdue"),Modifier.weight(1f))
+                        Switch(fail,{fail=it})
+                    }
+                }
+                if(quest) TextButton(onClick={more=!more}){Text(t("Nagroda, kara i cykl","Reward, penalty and schedule") + if(more)" ▲" else " ▼")}
+                if(quest && more) {
+                    if(can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
+                    if(prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,label={Text(t("Ważność w dniach","Valid for days"))})
+                    if(can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara (wymaga terminu i osoby)","Penalty (needs deadline and person)"))})
+                    if(can("repeat")) Choice(t("Powtarzaj","Repeat"),unit,units){unit=it;every="1"}
+                    if(unit!=""){
+                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,label={Text("1–"+max[unit])})
+                        Choice(t("Tryb","Mode"),schedule,mapOf("fixed" to t("Stały","Fixed"),"after" to t("Po zamknięciu","After closing"))){schedule=it}
+                    }
+                }
+                if(kind=="penalty" || penalty.isNotBlank()) OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(6)},full,
+                    label={Text(t("Minuty (puste = od razu)","Minutes (blank = instant)"))})
+                if(!ok && title.isNotBlank()) Text(t("Sprawdź osoby, zakres, termin i wymagane pola.","Check people, visibility, deadline and required fields."),fontSize=13.sp)
+            }
+            return@Column
+        }
+        Row(full.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            if(create) FilledIconButton(onClick={form="new"}) {Icon(Icons.Default.Add,t("Dodaj","Add"))}
+            val modes=linkedMapOf("active" to t("Aktywne","Active"))
+            if(!quest) modes["given"]=t("Przyznane","Given")
+            modes["archive"]=t("Archiwum","Archive")
+            modes.forEach{(key,title)->FilterChip(mode==key,{mode=key},{Text(title)})}
+        }
+        val items=entries.filter {it.kind==kind && when(mode) {
+            "archive"->it.closed
+            "given"->it.giver==me
+            else->!it.closed
+        }}
+        if(items.isEmpty()) Text(t("Brak wpisów","No entries"),Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)) {
+            items(items,key={it.id}) { e->
+                val self=e.recipient==me
+                val byMe=e.giver==me
+                val data=e.row
+                val open=e.id==expanded
+                val more=e.clear!=null
+                fun doIt(op:String,args:JSONObject=JSONObject())=execute{game(op,e.id,args)}
+                fun ask(op:String,title:String){confirm=("$title · "+e.title+"?") to { doIt(op) }}
+                Panel {
+                    Row(full.clickable{expanded=if(open)"" else e.id},verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                            Text((people[e.giver] ?: "—")+" → "+(people[e.recipient] ?: t("Dowolny","Anyone")),fontSize=13.sp,lineHeight=18.sp)
+                        }
+                        if(quest && !e.closed && more && (self || keeper || e.recipient==""))
+                            FilledIconButton(onClick={doIt("complete")},enabled=!busy){Icon(Icons.Default.Check,t("Wykonano","Complete"))}
+                        else Icon(Icons.Default.ArrowDropDown,null)
+                    }
+                    val late=data.optBoolean("overdue") && !e.closed
+                    val whenText=localTime(if(e.state in listOf("review","running"))data.value("finish") else data.value("deadline"))
+                    if(whenText!="" || e.state!="active") Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
+                        fontSize=13.sp,color=if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    if(quest && e.recipient=="" && !e.closed) {
+                        val volunteers=data.strings("volunteers")
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            TextButton(onClick={doIt("take")},enabled=more && !busy) {
+                                Text(if(me in volunteers)t("Wycofaj","Withdraw") else t("Podejmuję się","Take quest"))
+                            }
+                            Text(volunteers.mapNotNull{people[it]}.joinToString(),fontSize=12.sp)
+                        }
+                    }
+                    if(open && more) {
+                        val clear=e.clear!!
+                        if(clear.value("desc")!="") Text(clear.value("desc"))
+                        if(quest) {
+                            if(clear.value("reward")!="") Text("🎁 "+clear.value("reward"))
+                            if(clear.value("penalty")!="") Text("⏳ "+clear.value("penalty"))
+                            if(e.cfg.has("unit")) Text("↻ "+e.cfg.value("every")+" "+e.cfg.value("unit"))
+                            if(data.value("completed_by")!="") Text("✓ "+people[data.value("completed_by")].orEmpty())
+                        }
+                        Row(full.horizontalScroll(rememberScrollState())) {
+                            if(quest && !e.closed) {
+                                if(byMe || keeper) {
+                                    TextButton(onClick={form=e.id}){Text(t("Edytuj","Edit"))}
+                                    TextButton(onClick={ask("cancel",t("Anuluj","Cancel"))}){Text(t("Anuluj","Cancel"))}
+                                }
+                                if(can(if(data.value("creator")==me)"failOwn" else "failAll")) TextButton(onClick={ask("fail",t("Porażka","Fail"))}){Text(t("Porażka","Fail"))}
+                            }
+                            val remove=when(kind) {
+                                "quest" -> can(if(data.value("creator")==me)"deleteOwn" else "deleteAll")
+                                "reward" -> can(if(byMe)"removeReward" else "removeAnyReward")
+                                else -> byMe || keeper
+                            }
+                            if(remove) TextButton(onClick={ask("remove",t("Usuń","Delete"))}){Text(t("Usuń","Delete"),color=MaterialTheme.colorScheme.error)}
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
