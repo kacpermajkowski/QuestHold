@@ -60,6 +60,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
     var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val quest=kind=="quest"
+    val notifications=ctx.getSystemService(android.app.NotificationManager::class.java)
+    var enabled by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
+    val permit=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){
+        enabled=it
+        if(it)Sync.run(ctx.applicationContext)
+    }
     val reward=kind=="reward"
     val create=can(if(quest)"quest" else if(reward)"giveReward" else "givePenalty")
     val statuses=mapOf("active" to t("Aktywne","Active"),"done" to t("Wykonano","Done"),"late" to t("Po terminie","Late"),
@@ -71,6 +77,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
         scope.launch {
             try {
                 vm.channel(h,block)
+                Sync.run(ctx.applicationContext)
                 form="";refresh++
             } catch(e:CancellationException){throw e}
             catch(e:Exception){error=t("Nie zapisano. Sprawdź uprawnienia, termin, widoczność i połączenie.","Could not save. Check permissions, deadline, visibility and connection.")}
@@ -81,7 +88,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=entries
-                try { entries=vm.channel(h){entries(previous)} }
+                try { entries=vm.channel(h){entries(previous).also { Reminders.reconcile(ctx,this,it) }} }
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error=t("Nie udało się odświeżyć.","Refresh failed.")}
                 delay(if(vm.relay)3000 else 12000)
@@ -95,12 +102,23 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
             dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
     }
     Column(Modifier.fillMaxSize().padding(horizontal=12.dp)) {
+        if(quest && !enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
+            permit.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }){Text(t("Włącz powiadomienia","Enable notifications"))}
         if(busy) LinearProgressIndicator(full)
         if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
         if(form.isNotEmpty()) {
             val current=entries.find {it.id==form}
             val cfg=current?.cfg ?: JSONObject()
             val old=current?.clear ?: JSONObject()
+            var alarms by remember { mutableStateOf(cfg.rows("alarms")) }
+            var audio by remember { mutableStateOf(old.optJSONObject("audio")) }
+            var alarmPanel by remember { mutableStateOf(false) }
+            var typ by remember { mutableStateOf(if(can("notify"))"cycle" else "lasting") }
+            var mins by remember { mutableStateOf("15") }
+            var sound by remember { mutableStateOf("default") }
+            var loop by remember { mutableStateOf(false) }
+            var only by remember { mutableStateOf(false) }
             var title by remember { mutableStateOf(old.value("title")) }
             var desc by remember { mutableStateOf(old.value("desc")) }
             var files by remember { mutableStateOf(old.rows("files")) }
@@ -132,11 +150,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                 Button(enabled=ok && !busy,onClick={
                     val options=JSONObject().put("autoFail",fail).put("reward",prize.isNotBlank()).put("penalty",penalty.isNotBlank())
                         .put("minutes",duration.toIntOrNull()).put("validDays",validity.toIntOrNull())
+                    if(alarms.isNotEmpty())options.put("alarms",org.json.JSONArray(alarms))
                     if(unit!="") options.put("repeat",true).put("unit",unit).put("every",every.toInt()).put("schedule",schedule)
                     val args=JSONObject().put("kind",kind).put("visibility",visibility).put("giver",giver)
                         .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
                         .put("deadline",deadline.ifBlank{null}).put("config",options)
-                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty).put("files",org.json.JSONArray(files))
+                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",prize).put("penalty",penalty).put("files",org.json.JSONArray(files)).put("audio",audio)
                     val id=current?.id.orEmpty()
                     execute { storeEntry(args,clear,id) }
                 }){Text(t("Zapisz","Save"))}
@@ -183,6 +202,42 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String) {
                 }
                 if(kind=="penalty" || penalty.isNotBlank()) OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(6)},full,
                     label={Text(t("Minuty (puste = od razu)","Minutes (blank = instant)"))})
+                if(quest && (can("notify") || can("lasting"))) {
+                    TextButton(onClick={alarmPanel=!alarmPanel}) { Text(t("Przypomnienia","Reminders")+" · "+alarms.size+if(alarmPanel)" ▲" else " ▼") }
+                    if(alarmPanel) Panel {
+                        val types=linkedMapOf<String,String>()
+                        if(can("notify")) {
+                            types["cycle"]=t("Cykliczne","Recurring")
+                            if(deadline!="")types["before"]=t("Przed terminem","Before due")
+                        }
+                        if(can("lasting"))types["lasting"]=t("Trwałe","Persistent")
+                        val sounds=linkedMapOf("quiet" to t("Cichy","Silent"),"default" to t("Systemowy","System"))
+                        if(can("sound")) sounds["custom"]=t("Własny","Custom")
+                        alarms.forEachIndexed { index,a ->
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text((types[a.value("type")] ?: "—")+" "+a.value("min")+" · "+sounds[a.value("sound")],Modifier.weight(1f))
+                                IconButton(onClick={alarms=alarms.filterIndexed{i,_->i!=index}}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
+                            }
+                        }
+                        Choice(t("Typ","Type"),typ,types){typ=it}
+                        if(typ!="lasting") OutlinedTextField(mins,{mins=it.filter(Char::isDigit).take(6)},full,label={Text(t("Minuty","Minutes"))})
+                        Choice(t("Dźwięk","Sound"),sound,sounds){sound=it}
+                        if(sound=="custom") Row(verticalAlignment=Alignment.CenterVertically){
+                            AddFile(vm,h,pl,audioOnly=true){audio=it}
+                            Text(audio?.value("name").orEmpty())
+                        }
+                        if(typ=="lasting" && can("loop") && sound!="quiet") Row(verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(loop,{loop=it});Text(t("Zapętl dźwięk","Loop sound"))
+                        }
+                        if(target!="") Row(verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(only,{only=it});Text(t("Tylko wykonawca","Questee only"))
+                        }
+                        TextButton(enabled=typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),onClick={
+                            alarms=alarms+JSONObject().put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)
+                                .put("only",only && target!="").put("sound",sound).put("loop",loop && typ=="lasting" && sound!="quiet")
+                        }){Text(t("+ Dodaj przypomnienie","+ Add reminder"))}
+                    }
+                }
                 if(!ok && title.isNotBlank()) Text(t("Sprawdź osoby, zakres, termin i wymagane pola.","Check people, visibility, deadline and required fields."),fontSize=13.sp)
             }
             return@Column

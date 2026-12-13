@@ -14,9 +14,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import java.net.HttpURLConnection
 
-class Vault(context: Context) {
-    private val file = AtomicFile(context.noBackupFilesDir.resolve("device.bin"))
-    private val alias = "questhold.device.v1"
+class Vault(context: Context, name:String="device") {
+    private val file = AtomicFile(context.noBackupFilesDir.resolve("$name.bin"))
+    private val alias = "questhold.$name.v1"
     private val key by lazy {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
@@ -99,7 +99,7 @@ class DeviceRepository(private val vault: Vault) {
                 val message = conn.errorStream?.bufferedReader()?.use { it.readText() }
                 throw IllegalStateException(runCatching { JSONObject(message ?: "{}").optString("message") }.getOrDefault(""))
             }
-            return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            return JSONObject(conn.inputStream.bufferedReader().use { it.readText() }.ifBlank { "{}" })
         } finally { conn.disconnect() }
     }
     private fun authenticate() {
@@ -146,6 +146,10 @@ class DeviceRepository(private val vault: Vault) {
             call("chat","publish",JSONObject().put("bundle",chat.bundle))
             published=true
         }
+    }
+    fun registerPush(token:String) {
+        authenticate()
+        post("/rest/v1/rpc/qh_register_push",JSONObject().put("token",token),local.getString("access"))
     }
     fun channel(h:String):Channel {
         publish()

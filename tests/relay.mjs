@@ -5,6 +5,7 @@ import {randomBytes} from 'node:crypto'
 import {readFileSync,readdirSync} from 'node:fs'
 const db = new PGlite('.tools/relay-data')
 await db.exec(`create schema if not exists auth;
+do $$ begin if not exists(select from pg_roles where rolname='service_role') then create role service_role; end if; end $$;
 create table if not exists auth.users(id uuid primary key default gen_random_uuid(),token text unique);
 create table if not exists auth.applied(name text primary key);
 create or replace function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;

@@ -19,9 +19,9 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.1"
-        for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")) {
+        versionCode = 8
+        versionName = "0.6.0"
+        for (key in listOf("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY","FIREBASE_APP_ID","FIREBASE_PROJECT_ID","FIREBASE_SENDER_ID","FIREBASE_API_KEY")) {
             buildConfigField("String", key, "\""+config.getProperty(key,"")+"\"")
         }
     }
@@ -44,6 +44,7 @@ android {
     packaging.resources.excludes += setOf("libsignal_jni*.dylib","libsignal_jni*.so","signal_jni*.dll","**/*.dll","**/*.dylib","**/*.so")
 }
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
     implementation("androidx.activity:activity-compose:1.10.1")

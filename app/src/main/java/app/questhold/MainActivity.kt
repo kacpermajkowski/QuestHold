@@ -92,12 +92,13 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var groups by mutableStateOf(JSONObject())
     var active by mutableStateOf("")
     var detail by mutableStateOf("")
-    private val io = Mutex()
+    private val io = Sync.lock
     suspend fun <T> channel(h:String,block:Channel.()->T):T = io.withLock {
         withContext(Dispatchers.IO) { repo.channel(h).block() }
     }
     var offline by mutableStateOf(false)
     private var nextRestore=0L
+    private var nextAlertSync=0L
     suspend fun pollLocal() {
         if(busy || state?.linked!=true || !relay || !home || editing) return
         try {
@@ -105,6 +106,10 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                 val fresh = withContext(Dispatchers.IO) { repo.holds("list",JSONObject()) }
                 if (!busy) {
                     groups = fresh
+                    if(android.os.SystemClock.elapsedRealtime()>nextAlertSync) {
+                        nextAlertSync=android.os.SystemClock.elapsedRealtime()+15000
+                        Sync.run(getApplication())
+                    }
                     if(android.os.SystemClock.elapsedRealtime()>nextRestore) {
                         nextRestore=android.os.SystemClock.elapsedRealtime()+30000
                         withContext(Dispatchers.IO) {
@@ -135,6 +140,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var incoming by mutableStateOf("")
     var lastInvite by mutableStateOf("")
     fun link(intent:android.content.Intent) {
+        intent.getStringExtra("hold")?.let { active=it;detail="quest";home=true }
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
             incoming=uri.toString()
@@ -165,7 +171,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     init { load() }
     fun load() = task {
         getApplication<Application>().cacheDir.resolve("open").listFiles()?.filter {it.isFile}?.forEach {it.delete()}
-        repo = DeviceRepository(Vault(getApplication()))
+        repo = Sync.repository(getApplication())
         groups = repo.cachedHolds()
         state = repo.snapshot()
         if (repo.pending()) repo.finishPairing()
@@ -173,6 +179,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         if(repo.enabled && repo.snapshot().name.isNotBlank()) {
             repo.sync()
             groups = repo.holds("list",JSONObject())
+            Sync.start(getApplication())
         }
     }
     fun task(block:suspend () -> Unit) {
@@ -197,6 +204,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         if(online) {
             repo.sync()
             groups = repo.holds("list",JSONObject())
+            Sync.start(getApplication())
         }
     }
     fun prefs(lang:String, theme:Int) = task { repo.preferences(lang,theme) }
@@ -238,6 +246,7 @@ fun QuestHold(vm:AccountModel) {
         surfaceVariant=Color(0xFFDFEFEB),onSurfaceVariant=Color(0xFF405451))
     val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ if(it)Sync.run(view.context.applicationContext) }
     var revoke by remember { mutableStateOf<Device?>(null) }
     val invitation = vm.qr
     BackHandler(enabled = (invitation != null || vm.editing) && !vm.busy) {
@@ -306,6 +315,12 @@ fun QuestHold(vm:AccountModel) {
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
                 }
                 if(profile == null) return@Column
+                if(profile.name.isNotBlank() && android.os.Build.VERSION.SDK_INT>=33 &&
+                    (vm.detail=="quest" || !vm.home) && !view.context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
+                    TextButton(onClick={permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)}) {
+                        Text(t("Włącz powiadomienia","Enable notifications"))
+                    }
+                }
                 val wide = Modifier.fillMaxWidth().heightIn(min=46.dp)
                 if(invitation != null) {
                     Heading(t("Połącz urządzenie","Link device"))

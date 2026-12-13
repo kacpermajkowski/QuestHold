@@ -1,4 +1,4 @@
-param([string]$Version = '0.5.1', [switch]$Software, [switch]$BootOnly)
+param([string]$Version = '0.6.0', [switch]$Software, [switch]$BootOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
