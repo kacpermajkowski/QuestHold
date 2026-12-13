@@ -1,0 +1,71 @@
+param([string]$Version = '0.1.0', [switch]$Software, [switch]$BootOnly)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$env:ANDROID_HOME = "$root\.tools\sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:ANDROID_AVD_HOME = "$root\.tools\avd"
+$adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
+$emu = "$env:ANDROID_HOME\emulator\emulator.exe"
+$apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
+if (!(Test-Path $apk)) { throw "Missing $apk" }
+if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\default\x86_64\system.img")) { throw "Missing Android 33 image" }
+& $adb start-server
+$devices = (& $adb devices) -join "\n"
+foreach ($i in 0,1) {
+    $id = @('QuestHold_A','QuestHold_B')[$i]
+    $port = 5554 + 2*$i
+    $dir = "$env:ANDROID_AVD_HOME\$id.avd"
+    if ($devices -match "emulator-$port\s") {
+        $current = & $adb -s "emulator-$port" emu avd name
+        if ($current -notcontains $id) { throw "Port $port occupied by another emulator" }
+        continue
+    }
+    if (!(Test-Path "$dir\config.ini")) {
+        New-Item -ItemType Directory -Force $dir | Out-Null
+        "avd.ini.encoding=UTF-8","path=$dir","target=android-33" | Set-Content "$env:ANDROID_AVD_HOME\$id.ini" -Encoding ascii
+        @"
+AvdId=$id
+avd.ini.displayname=$id
+abi.type=x86_64
+hw.cpu.arch=x86_64
+hw.cpu.ncore=2
+hw.ramSize=2048
+hw.lcd.width=720
+hw.lcd.height=1440
+hw.lcd.density=320
+hw.keyboard=yes
+hw.gpu.enabled=yes
+hw.gpu.mode=swiftshader_indirect
+hw.camera.back=virtualscene
+hw.camera.front=none
+hw.audioInput=no
+disk.dataPartition.size=3G
+image.sysdir.1=system-images\android-33\default\x86_64\
+tag.id=default
+tag.display=Default
+showDeviceFrame=no
+skin.dynamic=yes
+skin.name=720x1440
+"@ | Set-Content "$dir\config.ini" -Encoding ascii
+    }
+    $left = 40 + $i*470
+    "window.x=$left","window.y=50","window.scale=0.5" | Set-Content "$dir\emulator-user.ini" -Encoding ascii
+    $options = @('-avd',$id,'-port',$port,'-gpu','swiftshader_indirect','-no-snapshot','-no-boot-anim','-no-metrics','-no-audio')
+    if ($Software) { $options += @('-accel','off') }
+    Start-Process -FilePath $emu -ArgumentList $options -RedirectStandardOutput "$root\.tools\$id.out.log" -RedirectStandardError "$root\.tools\$id.err.log"
+}
+if ($BootOnly) { return }
+foreach ($i in 0,1) {
+    $serial = "emulator-$(5554 + 2*$i)"
+    $deadline = (Get-Date).AddMinutes(12)
+    do {
+        Start-Sleep 2
+        if((Get-Date) -gt $deadline) { throw "$serial boot timed out" }
+        $ready = & $adb -s $serial shell getprop sys.boot_completed 2>$null
+    } until ($ready -eq '1')
+    & $adb -s $serial shell input keyevent 82
+    & $adb -s $serial shell svc power stayon true
+    & $adb -s $serial install -r $apk
+    if($LASTEXITCODE) {throw "Install failed on $serial"}
+    & $adb -s $serial shell am start -W -n app.questhold/.MainActivity
+}
