@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 const db = new PGlite()
@@ -8,14 +8,10 @@ await db.exec(`create role anon; create role authenticated;
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
 insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
-await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
-await db.exec(readFileSync('supabase/migrations/202612130006_push.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612140004_access_sync.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612140009_alarm_times.sql','utf8'))
+for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql')).sort()) {
+  await db.exec(readFileSync('supabase/migrations/'+name,'utf8'))
+}
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -51,8 +47,22 @@ const create=async (config={},opts={})=>{
 
 await game(b,'list')
 await db.query("select public.qh_register_push('btoken')")
-const q=randomUUID()
-await assert.rejects(game(b,'new',{kind:'quest',visibility:'all',config:{alarms:[{type:'lasting',loop:true}]},id:q,payload:{source:b,key:b,ref:q,packets:{}}}))
+function memberQuest(alarm) {
+  const q=randomUUID()
+  return game(b,'new',{kind:'quest',visibility:'all',config:{alarms:[alarm]},id:q,
+    payload:{source:b,key:b,ref:q,packets:{}}})
+}
+const looping={type:'lasting',loop:true,sound:'default'}
+await assert.rejects(memberQuest(looping),/alarm/)
+const roleToGrant=(await hold(a,'createRole',{h,title:'Audio',color:1})).holds[0].roles[0].id
+await hold(a,'rules',{h,role:roleToGrant,key:'loop',value:'yes'})
+await hold(a,'assign',{h,role:roleToGrant,person,enabled:true})
+await memberQuest(looping)
+await assert.rejects(memberQuest({type:'cycle',min:10,loop:true}),/alarm/)
+await assert.rejects(memberQuest({type:'before',min:10}),/alarm/)
+await assert.rejects(memberQuest({type:'cycle',min:10,only:true}),/alarm/)
+await hold(a,'assign',{h,role:roleToGrant,person,enabled:false})
+await assert.rejects(memberQuest(looping),/alarm/)
 const lasting={id:'lasting',type:'lasting',loop:true,started:'2000-01-01'}
 const task=await create({alarms:[lasting]})
 const original=(await list()).find(row=>row.id===task)

@@ -62,7 +62,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.run {
             launch {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    withContext(Dispatchers.IO) { applicationContext.clearFilePreviews() }
+                    withContext(Dispatchers.IO) {
+                        applicationContext.clearFilePreviews()
+                        Reminders.resumeBlocked(applicationContext)
+                    }
                     while (isActive) {
                         delay(3500)
                         vm.pollLocal()

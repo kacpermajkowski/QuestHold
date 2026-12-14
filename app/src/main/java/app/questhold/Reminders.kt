@@ -65,7 +65,6 @@ object Sync {
                     val channel=repo.channel(it.value("id"))
                     val latest=channel.directory(25)
                     if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang,latest)
-                    channel.restoreFiles(c)
                     val transfer=transfers.getOrPut(channel.h){ HistoryTransfer() }
                     val entries=if(transfer.due(latest) || transfer.pendingEntries) {
                         remaining.addLast(channel.h)
@@ -74,6 +73,9 @@ object Sync {
                         feed.entries.filterNot { e->e.row.has("revision") }
                     } else channel.entries(emptyList())
                     Reminders.reconcile(c,channel,entries)
+                    try { channel.restoreFiles(c) }
+                    catch(e:CancellationException){ throw e }
+                    catch(_:Exception){ /* A missing attachment must not block other Holds' reminders. */ }
                 }
             }
             // Yield between bounded batches so opening chat or editing a quest
@@ -140,13 +142,31 @@ class ReminderReceiver:BroadcastReceiver(){
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Reminders.receive(c,intent)
-                if(intent.action==Intent.ACTION_BOOT_COMPLETED) Sync.run(c.applicationContext)
+                if(intent.restoresAlarms()) Sync.run(c.applicationContext)
             } finally {pending.finish()}
         }
     }
 }
 
+private fun Intent.restoresAlarms()=action==Intent.ACTION_BOOT_COMPLETED || action==Intent.ACTION_MY_PACKAGE_REPLACED
+
 object Reminders {
+    private fun grantSound(ctx:Context,uri:Uri) {
+        for(pkg in listOf("android","com.android.systemui")) {
+            runCatching { ctx.grantUriPermission(pkg,uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+    }
+
+    @Synchronized fun resumeBlocked(ctx:Context) {
+        if(!ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled())return
+        val vault=Vault(ctx,"alarms")
+        val all=vault.read()
+        val blocked=all.keys().asSequence().filter{all.getJSONObject(it).optBoolean("blocked")}.toList()
+        if(blocked.isEmpty())return
+        blocked.forEach { key -> deliverSaved(ctx,all,key) }
+        vault.save(all)
+        pruneSounds(ctx,all)
+    }
     private fun pending(ctx:Context,key:String,action:String="fire"):PendingIntent {
         val intent=Intent(ctx,ReminderReceiver::class.java).setAction(action).setData(Uri.parse("qh-local://alarm/$key"))
         return PendingIntent.getBroadcast(ctx,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -177,18 +197,20 @@ object Reminders {
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
         val before=all.toString()
+        val enabled=ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         val stale=all.keys().asSequence().filter{all.getJSONObject(it).value("h")==ch.h}.toMutableSet()
         for(e in entries.filter{it.kind=="quest" && !it.closed && it.clear!=null}) {
             for((index,rule) in e.cfg.rows("alarms").withIndex()) {
                 if(rule.optBoolean("only") && ch.me!=e.recipient)continue
                 val key=e.reminderKey(rule,index)
-                stale.remove(key)
                 val legacy=fingerprint(e.id+"/"+index+"/"+e.row.getJSONObject("data").value("signature"))
                 val previous=all.optJSONObject(key) ?: all.optJSONObject(legacy)
                 val now=System.currentTimeMillis()
                 val deadline=e.row.value("deadline").takeIf{it!=""}?.let{OffsetDateTime.parse(it).toInstant().toEpochMilli()}
                 val delay=rule.optLong("min")*60000L
                 val at=if(rule.value("type")=="before") (deadline ?: continue)-delay else now
+                if(e.cfg.optBoolean("autoFail") && deadline!=null && deadline<=now)continue
+                stale.remove(key)
                 val note=e.clear?.optJSONObject("reminderText")?.value(rule.value("id")).orEmpty()
                 val title=if(note.isBlank()) e.title else e.title+" · "+note
                 val state=JSONObject(rule.toString()).put("h",ch.h).put("quest",e.id).put("title",title).put("when",at)
@@ -197,18 +219,19 @@ object Reminders {
                     e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
                     else null
                 val soundId=file?.value("id").orEmpty()
-                if(previous!=null && previous.value("title")==title && previous.value("end")==state.value("end")
+                if(previous!=null && all.has(key) && previous.value("title")==title && previous.cutoff()==state.cutoff()
                     && previous.has("quest") && previous.value("sound")==rule.value("sound")
                     && previous.optBoolean("loop")==rule.optBoolean("loop")
-                    && (rule.value("sound")!="custom" || previous.has("uri") && previous.value("soundId")==soundId)) continue
+                    && (rule.value("sound")!="custom" || previous.has("uri") && previous.value("soundId")==soundId)) {
+                    if(previous.reminderAction(now,enabled)==ReminderAction.SHOW) fire(ctx,key,previous)
+                    continue
+                }
                 if(file!=null) {
                     runCatching {
                         val dir=File(ctx.filesDir,"sounds").apply{mkdirs()}
                         val sound=File(dir,fingerprint(file.value("id")))
                         if(!sound.exists())sound.writeBytes(ch.download(ctx,file))
                         val uri=FileProvider.getUriForFile(ctx,"app.questhold.files",sound)
-                        ctx.grantUriPermission("com.android.systemui",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        ctx.grantUriPermission("android",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         state.put("uri",uri.toString()).put("soundId",soundId)
                     }
                 }
@@ -221,11 +244,9 @@ object Reminders {
                     else -> previous.optLong("when")
                 }
                 state.put("when",next)
-                if(muted>now)state.put("mutedUntil",muted)
-                when {
-                    next>now -> plan(ctx,key,next)
-                    next>0 || previous==null -> fire(ctx,key,state,previous!=null && lasting && !all.has(legacy))
-                }
+                if(muted>0L)state.put("mutedUntil",muted)
+                if(previous?.optBoolean("blocked")==true)state.put("blocked",true)
+                fire(ctx,key,state,update=previous!=null && lasting && !all.has(legacy) && muted==0L)
             }
         }
         stale.forEach{cancel(ctx,it);all.remove(it)}
@@ -234,42 +255,53 @@ object Reminders {
             pruneSounds(ctx,all)
         }
     }
+    private fun deliverSaved(ctx:Context,all:JSONObject,key:String,update:Boolean=false,restore:Boolean=false) {
+        val state=all.getJSONObject(key)
+        if(state.cutoff()<=System.currentTimeMillis()) {
+            cancel(ctx,key)
+            all.remove(key)
+        } else fire(ctx,key,state,update,restore)
+    }
+
     @Synchronized fun receive(ctx:Context,intent:Intent) {
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
-        if(intent.action==Intent.ACTION_BOOT_COMPLETED) {
-            all.keys().forEach { key->
-                val state=all.getJSONObject(key)
-                if(state.value("type")=="lasting" && state.optLong("mutedUntil")<=System.currentTimeMillis())
-                    fire(ctx,key,state)
-                else if(state.optLong("when")>0) plan(ctx,key,state.getLong("when"))
+        if(intent.restoresAlarms()) {
+            all.keys().asSequence().toList().forEach { key->
+                deliverSaved(ctx,all,key,update=intent.action==Intent.ACTION_MY_PACKAGE_REPLACED,restore=true)
             }
         } else {
             val key=intent.data?.lastPathSegment ?: return
             val state=all.optJSONObject(key) ?: return
             if(intent.action=="mute") {
+                if(!state.muteReminder(System.currentTimeMillis()))return
                 cancel(ctx,key)
-                val until=System.currentTimeMillis()+900000L
-                state.put("when",until).put("mutedUntil",until)
-                plan(ctx,key,until)
-            } else fire(ctx,key,state)
+                plan(ctx,key,state.nextWake())
+            } else if(intent.action=="fire") deliverSaved(ctx,all,key)
         }
         vault.save(all)
+        pruneSounds(ctx,all)
     }
     @SuppressLint("MissingPermission")
-    private fun fire(ctx:Context,key:String,state:JSONObject,update:Boolean=false) {
+    private fun fire(ctx:Context,key:String,state:JSONObject,update:Boolean=false,restore:Boolean=false) {
         val now=System.currentTimeMillis()
         val nm=ctx.getSystemService(NotificationManager::class.java)
-        if(state.optLong("end",Long.MAX_VALUE)<=now){cancel(ctx,key);return}
-        if(state.optLong("mutedUntil")>now) {
-            plan(ctx,key,state.getLong("mutedUntil"))
+        val enabled=nm.areNotificationsEnabled()
+        when(state.reminderAction(now,enabled,restore)) {
+            ReminderAction.CANCEL -> {cancel(ctx,key);return}
+            ReminderAction.WAIT -> {plan(ctx,key,state.nextWake());return}
+            ReminderAction.IDLE -> return
+            ReminderAction.SHOW -> Unit
+        }
+        if(!enabled) {
+            state.afterDelivery(now,false)
+            plan(ctx,key,state.nextWake())
             return
         }
-        state.remove("mutedUntil")
         val lasting=state.value("type")=="lasting"
         val sound=when(state.value("sound")){
             "quiet"->null
-            "custom"->state.value("uri").takeIf{it.isNotBlank()}?.let{Uri.parse(it)}
+            "custom"->state.value("uri").takeIf{it.isNotBlank()}?.let{Uri.parse(it)}?.also {grantSound(ctx,it)}
             else->Settings.System.DEFAULT_NOTIFICATION_URI
         }
         val channel="qh-"+fingerprint(sound.toString()).take(12)
@@ -286,14 +318,9 @@ object Reminders {
         if(lasting) builder.addAction(Notification.Action.Builder(null,"15 min",pending(ctx,key,"mute")).build())
         val notification=builder.build()
         if(lasting && sound!=null && state.optBoolean("loop"))notification.flags=notification.flags or Notification.FLAG_INSISTENT
-        if(nm.areNotificationsEnabled())nm.notify(key,23,notification)
-        val next=when {
-            !nm.areNotificationsEnabled()->now+900000L
-            state.value("type")=="cycle"->now+state.optLong("min").coerceAtLeast(1)*60000L
-            lasting && state.has("end")->state.getLong("end")
-            else->0L
-        }
-        state.put("when",next)
+        nm.notify(key,23,notification)
+        state.afterDelivery(now,true)
+        val next=state.nextWake()
         if(next>0)plan(ctx,key,next)
     }
 }

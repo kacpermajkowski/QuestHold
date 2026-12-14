@@ -40,6 +40,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.19
+
+- Reminder schedules distinguish the next delivery from the automatic failure cutoff. Already delivered one-shots remain silent on delayed broadcasts. Muting preserves the original 15-minute window across restarts. Android can delay inexact alarms during power saving.
+- App updates and boot restore known alarms. Resuming the app retries deliveries blocked by the Android notification permission. The editor shows the audience, interval, sound and loop status.
+- `.\q sql alerts` runs all migrations and checks authorization before, during and after a role grant. JVM tests cover scheduling decisions. Actual tray behavior, FCM delivery, sound playback, Doze and permission prompts need Android checks.
+
 ## Implementation notes for 0.8.18
 
 - A joining phone keeps its five-minute QR and one-time transfer state in the Android Keystore-backed vault. Foreground checks pick up approval without another tap. The signed-in device still needs to compare and confirm the code.

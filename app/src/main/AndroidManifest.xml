@@ -9,6 +9,7 @@
     <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@drawable/mark" android:label="QuestHold" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
         <service android:name=".QuestPush" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>

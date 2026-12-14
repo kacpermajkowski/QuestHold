@@ -310,7 +310,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         alarms.forEachIndexed { index,a ->
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text((types[a.value("type")] ?: "—")+" "+a.value("min")+" · "+sounds[a.value("sound")])
+                                    Text(a.reminderLabel(pl),fontWeight=FontWeight.SemiBold)
+                                    Text(a.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if(a.value("type")=="before" && deadline.isEmpty())
+                                        Text(t("Wybierz termin","Choose a deadline"),fontSize=13.sp,color=MaterialTheme.colorScheme.error)
+                                    if(a.optBoolean("only") && target.isEmpty())
+                                        Text(t("Wybierz wykonawcę","Choose a questee"),fontSize=13.sp,color=MaterialTheme.colorScheme.error)
                                     val note=messages.value(a.value("id"))
                                     if(note.isNotBlank()) Text(note,fontSize=13.sp)
                                 }
@@ -338,7 +343,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                             if(reminderText.isNotBlank()) messages=JSONObject(messages.toString()).put(alarmId,reminderText.trim())
                             reminderText=""
                             alarms=alarms+JSONObject().put("id",alarmId).put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)
-                                .put("only",only && target!="").put("sound",sound).put("loop",loop && typ=="lasting" && sound!="quiet")
+                                .put("only",only && target!="").put("sound",sound).put("loop",can("loop") && loop && typ=="lasting" && sound!="quiet")
                         }){Text(t("+ Dodaj przypomnienie","+ Add reminder"))}
                     }
                 }
