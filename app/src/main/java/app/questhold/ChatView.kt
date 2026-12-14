@@ -41,7 +41,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
-    var events by remember { mutableStateOf(emptyList<Entry>()) }
+    var events by remember { mutableStateOf(EventFeed()) }
+    var removedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
     var limit by remember { mutableIntStateOf(60) }
@@ -128,7 +129,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             }
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
-                opened=emptySet(); selected="";letters=emptyList()
+                opened=emptySet(); selected="";letters=emptyList();events=EventFeed();removedEvent=""
                 if(edit!=""){draft="";file=null;sticker=null;edit=""}
                 reply=""
             }
@@ -149,7 +150,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                         val mail=inbox(previous,limit,access,visible,window)
                         if(recent && can("send"))runCatching {rpc("sync","typing",JSONObject().put("role",target.ifBlank{null}))}
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
-                        Triple(mail,entries(priorEvents),names)
+                        Triple(mail,timeline(priorEvents),names)
                     }
                     letters=result.first
                     events=result.second
@@ -181,36 +182,15 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         if(history.failed) TextButton(onClick={history.attempt++}) {
             Text(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"))
         }
-        val links=remember(events) { EntryLinks(events) }
-        val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
-        val system=events.filter{it.clear!=null && (it.kind=="quest" || it.kind=="penalty")}.flatMap { e->
-            val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
-            fun event(tag:String,time:String,description:String):Letter {
-                val raw=JSONObject().put("id",e.id+tag).put("sent",time).put("name","QuestHold")
-                    .put("system",true).put("entry",e.id).put("kind",e.kind).put("role",role).put("access",true)
-                val detail=when {
-                    e.kind=="penalty" -> listOfNotNull(names[e.recipient],links.penaltyContext(e,pl))
-                    tag=="new" || tag=="lost" -> listOfNotNull(names[e.recipient],localTime(e.row.value("deadline")))
-                    tag=="end" -> listOfNotNull(names[e.row.value("completed_by")])
-                    else -> emptyList()
-                }.filter { it.isNotBlank() }.joinToString(" · ")
-                val text=description+" · "+e.title+if(detail.isBlank()) "" else "\n"+detail
-                return Letter(raw,JSONObject().put("text",text),null)
-            }
-            buildList {
-                add(event("new",e.row.value("created"),if(e.kind=="quest")t("Dodano zadanie","Quest created") else t("Nałożono karę","Penalty given")))
-                if(e.kind=="quest" && e.closed) add(event("end",e.row.value("changed"),when(e.state){
-                    "done"->t("Wykonano","Completed");"late"->t("Wykonano po terminie","Completed late")
-                    "failed"->t("Porażka","Failed");else->t("Anulowano","Cancelled")
-                }))
-                if(e.kind=="quest") {
-                    for(reminder in e.chatReminders(me,limit)) {
-                        add(event(reminder.id,reminder.time.toString(),reminder.text))
-                    }
-                }
-                if(e.kind=="quest" && e.row.optBoolean("overdue") && e.cfg.optBoolean("reward"))
-                    add(event("lost",e.row.value("overdue_at").ifBlank { e.row.value("deadline").ifBlank { e.row.value("changed") } },t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
-            }
+        val system=remember(events,me,defaultRole,g,pl,limit) {
+            val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
+            events.letters(me,defaultRole,names,pl,limit)
+        }
+        system.firstOrNull { it.id==removedEvent && (!keeper || it.role.isBlank() || it.role in opened) }?.let { record ->
+            AlertDialog(onDismissRequest={removedEvent=""},
+                title={Text(t("Wpis został usunięty","Entry deleted"))},
+                text={Text(localTime(record.raw.value("sent"))+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
+                confirmButton={TextButton(onClick={removedEvent=""}){ Text("OK") }})
         }
         val cutoff=window?.let { OffsetDateTime.parse(it.sent).toInstant() }
         val shown=(letters+system).filter {
@@ -263,7 +243,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
                     if(m.raw.optBoolean("system") && unlocked) {
                         Text(m.text,Modifier.fillMaxWidth().clickable {
-                            vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
+                            if(m.raw.optBoolean("removed")) removedEvent=m.id
+                            else vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
                         }.padding(vertical=10.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
                             maxLines=4,overflow=TextOverflow.Ellipsis,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)

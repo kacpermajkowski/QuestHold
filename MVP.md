@@ -39,6 +39,13 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.10
+
+- Quest and penalty events keep their original content after edits and deletion. Existing entries start with the version present at migration. Earlier deleted data cannot be reconstructed.
+- Repeated reminders use the schedule in effect at the time. Replacing or deleting the schedule stops subsequent occurrences from that revision.
+- Event details require access to both the historical and latest audience. Hidden role events show a placeholder. Deleted items open their historical event instead of a broken link.
+- The database shortcut `.\scripts\Database.ps1 202612140012_timeline` previews a single migration against the linked project. Deployment requires the explicit `-Apply` switch.
+
 ## Implementation notes for 0.8.9
 
 - Open a visible source quest from a reward or penalty and follow links back to the issued items. Chat events include recipient, deadline, completion or reason details where relevant.

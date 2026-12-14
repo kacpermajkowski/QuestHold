@@ -32,6 +32,56 @@ class LocalIntegrationTest {
         fun hold(op:String,args:JSONObject)=rpc("hold",op,args.put("nick",name))
         fun channel(h:String)=Channel(h,crypto,owner){n,o,a->rpc(n,o,a.put("h",h))}
     }
+    @Test fun timelineSurvivesEditsDeletionAndRoleChanges() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val a=Client("Keeper")
+        val b=Client("Member")
+        val h=a.hold("create",JSONObject().put("title","History")).getString("selected")
+        try {
+            val code=a.hold("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).getString("code")
+            b.hold("join",JSONObject().put("code",code))
+            val role=a.hold("createRole",JSONObject().put("h",h).put("title","Crew").put("color",1))
+                .rows("holds").single().rows("roles").first { it.value("title")=="Crew" }.value("id")
+            fun assign(enabled:Boolean) {
+                a.hold("assign",JSONObject().put("h",h).put("role",role).put("person",b.owner).put("enabled",enabled))
+            }
+            val author=a.channel(h)
+            val viewer=b.channel(h)
+            fun post(title:String,id:String="",restricted:Boolean=true) {
+                val args=JSONObject().put("giver",a.owner).put("kind","quest").put("config",JSONObject())
+                    .put("visibility",if(restricted)"role" else "all")
+                if(restricted) args.put("role",role)
+                author.storeEntry(args,JSONObject().put("title",title),id)
+            }
+            fun Channel.feed()=timeline(EventFeed()).letters(me,null,emptyMap(),false,20)
+            post("Original")
+            val id=author.entries(emptyList()).single().id
+            post("Updated",id)
+            assertEquals("Quest created · Original",author.feed().single().text)
+            author.game("complete",id)
+            author.game("remove",id)
+            assertTrue(author.entries(emptyList()).isEmpty())
+            assertEquals(setOf("Quest created · Original","Completed · Updated"),author.feed().map { it.text }.toSet())
+            val hidden=viewer.timeline(EventFeed())
+            assertTrue(hidden.entries.isEmpty())
+            assertEquals(2,hidden.hidden.size)
+            assertTrue(hidden.hidden.all { it.keys().asSequence().toSet()==setOf("id","role","sent") && it.value("role")==role })
+            assign(true)
+            author.feed()
+            val recovered=viewer.feed()
+            assertEquals(2,recovered.size)
+            assertTrue(recovered.all { it.raw.getBoolean("removed") })
+            assign(false)
+            assertTrue(viewer.timeline(EventFeed()).entries.isEmpty())
+            post("Once public",restricted=false)
+            val publicId=author.entries(emptyList()).single().id
+            post("Narrowed",publicId)
+            assertTrue(viewer.timeline(EventFeed()).entries.isEmpty())
+            author.game("remove",publicId)
+            assertTrue(viewer.timeline(EventFeed()).entries.isEmpty())
+        } finally { a.hold("delete",JSONObject().put("h",h)) }
+    }
+
     @Test fun encryptedJourney(){
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val a=Client("A")

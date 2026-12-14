@@ -276,7 +276,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 return JSONObject().put("queued",true)
             }
         }
-        val list=op=="list" && !args.has("before") && (name=="chat" || name=="game")
+        val list=op=="list" && !args.has("before") && (name=="chat" || name=="game" || name=="events")
         try {
             val data=call(name,op,args)
             if(list && !(name=="chat" && args.optInt("limit")==1 && local.has(cacheKey))) {
@@ -318,6 +318,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 }
                 local.remove("cached:$h:chat")
                 local.remove("cached:$h:game")
+                local.remove("cached:$h:events")
             }
         }
         if(op=="list" && previous.toString()==response.toString()) return previous

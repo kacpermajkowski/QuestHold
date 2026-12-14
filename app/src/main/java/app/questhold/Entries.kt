@@ -53,16 +53,18 @@ internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
 
 internal data class ChatReminder(val id:String,val time:Instant,val text:String)
 
-// Derive the timeline from the encrypted quest so offline clients agree on event IDs.
+// Each schedule runs only within the lifetime of the corresponding revision.
 internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):List<ChatReminder> {
     val notes=clear?.optJSONObject("reminderText") ?: return emptyList()
     val created=Instant.parse(row.value("created"))
+    val since=row.value("revision_since").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: created
+    val retired=row.value("retired").takeIf { it.isNotBlank() }?.let(Instant::parse)
     val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(Instant::parse)
     val end=when {
         closed -> Instant.parse(row.value("changed"))
         cfg.optBoolean("autoFail") && due!=null -> due
         else -> now
-    }.coerceAtMost(now)
+    }.coerceAtMost(now).coerceAtMost(retired?.minusNanos(1) ?: now)
     return buildList {
         for(rule in cfg.rows("alarms")) {
             if(rule.optBoolean("only") && recipient!=me) continue
@@ -76,7 +78,9 @@ internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):
             val repeat=rule.value("type")=="cycle" && seconds>0
             val last=if(repeat) java.time.Duration.between(first,end).seconds/seconds else 0L
             for(index in last downTo maxOf(0L,last-limit+1)) {
-                add(ChatReminder("$key/$index",first.plusSeconds(index*seconds),text))
+                val time=first.plusSeconds(index*seconds)
+                if(time<since) break
+                add(ChatReminder("$key/$index",time,text))
             }
         }
     }
@@ -106,18 +110,24 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     }
     game(if(id.isBlank())"new" else "edit",ref,args.put("payload",payload))
 }
-fun Channel.entries(previous:List<Entry>):List<Entry> {
-    val old=previous.associateBy {it.id}
+fun Channel.entries(previous:List<Entry>)=decodeEntries(previous,game("list"))
+
+internal fun Channel.timeline(previous:EventFeed):EventFeed {
+    val response=rpc("events","list",JSONObject())
+    return EventFeed(decodeEntries(previous.entries,response),response.rows("hidden"))
+}
+
+private fun Channel.decodeEntries(previous:List<Entry>,response:JSONObject):List<Entry> {
+    val old=previous.associateBy {it.id to it.row.getJSONObject("data").value("signature")}
     val directory by lazy {directory().rows("devices")}
     var budget=8
-    return game("list").rows("entries").map { row ->
+    return response.rows("entries").map { row ->
         val data=row.getJSONObject("data")
-        val prior=old[row.value("id")]
+        val prior=old[row.value("id") to data.value("signature")]
         val missing=row.strings("missing")
-        val same=prior!=null && prior.row.getJSONObject("data").value("signature")==data.value("signature")
         val result=when {
             data.value("packet").isEmpty() -> Entry(row,null,null)
-            same && prior?.secret!=null -> Entry(row,prior.clear,prior.secret)
+            prior?.secret!=null -> Entry(row,prior.clear,prior.secret)
             else -> runCatching {
                 val (key,body)=crypto.open(h,data)
                 Entry(row,JSONObject(body.getString("text")),key)
@@ -126,7 +136,10 @@ fun Channel.entries(previous:List<Entry>):List<Entry> {
         if(result.secret!=null && missing.isNotEmpty() && budget>0) {
             val sig=data.getString("signature")
             val packets=crypto.wrap(directory.filter{it.value("id") in missing},result.secret,sig)
-            game("share",result.id,JSONObject().put("signature",sig).put("packets",packets))
+            val revision=row.value("revision")
+            val args=JSONObject().put("signature",sig).put("packets",packets)
+            if(revision.isBlank()) game("share",result.id,args)
+            else rpc("events","share",args.put("id",revision))
             budget--
         }
         result
