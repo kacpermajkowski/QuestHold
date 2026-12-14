@@ -254,7 +254,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                                     m.sticker?.Art(pl,Modifier.size(124.dp))
                                     if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
-                                    val emojis=m.receipts.joinToString(""){it.value("emoji")}
+                                    val emojis=m.receipts.map { it.value("emoji") }.filter { it.isNotBlank() }
+                                        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+                                        .joinToString(" ",limit=4,truncated="…") { (emoji,n) -> if(n==1) emoji else "$emoji$n" }
                                     val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
                                     Text(emojis+" "+time+(if(m.raw.optBoolean("edited"))t(" · edytowano"," · edited") else "")+
                                         (if(own)"  ✓"+count.size+"  ✓✓"+count.count{it.optBoolean("seen")} else "")+
@@ -328,11 +330,31 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         AlertDialog(onDismissRequest={selected=""},title={Text(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"))},
             text={Column(Modifier.verticalScroll(rememberScrollState())) {
                 if(actions) {
-                    if(can("react") && can("send")) Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        for(emoji in listOf("👍","❤️","😂","🎉","😮","😢")) Text(emoji,Modifier.clickable {
-                            val value=if(others.any{it.value("id")==me && it.value("emoji")==emoji}) "" else emoji
-                            act({action("react",id,JSONObject().put("emoji",value))})
-                        }.padding(7.dp),fontSize=20.sp)
+                    if(can("react") && can("send")) {
+                        val mine=others.firstOrNull { it.value("id")==me }?.value("emoji")
+                        var expanded by remember(id) { mutableStateOf(false) }
+                        val choices=listOf("👍","❤️","😂","🎉","😮","😢","🔥","👏","🙏","👀",
+                            "✅","💪","🤔","😍","😅","👎","💯","🚀","🥳","😡")
+                        val quick=(listOfNotNull(mine?.takeIf { it in choices })+choices).distinct()
+                        for(row in quick.take(if(expanded) choices.size else 4).chunked(4)) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                                for(emoji in row) {
+                                    val active=mine==emoji
+                                    IconButton(onClick={
+                                        act({action("react",id,JSONObject().put("emoji",if(active) "" else emoji))})
+                                    },modifier=Modifier.background(if(active) colors.primaryContainer else colors.surface,
+                                        RoundedCornerShape(16.dp)).semantics { this.selected=active }) {
+                                        Text(emoji,fontSize=20.sp)
+                                    }
+                                }
+                            }
+                        }
+                        TextButton(onClick={expanded=!expanded}) {
+                            Text(if(expanded)t("Zwiń","Show less") else t("Więcej reakcji","More reactions"))
+                        }
+                    }
+                    if(current.caption.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(current.caption,Modifier.fillMaxWidth().padding(vertical=8.dp))
                     }
                     if(can("send")) TextButton(onClick={reply=id;edit="";selected=""}){Text(t("Odpowiedz","Reply"))}
                     if(own && can("send") && can("editMessage")) TextButton(onClick={
