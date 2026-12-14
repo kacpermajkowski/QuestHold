@@ -16,3 +16,10 @@ Use [the full backlog](BACKLOG.md) for acceptance details and [the approved desi
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
 Before distribution complete the release checks in BACKLOG.md. Keep ADB off until explicitly requested.
+
+## Implementation notes for 0.8.8
+
+- Loaded messages support multiple pins, reply navigation, text selection and 20 reactions. Search and pins beyond the loaded pages remain open.
+- The outbox lists queued sends and edits. Failed queued items can be retried or discarded. Retry preserves the job ID.
+- Audio and video use an in-memory player. Sender recovery checks after 5, 10, 20 and 40 second intervals while open. Recovered audio and video wait for a tap.
+- Device verification is pending. Run `.\scripts\Sql.ps1 chat` for the focused SQL fixture.

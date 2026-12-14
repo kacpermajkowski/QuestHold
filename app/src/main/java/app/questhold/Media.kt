@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -149,11 +150,19 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
     var status by remember(meta.value("id")){mutableStateOf("")}
     var image by remember(meta.value("id")){mutableStateOf<android.graphics.drawable.Drawable?>(null)}
     val mime=meta.getString("mime")
+    val lifecycle=(ctx as MainActivity).lifecycle
+    var playback by remember(h,meta.value("id")){mutableStateOf<ByteArray?>(null)}
+    var fetching by remember(h,meta.value("id")){mutableStateOf(false)}
+    var waiting by remember(h,meta.value("id")){mutableStateOf(false)}
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)){uri->
         if(uri!=null) scope.launch {
             try {vm.channel(h){ctx.contentResolver.openOutputStream(uri)!!.use{it.write(download(ctx,meta))}}}
             catch(_:Exception){status=if(pl)"Błąd zapisu" else "Save failed"}
         }
+    }
+    playback?.let { bytes ->
+        Playback(bytes,meta.value("name"),mime.startsWith("video/"),pl,
+            save={save.launch(meta.value("name"))},close={playback=null})
     }
     image?.let { preview ->
         androidx.compose.ui.viewinterop.AndroidView(
@@ -167,12 +176,33 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
             onDispose { animation?.stop() }
         }
     }
-    TextButton(onClick={
-        scope.launch {
+    LaunchedEffect(fetching,h,meta.value("id")) {
+        if(fetching) {
             status="…"
             try {
-                val raw=vm.channel(h){download(ctx,meta)}
+                var attempt=0
+                suspend fun fetch():ByteArray {
+                    while(true) {
+                        try { return vm.channel(h){download(ctx,meta)} }
+                        catch(e:IllegalStateException) {
+                            if(e.message!="waiting" || attempt>=4) throw e
+                            waiting=true
+                            status=if(pl)"Oczekiwanie na nadawcę" else "Waiting for sender"
+                            delay(5000L shl attempt++)
+                            if(lifecycle.currentState!=Lifecycle.State.RESUMED) throw e
+                        }
+                    }
+                }
+                val raw=fetch()
                 status=""
+                if(waiting && !mime.startsWith("image/")) {
+                    status=if(pl)"Gotowe do otwarcia" else "Ready to open"
+                    return@LaunchedEffect
+                }
+                if(mime.startsWith("audio/") || mime.startsWith("video/")) {
+                    playback=raw
+                    return@LaunchedEffect
+                }
                 if(mime.startsWith("image/") && image==null){
                     image=withContext(Dispatchers.IO){
                         val source=android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(raw))
@@ -183,7 +213,11 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
                             }
                         } catch(_:java.io.IOException) { null }
                     }
-                    if(image!=null)return@launch
+                    if(image!=null)return@LaunchedEffect
+                }
+                if(waiting) {
+                    status=if(pl)"Gotowe do otwarcia" else "Ready to open"
+                    return@LaunchedEffect
                 }
                 val dir=File(ctx.cacheDir,"open").apply{mkdirs()}
                 val f=File(dir,UUID.randomUUID().toString())
@@ -191,13 +225,23 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
                 val uri=FileProvider.getUriForFile(ctx,"app.questhold.files",f)
                 try {ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}
                 catch(_:android.content.ActivityNotFoundException){save.launch(meta.getString("name"))}
-            } catch(e:Exception) {
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) {
                 status=when(e.message){
-                    "waiting" -> if(pl)"Oczekiwanie na nadawcę" else "Waiting for sender"
+                    "waiting" -> if(pl)"Oczekiwanie na nadawcę · Ponów" else "Waiting for sender · Retry"
                     "missing" -> if(pl)"Brak kopii u nadawcy" else "No sender copy"
                     else -> if(pl)"Błąd pliku" else "File error"
                 }
-            }
+            } finally { fetching=false;waiting=false }
         }
-    }) {Text("📎 "+meta.value("name")+" "+status,maxLines=2,overflow=TextOverflow.Ellipsis)}
+    }
+    TextButton(enabled=!fetching || waiting,onClick={
+        if(fetching) status=""
+        fetching=!fetching
+    }) {
+        Text("📎 "+meta.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+    }
+    if(status.isNotBlank()) TextButton(enabled=waiting || !fetching,onClick={
+        if(waiting) {status="";fetching=false} else fetching=true
+    }) {Text(status+if(waiting) (if(pl)" · Anuluj" else " · Cancel") else "")}
 }
