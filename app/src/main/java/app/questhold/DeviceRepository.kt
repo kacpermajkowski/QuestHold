@@ -299,7 +299,17 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
     }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
+    // A preview has no membership snapshot. Never pass it through the cache and outbox reconciliation below.
+    fun previewInvite(code:String):JSONObject {
+        require(code.matches(Regex("[a-f0-9]{32}")))
+        check(!revoked)
+        if(!local.has("owner")) sync()
+        authenticate()
+        return post("/rest/v1/rpc/qh_board",JSONObject().put("op","preview")
+            .put("args",JSONObject().put("code",code)),local.getString("access"))
+    }
     fun holds(op:String,args:JSONObject):JSONObject {
+        require(op!="preview")
         check(!revoked){"Device revoked"}
         if(!local.has("owner")) sync()
         publish()

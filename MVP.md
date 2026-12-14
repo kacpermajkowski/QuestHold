@@ -40,6 +40,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.17
+
+- Invite preview uses the existing authenticated board RPC and never replaces the local Hold list. Opening a link, scanning its QR or entering the same 16 words checks availability without consuming a use. Only the join action submits a request.
+- Pending requests stay on the Hold list across restarts. A full Hold permits requests that require approval, while instant joins need a vacant seat. The server rechecks membership and availability at submission.
+- Invitation management shows the assigned role and expiry and asks before revocation. Check actual Android link dispatch, camera scan, clipboard and system share sheet on devices.
+
 ## Implementation notes for 0.8.16
 
 - Open a member to assign eligible roles or see effective permissions and their source. Role details now separate membership from permission groups. Inherit shows the Default value, while the member preview resolves all assigned roles in priority order.

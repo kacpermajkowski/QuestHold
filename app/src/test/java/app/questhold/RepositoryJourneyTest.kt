@@ -10,10 +10,12 @@ class RepositoryJourneyTest {
         for(i in 0..255 step 16) {
             val token=(i until i+16).joinToString(""){it.toString(16).padStart(2,'0')}
             assertEquals(token,InvitePhrase.decode(InvitePhrase.encode(token)))
-            assertEquals(token,InvitePhrase.decode("questhold://join/"+token))
+            assertEquals(token,InvitePhrase.decode(InvitePhrase.link(token)))
+            assertEquals(token,InvitePhrase.decode(token.chunked(4).joinToString("-")))
         }
         assertEquals("",InvitePhrase.decode("https://example.com/"+"a".repeat(32)))
         assertEquals("",InvitePhrase.decode("apple ".repeat(15)))
+        assertEquals("",InvitePhrase.decode("questhold://join/extra/"+"a".repeat(32)))
     }
     private class State:StateStore {
         var data="{}"
@@ -23,6 +25,44 @@ class RepositoryJourneyTest {
     private fun user(name:String)=DeviceRepository(State(),name,"ranchu").apply {
         profile(name,"");sync();holds("list",JSONObject())
     }
+    @Test fun previewJoinAndRestorePendingRequest() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val keeper=user("Keeper")
+        val store=State()
+        fun phone()=DeviceRepository(store,"Phone","ranchu")
+        val guest=phone().apply {profile("Guest","");sync()}
+        val h=keeper.holds("create",JSONObject().put("title","Preview")).value("selected")
+        val own=guest.holds("create",JSONObject().put("title","Home")).value("selected")
+        try {
+            val role=keeper.holds("createRole",JSONObject().put("h",h).put("title","Helper").put("color",10))
+                .rows("holds").single().rows("roles").first { it.value("title")=="Helper" }.value("id")
+            val token=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",true).put("role",role)).value("code")
+            for(input in listOf(InvitePhrase.link(token),InvitePhrase.encode(token),token)) {
+                val info=guest.previewInvite(InvitePhrase.decode(input))
+                assertEquals("Preview",info.value("title"))
+                assertEquals("Helper",info.value("role"))
+                assertTrue(info.getBoolean("review"))
+                assertEquals(1,info.getInt("remaining"))
+                assertFalse(info.has("members"))
+                assertEquals(own,guest.cachedHolds().rows("holds").single().value("id"))
+            }
+            val joined=guest.holds("join",JSONObject().put("code",token))
+            assertTrue(joined.getBoolean("pending"))
+            val restarted=phone()
+            assertEquals("Helper",restarted.cachedHolds().rows("requests").single().value("role"))
+            assertEquals("Preview",restarted.holds("list",JSONObject()).rows("requests").single().value("title"))
+            assertEquals(0,restarted.previewInvite(token).length())
+            keeper.holds("approve",JSONObject().put("h",h).put("person",joined.value("me")))
+            val approved=restarted.holds("list",JSONObject())
+            assertTrue(approved.rows("requests").isEmpty())
+            val member=approved.rows("holds").single{it.value("id")==h}.rows("members").single{it.value("person")==joined.value("me")}
+            assertTrue(role in member.strings("roles"))
+        } finally {
+            keeper.holds("delete",JSONObject().put("h",h))
+            phone().holds("delete",JSONObject().put("h",own))
+        }
+    }
+
     @Test fun replayAfterRestartAndConflict() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         var online=true

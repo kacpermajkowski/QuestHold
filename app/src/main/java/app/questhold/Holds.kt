@@ -75,7 +75,6 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             confirmButton={TextButton(onClick={confirm=null; action.second()}){Text(t("Potwierdź","Confirm"))}},
             dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
     }
-    if(vm.notice=="pending") Text(t("Wysłano prośbę o dołączenie.","Request sent."))
     val rights=g?.optJSONObject("rights") ?: JSONObject()
     val boss=g!=null && g.str("keeper")==me
     fun level(key:String)=rights.optInt(key,-1)
@@ -102,13 +101,47 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
-        val scan=rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { value->code=value } }
+        val scan=rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { value->code=value.take(256) } }
         Heading(t("Dołącz do holdu","Join a hold"))
-        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4)
+        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4,enabled=!vm.busy)
         val token=InvitePhrase.decode(code)
-        Button(onClick={vm.hold("join",JSONObject().put("code",token))},modifier=full,
-            enabled=!vm.busy && token.matches(Regex("[a-f0-9]{32}"))) {Text(t("Dołącz","Join"))}
-        OutlinedButton(onClick={scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))},modifier=full){
+        if(token.isNotBlank()) {
+            var preview by remember(token) { mutableStateOf<JSONObject?>(null) }
+            var failed by remember(token) { mutableStateOf(false) }
+            var attempt by remember(token) { mutableIntStateOf(0) }
+            LaunchedEffect(token,attempt) {
+                failed=false
+                preview=null
+                try { preview=vm.previewInvite(token) }
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){failed=true}
+            }
+            val info=preview
+            when {
+                failed -> TextButton(onClick={attempt++}){Text(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"))}
+                info==null -> LinearProgressIndicator(full)
+                info.str("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje holdy i prośby.",
+                    "Invite unavailable. Check your Holds and pending requests."),color=MaterialTheme.colorScheme.error)
+                else -> {
+                    val review=info.optBoolean("review")
+                    val available=!info.optBoolean("full") || review
+                    Panel {
+                        Text(info.str("icon")+" "+info.str("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
+                        if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires")))
+                        if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
+                        if(review) Text(if(info.optInt("remaining")>0)
+                            t("Wysłanie prośby zużyje jedno użycie, nawet jeśli prośba zostanie odrzucona.",
+                              "Sending a request uses one invitation use, even if declined.")
+                            else t("Dołączenie wymaga akceptacji.","Joining requires approval."),fontSize=14.sp)
+                    }
+                    if(available) Button(onClick={vm.hold("join",JSONObject().put("code",token))},modifier=full,enabled=!vm.busy) {
+                        Text(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"))
+                    } else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
+                }
+            }
+        } else if(code.isNotBlank()) Text(t("Wpisz pełny link, kod lub 16 słów.","Enter a complete link, code or 16 words."),fontSize=13.sp)
+        OutlinedButton(enabled=!vm.busy,onClick={scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))},modifier=full){
             Text(t("Skanuj QR","Scan QR"))
         }
         return
@@ -140,7 +173,15 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             TextButton(onClick={vm.incoming="";vm.active="";page("join")}) {Text(t("Dołącz","Join"))}
             Action(t("Nowy","New"),"plus"){vm.active="";page("create")}
         }
-        if(groups.isEmpty()) Panel {
+        val requests=vm.groups.rows("requests")
+        if(requests.isNotEmpty()) {
+            SectionLabel(t("Oczekujące prośby","Pending requests"))
+            requests.forEach { request ->
+                Text(listOf(request.value("icon")+" "+request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),
+                    Modifier.padding(vertical=6.dp),fontWeight=FontWeight.Medium)
+            }
+        }
+        if(groups.isEmpty() && requests.isEmpty()) Panel {
             Text(t("Zacznij od grupy","Start with a group"),fontSize=18.sp,fontWeight=FontWeight.Bold)
             Text(t("Utwórz hold lub dołącz przez zaproszenie.","Create a hold or use an invitation."))
         }
@@ -309,7 +350,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         g.rows("invites").sortedByDescending {it.str("code")==vm.lastInvite}.forEach { inv ->
             val code=inv.str("code")
-            val link="questhold://join/$code"
+            val link=InvitePhrase.link(code)
             var expanded by remember(code){mutableStateOf(code==vm.lastInvite)}
             Panel {
                 Row(verticalAlignment=Alignment.CenterVertically) {
@@ -317,11 +358,13 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val valid=inv.optBoolean("authorized",true)
                 if(!valid) Text(t("Uprawnienia wygasły","Permissions lost"),color=MaterialTheme.colorScheme.error)
                 Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.Bold)
-                Text(t("Pozostało użyć: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.str("remaining"))
+                val roleName=roles.find { it.str("id")==inv.value("role_id") }?.str("title") ?: t("Domyślna","Default")
+                Text(roleName+" · "+t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.str("remaining"),fontSize=13.sp)
+                if(inv.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(inv.value("expires")),fontSize=13.sp)
                 }
                 TextButton(enabled=inv.optBoolean("authorized",true),onClick={expanded=!expanded}) { Text("QR") }
                 TextButton(enabled=inv.optBoolean("authorized",true),onClick={clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",link))}) {
-                    Text(t("Kopiuj","Copy"))
+                        Text(t("Link","Copy link"))
                 }
                 }
                 if(expanded && inv.optBoolean("authorized",true)) {
@@ -338,7 +381,12 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         context.startActivity(Intent.createChooser(share,null))
                     }) {Text(t("Udostępnij","Share"))}
                     if(can("manageInvites") || can("cancelInvite") && inv.str("creator")==me)
-                        TextButton(onClick={vm.hold("cancel",JSONObject().put("code",code))}) {Text(t("Cofnij","Revoke"))}
+                        TextButton(enabled=!vm.busy,onClick={
+                            confirm=t("Cofnąć zaproszenie? Link, QR i fraza przestaną działać.",
+                                "Revoke this invite? The link, QR code and phrase will stop working.") to {
+                                vm.hold("cancel",JSONObject().put("code",code))
+                            }
+                        }) {Text(t("Cofnij","Revoke"))}
                 }
             }
         }

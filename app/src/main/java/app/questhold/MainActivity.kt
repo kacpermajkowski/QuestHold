@@ -174,6 +174,9 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     }
     var incoming by mutableStateOf("")
     var lastInvite by mutableStateOf("")
+    suspend fun previewInvite(code:String):JSONObject=io.withLock {
+        withContext(Dispatchers.IO) { repo.previewInvite(code) }
+    }
     fun link(intent:android.content.Intent) {
         intent.getStringExtra("hold")?.takeIf{it.matches(Regex("[0-9a-f-]{36}"))}?.let {
             val quest=intent.getStringExtra("quest")
@@ -210,7 +213,11 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             active=args.getString("h")
             detail="invites"
         }
-        if(result.optBoolean("pending")) notice = "pending"
+        if(op=="join") incoming=""
+        if(result.optBoolean("pending")) {
+            active=""
+            notice="pending"
+        }
     }
     init { load() }
     fun load() = task {

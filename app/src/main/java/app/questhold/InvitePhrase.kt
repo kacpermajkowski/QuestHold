@@ -21,14 +21,19 @@ blade blanket blue bolt bottle breeze button camera candy cart cave circle clock
 cow crow daisy diamond door donkey drop feather flag gardenia giant goat grapevine hammer hoop key
     """.trim().split(Regex("\\s+"))
     private val index = words.withIndex().associate { it.value to it.index }
+    fun link(code:String):String {
+        require(code.matches(Regex("[0-9a-f]{32}")))
+        return "questhold://join/$code"
+    }
     fun encode(code:String):String {
         require(code.matches(Regex("[0-9a-f]{32}")))
         return code.chunked(2).joinToString(" ") { words[it.toInt(16)] }
     }
     fun decode(raw:String):String {
         val value=raw.trim().lowercase()
-        if(value.contains("/") && !value.startsWith("questhold://join/")) return ""
-        val parts=value.substringAfterLast('/').split(Regex("[\\s-]+"))
+        val content=value.removePrefix("questhold://join/")
+        if('/' in content) return ""
+        val parts=content.split(Regex("[\\s-]+"))
         val hex=parts.joinToString("")
         if(hex.matches(Regex("[a-f0-9]{32}"))) return hex
         if(parts.size!=16 || parts.any {it !in index}) return ""
