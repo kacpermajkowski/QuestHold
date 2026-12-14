@@ -138,12 +138,21 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         if(search) OutlinedTextField(query,{query=it},full,singleLine=true,placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
         if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
         if(loading) LinearProgressIndicator(full)
+        val links=remember(events) { EntryLinks(events) }
+        val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
         val system=events.filter{it.clear!=null && (it.kind=="quest" || it.kind=="penalty")}.flatMap { e->
             val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
             fun event(tag:String,time:String,description:String):Letter {
                 val raw=JSONObject().put("id",e.id+tag).put("sent",time).put("name","QuestHold")
                     .put("system",true).put("entry",e.id).put("kind",e.kind).put("role",role).put("access",true)
-                return Letter(raw,JSONObject().put("text",description+" · "+e.title),null)
+                val detail=when {
+                    e.kind=="penalty" -> listOfNotNull(names[e.recipient],links.penaltyContext(e,pl))
+                    tag=="new" || tag=="lost" -> listOfNotNull(names[e.recipient],localTime(e.row.value("deadline")))
+                    tag=="end" -> listOfNotNull(names[e.row.value("completed_by")])
+                    else -> emptyList()
+                }.filter { it.isNotBlank() }.joinToString(" · ")
+                val text=description+" · "+e.title+if(detail.isBlank()) "" else "\n"+detail
+                return Letter(raw,JSONObject().put("text",text),null)
             }
             buildList {
                 add(event("new",e.row.value("created"),if(e.kind=="quest")t("Dodano zadanie","Quest created") else t("Nałożono karę","Penalty given")))
@@ -210,6 +219,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                         Text(m.text,Modifier.fillMaxWidth().clickable {
                             vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
                         }.padding(vertical=10.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
+                            maxLines=4,overflow=TextOverflow.Ellipsis,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         return@itemsIndexed
                     }

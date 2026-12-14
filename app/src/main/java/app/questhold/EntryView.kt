@@ -59,6 +59,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
+    val links=remember(entries) { EntryLinks(entries) }
     var loaded by remember { mutableStateOf(false) }
     val targetEntry=vm.entryTarget?.takeIf { it.hold==h && it.kind==kind }
     var mode by rememberSaveable { mutableStateOf("active") }
@@ -495,7 +496,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                     }
                     if(open && more) {
                         val clear=e.clear!!
-                        if(data.value("parent")!="") Text((if(reward)t("Za wykonanie: ","For completing: ") else t("Przekroczony termin: ","Deadline missed: "))+clear.value("title"))
+                        if(data.value("parent")!="") {
+                            val source=links.source(e)
+                            if(source!=null) {
+                                TextButton(onClick={vm.openEntry(h,"quest",source.id)}) {
+                                    Text((if(reward)t("Za wykonanie","For completing") else t("Przekroczony termin","Missed deadline"))+" · "+source.title+" →")
+                                }
+                            } else Text(if(reward)t("Za wykonanie zadania","For quest completion")
+                                else t("Przekroczony termin zadania","Missed quest deadline"))
+                        }
                         else clear.description().forEach { bubble ->
                             if(bubble.file!=null) key(bubble.file.value("id")) { OpenFile(vm,h,pl,bubble.file) }
                             else Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(14.dp)) {
@@ -503,8 +512,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                             }
                         }
                         if(quest) {
-                            if(clear.value("reward")!="") Text("🎁 "+clear.value("reward"))
-                            if(clear.value("penalty")!="") Text("⏳ "+clear.value("penalty"))
+                            for(outcomeKind in listOf("reward","penalty")) {
+                                val issued=links.outcome(e,outcomeKind)
+                                val icon=if(outcomeKind=="reward") "🎁 " else "⏳ "
+                                if(issued!=null) TextButton(onClick={vm.openEntry(h,issued.kind,issued.id)}) {
+                                    Text(icon+issued.title+" · "+statuses[issued.state].orEmpty()+" →")
+                                } else if(clear.value(outcomeKind).isNotBlank()) Text(icon+clear.value(outcomeKind))
+                            }
                             if(e.cfg.has("unit")) Text("↻ "+e.cfg.value("every")+" "+e.cfg.value("unit"))
                             if(data.value("completed_by")!="") Text("✓ "+people[data.value("completed_by")].orEmpty())
                         }

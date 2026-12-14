@@ -14,6 +14,25 @@ data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?)
     val cfg=row.getJSONObject("config")
     val title=clear?.value(if(row.value("parent").isBlank())"title" else kind).orEmpty()
 }
+// Build links only from entries readable in the current Hold. Child payloads
+// contain an older quest snapshot, which may no longer be visible.
+internal class EntryLinks(entries:List<Entry>) {
+    private val readable=entries.filter { it.clear!=null }
+    private val quests=readable.filter { it.kind=="quest" }.associateBy { it.id }
+    private val issued=readable.filter { it.kind!="quest" && it.row.value("parent").isNotBlank() }
+        .associateBy { it.row.value("parent") to it.kind }
+
+    fun source(item:Entry)=quests[item.row.value("parent")]
+    fun outcome(quest:Entry,kind:String)=issued[quest.id to kind]
+
+    fun penaltyContext(item:Entry,pl:Boolean):String {
+        if(item.kind!="penalty" || item.clear==null) return ""
+        if(item.row.value("parent").isBlank()) return item.clear.value("desc").trim()
+        val reason=if(pl)"Przekroczony termin" else "Missed deadline"
+        return source(item)?.let { reason+" · "+it.title } ?: reason
+    }
+}
+
 internal fun Entry.matchesFilter(mode:String,me:String):Boolean = when(mode) {
     "archive" -> closed
     "history" -> closed && recipient==me
