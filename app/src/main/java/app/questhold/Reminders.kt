@@ -160,11 +160,10 @@ object Reminders {
                 val at=if(rule.value("type")=="before") (deadline ?: continue)-delay else now
                 val note=e.clear?.optJSONObject("reminderText")?.value(rule.value("id")).orEmpty()
                 val title=if(note.isBlank()) e.title else e.title+" · "+note
-                val state=JSONObject(rule.toString()).put("h",ch.h).put("title",title).put("when",at)
+                val state=JSONObject(rule.toString()).put("h",ch.h).put("quest",e.id).put("title",title).put("when",at)
                     .put("end",if(e.cfg.optBoolean("autoFail"))deadline else null)
                 if(previous!=null && previous.value("title")==title && previous.value("end")==state.value("end")
-                    && previous.has("stable") && (rule.value("sound")!="custom" || previous.has("uri"))) continue
-                state.put("stable",true)
+                    && previous.has("quest") && (rule.value("sound")!="custom" || previous.has("uri"))) continue
                 if(rule.value("sound")=="custom") {
                     val file=e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
                     if(file!=null) runCatching {
@@ -238,7 +237,9 @@ object Reminders {
         val spec=NotificationChannel(channel,"QuestHold · "+state.value("sound"),if(sound==null)NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_DEFAULT)
         spec.setSound(sound,AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
         nm.createNotificationChannel(spec)
-        val open=PendingIntent.getActivity(ctx,key.hashCode(),Intent(ctx,MainActivity::class.java).putExtra("hold",state.value("h")),
+        val open=PendingIntent.getActivity(ctx,key.hashCode(),Intent(ctx,MainActivity::class.java)
+            .setData(Uri.parse("qh-local://quest/$key"))
+            .putExtra("hold",state.value("h")).putExtra("quest",state.value("quest")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.mark).setContentTitle("QuestHold")
             .setContentText(state.value("title")).setVisibility(Notification.VISIBILITY_PRIVATE)

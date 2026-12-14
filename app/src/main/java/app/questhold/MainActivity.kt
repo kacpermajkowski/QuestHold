@@ -160,11 +160,26 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             else -> active=""
         }
     }
+    data class EntryTarget(val hold:String,val kind:String,val id:String)
+    var entryTarget by mutableStateOf<EntryTarget?>(null)
+    fun openEntry(hold:String,kind:String,id:String) {
+        active=hold
+        detail=kind
+        home=true
+        entryTarget=EntryTarget(hold,kind,id)
+    }
     var incoming by mutableStateOf("")
     var lastInvite by mutableStateOf("")
     fun link(intent:android.content.Intent) {
         intent.getStringExtra("hold")?.takeIf{it.matches(Regex("[0-9a-f-]{36}"))}?.let {
-            active=it;detail=if(intent.getBooleanExtra("chat",false))"chat" else "quest";home=true
+            val quest=intent.getStringExtra("quest")
+            if(quest!=null && quest.matches(Regex("[0-9a-f-]{36}"))) openEntry(it,"quest",quest)
+            else {
+                entryTarget=null
+                active=it
+                detail=if(intent.getBooleanExtra("chat",false))"chat" else "quest"
+                home=true
+            }
         }
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {

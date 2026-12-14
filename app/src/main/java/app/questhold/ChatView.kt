@@ -131,7 +131,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
             fun event(tag:String,time:String,description:String):Letter {
                 val raw=JSONObject().put("id",e.id+tag).put("sent",time).put("name","QuestHold")
-                    .put("system",true).put("role",role).put("access",true)
+                    .put("system",true).put("entry",e.id).put("kind",e.kind).put("role",role).put("access",true)
                 return Letter(raw,JSONObject().put("text",description+" · "+e.title),null)
             }
             buildList {
@@ -146,7 +146,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     }
                 }
                 if(e.kind=="quest" && e.row.optBoolean("overdue") && e.cfg.optBoolean("reward"))
-                    add(event("lost",e.row.value("deadline"),t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
+                    add(event("lost",e.row.value("overdue_at").ifBlank { e.row.value("deadline").ifBlank { e.row.value("changed") } },t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
             }
         }
         val shown=(letters+system).filter {query.isBlank() || (it.text.contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
@@ -162,7 +162,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     val own=m.author==me
                     val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
                     if(m.raw.optBoolean("system") && unlocked) {
-                        Text(m.text,Modifier.fillMaxWidth().padding(6.dp),color=colors.onSurfaceVariant,fontSize=13.sp,lineHeight=17.sp,
+                        Text(m.text,Modifier.fillMaxWidth().clickable {
+                            vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
+                        }.padding(vertical=10.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         return@itemsIndexed
                     }

@@ -14,6 +14,18 @@ data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?)
     val cfg=row.getJSONObject("config")
     val title=clear?.value(if(row.value("parent").isBlank())"title" else kind).orEmpty()
 }
+internal fun Entry.matchesFilter(mode:String,me:String):Boolean = when(mode) {
+    "archive" -> closed
+    "history" -> closed && recipient==me
+    "given" -> !closed && giver==me
+    "mine" -> !closed && recipient==me
+    "requested" -> kind=="reward" && state=="active" && giver==me && row.optBoolean("requested")
+    "redeemable" -> kind=="reward" && state=="active" && recipient==me
+    "pending" -> kind=="penalty" && state=="active" && recipient==me
+    "running" -> kind=="penalty" && state=="running" && recipient==me
+    else -> !closed
+}
+
 internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
     val ruleId=rule.value("id").ifBlank { "legacy-$index" }
     val deadline=if(rule.value("type")=="before") row.value("deadline") else ""

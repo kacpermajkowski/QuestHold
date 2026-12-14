@@ -13,7 +13,7 @@ await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
-for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs','202612140006_sessions','202612140007_entry_edits']) {
+for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs','202612140006_sessions','202612140007_entry_edits','202612140010_event_times']) {
   await db.exec(readFileSync('supabase/migrations/'+migration+'.sql','utf8'))
 }
 const dates=await db.query(`select
@@ -130,6 +130,17 @@ await game(a,'finish',{id:penalty.id})
 await game(b,'complete',{id:late})
 assert.equal((await list()).find(x=>x.id===late).state,'late')
 assert.equal((await list()).filter(x=>x.kind==='penalty').length,1)
+const overdueAt=(await list()).find(x=>x.id===late).overdue_at
+assert.equal(Date.parse(overdueAt),Date.parse('2020-01-01'))
+const shortened=await create({minutes:30},{kind:'penalty',recipient:person,visibility:'private'})
+await game(a,'start',{id:shortened})
+await game(a,'shorten',{id:shortened,minutes:0})
+await db.exec('reset role')
+const immediate=await db.query('select state from qh_private.entries where id=$1',[shortened])
+assert.equal(immediate.rows[0].state,'executed')
+await db.exec('set role authenticated')
+await assert.rejects(game(a,'finish',{id:shortened}))
+assert.equal((await list()).find(x=>x.id===shortened).state,'executed')
 const timed=await create({minutes:120},{kind:'penalty',recipient:person,visibility:'private'})
 await game(b,'start',{id:timed})
 const review=(await list()).find(x=>x.id===timed)

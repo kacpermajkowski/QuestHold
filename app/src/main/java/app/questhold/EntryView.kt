@@ -59,6 +59,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
+    var loaded by remember { mutableStateOf(false) }
+    val targetEntry=vm.entryTarget?.takeIf { it.hold==h && it.kind==kind }
     var mode by rememberSaveable { mutableStateOf("active") }
     var form by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf("") }
@@ -95,7 +97,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=entries
-                try { entries=vm.channel(h){entries(previous).also { Reminders.reconcile(ctx,this,it) }} }
+                try {
+                    entries=vm.channel(h){entries(previous).also { Reminders.reconcile(ctx,this,it) }}
+                    loaded=true
+                }
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error=t("Nie udało się odświeżyć.","Refresh failed.")}
                 delay(if(vm.relay)3000 else 12000)
@@ -299,12 +304,22 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         }
         val colors=MaterialTheme.colorScheme
         val modes=linkedMapOf("active" to t("Aktywne","Active"))
-        if(quest)modes["mine"]=t("Dla mnie","For me")
+        modes["mine"]=t("Dla mnie","For me")
+        if(reward) {
+            modes["redeemable"]=t("Do odebrania","Redeemable")
+            modes["requested"]=t("Prośby o realizację","Redemption requests")
+        }
+        if(kind=="penalty") {
+            modes["pending"]=t("Moje oczekujące","My pending penalties")
+            modes["running"]=t("Moje w toku","My running penalties")
+        }
         modes["given"]=if(quest)t("Zlecone","Assigned") else t("Przyznane","Given")
+        if(!quest)modes["history"]=t("Moje archiwum","My archive")
         modes["archive"]=t("Archiwum","Archive")
+        val archived=mode=="archive" || mode=="history"
         var filter by remember { mutableStateOf(false) }
         val state=rememberLazyListState()
-        LaunchedEffect(mode){ if(state.firstVisibleItemIndex>0 && entries.isNotEmpty())state.scrollToItem(0) }
+        LaunchedEffect(mode){ if(targetEntry==null && state.firstVisibleItemIndex>0 && entries.isNotEmpty())state.scrollToItem(0) }
         Row(full.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
             Text(when{quest->t("Zadania","Quests");reward->t("Nagrody","Rewards");else->t("Kary","Penalties")},
                 Modifier.weight(1f),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
@@ -322,12 +337,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         if(mode!="active")TextButton(onClick={mode="active"}){Text(modes.getValue(mode));Glyph("close",16)}
         val today=LocalDate.now()
         fun group(e:Entry):Int {
-            if(mode=="archive")return 0
+            if(archived)return 0
             if(!quest)return when {
                 e.state=="review" -> 0
                 e.state=="running" -> 1
                 e.giver==me -> 3
-                else -> 2
+                e.recipient==me -> 2
+                else -> 4
             }
             val due=e.row.value("deadline")
             if(due=="")return 4
@@ -336,17 +352,46 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             return when { date<today->0; date==today->1; date==today.plusDays(1)->2; else->3 }
         }
         val labels=when {
-            mode=="archive" -> listOf(t("Zakończone","Closed"))
+            archived -> listOf(t("Zakończone","Closed"))
             quest -> listOf(t("Po terminie","Overdue"),t("Dzisiaj","Today"),t("Jutro","Tomorrow"),t("Później","Later"),t("Bez terminu","No deadline"))
             else -> listOf(t("Czas na sprzeciw","Under review"),t("W toku","In progress"),
-                if(reward)t("Do odebrania","To redeem") else t("Oczekujące","Pending"),t("Przyznane przeze mnie","Given by me"))
+                if(reward)t("Do odebrania","To redeem") else t("Oczekujące","Pending"),t("Przyznane przeze mnie","Given by me"),
+                t("Pozostałe","Others"))
         }
-        val groups=entries.filter {it.kind==kind && when(mode) {
-            "archive"->it.closed
-            "given"->!it.closed && it.giver==me
-            "mine"->!it.closed && it.recipient==me
-            else->!it.closed
-        }}.groupBy(::group).toSortedMap()
+        val groups=entries.filter { it.kind==kind && it.matchesFilter(mode,me) }
+            .groupBy(::group).toSortedMap().mapValues { (_,items) ->
+                when {
+                    archived -> items.sortedByDescending { Instant.parse(it.row.value("changed")) }
+                    quest -> items.sortedBy { it.row.value("deadline") }
+                    else -> items
+                }
+            }
+        LaunchedEffect(targetEntry,loaded,mode,entries) {
+            val destination=targetEntry ?: return@LaunchedEffect
+            if(!loaded) return@LaunchedEffect
+            val selected=entries.find { it.kind==kind && it.id==destination.id }
+            if(selected==null) {
+                error=t("Wpis jest niedostępny.","Entry unavailable.")
+                vm.entryTarget=null
+                return@LaunchedEffect
+            }
+            val desired=if(selected.closed) "archive" else "active"
+            if(mode!=desired) {
+                mode=desired
+                return@LaunchedEffect
+            }
+            var position=0
+            for(rows in groups.values) {
+                val index=rows.indexOf(selected)
+                if(index>=0) {
+                    expanded=selected.id
+                    state.scrollToItem(position+1+index)
+                    break
+                }
+                position+=1+rows.size
+            }
+            if(vm.entryTarget==destination) vm.entryTarget=null
+        }
         if(groups.isEmpty()) Text(t("Brak wpisów w tym widoku","Nothing here yet"),Modifier.padding(vertical=24.dp),color=colors.onSurfaceVariant)
         LazyColumn(state=state,contentPadding=PaddingValues(bottom=16.dp)) {
           groups.forEach { (section,raw) ->
@@ -355,8 +400,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                     fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=18.sp,
                     color=if(section==0 && quest && mode!="archive")colors.error else colors.onSurfaceVariant)
             }
-            val rows=if(quest && mode!="archive")raw.sortedBy{it.row.value("deadline")} else raw
-            itemsIndexed(rows,key={_,entry->entry.id}) { index,e->
+            itemsIndexed(raw,key={_,entry->entry.id}) { index,e->
                 val self=e.recipient==me
                 val byMe=e.giver==me
                 val data=e.row
@@ -375,7 +419,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         else Icon(Icons.Default.ArrowDropDown,null)
                     }
                     val late=data.optBoolean("overdue") && !e.closed
-                    val whenText=localTime(if(e.state in listOf("review","running"))data.value("finish") else data.value("deadline"))
+                    val whenText=localTime(when {
+                        e.closed -> data.value("changed")
+                        e.state in listOf("review","running") -> data.value("finish")
+                        else -> data.value("deadline")
+                    })
+                    if(reward && data.optBoolean("requested") && e.state=="active")
+                        Text(t("Prośba o realizację","Redemption requested"),color=colors.primary,fontSize=13.sp)
                     if(whenText!="" || e.state!="active") Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
                         fontSize=13.sp,color=if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     if(quest && (e.recipient=="" || self) && !e.closed) {
@@ -404,7 +454,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                             Text(t("Pozostało ","Remaining ")+days+"%02d:%02d:%02d".format(left/3600%24,left/60%60,left%60),
                                 fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                         }
-                        if(data.optBoolean("requested") && !e.closed) Text(t("Prośba o realizację","Redemption requested"),color=MaterialTheme.colorScheme.primary)
+
                         if(e.cfg.optInt("minutes")>0 && !reward) Text(e.cfg.optInt("minutes").toString()+" min",fontSize=13.sp)
                         if(!e.closed) {
                             val immediate=if(reward) self else byMe
