@@ -107,6 +107,25 @@ class LocalIntegrationTest {
             }
             val author=a.channel(h)
             val viewer=b.channel(h)
+            val transfer=HistoryTransfer()
+            repeat(13) { author.send(role,"Earlier $it","","") }
+            assertFalse(transfer.step(author,author.directory()))
+            assertFalse(transfer.due(author.directory()))
+            assign(true)
+            val granted=author.directory()
+            assertTrue(transfer.due(granted))
+            assertTrue(transfer.step(author,granted))
+            assertFalse(transfer.step(author,granted))
+            val received=viewer.inbox(emptyList(),20,emptySet(),emptySet())
+            assertEquals((0..12).map { "Earlier $it" }.toSet(),received.map { it.text }.toSet())
+            assertTrue(author.directory(20).rows("items").all { msg ->
+                msg.rows("receipts").none { it.optBoolean("seen") }
+            })
+            assign(false)
+            assertTrue(viewer.inbox(received,20,emptySet(),emptySet()).all { it.payload==null })
+            assertThrows(IllegalStateException::class.java) {
+                author.rpc("history","pending",JSONObject().put("epoch",granted.value("epoch")))
+            }
             fun post(title:String,id:String="",restricted:Boolean=true) {
                 val args=JSONObject().put("giver",a.owner).put("kind","quest").put("config",JSONObject())
                     .put("visibility",if(restricted)"role" else "all")

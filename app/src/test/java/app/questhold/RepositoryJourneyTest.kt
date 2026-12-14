@@ -81,4 +81,36 @@ class RepositoryJourneyTest {
         assertEquals(0,next.cachedHolds().length())
         assertThrows(IllegalStateException::class.java){next.channel("previous")}
     }
+
+    @Test fun secondaryPhoneCanApproveAndSupplyHistoryToAThirdPhone(){
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val first=user("First")
+        val h=first.holds("create",JSONObject().put("title","Multi")).getString("selected")
+        fun linked(parent:DeviceRepository,label:String):DeviceRepository {
+            val phone=DeviceRepository(State(),label,"ranchu")
+            val ticket=phone.begin()
+            val invitation=parent.inspect(ticket.qr)
+            assertEquals(ticket.code,invitation.code)
+            parent.grant(invitation)
+            assertTrue(phone.collect())
+            phone.sync()
+            phone.holds("list",JSONObject())
+            return phone
+        }
+        try {
+            val author=first.channel(h)
+            author.send("","Before pairing","","")
+            val second=linked(first,"Second")
+            val relay=second.channel(h)
+            assertNull(relay.directory().rows("items").single().opt("packet").takeUnless { it==JSONObject.NULL })
+            assertFalse(HistoryTransfer().step(author,author.directory()))
+            val third=linked(second,"Third")
+            assertFalse(HistoryTransfer().step(relay,relay.directory()))
+            val reader=third.channel(h)
+            assertEquals("Before pairing",reader.inbox(emptyList(),10,emptySet(),emptySet()).single().text)
+            assertEquals(3,third.snapshot().devices.size)
+            second.revoke(third.snapshot().id)
+            assertThrows(IllegalStateException::class.java){reader.directory()}
+        } finally { first.holds("delete",JSONObject().put("h",h)) }
+    }
 }

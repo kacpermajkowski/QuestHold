@@ -50,18 +50,42 @@ object Sync {
             }
         }
     }
+    private val transfers=mutableMapOf<String,HistoryTransfer>()
     fun run(c:Context,done:()->Unit={}):Job=worker.launch {
         try {
+            val remaining=ArrayDeque<String>()
             lock.withLock {
                 val repo=repository(c)
                 if(!repo.snapshot().linked)return@withLock
                 val groups=repo.holds("list",JSONObject()).rows("holds")
-                Reminders.retain(c,groups.map{it.value("id")}.toSet())
+                val active=groups.map{it.value("id")}.toSet()
+                transfers.keys.retainAll(active)
+                Reminders.retain(c,active)
                 groups.forEach {
                     val channel=repo.channel(it.value("id"))
-                    if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang)
+                    val latest=channel.directory(25)
+                    if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang,latest)
                     channel.restoreFiles(c)
-                    Reminders.reconcile(c,channel,channel.entries(emptyList()))
+                    val transfer=transfers.getOrPut(channel.h){ HistoryTransfer() }
+                    val entries=if(transfer.due(latest) || transfer.pendingEntries) {
+                        remaining.addLast(channel.h)
+                        val feed=channel.timeline(EventFeed())
+                        transfer.pendingEntries=feed.entries.any { e->e.secret!=null && e.row.strings("missing").isNotEmpty() }
+                        feed.entries.filterNot { e->e.row.has("revision") }
+                    } else channel.entries(emptyList())
+                    Reminders.reconcile(c,channel,entries)
+                }
+            }
+            // Yield between bounded batches so opening chat or editing a quest
+            // never waits behind the entire history of a large Hold.
+            var budget=remaining.size+7
+            while(remaining.isNotEmpty() && budget-- > 0) {
+                delay(150)
+                val h=remaining.removeFirst()
+                lock.withLock {
+                    val transfer=transfers[h] ?: return@withLock
+                    val channel=repository(c).channel(h)
+                    if(transfer.step(channel,channel.directory())) remaining.addLast(h)
                 }
             }
         } catch(e:CancellationException){throw e}
@@ -70,9 +94,8 @@ object Sync {
     }
 
     @SuppressLint("MissingPermission")
-    private fun notifyChat(ctx:Context,ch:Channel,language:String) {
+    private fun notifyChat(ctx:Context,ch:Channel,language:String,latest:JSONObject) {
         val nm=ctx.getSystemService(NotificationManager::class.java)
-        val latest=ch.directory(25)
         val pending=latest.rows("items").filter { msg ->
             msg.value("packet").isNotBlank() && msg.value("author")!=ch.me &&
                 msg.rows("receipts").none {it.value("id")==ch.me}

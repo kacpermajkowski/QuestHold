@@ -1,4 +1,4 @@
-param([string]$Version = '0.8.11', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
+param([string]$Version = '0.8.12', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
     [switch]$Latest, [switch]$Single, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -85,7 +85,7 @@ skin.name=720x1440
     }
     $left = 40 + $i*470
     "window.x=$left","window.y=50","window.scale=0.5" | Set-Content "$dir\emulator-user.ini" -Encoding ascii
-    $options = @('-avd',$id,'-port',$port,'-gpu','swiftshader_indirect','-no-boot-anim','-no-metrics','-no-audio')
+    $options = @('-avd',$id,'-port',$port,'-gpu','swiftshader_indirect','-no-boot-anim','-no-metrics','-no-audio','-no-snapshot')
     if ($ColdBoot) { $options += '-no-snapshot-load' }
     if ($Software) { $options += @('-accel','off') }
     Start-Process -FilePath $emu -ArgumentList $options -RedirectStandardOutput "$root\.tools\$id.out.log" -RedirectStandardError "$root\.tools\$id.err.log"

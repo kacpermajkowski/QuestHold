@@ -88,7 +88,7 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
             sender.fill(0)
         }
     }
-    fun open(h:String,msg:JSONObject):Pair<ByteArray,JSONObject> {
+    internal fun historyKey(h:String,msg:JSONObject):ByteArray {
         val binding=context(h,msg.value("role"),msg.getString("id"),msg.getString("source"))
         val signed=binding+"/"+msg.getString("body")
         require(ECPublicKey(msg.bytes("key")).verifySignature(signed.toByteArray(),msg.bytes("signature")))
@@ -100,8 +100,13 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
                 "$binding/$epoch/"+msg.getString("signature"))
         }
         val packet=msg.getString("packet")
-        val key=if(packet.startsWith("qh2.")) sessions.receive(h,msg,::unwrap)
+        return if(packet.startsWith("qh2.")) sessions.receive(h,msg,::unwrap)
             else unwrap(Transfer(device,identity,privateKeys).receive(msg.getString("origin"),packet,msg.getString("originKey")))
+    }
+
+    fun open(h:String,msg:JSONObject):Pair<ByteArray,JSONObject> {
+        val key=historyKey(h,msg)
+        val binding=context(h,msg.value("role"),msg.getString("id"),msg.getString("source"))
         return key to JSONObject(String(Box.open(SecretKeySpec(key,"AES"),msg.bytes("body"),binding),Charsets.UTF_8))
     }
 }

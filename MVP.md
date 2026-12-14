@@ -39,6 +39,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.12
+
+- The background sync checks for missing history after changes to membership, roles and linked devices. A device with access can forward message keys without opening the chat or recording a read.
+- Transfers use bounded batches. If no eligible source is online, the recipient waits for one to sync. Large histories can span multiple sync cycles.
+- The integration fixture checks a 13-message role handoff, revocation, stale access and a third device authorized by the second. Real background push delivery still needs a device check.
+
 ## Implementation notes for 0.8.11
 
 - Downloads and recovery requests require a visible message or quest referencing the file. The server checks the current audience, including after edits, reassignments and role changes.
