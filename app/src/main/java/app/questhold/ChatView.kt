@@ -270,6 +270,35 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             }
         }
         HorizontalDivider(color=colors.outlineVariant)
+        val outgoing=vm.outgoing.filter { it.hold==h }
+        if(outgoing.isNotEmpty()) {
+            var expanded by remember(h) { mutableStateOf(false) }
+            val failed=outgoing.count { it.failed }
+            val waiting=outgoing.size-failed
+            TextButton(onClick={expanded=true}) {
+                Text(listOfNotNull(
+                    if(failed>0) t("Nie wysłano","Failed")+" ($failed)" else null,
+                    if(waiting>0) t("W kolejce","Queued")+" ($waiting)" else null
+                ).joinToString(" · "),color=if(failed>0) colors.error else colors.primary)
+            }
+            if(expanded) AlertDialog(onDismissRequest={expanded=false},
+                title={Text(t("Wysyłka","Outbox"))},
+                text={LazyColumn(Modifier.heightIn(max=360.dp)) {
+                    items(outgoing,key={it.job}) { item ->
+                        Column(Modifier.padding(vertical=6.dp)) {
+                            Text((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role))
+                            if(item.failed) {
+                                Text(t("Serwer odrzucił zmianę","Rejected by server"),color=colors.error)
+                                Row {
+                                    TextButton(enabled=!vm.busy,onClick={vm.resolveSend(item.job,true)}) { Text(t("Ponów","Retry")) }
+                                    TextButton(enabled=!vm.busy,onClick={vm.resolveSend(item.job,false)}) { Text(t("Odrzuć","Discard")) }
+                                }
+                            } else Text(t("Oczekuje na synchronizację","Waiting for sync"))
+                        }
+                    }
+                }},
+                confirmButton={TextButton(onClick={expanded=false}) { Text(t("Zamknij","Close")) }})
+        }
         if(can("send")) {
         Row(full,verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {

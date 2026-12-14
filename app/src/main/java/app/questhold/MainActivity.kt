@@ -94,10 +94,13 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var detail by mutableStateOf("")
     private val io = Sync.lock
     var pendingCount by mutableIntStateOf(0)
+    internal var outgoing by mutableStateOf(emptyList<Outgoing>())
+    fun resolveSend(job:String,retry:Boolean)=task { repo.resolveSend(job,retry) }
     var rejected by mutableIntStateOf(0)
     var revoked by mutableStateOf(false)
     private fun counts() {
         pendingCount=repo.queued;rejected=repo.rejected
+        outgoing=repo.outgoing
         if(repo.revoked && !revoked) {
             revoked=true; groups=JSONObject(); active="";detail=""
             viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }

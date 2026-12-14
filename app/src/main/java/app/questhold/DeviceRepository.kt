@@ -145,7 +145,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 save()
@@ -208,6 +208,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         return Channel(h,chat,local.getString("owner")) { name,op,args->offlineCall(h,name,op,args.put("h",h)) }
     }
     val queued get()=local.optJSONArray("pendingOps")?.length() ?: 0
+    internal val outgoing get()=Outbox(local).items()
+    fun resolveSend(job:String,retry:Boolean) {
+        check(!revoked)
+        Outbox(local).resolve(job,retry)
+        save()
+        if(retry) flush()
+    }
     val rejected get()=local.optInt("rejected")
     fun acknowledge(){local.remove("rejected");save()}
     private fun enqueue(item:JSONObject) {
@@ -247,7 +254,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val queue=local.optJSONArray("pendingOps") ?: return
         while(queue.length()>0) {
             try { call("sync","commit",queue.getJSONObject(0)) }
-            catch(e:IllegalStateException) {local.put("rejected",rejected+1)}
+            catch(e:IllegalStateException) {
+                if(!Outbox(local).reject(queue.getJSONObject(0))) local.put("rejected",rejected+1)
+            }
             queue.remove(0)
             save()
         }
@@ -293,6 +302,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
         val previous=cachedHolds()
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
+        Outbox(local).retain(permitted)
         previous.rows("holds").forEach { old->
             val h=old.value("id")
             val updated=response.rows("holds").find{it.value("id")==h}
