@@ -2,17 +2,28 @@
 
 PowerShell shortcuts from the repository root use `.\scripts\Dev.ps1` for offline JVM tests. Append `check` for Git checks, `build` for tests and APKs or `archive 0.8.8` to verify and preserve that version after building it. None starts ADB.
 
-Use [the full backlog](BACKLOG.md) for acceptance details and [the approved design research](design/PLAN-UI.md) for every screen. Work top to bottom. Within each priority, S means a local change, M spans a flow and L crosses systems. Start with the smallest available change. Preserve privacy and permission checks throughout. Build checks accompany changes.
+Use [the full backlog](BACKLOG.md) for acceptance details and [the approved design research](design/PLAN-UI.md) for every screen. Follow this order over the earlier encryption-first sequence in [PLAN.md](PLAN.md). Work top to bottom, then left to right within each priority. S means a local change, M spans a flow and L crosses systems. Move a dependency forward only when it blocks a normal user action.
+
+## What counts as a working first version
+
+Give each agreed feature a usable path from the initiating user to the intended result. A control on the sender's screen alone is insufficient. Reuse existing paths and fill gaps before polishing any one subsystem. Record untested paths separately from missing ones.
+
+- A new user creates a Hold. Another joins through an invitation, gets the intended role and can act with those permissions. An existing device can link another device.
+- A giver creates a quest. The right people see it, can declare intent and can complete it. The result appears in the archive and the right person receives the reward or penalty. Include late completion, recurrence, cancellation and personal quests.
+- Members can give, redeem, dispute and track obligations. Timers, reminders and chat events reflect the action and open the relevant item.
+- Members can send to Default or a role, see receipts, open files and find older messages. Joining a role makes its history accessible. Losing it removes access. Keeper inspection follows the agreed interaction.
+
+**Encryption is secondary to working features.** For new flows use the simplest implementation that preserves the audience rules. Use existing encryption where bypassing it would take longer or require a second data format. Fix a key handoff when it prevents an intended recipient from reading an item. Defer general cryptographic redesign, exhaustive key recovery and the full storage and sync rewrite until the normal flows work. Retain the release review and outstanding work in BACKLOG.md.
 
 | Priority | S | M | L |
 |---|---|---|---|
-| 1. Rough feature coverage | Multiple loaded pins, reaction choices, reply navigation | Selection, pending sends, media playback, recovery status, older search and pins | Durable system events, authorized attachment recovery, automatic key history, incremental offline sync |
+| 1. Rough feature coverage | Open the source quest from a reward or penalty when visible. Show the related details in chat events | Complete missing action paths across Holds, quests, reminders, rewards and penalties. Find older messages and pins without manual page loading | Make events survive edits and deletion. Deliver accessible history and recover files for eligible recipients using the current backend |
 | 2. Core UX | Spacing, labels, icons, explicit audiences | Quick creation, feed, calendar, obligations, chat, administration, device flows | Consistent custom components, bilingual and accessible layouts |
 | 3. Normal journeys | Unit checks | Current SQL and JVM integration, notifications | Cross-device cloud journeys and visual review when permitted |
 | 4. New feature exceptions | Empty results, unavailable originals | Lost access, cache cleanup, missing files, retry states | Interrupted transfers, revoked devices, offline conflicts |
 | 5. Exception tests | Boundary fixtures | Recovery, authorization and duplicate tests | Network loss and key redistribution across devices |
 | 6. Exception UX | Localized errors | Waiting, retry and conflict actions | Accessible recovery across screens, themes and sizes |
-| 7. Existing feature exceptions | Deadline and dispute boundaries | Deleted roles, departures, recurrence, Android lifecycle | Contention, large Holds, migration and performance tests |
+| 7. Existing feature exceptions | Deadline and dispute boundaries | Deleted roles, departures, recurrence, Android lifecycle | Contention, large Holds, incremental offline sync, encryption hardening, migration and performance tests |
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
 Before distribution complete the release checks in BACKLOG.md. Keep ADB off until explicitly requested.
