@@ -58,9 +58,11 @@ class Vault(context: Context, name:String="device"):StateStore {
 data class Device(val id:String,val name:String,val seen:String)
 data class Snapshot(val name:String, val avatar:String, val lang:String, val theme:Int,
                     val id:String, val devices:List<Device>, val linked:Boolean)
-data class Invitation(val qr:String,val label:String = "") {
+data class Invitation(val qr:String,val label:String = "",val expiresAt:Long=0) {
     val code get() = fingerprint(qr).take(8).chunked(4).joinToString(" ")
+    fun secondsLeft(now:Long=System.currentTimeMillis()):Long=((expiresAt-now+999)/1000).coerceIn(0L,300L)
 }
+class PairingExpired:IllegalStateException("Pairing expired")
 class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MODEL,
     hardware:String=Build.HARDWARE, private val connected:()->Boolean={true}) {
     private val local = vault.read()
@@ -71,7 +73,6 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     private val id get() = local.optString("id")
     private fun save() = vault.save(local)
-    private var waiting: Pair<Invitation,Transfer>? = null
     private var candidate: Pair<Invitation,String>? = null
     val relay = BuildConfig.DEBUG && BuildConfig.SUPABASE_URL.isBlank() &&
         hardware in setOf("ranchu","goldfish")
@@ -93,6 +94,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         save()
     }
     fun profile(name:String, avatar:String) {
+        check(!pending())
+        local.remove("pairing")
         require(name.trim().length in 1..40)
         identity
         local.put("name",name.trim()).put("avatar",avatar).put("profileDirty",true)
@@ -345,15 +348,47 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         return response
     }
     fun begin(): Invitation {
-        check(!local.has("name"))
+        check(!local.has("name") && !pending())
         if(id.isBlank()) authenticate()
         val transfer = Transfer(id,identity)
+        val expiry=System.currentTimeMillis()+300000L
         val ticket = rpc("start",JSONObject().put("bundle",transfer.bundle).put("label",model)).getString("ticket")
-        local.remove("pending")
+        val invite = Invitation("qh1:$ticket:${randomKey().b64()}:${fingerprint(transfer.bundle)}",expiresAt=expiry)
+        local.put("pairing",JSONObject().put("qr",invite.qr).put("expires",expiry).put("transfer",transfer.snapshot()))
         save()
-        val invite = Invitation("qh1:$ticket:${randomKey().b64()}:${fingerprint(transfer.bundle)}")
-        waiting = invite to transfer
         return invite
+    }
+    fun resumePairing(now:Long=System.currentTimeMillis()):Invitation? {
+        val session=local.optJSONObject("pairing") ?: return null
+        val expiry=session.getLong("expires")
+        if(expiry<=now || expiry-now>300000L || local.has("name")) {
+            local.remove("pairing")
+            save()
+            return null
+        }
+        return Invitation(session.getString("qr"),expiresAt=expiry)
+    }
+    fun cancelPairing() {
+        val session=local.remove("pairing") as? JSONObject ?: return
+        save()
+        // The private transfer keys are already gone. Offline tickets expire on the server.
+        if(!connected())return
+        val args=JSONObject().put("ticket",session.getString("qr").split(':')[1])
+        try {
+            authenticate()
+            post("/rest/v1/rpc/qh_cancel_pairing",JSONObject().put("op","cancel").put("args",args),local.getString("access"))
+        } catch(_:IOException) { }
+          catch(_:IllegalStateException) { }
+    }
+    private fun pairingRpc(op:String,args:JSONObject):JSONObject {
+        try { return rpc(op,args) }
+        catch(e:IllegalStateException) {
+            if(e.message !in setOf("query returned no rows","Sender revoked")) throw e
+            local.remove("pending")
+            local.remove("pairing")
+            save()
+            throw PairingExpired()
+        }
     }
     fun inspect(qr:String):Invitation {
         require(qr.matches(Regex("qh1:[0-9a-f-]{36}:[A-Za-z0-9_-]{43}:[A-Za-z0-9_-]{43}")))
@@ -377,15 +412,17 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun collect():Boolean {
         if (local.has("pending")) return finishPairing()
-        val (invite,transfer) = checkNotNull(waiting)
+        val invite=resumePairing() ?: throw PairingExpired()
         val ticket = invite.qr.split(':')[1]
         val args = JSONObject().put("ticket",ticket)
-        val response = rpc("poll",args)
+        val response = pairingRpc("poll",args)
         if(response.isNull("envelope")) return false
+        val transfer=Transfer(id,identity,local.getJSONObject("pairing").getJSONObject("transfer"))
         val profile = transfer.receive(response.getString("sender"),response.getString("envelope"))
         // Only a device that saw the QR knows this value. Never send it to the relay in plaintext.
         require(profile.getString("proof") == invite.qr.split(':')[2])
         profile.remove("proof")
+        local.remove("pairing")
         local.put("pending",profile.put("ticket",ticket))
         save()
         return finishPairing()
@@ -393,12 +430,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun pending() = local.has("pending")
     fun finishPairing():Boolean {
         val profile = local.getJSONObject("pending")
-        val result = rpc("accept",JSONObject().put("ticket",profile.getString("ticket")))
+        val result = pairingRpc("accept",JSONObject().put("ticket",profile.getString("ticket")))
         require(profile.getString("owner") == result.getString("owner"))
         local.put("name",profile.getString("name")).put("profileKey",profile.getString("profileKey"))
         local.remove("pending")
         update(result)
-        waiting = null
         return true
     }
 }

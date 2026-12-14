@@ -98,6 +98,62 @@ class RepositoryJourneyTest {
             assertEquals(0,a.entries(emptyList()).count {it.kind=="reward"})
         } finally {owner.holds("delete",JSONObject().put("h",h))}
     }
+    @Test fun pairingCountdownRoundsUpAndStopsAtZero() {
+        val invite=Invitation("qr",expiresAt=400000L)
+        assertEquals(300L,invite.secondsLeft(100000L))
+        assertEquals(1L,invite.secondsLeft(399999L))
+        assertEquals(0L,invite.secondsLeft(400000L))
+        assertEquals(0L,invite.secondsLeft(400001L))
+    }
+
+    @Test fun resumePairingAfterRestartAndNetworkLoss(){
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val first=user("First")
+        val state=State()
+        var stopBeforeAccept=false
+        fun phone()=DeviceRepository(state,"Second","ranchu"){!stopBeforeAccept || !state.read().has("pending")}
+        val invite=phone().begin()
+        assertEquals(invite,phone().resumePairing())
+        assertFalse(phone().collect())
+        first.grant(first.inspect(invite.qr))
+        stopBeforeAccept=true
+        assertThrows(java.io.IOException::class.java){phone().collect()}
+        assertTrue(phone().pending())
+        assertNull(phone().resumePairing())
+        assertThrows(IllegalStateException::class.java){phone().begin()}
+        assertThrows(IllegalStateException::class.java){phone().profile("Replacement","")}
+        val savedBeforeAccept=state.data
+        stopBeforeAccept=false
+        assertTrue(phone().collect())
+        // Simulate process death after server acceptance but before the vault update.
+        state.data=savedBeforeAccept
+        val resumed=phone()
+        assertTrue(resumed.collect())
+        resumed.sync()
+        assertEquals("First",resumed.snapshot().name)
+        assertEquals(2,resumed.snapshot().devices.size)
+        assertFalse(resumed.pending())
+        assertFalse(state.read().has("pairing"))
+    }
+
+    @Test fun expiredCancelledAndReplacedPairingCodesCannotLink(){
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val first=user("First")
+        val state=State()
+        fun phone()=DeviceRepository(state,"Second","ranchu")
+        val expired=phone().begin()
+        assertNull(phone().resumePairing(expired.expiresAt))
+        assertThrows(PairingExpired::class.java){phone().collect()}
+        val cancelled=phone().begin()
+        phone().cancelPairing()
+        assertNull(phone().resumePairing())
+        assertThrows(IllegalStateException::class.java){first.inspect(cancelled.qr)}
+        val current=phone().begin()
+        assertThrows(IllegalStateException::class.java){first.inspect(cancelled.qr)}
+        first.grant(first.inspect(current.qr))
+        assertTrue(phone().collect())
+    }
+
     @Test fun pairAndRevoke(){
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val first=user("First")

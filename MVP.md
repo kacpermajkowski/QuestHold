@@ -40,6 +40,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.18
+
+- A joining phone keeps its five-minute QR and one-time transfer state in the Android Keystore-backed vault. Foreground checks pick up approval without another tap. The signed-in device still needs to compare and confirm the code.
+- Cancellation discards local transfer keys first and attempts to remove that ticket from Supabase. If disconnected, the server ticket times out. Approved transfers awaiting a response retry acceptance before permitting a new profile.
+- The in-memory integration suite covers secondary authorization, interrupted approval, lost acceptance responses and cancellation. `.\q sql devices` checks ticket replacement, expiry, ownership and replay using all migrations. Real camera scans, process death on Android and APK upgrades still need device tests.
+
 ## Implementation notes for 0.8.17
 
 - Invite preview uses the existing authenticated board RPC and never replaces the local Hold list. Opening a link, scanning its QR or entering the same 16 words checks availability without consuming a use. Only the join action submits a request.

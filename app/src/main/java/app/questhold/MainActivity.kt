@@ -83,6 +83,9 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var busy by mutableStateOf(false)
     var error by mutableStateOf(false)
     var qr by mutableStateOf<Invitation?>(null)
+    var finishingLink by mutableStateOf(false)
+        private set
+    private var nextPairCheck=0L
     var confirm by mutableStateOf<Invitation?>(null)
     var editing by mutableStateOf(false)
     var notice by mutableStateOf("")
@@ -116,6 +119,10 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     private var nextAlertSync=0L
     private var nextDeviceCheck=0L
     suspend fun pollLocal() {
+        if(!busy && (qr!=null || finishingLink)) {
+            if(android.os.SystemClock.elapsedRealtime()>=nextPairCheck || qr?.secondsLeft()==0L) collect()
+            return
+        }
         if(busy || state?.linked!=true || revoked) return
         val deviceCheck=android.os.SystemClock.elapsedRealtime()>=nextDeviceCheck
         if(!deviceCheck && ((!relay && pendingCount==0 && !offline) || !home || editing)) return
@@ -225,7 +232,12 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         counts()
         groups = repo.cachedHolds()
         state = repo.snapshot()
-        if (repo.pending()) repo.finishPairing()
+        qr=repo.resumePairing()
+        finishingLink=repo.pending()
+        if(finishingLink) {
+            completeLink()
+            return@task
+        }
         state = repo.snapshot()
         if(repo.enabled && repo.snapshot().name.isNotBlank()) {
             repo.sync()
@@ -260,13 +272,33 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         }
     }
     fun prefs(lang:String, theme:Int) = task { repo.preferences(lang,theme) }
-    fun start() = task { qr = repo.begin() }
+    fun start() = task {
+        qr=repo.begin()
+        offline=false
+        nextPairCheck=android.os.SystemClock.elapsedRealtime()+5000
+    }
+    fun cancelLink()=task {
+        repo.cancelPairing()
+        qr=null
+    }
     fun scan(value:String) = task { confirm = repo.inspect(value) }
     fun approve(data:Invitation) = task { repo.grant(data); confirm = null; notice = "approved" }
     fun refresh() = task { repo.sync() }
     fun remove(device:Device) = task { repo.revoke(device.id) }
-    fun collect() = task {
-        if(repo.collect()) {
+    fun collect() = task { completeLink() }
+    private fun completeLink() {
+        nextPairCheck=android.os.SystemClock.elapsedRealtime()+7000
+        val linked=try {
+            repo.collect().also { offline=false }
+        } catch(e:PairingExpired) {
+            qr=null
+            notice="expiredLink"
+            return
+        } finally {
+            finishingLink=repo.pending()
+            if(finishingLink) qr=null
+        }
+        if(linked) {
             qr = null
             state=repo.snapshot()
             repo.sync()
@@ -306,7 +338,8 @@ fun QuestHold(vm:AccountModel) {
     var revoke by remember { mutableStateOf<Device?>(null) }
     val invitation = vm.qr
     BackHandler(enabled = (invitation != null || vm.editing) && !vm.busy) {
-        vm.qr = null; vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
+        if(invitation!=null) vm.cancelLink()
+        vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
     }
     MaterialTheme(colorScheme=colors,shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(12.dp))) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
@@ -397,7 +430,7 @@ fun QuestHold(vm:AccountModel) {
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(vm.error) {
+                if(vm.error && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
                         else if(profile.name.isNotBlank() && vm.home) when(vm.notice) {
                             "full" -> t("Brak wolnych miejsc.","Hold is full.")
@@ -417,17 +450,38 @@ fun QuestHold(vm:AccountModel) {
                     }
                 }
                 val wide = Modifier.fillMaxWidth().heightIn(min=46.dp)
+                if(vm.finishingLink) {
+                    Heading(t("Kończenie łączenia","Finishing device link"))
+                    Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",
+                        "Approved. Linking will resume when you’re connected."))
+                    TextButton(onClick=vm::collect,enabled=!vm.busy){Text(t("Ponów teraz","Retry now"))}
+                    return@Column
+                }
+                if(vm.notice=="expiredLink") {
+                    Text(t("Kod jest już nieważny.","The code is no longer valid."))
+                    Button(onClick=vm::start,modifier=wide,enabled=!vm.busy){Text(t("Nowy kod","New code"))}
+                }
                 if(invitation != null) {
+                    var left by remember(invitation){mutableLongStateOf(invitation.secondsLeft())}
+                    LaunchedEffect(invitation) {
+                        while(left>0) {
+                            delay(1000)
+                            left=invitation.secondsLeft()
+                        }
+                    }
                     Heading(t("Połącz urządzenie","Link device"))
-                    Text(t("Na połączonym telefonie wybierz „Dodaj urządzenie”. Zeskanuj kod i porównaj znaki na obu ekranach. Kod jest ważny 5 minut.",
-                        "Select “Add device” on a linked phone. Scan this code and compare both displays. The code expires in 5 minutes."))
-                    val bitmap = remember(invitation) { BarcodeEncoder().encodeBitmap(invitation.qr,BarcodeFormat.QR_CODE,640,640) }
-                    Image(bitmap.asImageBitmap(),"QR",Modifier.size(244.dp))
-                    Text(invitation.code,letterSpacing=3.sp,fontWeight=FontWeight.Bold,fontSize=24.sp)
-                    if(vm.notice=="waiting") Text(t("Czekam na zatwierdzenie.","Awaiting approval."))
-                    Button(onClick=vm::collect,modifier=wide,enabled=!vm.busy) { Text(t("Sprawdź połączenie","Check approval")) }
+                    if(left>0) {
+                        Text(t("Na połączonym telefonie wybierz „Dodaj urządzenie”. Zeskanuj kod i porównaj znaki na obu ekranach.",
+                            "Select “Add device” on a linked phone. Scan the QR code and compare both displays."))
+                        val bitmap = remember(invitation) { BarcodeEncoder().encodeBitmap(invitation.qr,BarcodeFormat.QR_CODE,640,640) }
+                        Image(bitmap.asImageBitmap(),"QR",Modifier.size(244.dp))
+                        Text(invitation.code,letterSpacing=3.sp,fontWeight=FontWeight.Bold,fontSize=24.sp)
+                        val status=if(vm.error || vm.offline)t("Ponawianie połączenia","Reconnecting") else t("Czekam na zatwierdzenie","Awaiting approval")
+                        Text(status+" · %d:%02d".format(left/60,left%60))
+                        if(vm.error) TextButton(onClick=vm::collect,enabled=!vm.busy){Text(t("Ponów teraz","Retry now"))}
+                    } else Text(t("Kod wygasł.","Code expired."))
                     TextButton(onClick=vm::start,enabled=!vm.busy) { Text(t("Nowy kod","New code")) }
-                    TextButton(onClick={vm.qr=null},enabled=!vm.busy) { Text(t("Wstecz","Back")) }
+                    TextButton(onClick=vm::cancelLink,enabled=!vm.busy) { Text(t("Anuluj","Cancel")) }
                     return@Column
                 }
                 val new = profile.name.isEmpty()
@@ -524,7 +578,9 @@ fun QuestHold(vm:AccountModel) {
         }
         revoke?.let { device ->
             AlertDialog(onDismissRequest={revoke=null},title={Text(t("Odłączyć urządzenie?","Unlink device?"))},
-                text={Text(device.name)},confirmButton={TextButton(onClick={vm.remove(device);revoke=null}) {Text(t("Odłącz","Unlink"))}},
+                text={Text(device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
+                    "This device will lose access to your profile and Holds. Linking it again requires another linked device."))},
+                confirmButton={TextButton(onClick={vm.remove(device);revoke=null}) {Text(t("Odłącz","Unlink"))}},
                 dismissButton={TextButton(onClick={revoke=null}) { Text(t("Anuluj","Cancel")) }})
         }
     }

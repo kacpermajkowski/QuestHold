@@ -3,7 +3,8 @@
 Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution order. Items include verification of existing code.
 
 ## Identity and Holds
-- [ ] Pair through secondary devices, test chains of three, recover expired and interrupted pairing, preserve identity across upgrades.
+- [x] Verify three-device authorization, restart recovery, ticket expiry and cancellation with JVM and SQL tests.
+- [ ] Verify QR scanning, interruption and identity preservation across upgrades on Android.
 - [ ] Transfer history to new devices, revoke during sync, stop delivery and purge protected local data.
 - [x] Verify 1,024 members including Keeper, 256 invitations and failed join rollback locally with `.\q sql holds`.
 - [ ] Verify simultaneous claims on the final seat and limited-use invites with separate database sessions.
