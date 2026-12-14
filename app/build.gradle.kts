@@ -26,8 +26,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.8.15"
+        versionCode = 31
+        versionName = "0.8.16"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",

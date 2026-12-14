@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -82,6 +84,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val active=members.filter { it.str("status")=="active" }
     val roles=g?.rows("roles").orEmpty()
     val mine=active.find {it.str("person")==me}
+    fun canAssign(r:JSONObject,person:String)=r.optInt("priority") in 1 until level("assign") &&
+        (boss || (person!=me && person!=g?.str("keeper") && mine?.hasRole(r.str("id"))!=true))
     fun permitted(role:JSONObject,grant:Boolean?=null):Boolean {
         if(boss) return true
         val rules=role.optJSONObject("rules") ?: return true
@@ -191,6 +195,51 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         return
     }
     if(screen=="members") {
+        var selected by remember(vm.active){ mutableStateOf("") }
+        active.find {it.str("person")==selected}?.let { member ->
+            val access=MemberAccess(roles,member,selected==g.str("keeper"))
+            var search by remember(selected){mutableStateOf("")}
+            var preview by remember(selected){mutableStateOf(false)}
+            AlertDialog(onDismissRequest={selected=""},title={Text(member.str("nickname"))},text={
+                Column {
+                    if(active.size>1) Text(t("Urządzenia","Devices")+" · "+(vm.groups.optJSONObject("deviceCounts")?.optInt(selected) ?: 0))
+                    TextButton(onClick={preview=!preview;search=""}) {
+                        Text(if(preview)t("← Role","← Roles") else t("Sprawdź uprawnienia →","View permissions →"))
+                    }
+                    if(preview || roles.size>8) Field(if(preview)t("Szukaj uprawnienia","Find permission") else t("Szukaj roli","Find role"),search){search=it}
+                    key(preview,search) {
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
+                            if(preview) {
+                                val groups=permissionGroups(search)
+                                if(groups.isEmpty()) item { Text(t("Brak wyników","No matches")) }
+                                groups.forEach { (group,rules) ->
+                                    item { SectionLabel(t(group.pl,group.en)) }
+                                    items(rules,key={it.key}) { perm ->
+                                        val source=access.resolve(perm.key)
+                                        Column(Modifier.padding(vertical=6.dp)) {
+                                            Text(t(perm.pl,perm.en),fontWeight=FontWeight.Medium)
+                                            Text((if(source.allowed)t("Tak","Yes") else t("Nie","No"))+" · "+source.name,
+                                                fontSize=13.sp,color=if(source.allowed)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            } else {
+                                if(selected==g.str("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
+                                val filtered=roles.filter { it.str("title").contains(search.trim(),true) }
+                                if(filtered.isEmpty())item { Text(t("Brak wyników","No matches")) }
+                                items(filtered,key={it.str("id")}) { role ->
+                                    val id=role.str("id")
+                                    val included=member.hasRole(id)
+                                    Toggle(role.str("title"),included,!vm.busy && canAssign(role,selected) && permitted(role,!included)) {
+                                        vm.hold("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },confirmButton={TextButton(onClick={selected=""}){Text(t("Zamknij","Close"))}})
+        }
         Row(full,verticalAlignment=Alignment.CenterVertically) {
             Text(t("Członkowie","Members")+"  "+active.size+"/"+g.optInt("capacity"),Modifier.weight(1f),
                 fontSize=17.sp,fontWeight=FontWeight.Bold)
@@ -200,9 +249,12 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         val waiting=members.filter { it.str("status")=="pending" }
         if(waiting.isNotEmpty()) Panel {waiting.forEach {RequestRow(vm,pl,vm.active,it)}}
         var query by remember { mutableStateOf("") }
-        if(members.size>8) Field(t("Szukaj osoby","Search members"),query){query=it}
+        if(members.size>8 || query.isNotEmpty()) Field(t("Szukaj osoby","Search members"),query){query=it}
+        val results=members.filter { it.str("status")!="pending" && it.matchesMember(query) }
+        var limit by remember(query) { mutableIntStateOf(24) }
         Panel {
-            members.filter { it.str("status")!="pending" && it.str("nickname").contains(query,true) }.forEachIndexed { index,m ->
+            if(results.isEmpty()) Text(t("Brak wyników","No matches"))
+            results.take(limit).forEachIndexed { index,m ->
                 if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.surfaceVariant)
                 val person=m.str("person")
                 val banned=m.str("status")=="banned"
@@ -211,7 +263,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     else if(person==me || person==g.str("keeper")) emptyMap() else
                         mapOf("kick" to t("Usuń","Remove"),"ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż hold","Transfer hold"))
                             .filterKeys { if(it=="transfer") boss else can(it) }
-                Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(full.heightIn(min=48.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
                         Text(m.str("nickname").take(1).uppercase(),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                     }
@@ -227,6 +279,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                             } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if(!banned) Icon(Icons.Default.KeyboardArrowRight,t("Role i uprawnienia","Roles and permissions"),Modifier.size(20.dp))
                     if(actions.isNotEmpty()) Box {
                         var show by remember(person){mutableStateOf(false)}
                         IconButton(onClick={show=true}) {Icon(Icons.Default.MoreVert,t("Akcje","Actions"))}
@@ -241,6 +294,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     }
                 }
             }
+            if(results.size>limit)TextButton(onClick={limit+=24}){Text(t("Pokaż więcej","Show more")+" · "+(results.size-limit))}
         }
     }
     if(screen=="invites") {
@@ -332,6 +386,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         val create=screen=="createRole"
         val r=roles.find {it.str("id")==screen.substringAfter(':')} ?: JSONObject()
         val id=r.str("id")
+        if(!create && id.isEmpty()) {
+            Text(t("Ta rola już nie istnieje.","This role no longer exists."))
+            TextButton(onClick={page("roles")}) { Text(t("Wróć do ról","Back to roles")) }
+            return
+        }
         val priority=r.optInt("priority")
         val default=!create && priority==0
         val mutable=boss || (!default && mine?.hasRole(id)!=true)
@@ -368,28 +427,56 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         }
         if(create) return
-        if(!default && mutable && level("assign")>priority) {
-            Panel {
-                Text(t("Członkowie roli","Role members"),fontWeight=FontWeight.Bold)
-                active.filter {boss || it.str("person") !in setOf(me,g.str("keeper"))}.forEach { m ->
-                    Toggle(m.str("nickname"),m.hasRole(id),permitted(r,!m.hasRole(id))) {
-                        vm.hold("assign",data().put("person",m.str("person")).put("enabled",it))
+        if(!default) {
+            var showMembers by remember(id){mutableStateOf(false)}
+            val label=t("Członkowie roli","Role members")
+            MenuRow("people",label,active.count{it.hasRole(id)}.toString()){showMembers=true}
+            if(showMembers) {
+                var search by remember { mutableStateOf("") }
+                val automaticRole=r.optBoolean("automatic")
+                AlertDialog(onDismissRequest={showMembers=false},title={Text(r.str("title"))},text={
+                    Column {
+                        Text(if(automaticRole)t("Wszyscy poza wyłączonymi osobami","Everyone except excluded members")
+                            else t("Tylko wybrane osoby","Selected members only"),Modifier.padding(bottom=8.dp))
+                        if(active.size>8 || search.isNotEmpty())Field(t("Szukaj osoby","Search members"),search){search=it}
+                        val filtered=active.filter { it.matchesMember(search) }
+                        if(filtered.isEmpty()) Text(t("Brak wyników","No matches"))
+                        key(search) {
+                            LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
+                                items(filtered,key={it.str("person")}) { m ->
+                                    val person=m.str("person")
+                                    val included=m.hasRole(id)
+                                    Toggle(m.str("nickname"),included,!vm.busy && canAssign(r,person) && permitted(r,!included)) {
+                                        vm.hold("assign",data().put("person",person).put("enabled",it))
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
+                },confirmButton={TextButton(onClick={showMembers=false}){Text(t("Zamknij","Close"))}})
             }
         }
         Field(t("Szukaj uprawnienia","Find permission"),query){query=it}
-        Text(if(default)t("✓ Tak    × Nie","✓ Yes    × No") else t("✓ Tak    × Nie    — Nie ustawiono","✓ Yes    × No    — Unset"),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if(default)t("✓ Tak    × Nie","✓ Yes    × No") else t("✓ Tak    × Nie    — Dziedzicz","✓ Yes    × No    — Inherit"),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         val rules=r.optJSONObject("rules") ?: JSONObject()
-        permissions.filter { t(it.pl,it.en).contains(query,true) }.forEach { perm ->
+        val fallback=roles.firstOrNull { it.optInt("priority")==0 }?.optJSONObject("rules")
+        val groups=permissionGroups(query)
+        if(groups.isEmpty())Text(t("Brak wyników","No matches"))
+        groups.forEach { (group,optionsInGroup) ->
+          SectionLabel(t(group.pl,group.en))
+          optionsInGroup.forEach { perm ->
             val key=perm.key
-            val choice=if(!rules.has(key)) "unset" else if(rules.optBoolean(key)) "yes" else "no"
+            val choice=if(!default && !rules.has(key)) "unset" else if(rules.optBoolean(key)) "yes" else "no"
             Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(t(perm.pl,perm.en),Modifier.weight(1f),fontSize=14.sp,lineHeight=17.sp)
+                Column(Modifier.weight(1f)) {
+                    Text(t(perm.pl,perm.en),fontSize=14.sp,lineHeight=17.sp)
+                    if(choice=="unset") Text(if(fallback?.optBoolean(key)==true)t("Domyślna · Tak","Default · Yes")
+                        else t("Domyślna · Nie","Default · No"),fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Row {
                     val options=if(default)listOf("yes","no") else listOf("yes","no","unset")
                     options.forEach { option ->
-                        val description=when(option){"yes"->t("Tak","Yes");"no"->t("Nie","No");else->t("Dziedzicz","Inherit")}
+                        val description=t(perm.pl,perm.en)+" · "+when(option){"yes"->t("Tak","Yes");"no"->t("Nie","No");else->t("Dziedzicz","Inherit")}
                         val isOn=choice==option
                         val shade=when(option){"yes"->MaterialTheme.colorScheme.primary;"no"->MaterialTheme.colorScheme.error;else->MaterialTheme.colorScheme.onSurfaceVariant}
                         Box(Modifier.size(48.dp).selectable(selected=isOn,
@@ -406,6 +493,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     }
                 }
             }
+          }
         }
         if(!default && mutable && level("deleteRole")>priority && permitted(r,false)) TextButton(onClick={
             confirm=t("Usunąć rolę?","Delete role?") to {vm.hold("deleteRole",data())}

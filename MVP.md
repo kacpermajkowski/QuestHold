@@ -40,6 +40,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.16
+
+- Open a member to assign eligible roles or see effective permissions and their source. Role details now separate membership from permission groups. Inherit shows the Default value, while the member preview resolves all assigned roles in priority order.
+- Member results are shown 24 at a time. Role membership uses a searchable scrolling dialog. Permission search includes both languages and group names.
+- `.\q sql holds` uses all migrations. It checks role overrides, automatic inclusion and exclusions, and uses synthetic bulk rows for capacity tests. The last join and invite go through the public functions. Concurrent joins and on-device large lists still need verification.
+
 ## Implementation notes for 0.8.15
 
 - Rewards and penalties show decisions and redemption requests first. Items within each section use the next deadline or finish time, with undated items last. Collapsed rows show a short countdown and expanded rows include the timestamp and seconds.

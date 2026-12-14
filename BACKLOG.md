@@ -5,7 +5,8 @@ Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution 
 ## Identity and Holds
 - [ ] Pair through secondary devices, test chains of three, recover expired and interrupted pairing, preserve identity across upgrades.
 - [ ] Transfer history to new devices, revoke during sync, stop delivery and purge protected local data.
-- [ ] Verify 1,024 members including Keeper, 256 invitations, contested final seats and limited uses.
+- [x] Verify 1,024 members including Keeper, 256 invitations and failed join rollback locally with `.\q sql holds`.
+- [ ] Verify simultaneous claims on the final seat and limited-use invites with separate database sessions.
 - [ ] Exercise the full permission matrix, delegation, reordering, blacklist joins, live updates and stale offline actions.
 - [ ] Handle deleted roles in quests, invitations and messages, departures and rejoining.
 
