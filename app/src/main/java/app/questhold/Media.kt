@@ -137,7 +137,7 @@ fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Bo
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie, film lub plik" else "Photo, video or file")},onClick={menu=false;picker.launch("*/*")})
             DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
-            DropdownMenuItem(text={Text(if(pl)"Naklejka" else "Sticker")},onClick={menu=false;picker.launch("image/webp")})
+            DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
             DropdownMenuItem(text={Text(if(pl)"Nagraj głos" else "Record voice")},onClick={menu=false;mic.launch(Manifest.permission.RECORD_AUDIO)})
         }
     }

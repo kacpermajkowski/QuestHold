@@ -70,6 +70,24 @@ class ChatCryptoTest {
         assertEquals("three",restart.open("group",send(a,b,"three")).second.getString("text"))
     }
 
+    @Test fun encryptedStickerSupportsCaptionsAndOlderReaders() {
+        val sender=Client()
+        val reader=Client()
+        for(caption in listOf("","Well done")) {
+            val msg=sender.crypto.encrypt("g","r","id",caption,"parent",listOf(reader.directory),sticker="cheer")
+            assertFalse(msg.has("sticker"))
+            msg.put("source",sender.id).put("key",sender.public).put("origin",sender.id).put("originKey",sender.public)
+            msg.put("packet",msg.getJSONObject("packets").getString(reader.id))
+            val (key,body)=reader.crypto.open("g",msg)
+            val letter=Letter(msg,body,key)
+            assertEquals(Sticker.CHEER,letter.sticker)
+            assertEquals(caption,letter.caption)
+            assertEquals("parent",body.getString("reply"))
+            assertEquals(caption.ifEmpty { "Brawo" },letter.summary(true))
+            assertTrue(body.getString("text").isNotBlank())
+        }
+    }
+
     @Test fun encryptedHistory() {
         val a=Client(); val b=Client(); val c=Client()
         val m=a.crypto.encrypt("g","r","id","Tekst 🔒","",listOf(a.directory,b.directory))

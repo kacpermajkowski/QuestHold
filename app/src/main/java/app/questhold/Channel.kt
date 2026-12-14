@@ -5,7 +5,12 @@ import java.util.UUID
 
 data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?) {
     val id=raw.getString("id")
+    internal val sticker=Sticker.find(payload?.value("sticker"))
     val text=payload?.value("text").orEmpty()
+    val caption=if(sticker!=null) payload?.value("caption").orEmpty() else text
+    fun summary(pl:Boolean):String=caption.ifBlank {
+        sticker?.label(pl) ?: payload?.optJSONObject("file")?.value("name").orEmpty()
+    }
     val role=raw.value("role").takeUnless {raw.optBoolean("defaultAudience")}.orEmpty()
     val receipts=raw.rows("receipts")
     val author=raw.value("author")
@@ -17,11 +22,11 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         return rpc("chat",op,args)
     }
     fun directory(limit:Int=1)=action("list",args=JSONObject().put("limit",limit))
-    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null) {
+    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null) {
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
         val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets,file,
-            directory.value("epoch"))
+            directory.value("epoch"),sticker)
         action(if(edit.isBlank()) "send" else "edit",args=data)
     }
     fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>):List<Letter> {

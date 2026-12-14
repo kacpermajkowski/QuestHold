@@ -60,11 +60,15 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
         return packets
     }
     fun encrypt(h:String,role:String,id:String,text:String,reply:String,targets:List<JSONObject>,file:JSONObject?=null,
-                epoch:String=""):JSONObject {
-        require(targets.isNotEmpty() && (text.isNotBlank() || file!=null) && text.length<=6000)
+                epoch:String="",sticker:String?=null):JSONObject {
+        val art=Sticker.find(sticker)
+        require(sticker==null || art!=null && file==null)
+        require(targets.isNotEmpty() && (text.isNotBlank() || file!=null || art!=null) && text.length<=6000)
         val key=randomKey()
         val binding=context(h,role,id,device)
-        val content=JSONObject().put("text",text).put("reply",reply).put("file",file)
+        val fallback=if(art!=null && text.isBlank()) "[Sticker · "+art.en+"]" else text
+        val content=JSONObject().put("text",fallback).put("reply",reply).put("file",file)
+        if(art!=null) content.put("sticker",art.code).put("caption",text)
         val body=Box.seal(SecretKeySpec(key,"AES"),content.toString().toByteArray(),binding).b64()
         val signature=identity.privateKey.calculateSignature("$binding/$body".toByteArray()).b64()
         val message=JSONObject().put("id",id).put("role",role.ifEmpty { null }).put("body",body)

@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -49,6 +50,16 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     var working by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var file by remember { mutableStateOf<JSONObject?>(null) }
+    var sticker by remember { mutableStateOf<Sticker?>(null) }
+    var pickingSticker by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
+    if(pickingSticker && can("attach") && can("send")) {
+        StickerPicker(pl,{pickingSticker=false}) {
+            sticker=it
+            file=null
+            pickingSticker=false
+        }
+    }
     var edit by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf("") }
@@ -90,7 +101,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
                 opened=emptySet(); selected="";letters=emptyList()
-                if(edit!=""){draft="";file=null;edit=""}
+                if(edit!=""){draft="";file=null;sticker=null;edit=""}
                 reply=""
             }
         }
@@ -149,10 +160,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     add(event("lost",e.row.value("overdue_at").ifBlank { e.row.value("deadline").ifBlank { e.row.value("changed") } },t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
             }
         }
-        val shown=(letters+system).filter {query.isBlank() || (it.text.contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
+        val shown=(letters+system).filter {query.isBlank() || (it.summary(pl).contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
             .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
         val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null && (!keeper || it.role.isBlank() || it.role in opened)}
-        if(pin!=null) Text("📌 "+pin.text,full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
+        if(pin!=null) Text("📌 "+pin.summary(pl),full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
             maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=13.sp)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if(!loading && shown.isEmpty()) Text(if(query.isEmpty())t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
@@ -201,9 +212,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                                 } else {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
                                     if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
-                                    if(parent!=null) Text("↳ "+parent.text,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
+                                    if(parent!=null) Text("↳ "+parent.summary(pl),maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
                                     m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
-                                    if(m.text!="") Text(linkedText(m.text),fontSize=15.sp,lineHeight=21.sp)
+                                    m.sticker?.Art(pl,Modifier.size(124.dp))
+                                    if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
                                     val emojis=m.receipts.joinToString(""){it.value("emoji")}
                                     val time=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -237,21 +249,37 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         }
         }
         if(edit.isNotEmpty() || reply.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.text.orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-            IconButton(onClick={edit="";reply="";draft="";file=null}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
+            Text(if(edit.isNotEmpty())t("Edycja","Editing") else "↳ "+letters.find{it.id==reply}?.summary(pl).orEmpty(),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+            IconButton(onClick={edit="";reply="";draft="";file=null;sticker=null}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
         }
         if(typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),fontSize=12.sp)
+        sticker?.let { art ->
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                art.Art(pl,Modifier.size(64.dp))
+                Text(art.label(pl),fontSize=13.sp)
+                IconButton(onClick={sticker=null},enabled=!working) {
+                    Icon(Icons.Default.Close,t("Usuń naklejkę","Remove sticker"))
+                }
+            }
+        }
         file?.let {f->TextButton(onClick={file=null}){Text("📎 "+f.value("name")+" ×")}}
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(can("attach") && edit.isBlank()) AddFile(vm,h,pl,voice=true){file=it}
+            if(can("attach") && edit.isBlank() && !working)
+                AddFile(vm,h,pl,voice=true,onUploading={uploading=it}){file=it;sticker=null}
             OutlinedTextField(draft,{if(it.length<=4000) {draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},Modifier.weight(1f),maxLines=4,enabled=!working,
+                trailingIcon=if(can("attach") && !working && !uploading && edit.isBlank()) {
+                    { IconButton(onClick={pickingSticker=true}) { Text("☺",fontSize=24.sp,
+                        modifier=Modifier.semantics { contentDescription=t("Naklejki","Stickers") }) } }
+                } else null,
                 shape=RoundedCornerShape(10.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=colors.surfaceContainer,unfocusedContainerColor=colors.surfaceContainer,focusedContainerColor=colors.surfaceContainer),placeholder={Text(if(valid)t("Wiadomość","Message") else t("Zmień rolę","Change role"))})
-            IconButton(enabled=valid && (draft.isNotBlank() || file!=null) && !working,onClick={
+            val media=file!=null || sticker!=null
+            IconButton(enabled=valid && (draft.isNotBlank() || media) && (!media || can("attach")) && !working && !uploading,onClick={
                 val body=draft.trim();val parent=reply;val change=edit
                 val attachment=file
-                act({send(target,body,parent,change,attachment)}) {
-                    draft="";file=null;reply="";edit="";query="";scope.launch{list.scrollToItem(0)}
+                val art=sticker?.code
+                act({send(target,body,parent,change,attachment,art)}) {
+                    draft="";file=null;sticker=null;reply="";edit="";query="";scope.launch{list.scrollToItem(0)}
                 }
             }) {Icon(Icons.AutoMirrored.Filled.Send,t("Wyślij","Send"))}
         }
@@ -271,7 +299,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     }
                     if(can("send")) TextButton(onClick={reply=id;edit="";selected=""}){Text(t("Odpowiedz","Reply"))}
                     if(own && can("send") && can("editMessage")) TextButton(onClick={
-                        edit=id;reply=current.payload?.value("reply").orEmpty();draft=current.text;file=current.payload?.optJSONObject("file");selected=""
+                        edit=id;reply=current.payload?.value("reply").orEmpty();draft=current.caption;sticker=current.sticker;file=current.payload?.optJSONObject("file");selected=""
                     }){Text(t("Edytuj","Edit"))}
                     if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
                     if(can(if(own)"removeMessage" else "moderate")) {
