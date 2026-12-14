@@ -1,0 +1,97 @@
+# Short, low-output commands for work from the repository root.
+param(
+    [ValidateSet('help','check','read','find','results','test','build','sql','archive')]
+    [string]$Task='help',
+    [string]$Value,
+    [string]$From,
+    [int]$To
+)
+$ErrorActionPreference='Stop'
+$main='app/src/main/java/app/questhold'
+$tests='app/src/test/java/app/questhold'
+$migrations='supabase/migrations'
+
+function Resolve-QuestSource([string]$Name) {
+    if (!$Name) { throw 'Supply a filename or Kotlin class name' }
+    if (Test-Path -LiteralPath $Name -PathType Leaf) { return $Name }
+    foreach ($path in "$main/$Name.kt","$tests/$Name.kt","$migrations/$Name.sql") {
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    }
+    throw "Source not found: $Name"
+}
+
+function Show-QuestResults {
+    $files=Get-ChildItem app/build/test-results/testDebugUnitTest -Filter 'TEST-*.xml' -File
+    if (!$files) { throw 'No JVM results. Run .\q test first.' }
+    $total=$skipped=$failures=0
+    foreach ($file in $files) {
+        $suite=([xml](Get-Content -Raw -LiteralPath $file.FullName)).testsuite
+        $total+=[int]$suite.tests
+        $skipped+=[int]$suite.skipped
+        $failures+=([int]$suite.failures + [int]$suite.errors)
+        foreach ($case in $suite.SelectNodes('testcase[failure or error]')) {
+            Write-Output "FAIL $($suite.name).$($case.name)"
+        }
+    }
+    Write-Output "JVM $($total-$skipped-$failures) passed, $skipped skipped, $failures failed"
+    if ($failures) { throw 'JVM failures in latest reports' }
+}
+
+Push-Location $PSScriptRoot
+try {
+    switch ($Task) {
+        help {
+            '.\q check | results | test | build | sql [suite] | archive <version>'
+            '.\q read <file or class> [first line] [last line]'
+            '.\q find <regex> [class, file, app, tests or db]'
+        }
+        check {
+            git log -1 --oneline --decorate
+            & .\scripts\Dev.ps1 check
+        }
+        read {
+            $path=Resolve-QuestSource $Value
+            $line=if ($From) { [int]$From } else { 1 }
+            if (!$To) { $To=$line+19 }
+            if ($line -lt 1 -or $To -lt $line) { throw 'Invalid line range' }
+            Get-Content -LiteralPath $path -TotalCount $To | Select-Object -Skip ($line-1) |
+                ForEach-Object { '{0}: {1}' -f $line,$_; $line++ }
+        }
+        find {
+            if (!$Value) { throw 'Supply a search pattern' }
+            $path=switch ($From) {
+                '' { $main }
+                app { $main }
+                tests { $tests; 'tests' }
+                db { $migrations }
+                default { Resolve-QuestSource $From }
+            }
+            $matchesFound=rg -n --no-heading --max-columns 160 --max-columns-preview -- $Value $path
+            if ($LASTEXITCODE -gt 1) { throw 'Search failed' }
+            if ($LASTEXITCODE -eq 1) { 'No matches'; return }
+            $matchesFound | Select-Object -First 20 | ForEach-Object { $_.Replace("$main\",'').Replace("$migrations\",'').Replace("$tests\",'') }
+            if (@($matchesFound).Count -gt 20) { "Showing 20 of $(@($matchesFound).Count) matches" }
+        }
+        results { Show-QuestResults }
+        sql {
+            if ($Value) { & .\scripts\Sql.ps1 $Value }
+            else { & .\scripts\Sql.ps1 }
+        }
+        archive { & .\scripts\Dev.ps1 archive $Value }
+        { $_ -in 'test','build' } {
+            $log=".tools/$Task.log"
+            New-Item -ItemType Directory -Force .tools | Out-Null
+            try { & .\scripts\Dev.ps1 $Task *> $log }
+            catch {
+                Select-String -Path $log -Pattern '^e:|FAILED|^\* What went wrong:|^> .*failed' |
+                    Select-Object -First 10 -ExpandProperty Line
+                Get-Content $log -Tail 8
+                throw
+            }
+            $cached=Select-String -Path $log -Pattern ':app:testDebugUnitTest (UP-TO-DATE|FROM-CACHE)' -Quiet
+            "Completed $Task. Log: $log"
+            if ($cached) { 'Gradle reused JVM results.' }
+            Show-QuestResults
+        }
+    }
+} finally { Pop-Location }

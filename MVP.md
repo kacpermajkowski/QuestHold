@@ -1,6 +1,16 @@
 # QuestHold MVP queue
 
-PowerShell shortcuts from the repository root use `.\scripts\Dev.ps1` for offline JVM tests. Append `check` for Git checks, `build` for tests and APKs or `archive 0.8.8` to verify and preserve that version after building it. None starts ADB.
+Use `.\q` from the repository root for short PowerShell commands. Run it without arguments for help. None of these commands starts ADB.
+
+| Command | Purpose |
+|---|---|
+| `.\q check` | Latest commit, whitespace checks and changed files |
+| `.\q find 'fun inbox'` | Search Android code. Append a class name, `tests` or `db` to narrow the search |
+| `.\q read Channel 32 40` | Read a numbered line range by class name or file path |
+| `.\q results` | Summarize the last JVM reports without starting Gradle |
+| `.\q test` or `.\q build` | Offline JVM tests, optionally with APKs. Full logs stay under `.tools/` |
+| `.\q sql chat` | Run the local chat SQL fixture |
+| `.\q archive 0.8.8` | Verify signatures and archive the specified build once |
 
 Use [the full backlog](BACKLOG.md) for acceptance details and [the approved design research](design/PLAN-UI.md) for every screen. Follow this order over the earlier encryption-first sequence in [PLAN.md](PLAN.md). Work top to bottom, then left to right within each priority. S means a local change, M spans a flow and L crosses systems. Move a dependency forward only when it blocks a normal user action.
 
@@ -33,4 +43,4 @@ Before distribution complete the release checks in BACKLOG.md. Keep ADB off unti
 - Loaded messages support multiple pins, reply navigation, text selection and 20 reactions. Search and pins beyond the loaded pages remain open.
 - The outbox lists queued sends and edits. Failed queued items can be retried or discarded. Retry preserves the job ID.
 - Audio and video use an in-memory player. Sender recovery checks after 5, 10, 20 and 40 second intervals while open. Recovered audio and video wait for a tap.
-- Device verification is pending. Run `.\scripts\Sql.ps1 chat` for the focused SQL fixture.
+- Device verification is pending.
