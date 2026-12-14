@@ -27,6 +27,14 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.time.*
 import java.time.format.DateTimeFormatter
+import androidx.compose.ui.text.style.TextOverflow
+
+internal fun questDueLabel(fullDate:String, section:Int, year:Int):String = when {
+    fullDate.isBlank() -> ""
+    section==1 || section==2 -> fullDate.substringAfter(' ')
+    fullDate.substringBefore(' ').endsWith(".$year") -> fullDate.replace(".$year ", " · ")
+    else -> fullDate
+}
 
 internal fun localTime(s:String):String=if(s.isBlank())"" else OffsetDateTime.parse(s).atZoneSameInstant(ZoneId.systemDefault())
     .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
@@ -119,9 +127,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
     }
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
-        if(form!="" && quest && !enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
-            permit.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }){Text(t("Włącz powiadomienia","Enable notifications"))}
         if(busy) LinearProgressIndicator(full)
         if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
         if(form.isNotEmpty()) {
@@ -239,7 +244,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         Switch(fail,{fail=it})
                     }
                 }
-                if(quest) TextButton(enabled=!description.uploading,onClick={more=!more}){Text(t("Opis, pliki, nagroda, kara i cykl","Description, files, reward, penalty and schedule") + if(more)" ▲" else " ▼")}
+                val canRemind=quest && (can("notify") || can("lasting"))
+                if(quest) Row(full,verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(enabled=!description.uploading,onClick={more=!more},modifier=Modifier.weight(1f)){
+                        Text(t("Więcej opcji","More options") + if(more)" ▲" else " ▼")
+                    }
+                    if(canRemind) TextButton(onClick={alarmPanel=!alarmPanel},modifier=Modifier.weight(1f)) {
+                        val count=if(alarms.isEmpty()) "" else " (${alarms.size})"
+                        Text(t("Przypomnienia","Reminders")+count+if(alarmPanel)" ▲" else " ▼")
+                    }
+                }
                 if(quest && more) {
                     description.Editor(vm,h,pl,can("attach"))
                     if(!personal && can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
@@ -253,9 +267,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                 }
                 if(kind=="penalty" || !personal && penalty.isNotBlank()) OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(6)},full,
                     label={Text(t("Minuty (puste = od razu)","Minutes (blank = instant)"))})
-                if(quest && (can("notify") || can("lasting"))) {
-                    TextButton(onClick={alarmPanel=!alarmPanel}) { Text(t("Przypomnienia","Reminders")+" · "+alarms.size+if(alarmPanel)" ▲" else " ▼") }
+                if(quest && !personal && penalty.isNotBlank() && (deadline.isEmpty() || target.isEmpty()))
+                    Text(t("Wybierz osobę i termin dla kary.","Choose a questee and deadline for the penalty."),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                if(canRemind) {
                     if(alarmPanel) Panel {
+                        if(!enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
+                            permit.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }){Text(t("Włącz powiadomienia","Enable notifications"))}
                         val types=linkedMapOf<String,String>()
                         if(can("notify")) {
                             types["cycle"]=t("Cykliczne","Recurring")
@@ -412,14 +430,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                 Panel {
                     Row(full.clickable{expanded=if(open)"" else e.id},verticalAlignment=Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                            Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),fontWeight=FontWeight.Bold,fontSize=17.sp,
+                                maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
                             Text((people[e.giver] ?: "—")+" → "+(people[e.recipient] ?: t("Dowolny","Anyone")),fontSize=13.sp,lineHeight=18.sp)
                         }
                         if(quest && !e.closed && more && (self || keeper || e.recipient==""))
                             FilledIconButton(onClick={doIt("complete")},enabled=!busy){Icon(Icons.Default.Check,t("Wykonano","Complete"))}
                         else Icon(Icons.Default.ArrowDropDown,null)
                     }
-                    val late=data.optBoolean("overdue") && !e.closed
+                    val late=(data.optBoolean("overdue") || quest && section==0 && !archived) && !e.closed
                     val whenText=localTime(when {
                         e.closed -> data.value("changed")
                         e.state in listOf("review","running") -> data.value("finish")
@@ -427,15 +446,22 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                     })
                     if(reward && data.optBoolean("requested") && e.state=="active")
                         Text(t("Prośba o realizację","Redemption requested"),color=colors.primary,fontSize=13.sp)
-                    if(whenText!="" || e.state!="active") Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
+                    val compact=quest && !open && !e.closed && e.state=="active"
+                    val take=quest && (e.recipient=="" || self) && !e.closed
+                    val due=questDueLabel(whenText,section,today.year)
+                    if(compact && !take && due.isNotEmpty()) Text(due,fontSize=13.sp,color=if(late)colors.error else colors.onSurfaceVariant)
+                    if(!compact && (whenText!="" || e.state!="active")) Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
                         fontSize=13.sp,color=if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    if(quest && (e.recipient=="" || self) && !e.closed) {
+                    if(take) {
                         val volunteers=data.strings("volunteers")
-                        Row(verticalAlignment=Alignment.CenterVertically) {
+                        val names=volunteers.mapNotNull{people[it]}.joinToString()
+                        Row(full,verticalAlignment=Alignment.CenterVertically) {
+                            val summary=if(compact)listOf(due,names).filter{it.isNotBlank()}.joinToString(" · ") else names
+                            Text(summary,Modifier.weight(1f),fontSize=13.sp,color=if(compact && late)colors.error else colors.onSurfaceVariant,
+                                maxLines=if(open)Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
                             TextButton(onClick={doIt("take")},enabled=more && !busy) {
                                 Text(if(me in volunteers)t("Wycofaj","Withdraw") else t("Podejmuję się","Take quest"))
                             }
-                            Text(volunteers.mapNotNull{people[it]}.joinToString(),fontSize=12.sp)
                         }
                     }
                     if(open && !quest && more) {

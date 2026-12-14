@@ -39,6 +39,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.13
+
+- Double-click QuestHold.cmd for one visible Cloud A emulator. Run `.\QuestHold.cmd -Preview` to check version and checksum without launching. Timeout recovery is covered by `.\scripts\TestLaunch.ps1`.
+- For temporary UI checks use `.\scripts\Review.ps1 start`, then `screen`, `tap X Y` or `back`, and finish with `stop`. The hidden read-only AVD discards local changes on exit. Network writes to Supabase are real.
+- Reviewed the previous feed and editor on a 360 dp screen. Compact dates, combined volunteer actions, shorter editor controls and contextual notification prompts need a follow-up visual check in both languages.
+
 ## Implementation notes for 0.8.12
 
 - The background sync checks for missing history after changes to membership, roles and linked devices. A device with access can forward message keys without opening the chat or recording a read.
