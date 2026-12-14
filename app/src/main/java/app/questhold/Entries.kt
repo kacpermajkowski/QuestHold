@@ -14,12 +14,18 @@ data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?)
     val cfg=row.getJSONObject("config")
     val title=clear?.value(if(row.value("parent").isBlank())"title" else kind).orEmpty()
 }
+internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
+    val ruleId=rule.value("id").ifBlank { "legacy-$index" }
+    val deadline=if(rule.value("type")=="before") row.value("deadline") else ""
+    return fingerprint(listOf(id,ruleId,rule.value("type"),rule.optLong("min").toString(),deadline).joinToString("/"))
+}
+
 internal data class ChatReminder(val id:String,val time:Instant,val text:String)
 
 // Derive the timeline from the encrypted quest so offline clients agree on event IDs.
 internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):List<ChatReminder> {
     val notes=clear?.optJSONObject("reminderText") ?: return emptyList()
-    val start=Instant.parse(row.value("created"))
+    val created=Instant.parse(row.value("created"))
     val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(Instant::parse)
     val end=when {
         closed -> Instant.parse(row.value("changed"))
@@ -32,6 +38,7 @@ internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):
             val key=rule.value("id")
             val text=notes.value(key)
             if(text.isBlank()) continue
+            val start=rule.value("started").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: created
             val seconds=rule.optLong("min")*60L
             val first=if(rule.value("type")=="before") (due ?: continue).minusSeconds(seconds).coerceAtLeast(start) else start
             if(first>end) continue

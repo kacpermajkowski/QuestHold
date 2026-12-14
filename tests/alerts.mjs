@@ -15,6 +15,7 @@ await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'
 await db.exec('create role service_role')
 await db.exec(readFileSync('supabase/migrations/202612130006_push.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612140004_access_sync.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202612140009_alarm_times.sql','utf8'))
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -52,7 +53,17 @@ await game(b,'list')
 await db.query("select public.qh_register_push('btoken')")
 const q=randomUUID()
 await assert.rejects(game(b,'new',{kind:'quest',visibility:'all',config:{alarms:[{type:'lasting',loop:true}]},id:q,payload:{source:b,key:b,ref:q,packets:{}}}))
-await create({alarms:[{type:'lasting',loop:true}]})
+const lasting={id:'lasting',type:'lasting',loop:true,started:'2000-01-01'}
+const task=await create({alarms:[lasting]})
+const original=(await list()).find(row=>row.id===task)
+assert.equal(original.config.alarms[0].started,original.created)
+const edit=alarms=>game(a,'edit',{id:task,kind:'quest',visibility:'all',config:{alarms},
+  payload:{source:a,key:a,ref:task,packets:{},signature:randomUUID()}})
+await assert.rejects(edit([lasting,lasting]),/duplicate reminder/)
+await edit([{id:'repeat',type:'cycle',min:10},lasting])
+const [addedRule,retained]=(await list()).find(row=>row.id===task).config.alarms
+assert.equal(retained.started,original.created)
+assert.ok(Date.parse(addedRule.started)>Date.parse(original.created))
 await assert.rejects(db.query('select public.qh_dispatch()'))
 await db.exec('reset role; set role service_role')
 const result=(await db.query('select public.qh_dispatch() as batch')).rows[0].batch

@@ -129,6 +129,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             var messages by remember { mutableStateOf(old.optJSONObject("reminderText") ?: JSONObject()) }
             var reminderText by remember { mutableStateOf("") }
             var audio by remember { mutableStateOf(old.optJSONObject("audio")) }
+            val soundsByRule=remember { JSONObject(old.optJSONObject("sounds")?.toString() ?: "{}") }
+            var uploadingAudio by remember { mutableStateOf(false) }
             var alarmPanel by remember { mutableStateOf(false) }
             var typ by remember { mutableStateOf(if(can("notify"))"cycle" else "lasting") }
             var mins by remember { mutableStateOf("15") }
@@ -158,7 +160,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             val creator=current?.row?.value("creator") ?: me
             val personal=target.isNotEmpty() && target in setOf(me,creator,giver)
             val recipients=people-me-giver
-            val ok=!description.uploading && !changed && title.isNotBlank() && (quest || target in recipients) && (visibility!="private" || target!="") &&
+            val ok=!uploadingAudio && !description.uploading && !changed && title.isNotBlank() && (quest || target in recipients) && (visibility!="private" || target!="") &&
                 (visibility!="role" || role!="" && (!quest || target=="" || target==g.value("keeper") ||
                 g.rows("members").any {it.value("person")==target && role in it.strings("roles")})) &&
                 (personal || penalty.isBlank() || deadline!="" && target!="") &&
@@ -175,7 +177,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
                         .put("deadline",deadline.ifBlank{null}).put("config",options)
                     val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",if(personal) "" else prize).put("penalty",if(personal) "" else penalty).put("audio",audio).put("reminderText",messages)
-                    if(quest) clear.putDescription(description.snapshot())
+                    if(quest) {
+                        clear.putDescription(description.snapshot())
+                        clear.put("sounds",soundsByRule)
+                        val custom=alarms.filter { it.value("sound")=="custom" }
+                        val fallback=old.optJSONObject("audio")
+                        val first=custom.firstOrNull()
+                        clear.put("audio",first?.let { soundsByRule.optJSONObject(it.value("id")) ?: fallback })
+                        for(rule in custom) {
+                            val key=rule.value("id")
+                            if(key.isNotBlank() && !soundsByRule.has(key)) soundsByRule.put(key,fallback)
+                        }
+                        if(custom.any { it.value("id").isBlank() }) clear.put("audio",fallback)
+                    }
                     val id=current?.id.orEmpty()
                     execute { storeEntry(args,clear,id,original) }
             }
@@ -251,14 +265,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                                     val note=messages.value(a.value("id"))
                                     if(note.isNotBlank()) Text(note,fontSize=13.sp)
                                 }
-                                IconButton(onClick={messages.remove(a.value("id"));alarms=alarms.filterIndexed{i,_->i!=index}}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
+                                IconButton(onClick={messages.remove(a.value("id"));soundsByRule.remove(a.value("id"));alarms=alarms.filterIndexed{i,_->i!=index}}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
                             }
                         }
                         Choice(t("Typ","Type"),typ,types){typ=it}
                         if(typ!="lasting") OutlinedTextField(mins,{mins=it.filter(Char::isDigit).take(6)},full,label={Text(t("Minuty","Minutes"))})
                         Choice(t("Dźwięk","Sound"),sound,sounds){sound=it}
                         if(sound=="custom") Row(verticalAlignment=Alignment.CenterVertically){
-                            AddFile(vm,h,pl,audioOnly=true){audio=it}
+                            AddFile(vm,h,pl,audioOnly=true,onUploading={uploadingAudio=it}){audio=it}
                             Text(audio?.value("name").orEmpty())
                         }
                         if(typ=="lasting" && can("loop") && sound!="quiet") Row(verticalAlignment=Alignment.CenterVertically) {
@@ -269,8 +283,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         }
                         OutlinedTextField(reminderText,{reminderText=it.take(240)},full,
                             label={Text(t("Treść przypomnienia na czacie (opcjonalna)","Chat reminder (optional)"))})
-                        TextButton(enabled=typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),onClick={
+                        TextButton(enabled=!uploadingAudio && typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),onClick={
                             val alarmId=java.util.UUID.randomUUID().toString()
+                            if(sound=="custom") soundsByRule.put(alarmId,audio)
                             if(reminderText.isNotBlank()) messages=JSONObject(messages.toString()).put(alarmId,reminderText.trim())
                             reminderText=""
                             alarms=alarms+JSONObject().put("id",alarmId).put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)

@@ -1,6 +1,6 @@
-# QuestHold 0.8.4 · Wersja testowa
+# QuestHold 0.8.5 · Wersja testowa
 
-**Stan dystrybucji.** A i B domyślnie uruchamiają wariant chmurowy 0.8.4. Skrypt zachowuje dane i wznawia stan przez Quick Boot. Zamknij okna emulatorów normalnie i poczekaj na zapis przed kolejnym uruchomieniem. Opcja `-ColdBoot` pomija odczyt migawki, a `-Reinstall` wymusza ponowne zainstalowanie APK bez czyszczenia danych.
+**Stan dystrybucji.** A i B domyślnie uruchamiają wariant chmurowy 0.8.5. Skrypt zachowuje dane i wznawia stan przez Quick Boot. Zamknij okna emulatorów normalnie i poczekaj na zapis przed kolejnym uruchomieniem. Opcja `-ColdBoot` pomija odczyt migawki, a `-Reinstall` wymusza ponowne zainstalowanie APK bez czyszczenia danych.
 
 ## Test na komputerze
 
@@ -15,7 +15,7 @@ Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.
 
 Debug na emulatorze z parametrem kompilacji `-PquestHoldLocal=true` lub bez konfiguracji Supabase łączy się przez adb reverse na porcie 17841 z lokalnym serwerem Node + PGlite. Symuluje on logowanie i wykonuje te same funkcje PostgreSQL. To środowisko testowe, bez gwarancji produkcyjnego uwierzytelniania. Używaj danych testowych. Baza pozostaje w .tools/relay-data. Po pobraniu danych aplikacja buforuje listy i kolejkuje dostępne operacje czatu oraz zadań, nagród i kar. Zarządzanie holdem, parowanie i wysłanie nowego pliku wymagają sieci. W razie konfliktu serwer przyjmuje pierwszą poprawną operację. Na fizycznym telefonie bez konfiguracji dostępny jest tylko profil lokalny.
 
-Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.8.4` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
+Pakiety dla każdego checkpointu są w checkpoints/<wersja>/ na tym komputerze. Git śledzi źródła, tagi i SHA256SUMS.txt. Same pliki APK są lokalne. Po kompilacji trzech ABI skrypt `.\scripts\Checkpoint.ps1 -Version 0.8.5` sprawdza podpisy i odmawia nadpisania archiwum. Wymaga ANDROID_HOME i Build Tools 36.0.0.
 
 Testowa aplikacja Android 9+ w Kotlinie i Jetpack Compose. Licencja [AGPL-3.0](LICENSE). Kierunek dalszych prac opisują [plan](PLAN.md) i [uprawnienia](UPRAWNIENIA.md).
 
@@ -74,7 +74,7 @@ Przy działającym lokalnym serwerze na porcie 17841 uruchom także `.\gradlew.b
 - Opis zadania składa się z dymków tekstowych i załączników. Menu dymka pozwala zmienić kolejność, edytować tekst lub usunąć element. Zapis zadania obejmuje też bieżący tekst w polu opisu. Wersja 0.8.3 sprawdza przy zapisie, czy od otwarcia formularza ktoś zmienił treść zadania.
 - Zadanie bez przypisanego wykonawcy może mieć wielu chętnych i jednego zwycięzcę. Nagroda przepada po terminie, a kara powstaje raz. W trybie z dalszym wykonaniem zadanie pozostaje otwarte.
 - Pierwsze zgłoszenie kary przez odbiorcę rozpoczyna 14 dni na sprzeciw. Dopiero po tym okresie bez sprzeciwu rusza pełny czas kary. Dawca może zacząć wcześniej. Test SQL przyspiesza koniec obu okresów w osobnej bazie.
-- Włącz zgodę na powiadomienia z ekranu zadań lub profilu. Zapisz regułę przyciskiem „Dodaj przypomnienie”, a następnie zapisz zadanie. Android może opóźniać alarmy, wyciszać powiadomienia albo umożliwić ich usunięcie.
+- Włącz zgodę na powiadomienia z ekranu zadań lub profilu. Każda reguła może mieć osobny dźwięk i tekst na czacie. Zapisz regułę przyciskiem „Dodaj przypomnienie”, a następnie zapisz zadanie. Android może opóźniać alarmy, wyciszać powiadomienia albo umożliwić ich usunięcie.
 
 ## Opcjonalny FCM
 
