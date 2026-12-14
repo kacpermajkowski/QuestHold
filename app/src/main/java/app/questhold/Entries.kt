@@ -102,6 +102,7 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     val source=JSONObject(crypto.bundle)
     val payload=crypto.encrypt(h,"entry",ref,clear.toString(),"",targets)
         .put("ref",ref).put("source",source.value("device")).put("key",source.value("identity"))
+    if(args.value("kind")=="quest") payload.put("fileIds",org.json.JSONArray(clear.questFiles(args.optJSONObject("config") ?: JSONObject())))
     if(id.isNotBlank() && baseSignature!=null) payload.put("baseSignature",baseSignature)
     val packets=payload.getJSONObject("packets")
     for(recipient in targets) {
@@ -121,7 +122,8 @@ private fun Channel.decodeEntries(previous:List<Entry>,response:JSONObject):List
     val old=previous.associateBy {it.id to it.row.getJSONObject("data").value("signature")}
     val directory by lazy {directory().rows("devices")}
     var budget=8
-    return response.rows("entries").map { row ->
+    val legacy=LegacyFiles()
+    val entries=response.rows("entries").map { row ->
         val data=row.getJSONObject("data")
         val prior=old[row.value("id") to data.value("signature")]
         val missing=row.strings("missing")
@@ -132,6 +134,13 @@ private fun Channel.decodeEntries(previous:List<Entry>,response:JSONObject):List
                 val (key,body)=crypto.open(h,data)
                 Entry(row,JSONObject(body.getString("text")),key)
             }.getOrElse { Entry(row,null,null) }
+        }
+        if(result.kind=="quest" && result.clear!=null && !row.has("revision") && !data.has("fileIds")) {
+            val unlinked=result.clear.questFiles(result.cfg)-row.strings("file_ids")
+            if(unlinked.isNotEmpty() && (row.value("creator")==me || result.giver==me ||
+                directory.any { it.value("id")==data.value("source") && it.value("owner")==me })) {
+                for(fid in unlinked) legacy.add("quest",result.id,data.value("signature"),fid)
+            }
         }
         if(result.secret!=null && missing.isNotEmpty() && budget>0) {
             val sig=data.getString("signature")
@@ -144,4 +153,6 @@ private fun Channel.decodeEntries(previous:List<Entry>,response:JSONObject):List
         }
         result
     }
+    legacy.register(this)
+    return entries
 }

@@ -25,8 +25,10 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
     fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null) {
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
-        val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets,file,
+        val routed=file?.let { JSONObject(it.toString()).put("routed",true) }
+        val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets,routed,
             directory.value("epoch"),sticker)
+        if(file!=null) data.put("fileId",file.getString("id"))
         action(if(edit.isBlank()) "send" else "edit",args=data)
     }
     fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>,
@@ -45,6 +47,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             rows.addAll(page)
             if(page.size<count) break
         }
+        val legacy=LegacyFiles()
         val messages=rows.map { row ->
             val id=row.getString("id")
             row.put("epoch",data.value("epoch"))
@@ -59,6 +62,12 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             if(!allowed || hidden) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
                 prior.key to prior.payload else runCatching { crypto.open(h,row) }.getOrNull() ?: return@map Letter(row,null,null)
+            if(row.value("author")==me && (prior?.raw?.value("signature")!=row.value("signature") ||
+                    !prior.raw.optBoolean("fileLinked"))) {
+                body?.optJSONObject("file")?.takeUnless { it.optBoolean("routed") }?.let {
+                    legacy.add("chat",id,row.value("signature"),it.value("id"))
+                }
+            }
             if(id in visible && receipt?.optBoolean("seen")!=true) states.put(id,"read")
             if(budget>0) {
                 val covered=row.strings("covered")
@@ -78,6 +87,9 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
                 if(states.has(id)) versions.put(id,row.getString("signature"))
             }
             action("receipts",args=JSONObject().put("states",states).put("versions",versions))
+        }
+        if(legacy.register(this)) {
+            messages.filter { it.author==me && it.payload?.has("file")==true }.forEach { it.raw.put("fileLinked",true) }
         }
         return messages
     }

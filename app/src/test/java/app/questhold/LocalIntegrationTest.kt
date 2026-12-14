@@ -32,6 +32,66 @@ class LocalIntegrationTest {
         fun hold(op:String,args:JSONObject)=rpc("hold",op,args.put("nick",name))
         fun channel(h:String)=Channel(h,crypto,owner){n,o,a->rpc(n,o,a.put("h",h))}
     }
+    @Test fun attachmentsRequireTheirCurrentParent() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val a=Client("Keeper")
+        val b=Client("Member")
+        val c=Client("Other")
+        val h=a.hold("create",JSONObject().put("title","Files")).getString("selected")
+        try {
+            val code=a.hold("invite",JSONObject().put("h",h).put("uses",2).put("review",false)).getString("code")
+            for(user in listOf(b,c)) user.hold("join",JSONObject().put("code",code))
+            val sender=a.channel(h)
+            val recipient=b.channel(h)
+            val other=c.channel(h)
+            val cipher="encrypted".repeat(12)
+            fun upload():JSONObject {
+                val id=java.util.UUID.randomUUID().toString()
+                sender.rpc("blob","put",JSONObject().put("id",id).put("cipher",cipher))
+                return JSONObject().put("id",id).put("name","file")
+            }
+            fun Channel.read(file:JSONObject)=rpc("blob","get",file).getString("cipher")
+            val chatFile=upload()
+            assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
+            sender.send("","File","","",chatFile)
+            assertEquals(cipher,recipient.read(chatFile))
+            val sent=recipient.inbox(emptyList(),10,emptySet(),emptySet()).single()
+            sender.send("","Removed file","",sent.id)
+            assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
+            val old=upload()
+            val directory=sender.directory()
+            val oldMessage=a.crypto.encrypt(h,"",java.util.UUID.randomUUID().toString(),"Legacy","",
+                a.crypto.recipients(directory,""),old,directory.value("epoch"))
+            sender.action("send",args=oldMessage)
+            assertThrows(IllegalStateException::class.java){recipient.read(old)}
+            sender.inbox(emptyList(),10,emptySet(),emptySet())
+            assertEquals(cipher,recipient.read(old))
+
+            val photo=upload()
+            val audio=upload()
+            val unused=upload()
+            val rule=JSONObject().put("id","sound").put("type","cycle").put("min",15).put("sound","custom")
+            val config=JSONObject().put("notify",true).put("sound",true).put("alarms",org.json.JSONArray().put(rule))
+            val data=JSONObject().put("kind","quest").put("visibility","private").put("recipient",b.owner)
+                .put("giver",a.owner).put("config",config)
+            val clear=JSONObject().put("title","Private quest").put("audio",unused)
+                .put("sounds",JSONObject().put("sound",audio).put("obsolete",unused))
+            clear.putDescription(listOf(Bubble(file=photo)))
+            sender.storeEntry(data,clear,"")
+            val entry=recipient.entries(emptyList()).single()
+            for(file in listOf(photo,audio)) {
+                assertEquals(cipher,recipient.read(file))
+                assertThrows(IllegalStateException::class.java){other.read(file)}
+            }
+            assertThrows(IllegalStateException::class.java){recipient.read(unused)}
+            sender.storeEntry(data.put("recipient",c.owner),clear,entry.id)
+            assertThrows(IllegalStateException::class.java){recipient.read(photo)}
+            assertEquals(cipher,other.read(audio))
+            sender.game("remove",entry.id)
+            assertThrows(IllegalStateException::class.java){other.read(audio)}
+        } finally { a.hold("delete",JSONObject().put("h",h)) }
+    }
+
     @Test fun timelineSurvivesEditsDeletionAndRoleChanges() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val a=Client("Keeper")

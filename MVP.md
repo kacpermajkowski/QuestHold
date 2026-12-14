@@ -39,6 +39,13 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.11
+
+- Downloads and recovery requests require a visible message or quest referencing the file. The server checks the current audience, including after edits, reassignments and role changes.
+- On older uploads, the sender's updated client registers the encrypted file's ID when it next reads the relevant message or quest. Until then other devices may be unable to fetch uncached copies. Both users should upgrade before testing new transfers.
+- Returning to the app clears temporary external previews. Reminder reconciliation removes unused sound files. These Android behaviors still need device verification.
+- Run `.\q sql storage` for the private bucket fixture, including role changes, link removal and recurrence. Run `.\q integration` for the Android repository and loopback RPCs.
+
 ## Implementation notes for 0.8.10
 
 - Quest and penalty events keep their original content after edits and deletion. Existing entries start with the version present at migration. Earlier deleted data cannot be reconstructed.

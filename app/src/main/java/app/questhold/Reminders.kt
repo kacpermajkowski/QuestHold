@@ -135,12 +135,20 @@ object Reminders {
     private fun plan(ctx:Context,key:String,time:Long) {
         ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,pending(ctx,key))
     }
+    private fun pruneSounds(ctx:Context,all:JSONObject) {
+        val active=all.keys().asSequence().mapNotNull { key ->
+            all.getJSONObject(key).value("uri").takeIf { it.isNotBlank() }?.let { Uri.parse(it).lastPathSegment }
+        }.toSet()
+        File(ctx.filesDir,"sounds").listFiles()?.filter { it.isFile && it.name !in active }
+            ?.forEach { ctx.removeSharedCopy(it) }
+    }
     @Synchronized fun retain(ctx:Context,holds:Set<String>){
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
         val invalid=all.keys().asSequence().filter{all.getJSONObject(it).value("h") !in holds}.toList()
         invalid.forEach{cancel(ctx,it);all.remove(it)}
         if(invalid.isNotEmpty())vault.save(all)
+        pruneSounds(ctx,all)
     }
     @Synchronized fun reconcile(ctx:Context,ch:Channel,entries:List<Entry>){
         val vault=Vault(ctx,"alarms")
@@ -162,18 +170,23 @@ object Reminders {
                 val title=if(note.isBlank()) e.title else e.title+" · "+note
                 val state=JSONObject(rule.toString()).put("h",ch.h).put("quest",e.id).put("title",title).put("when",at)
                     .put("end",if(e.cfg.optBoolean("autoFail"))deadline else null)
+                val file=if(rule.value("sound")=="custom")
+                    e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
+                    else null
+                val soundId=file?.value("id").orEmpty()
                 if(previous!=null && previous.value("title")==title && previous.value("end")==state.value("end")
-                    && previous.has("quest") && (rule.value("sound")!="custom" || previous.has("uri"))) continue
-                if(rule.value("sound")=="custom") {
-                    val file=e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
-                    if(file!=null) runCatching {
+                    && previous.has("quest") && previous.value("sound")==rule.value("sound")
+                    && previous.optBoolean("loop")==rule.optBoolean("loop")
+                    && (rule.value("sound")!="custom" || previous.has("uri") && previous.value("soundId")==soundId)) continue
+                if(file!=null) {
+                    runCatching {
                         val dir=File(ctx.filesDir,"sounds").apply{mkdirs()}
                         val sound=File(dir,fingerprint(file.value("id")))
                         if(!sound.exists())sound.writeBytes(ch.download(ctx,file))
                         val uri=FileProvider.getUriForFile(ctx,"app.questhold.files",sound)
                         ctx.grantUriPermission("com.android.systemui",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         ctx.grantUriPermission("android",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        state.put("uri",uri.toString())
+                        state.put("uri",uri.toString()).put("soundId",soundId)
                     }
                 }
                 all.put(key,state)
@@ -193,7 +206,10 @@ object Reminders {
             }
         }
         stale.forEach{cancel(ctx,it);all.remove(it)}
-        if(before!=all.toString())vault.save(all)
+        if(before!=all.toString()) {
+            vault.save(all)
+            pruneSounds(ctx,all)
+        }
     }
     @Synchronized fun receive(ctx:Context,intent:Intent) {
         val vault=Vault(ctx,"alarms")

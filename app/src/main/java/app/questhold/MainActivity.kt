@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.run {
             launch {
                 repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    withContext(Dispatchers.IO) { applicationContext.clearFilePreviews() }
                     while (isActive) {
                         delay(3500)
                         vm.pollLocal()
@@ -213,7 +214,6 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     }
     init { load() }
     fun load() = task {
-        getApplication<Application>().cacheDir.resolve("open").listFiles()?.filter {it.isFile}?.forEach {it.delete()}
         repo = Sync.repository(getApplication())
         counts()
         groups = repo.cachedHolds()

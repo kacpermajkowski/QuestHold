@@ -44,6 +44,16 @@ internal fun linkedText(text:String)=buildAnnotatedString {
 }
 
 private fun Context.copyOfBlob(id:String)=File(noBackupFilesDir,"blob-"+UUID.fromString(id))
+
+internal fun Context.removeSharedCopy(file:File) {
+    val uri=FileProvider.getUriForFile(this,"app.questhold.files",file)
+    revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    file.delete()
+}
+
+internal fun Context.clearFilePreviews() {
+    cacheDir.resolve("open").listFiles()?.filter { it.isFile }?.forEach { removeSharedCopy(it) }
+}
 private fun Context.readSmall(uri:Uri):ByteArray {
     val result=ByteArrayOutputStream()
     contentResolver.openInputStream(uri)!!.use { input ->

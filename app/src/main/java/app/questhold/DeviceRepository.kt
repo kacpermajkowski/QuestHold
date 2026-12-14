@@ -19,8 +19,14 @@ import org.json.JSONArray
 interface StateStore {
     fun read():JSONObject
     fun save(state:JSONObject)
+    fun invalidateFiles(revoked:Boolean) {}
 }
 class Vault(context: Context, name:String="device"):StateStore {
+    private val app=context.applicationContext
+    override fun invalidateFiles(revoked:Boolean) {
+        app.clearFilePreviews()
+        if(revoked) Reminders.retain(app,emptySet())
+    }
     // Keep emulator-only sessions and pending local operations isolated from cloud accounts.
     private val scope = if(BuildConfig.SUPABASE_URL.isBlank()) name else
         name+"-"+fingerprint(BuildConfig.SUPABASE_URL.trimEnd('/')).take(16)
@@ -150,6 +156,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 save()
+                vault.invalidateFiles(true)
             }
             throw e
         }
@@ -319,6 +326,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 local.remove("cached:$h:chat")
                 local.remove("cached:$h:game")
                 local.remove("cached:$h:events")
+                vault.invalidateFiles(false)
             }
         }
         if(op=="list" && previous.toString()==response.toString()) return previous

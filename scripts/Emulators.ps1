@@ -1,4 +1,4 @@
-param([string]$Version = '0.8.10', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
+param([string]$Version = '0.8.11', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
     [switch]$Latest, [switch]$Single, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
