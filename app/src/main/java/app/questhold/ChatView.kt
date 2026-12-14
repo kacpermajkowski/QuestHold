@@ -162,9 +162,43 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         }
         val shown=(letters+system).filter {query.isBlank() || (it.summary(pl).contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
             .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
-        val pin=shown.firstOrNull {it.raw.optBoolean("pin") && it.payload!=null && (!keeper || it.role.isBlank() || it.role in opened)}
-        if(pin!=null) Text("📌 "+pin.summary(pl),full.clickable{scope.launch{list.scrollToItem(shown.indexOf(pin))}}.padding(5.dp),
-            maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=13.sp)
+        var jumpTo by remember(h) { mutableStateOf("") }
+        LaunchedEffect(jumpTo,query) {
+            if(jumpTo.isNotEmpty() && query.isBlank()) {
+                val index=shown.indexOfFirst { it.id==jumpTo }
+                if(index>=0) list.scrollToItem(index)
+                jumpTo=""
+            }
+        }
+        val pins=shown.withIndex().filter { (_,m) ->
+            m.raw.optBoolean("pin") && m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
+        }
+        var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
+        pins.firstOrNull()?.let { first ->
+            Row(full.heightIn(min=48.dp).clickable {
+                if(pins.size==1) scope.launch { list.scrollToItem(first.index) }
+                else showPins=true
+            },verticalAlignment=Alignment.CenterVertically) {
+                Text("📌 "+first.value.summary(pl),Modifier.weight(1f),maxLines=1,
+                    overflow=TextOverflow.Ellipsis,fontSize=13.sp)
+                if(pins.size>1) Text(pins.size.toString()+t(" przypiętych"," pinned"),color=colors.primary)
+            }
+        }
+        if(showPins) AlertDialog(
+            onDismissRequest={showPins=false},
+            title={Text(t("Przypięte wiadomości","Pinned messages"))},
+            text={
+                LazyColumn(Modifier.heightIn(max=360.dp)) {
+                    items(pins,key={it.value.id}) { (index,message) ->
+                        Text(message.summary(pl),Modifier.fillMaxWidth().heightIn(min=48.dp).clickable {
+                            showPins=false
+                            scope.launch { list.scrollToItem(index) }
+                        }.padding(vertical=12.dp),maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
+                }
+            },
+            confirmButton={TextButton(onClick={showPins=false}) { Text(t("Zamknij","Close")) }}
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if(!loading && shown.isEmpty()) Text(if(query.isEmpty())t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
                 Modifier.align(Alignment.Center),color=colors.onSurfaceVariant)
@@ -212,7 +246,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                                 } else {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
                                     if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
-                                    if(parent!=null) Text("↳ "+parent.summary(pl),maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
+                                    if(parent!=null) Text("↳ "+parent.summary(pl),Modifier.clickable(
+                                        onClickLabel=t("Przejdź do wiadomości","Jump to message")
+                                    ) { query=""; jumpTo=parent.id }.padding(vertical=6.dp),
+                                        maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
                                     m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
                                     m.sticker?.Art(pl,Modifier.size(124.dp))
                                     if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)

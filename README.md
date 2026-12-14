@@ -1,5 +1,7 @@
 # QuestHold 0.8.7 · Wersja testowa
 
+[MVP priorities](MVP.md) · [Detailed backlog](BACKLOG.md) · [UI principles and sources](design/PLAN-UI.md)
+
 **Stan dystrybucji.** A i B domyślnie uruchamiają wariant chmurowy 0.8.7. Skrypt zachowuje dane i wznawia stan przez Quick Boot. Zamknij okna emulatorów normalnie i poczekaj na zapis przed kolejnym uruchomieniem. Opcja `-ColdBoot` pomija odczyt migawki, a `-Reinstall` wymusza ponowne zainstalowanie APK bez czyszczenia danych.
 
 ## Test na komputerze
