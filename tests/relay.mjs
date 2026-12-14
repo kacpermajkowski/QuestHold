@@ -3,7 +3,8 @@ import {PGlite} from '@electric-sql/pglite'
 import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {readFileSync,readdirSync} from 'node:fs'
-const db = new PGlite('.tools/relay-data')
+const temporary=process.argv.includes('--temporary')
+const db = temporary ? new PGlite() : new PGlite('.tools/relay-data')
 await db.exec(`create schema if not exists auth;
 do $$ begin if not exists(select from pg_roles where rolname='service_role') then create role service_role; end if; end $$;
 create table if not exists auth.users(id uuid primary key default gen_random_uuid(),token text unique);
@@ -18,7 +19,7 @@ for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql'
     await tx.query('insert into auth.applied values ($1)',[name])
   })
 }
-createServer(async(req,res)=>{
+const server=createServer(async(req,res)=>{
   res.setHeader('content-type','application/json')
   try {
     if(req.method!=='POST') throw Error('POST only')
@@ -42,4 +43,7 @@ createServer(async(req,res)=>{
     })
     res.end(JSON.stringify(data))
   } catch(e) {res.statusCode=400;res.end(JSON.stringify({message:e.message}))}
-}).listen(17841,'127.0.0.1',()=>console.log('QuestHold local relay ready'))
+})
+server.listen(temporary?0:17841,'127.0.0.1',()=>{
+    console.log(temporary ? server.address().port : 'QuestHold local relay ready')
+})

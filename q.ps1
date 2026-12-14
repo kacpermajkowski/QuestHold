@@ -1,6 +1,6 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','check','read','find','results','test','build','sql','archive')]
+    [ValidateSet('help','check','read','find','results','test','build','integration','sql','archive')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -41,7 +41,7 @@ Push-Location $PSScriptRoot
 try {
     switch ($Task) {
         help {
-            '.\q check | results | test | build | sql [suite] | archive <version>'
+            '.\q check | results | test | integration | build | sql [suite] | archive <version>'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
@@ -78,10 +78,13 @@ try {
             else { & .\scripts\Sql.ps1 }
         }
         archive { & .\scripts\Dev.ps1 archive $Value }
-        { $_ -in 'test','build' } {
+        { $_ -in 'test','build','integration' } {
             $log=".tools/$Task.log"
             New-Item -ItemType Directory -Force .tools | Out-Null
-            try { & .\scripts\Dev.ps1 $Task *> $log }
+            try {
+                if ($Task -eq 'integration') { & .\scripts\Integration.ps1 *> $log }
+                else { & .\scripts\Dev.ps1 $Task *> $log }
+            }
             catch {
                 Select-String -Path $log -Pattern '^e:|FAILED|^\* What went wrong:|^> .*failed' |
                     Select-Object -First 10 -ExpandProperty Line

@@ -66,8 +66,36 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
     var actions by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var pinsOnly by remember { mutableStateOf(false) }
+    var window by remember { mutableStateOf<ChatCursor?>(null) }
+    var jumpTo by remember { mutableStateOf("") }
+    val filter=HistoryFilter(query,pinsOnly,pl)
     var refresh by remember { mutableIntStateOf(0) }
     val list=rememberLazyListState()
+    val history=rememberHistorySearch(vm,h,lifecycle,filter,letters,limit,keeper,opened,refresh)
+    LaunchedEffect(history) {
+        if(!filter.active) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val visible=list.layoutInfo.visibleItemsInfo.map { it.key.toString() }.toSet()
+                history.hits.mapNotNull { it.id.takeIf(visible::contains) }.toSet()
+            }.collect { ids ->
+                if(ids.isNotEmpty()) try { vm.channel(h) { history.markVisible(this,ids) } }
+                catch(e:CancellationException) { throw e }
+                catch(_:Exception) { error=t("Brak synchronizacji czatu","Chat unavailable") }
+            }
+        }
+    }
+    fun changeWindow(cursor:ChatCursor?,destination:String="") {
+        window=cursor
+        limit=if(cursor==null) 60 else HISTORY_PAGE
+        letters=emptyList()
+        loading=true
+        query=""
+        pinsOnly=false
+        jumpTo=destination
+        refresh++
+    }
     val scope=rememberCoroutineScope()
     val colors=MaterialTheme.colorScheme
     val full=Modifier.fillMaxWidth()
@@ -108,7 +136,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
-    LaunchedEffect(refresh,limit,opened) {
+    LaunchedEffect(refresh,limit,opened,window) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val visible=list.layoutInfo.visibleItemsInfo.map {it.key.toString()}.toSet()
@@ -118,7 +146,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700 && draft.isNotBlank() && valid
                     val priorEvents=events
                     val result=vm.channel(h){
-                        val mail=inbox(previous,limit,access,visible)
+                        val mail=inbox(previous,limit,access,visible,window)
                         if(recent && can("send"))runCatching {rpc("sync","typing",JSONObject().put("role",target.ifBlank{null}))}
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
                         Triple(mail,entries(priorEvents),names)
@@ -134,10 +162,25 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
-        LaunchedEffect(search) { if(!search)query="" }
-        if(search) OutlinedTextField(query,{query=it},full,singleLine=true,placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
+        LaunchedEffect(search) { if(!search){query="";pinsOnly=false} }
+        LaunchedEffect(filter) {
+            if(filter.active && window!=null) {
+                window=null;limit=60;letters=emptyList();loading=true;jumpTo=""
+            }
+            if(filter.active) list.scrollToItem(0)
+        }
+        if(search) Row(full,verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(query,{query=it},Modifier.weight(1f),singleLine=true,
+                placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
+            FilterChip(selected=pinsOnly,onClick={pinsOnly=!pinsOnly},
+                label={Text(t("Przypięte","Pinned"))})
+        }
+        if(window!=null) TextButton(onClick={changeWindow(null)}) { Text(t("Wróć do najnowszych","Back to latest")) }
         if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
-        if(loading) LinearProgressIndicator(full)
+        if(loading || history.busy) LinearProgressIndicator(full)
+        if(history.failed) TextButton(onClick={history.attempt++}) {
+            Text(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"))
+        }
         val links=remember(events) { EntryLinks(events) }
         val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
         val system=events.filter{it.clear!=null && (it.kind=="quest" || it.kind=="penalty")}.flatMap { e->
@@ -169,13 +212,16 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                     add(event("lost",e.row.value("overdue_at").ifBlank { e.row.value("deadline").ifBlank { e.row.value("changed") } },t("Utracona nagroda","Reward lost")+" · "+e.clear?.value("reward")))
             }
         }
-        val shown=(letters+system).filter {query.isBlank() || (it.summary(pl).contains(query,true) && (!keeper || it.role=="" || it.role in opened))}
+        val cutoff=window?.let { OffsetDateTime.parse(it.sent).toInstant() }
+        val shown=(letters+system).filter {
+            filter.accepts(it,keeper,opened) && (cutoff==null || !OffsetDateTime.parse(it.raw.value("sent")).toInstant().isAfter(cutoff))
+        }
             .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
-        var jumpTo by remember(h) { mutableStateOf("") }
-        LaunchedEffect(jumpTo,query) {
-            if(jumpTo.isNotEmpty() && query.isBlank()) {
+        LaunchedEffect(jumpTo,query,loading) {
+            if(jumpTo.isNotEmpty() && query.isBlank() && !loading) {
                 val index=shown.indexOfFirst { it.id==jumpTo }
                 if(index>=0) list.scrollToItem(index)
+                else error=t("Wiadomość niedostępna","Message unavailable")
                 jumpTo=""
             }
         }
@@ -183,7 +229,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             m.raw.optBoolean("pin") && m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
-        pins.firstOrNull()?.let { first ->
+        pins.firstOrNull()?.takeUnless { filter.active }?.let { first ->
             Row(full.heightIn(min=48.dp).clickable {
                 if(pins.size==1) scope.launch { list.scrollToItem(first.index) }
                 else showPins=true
@@ -209,7 +255,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             confirmButton={TextButton(onClick={showPins=false}) { Text(t("Zamknij","Close")) }}
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if(!loading && shown.isEmpty()) Text(if(query.isEmpty())t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
+            if(!loading && shown.isEmpty() && history.hits.isEmpty() && !history.busy && !history.failed) Text(if(!filter.active)t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
                 Modifier.align(Alignment.Center),color=colors.onSurfaceVariant)
             LazyColumn(state=list,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
@@ -258,7 +304,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                                     if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
                                     if(parent!=null) Text("↳ "+parent.summary(pl),Modifier.clickable(
                                         onClickLabel=t("Przejdź do wiadomości","Jump to message")
-                                    ) { query=""; jumpTo=parent.id }.padding(vertical=6.dp),
+                                    ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),
                                         maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
                                     m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
                                     m.sticker?.Art(pl,Modifier.size(124.dp))
@@ -276,7 +322,16 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                         }
                     }
                 }
-                if(letters.size>=limit) item {TextButton(onClick={limit+=60}) { Text(t("Starsze","Older")) }}
+                if(filter.active) {
+                    items(history.hits,key={it.id}) { hit ->
+                        Column(full.clickable { changeWindow(hit.before,hit.id) }.padding(vertical=8.dp)) {
+                            Text((if(hit.pinned)"📌 " else "")+hit.author+" · "+localTime(hit.sent),
+                                fontSize=12.sp,color=colors.primary)
+                            Text(hit.preview,maxLines=3,overflow=TextOverflow.Ellipsis)
+                        }
+                    }
+                    if(history.more) item { TextButton(onClick={history.attempt++}) { Text(t("Więcej wyników","More results")) } }
+                } else if(letters.size>=limit) item {TextButton(onClick={limit+=60}) { Text(t("Starsze","Older")) }}
             }
         }
         HorizontalDivider(color=colors.outlineVariant)
@@ -357,7 +412,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
                 val attachment=file
                 val art=sticker?.code
                 act({send(target,body,parent,change,attachment,art)}) {
-                    draft="";file=null;sticker=null;reply="";edit="";query="";scope.launch{list.scrollToItem(0)}
+                    draft="";file=null;sticker=null;reply="";edit="";query="";pinsOnly=false
+                    if(window!=null) changeWindow(null)
+                    scope.launch{list.scrollToItem(0)}
                 }
             }) {Icon(Icons.AutoMirrored.Filled.Send,t("Wyślij","Send"))}
         }

@@ -8,6 +8,7 @@ Use `.\q` from the repository root for short PowerShell commands. Run it without
 | `.\q find 'fun inbox'` | Search Android code. Append a class name, `tests` or `db` to narrow the search |
 | `.\q read Channel 32 40` | Read a numbered line range by class name or file path |
 | `.\q results` | Summarize the last JVM reports without starting Gradle |
+| `.\q integration` | Run JVM tests with all migrations on an isolated in-memory loopback server |
 | `.\q test` or `.\q build` | Offline JVM tests, optionally with APKs. Full logs stay under `.tools/` |
 | `.\q sql chat` | Run the local chat SQL fixture |
 | `.\q archive 0.8.8` | Verify signatures and archive the specified build once |
@@ -36,7 +37,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 | 7. Existing feature exceptions | Deadline and dispute boundaries | Deleted roles, departures, recurrence, Android lifecycle | Contention, large Holds, incremental offline sync, encryption hardening, migration and performance tests |
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
-Before distribution complete the release checks in BACKLOG.md. Keep ADB off until explicitly requested.
+Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
+
+## Implementation notes for 0.8.9
+
+- Open a visible source quest from a reward or penalty and follow links back to the issued items. Chat events include recipient, deadline, completion or reason details where relevant.
+- Open chat search to search older pages or toggle Pinned. Tap an older preview to reopen its page, then Back to latest to return. Searches use local content, with network access required for earlier pages.
 
 ## Implementation notes for 0.8.8
 

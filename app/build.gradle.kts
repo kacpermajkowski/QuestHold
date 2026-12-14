@@ -7,6 +7,12 @@ tasks.withType<Test>().configureEach {
     val integration = providers.gradleProperty("localIntegration").orElse("0").get()
     inputs.property("localIntegration",integration)
     environment("QH_INTEGRATION",integration)
+    if(integration=="1") {
+        require(providers.gradleProperty("questHoldLocal").orNull=="true") { "Integration requires a local build" }
+        val port = providers.gradleProperty("relayPort").orElse("17841").get().toInt()
+        require(port in 1..65535)
+        systemProperty("questhold.test.port",port)
+    }
     if(integration=="1") outputs.upToDateWhen { false }
 }
 val localRelay = providers.gradleProperty("questHoldLocal").orNull == "true"
@@ -20,8 +26,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.8.8"
+        versionCode = 24
+        versionName = "0.8.9"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",

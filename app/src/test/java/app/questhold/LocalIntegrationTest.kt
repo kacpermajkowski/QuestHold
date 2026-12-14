@@ -11,7 +11,8 @@ import java.net.URL
 class LocalIntegrationTest {
     private class Client(val name:String) {
         private fun post(path:String,body:JSONObject,token:String=""):JSONObject {
-            val conn=URL("http://127.0.0.1:17841/"+path).openConnection() as HttpURLConnection
+            val port=System.getProperty("questhold.test.port","17841").toInt()
+            val conn=URL("http://127.0.0.1:$port/"+path).openConnection() as HttpURLConnection
             conn.requestMethod="POST"
             conn.doOutput=true
             conn.readTimeout=16000
@@ -43,12 +44,36 @@ class LocalIntegrationTest {
             val second=b.channel(h)
             first.send("","secret 🔒","","")
             assertEquals("secret 🔒",second.inbox(emptyList(),10,emptySet(),emptySet()).single().text)
+            first.send("","newer","","")
+            val newest=second.inbox(emptyList(),1,emptySet(),emptySet()).single()
+            val cursor=ChatCursor(newest.raw)
+            val epoch=newest.raw.getString("epoch")
+            val older=second.inbox(emptyList(),1,emptySet(),emptySet(),cursor,epoch).single()
+            assertEquals("secret 🔒",older.text)
+            assertFalse(older.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
+            first.action("pin",older.id)
+            kotlinx.coroutines.runBlocking {
+                val search=HistorySearch()
+                search.scan(cursor,HistoryFilter("secret",true,false),false,emptySet()) { before ->
+                    second.inbox(emptyList(),HISTORY_PAGE,emptySet(),emptySet(),before,epoch)
+                }
+                assertEquals(older.id,search.hits.single().id)
+                search.markVisible(second,setOf(older.id))
+            }
+            val read=first.inbox(emptyList(),5,emptySet(),emptySet()).first { it.id==older.id }
+            assertTrue(read.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
             first.storeEntry(JSONObject().put("giver",a.owner).put("kind","quest").put("visibility","all")
                 .put("config",JSONObject().put("reward",true)),JSONObject().put("title","task").put("reward","prize"),"")
             val task=second.entries(emptyList()).single()
             assertEquals("task",task.title)
             second.game("complete",task.id)
-            val prize=first.entries(emptyList()).first {it.kind=="reward"}
+            val entries=first.entries(emptyList())
+            val prize=entries.first {it.kind=="reward"}
+            val links=EntryLinks(entries)
+            val archived=links.source(prize)!!
+            assertEquals(task.id,archived.id)
+            assertTrue(archived.closed)
+            assertEquals(prize.id,links.outcome(archived,"reward")?.id)
             assertEquals("prize",prize.title)
             first.game("start",prize.id)
             second.game("contest",prize.id)

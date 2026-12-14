@@ -1,6 +1,7 @@
 param(
     [ValidateSet('test','build','check','archive')][string]$Task='test',
-    [string]$Version
+    [string]$Version,
+    [int]$TestPort=0
 )
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
@@ -25,6 +26,10 @@ try {
     $gradle=Get-ChildItem "$HOME\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat -ErrorAction SilentlyContinue | Select-Object -First 1
     $runner=if($gradle){$gradle.FullName}else{'.\gradlew.bat'}
     $tasks=@(':app:testDebugUnitTest')
+    if($TestPort){
+        if($Task -ne 'test'){throw 'Only JVM tests may use the temporary relay'}
+        $tasks+='-PquestHoldLocal=true','-PlocalIntegration=1',"-PrelayPort=$TestPort"
+    }
     if($Task -eq 'build'){ $tasks+=':app:assembleDebug' }
     & $runner --offline --console=plain --max-workers=1 @tasks
     if($LASTEXITCODE){throw "Gradle failed ($LASTEXITCODE)"}

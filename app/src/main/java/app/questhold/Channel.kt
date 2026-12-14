@@ -29,8 +29,10 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             directory.value("epoch"),sticker)
         action(if(edit.isBlank()) "send" else "edit",args=data)
     }
-    fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>):List<Letter> {
-        val data=directory(limit)
+    fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>,
+              before:ChatCursor?=null,expectedEpoch:String?=null):List<Letter> {
+        val data=if(before==null) directory(limit) else olderPage(before,limit)
+        if(expectedEpoch!=null) check(data.value("epoch")==expectedEpoch) { "History changed" }
         val old=previous.associateBy { it.id }
         val states=JSONObject()
         var budget=8
@@ -38,14 +40,14 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         while(rows.size>=500 && rows.size<limit) {
             val cursor=rows.last()
             val count=minOf(500,limit-rows.size)
-            val page=action("list",args=JSONObject().put("limit",count)
-                .put("before",cursor.getString("sent")).put("beforeId",cursor.getString("id"))).rows("items")
+            val page=olderPage(ChatCursor(cursor),count).rows("items")
             if(page.isEmpty() || page.first().value("id")==rows.first().value("id")) break
             rows.addAll(page)
             if(page.size<count) break
         }
         val messages=rows.map { row ->
             val id=row.getString("id")
+            row.put("epoch",data.value("epoch"))
             val role=row.value("role")
             val prior=old[id]
             val allowed=row.optBoolean("access") && row.value("packet").isNotBlank()
@@ -79,4 +81,15 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         }
         return messages
     }
+
+    private fun olderPage(cursor:ChatCursor,count:Int):JSONObject {
+        val page=action("list",args=JSONObject().put("limit",count)
+            .put("before",cursor.sent).put("beforeId",cursor.id))
+        if(!page.has("items")) throw java.io.IOException("History requires a connection")
+        return page
+    }
+}
+
+data class ChatCursor(val sent:String,val id:String) {
+    constructor(row:JSONObject):this(row.getString("sent"),row.getString("id"))
 }
