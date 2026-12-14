@@ -40,6 +40,24 @@ internal fun localTime(s:String):String=if(s.isBlank())"" else OffsetDateTime.pa
     .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
 
 @Composable
+private fun ObligationTimer(entry:Entry,pl:Boolean,exact:Boolean,lifecycle:Lifecycle) {
+    val until=entry.obligationTime().epochSecond
+    fun seconds()=(until-Instant.now().epochSecond).coerceAtLeast(0)
+    var left by remember(until){mutableLongStateOf(seconds())}
+    LaunchedEffect(until,exact) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while(isActive) {
+                left=seconds()
+                if(left==0L)break
+                delay(if(exact) 1000L else minOf(left,60L)*1000L)
+            }
+        }
+    }
+    Text(obligationCountdown(entry.state=="review",left,pl,exact),fontSize=13.sp,lineHeight=18.sp,
+        fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+}
+
+@Composable
 fun Choice(label:String,current:String,values:Map<String,String>,change:(String)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -73,7 +91,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
     var mode by rememberSaveable { mutableStateOf("active") }
     var form by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var awaitingRefresh by remember { mutableStateOf(false) }
+    val busy by remember { derivedStateOf { saving || awaitingRefresh } }
     var error by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -91,18 +111,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         "running" to t("W toku","Running"),"executed" to t("Wykonano","Executed"),"redeemed" to t("Zrealizowano","Redeemed"),"expired" to t("Wygasła","Expired"))
     fun execute(block:Channel.()->Unit) {
         if(busy)return
-        busy=true;error=""
+        saving=true;error=""
         scope.launch {
             try {
                 vm.channel(h,block)
                 Sync.run(ctx.applicationContext)
-                form="";refresh++
+                form="";awaitingRefresh=true;refresh++
             } catch(e:CancellationException){throw e}
             catch(e:Exception){error=t("Nie zapisano. Sprawdź uprawnienia, termin, widoczność i połączenie.","Could not save. Check permissions, deadline, visibility and connection.")}
-            finally{busy=false}
+            finally{saving=false}
         }
     }
     LaunchedEffect(refresh) {
+        val revision=refresh
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=entries
@@ -112,6 +133,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                 }
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error=t("Nie udało się odświeżyć.","Refresh failed.")}
+                if(revision==refresh && awaitingRefresh) {
+                    delay(300)
+                    awaitingRefresh=false
+                }
                 delay(if(vm.relay)3000 else 12000)
             }
         }
@@ -357,13 +382,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         val today=LocalDate.now()
         fun group(e:Entry):Int {
             if(archived)return 0
-            if(!quest)return when {
-                e.state=="review" -> 0
-                e.state=="running" -> 1
-                e.giver==me -> 3
-                e.recipient==me -> 2
-                else -> 4
-            }
+            if(!quest)return e.obligationSection(me).ordinal
             val due=e.row.value("deadline")
             if(due=="")return 4
             if(e.row.optBoolean("overdue"))return 0
@@ -373,16 +392,24 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         val labels=when {
             archived -> listOf(t("Zakończone","Closed"))
             quest -> listOf(t("Po terminie","Overdue"),t("Dzisiaj","Today"),t("Jutro","Tomorrow"),t("Później","Later"),t("Bez terminu","No deadline"))
-            else -> listOf(t("Czas na sprzeciw","Under review"),t("W toku","In progress"),
-                if(reward)t("Do odebrania","To redeem") else t("Oczekujące","Pending"),t("Przyznane przeze mnie","Given by me"),
-                t("Pozostałe","Others"))
+            else -> ObligationSection.values().map {
+                when(it) {
+                    ObligationSection.DECIDE -> t("Twoja decyzja","Your decision")
+                    ObligationSection.REQUESTED -> t("Prośby o realizację","Redemption requests")
+                    ObligationSection.RUNNING -> t("W toku","In progress")
+                    ObligationSection.WAITING -> t("Oczekują na decyzję","Awaiting a decision")
+                    ObligationSection.RECEIVED -> if(reward)t("Do odebrania","To redeem") else t("Oczekujące","Pending")
+                    ObligationSection.GIVEN -> t("Przyznane przeze mnie","Given by me")
+                    ObligationSection.OTHER -> t("Pozostałe","Others")
+                }
+            }
         }
         val groups=entries.filter { it.kind==kind && it.matchesFilter(mode,me) }
             .groupBy(::group).toSortedMap().mapValues { (_,items) ->
                 when {
                     archived -> items.sortedByDescending { Instant.parse(it.row.value("changed")) }
                     quest -> items.sortedBy { it.row.value("deadline") }
-                    else -> items
+                    else -> items.sortedBy { it.obligationTime() }
                 }
             }
         LaunchedEffect(targetEntry,loaded,mode,entries) {
@@ -425,6 +452,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                 val data=e.row
                 val open=e.id==expanded
                 val more=e.clear!=null
+                val primary=e.primaryAction(me,keeper,g.optBoolean("retry"))
                 fun doIt(op:String,args:JSONObject=JSONObject())=execute{game(op,e.id,args)}
                 fun ask(op:String,title:String){confirm=("$title · "+e.title+"?") to { doIt(op) }}
                 Panel {
@@ -444,13 +472,36 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         e.state in listOf("review","running") -> data.value("finish")
                         else -> data.value("deadline")
                     })
-                    if(reward && data.optBoolean("requested") && e.state=="active")
+                    if(reward && !byMe && data.optBoolean("requested") && e.state=="active")
                         Text(t("Prośba o realizację","Redemption requested"),color=colors.primary,fontSize=13.sp)
+                    if(!quest && !e.closed && more) {
+                        val timed=e.state=="review" || e.state=="running"
+                        Row(full,verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                if(timed) ObligationTimer(e,pl,open,lifecycle)
+                                if(whenText.isNotEmpty() && (!timed || open)) {
+                                    val label=when(e.state) {
+                                        "review" -> t("Sprzeciw do","Object by")
+                                        "running" -> t("Koniec","Ends")
+                                        else -> t("Wygasa","Expires")
+                                    }
+                                    Text("$label · $whenText",fontSize=13.sp,lineHeight=18.sp,color=colors.onSurfaceVariant)
+                                } else if(!reward && !timed && !open) {
+                                    val duration=e.cfg.optInt("minutes")
+                                    Text(if(duration>0)"$duration min" else t("Jednorazowa","One-time"),fontSize=13.sp,color=colors.onSurfaceVariant)
+                                }
+                            }
+                            if(!open && primary!=null && primary!=ObligationAction.APPROVE)
+                                TextButton(enabled=!busy,onClick={doIt("start")}){Text(primary.label(pl))}
+                            if(!open && e.state=="review" && (primary!=null || keeper))
+                                TextButton(onClick={expanded=e.id}){Text(t("Rozpatrz","Review"))}
+                        }
+                    }
                     val compact=quest && !open && !e.closed && e.state=="active"
                     val take=quest && (e.recipient=="" || self) && !e.closed
                     val due=questDueLabel(whenText,section,today.year)
                     if(compact && !take && due.isNotEmpty()) Text(due,fontSize=13.sp,color=if(late)colors.error else colors.onSurfaceVariant)
-                    if(!compact && (whenText!="" || e.state!="active")) Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
+                    if(!compact && (quest || e.closed || !more) && (whenText!="" || e.state!="active")) Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
                         fontSize=13.sp,color=if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     if(take) {
                         val volunteers=data.strings("volunteers")
@@ -465,42 +516,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         }
                     }
                     if(open && !quest && more) {
-                        if(e.state=="running" || e.state=="review") {
-                            val until=OffsetDateTime.parse(data.getString("finish")).toEpochSecond()
-                            var left by remember(until){mutableLongStateOf((until-Instant.now().epochSecond).coerceAtLeast(0))}
-                            LaunchedEffect(until) {
-                                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                                    while(isActive) {
-                                        left=(until-Instant.now().epochSecond).coerceAtLeast(0)
-                                        if(left==0L)break
-                                        delay(1000)
-                                    }
-                                }
-                            }
-                            val days=if(left>=86400) (left/86400).toString()+" d " else ""
-                            Text(t("Pozostało ","Remaining ")+days+"%02d:%02d:%02d".format(left/3600%24,left/60%60,left%60),
-                                fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                        }
-
                         if(e.cfg.optInt("minutes")>0 && !reward) Text(e.cfg.optInt("minutes").toString()+" min",fontSize=13.sp)
                         if(!e.closed) {
-                            val immediate=if(reward) self else byMe
-                            val requester=if(reward) byMe else self
-                            val allowed=!data.optBoolean("disputed") || g.optBoolean("retry")
                             val review=e.state=="review"
                             val active=e.state=="active"
                             Column(full) {
-                                if((active || review) && (immediate || (keeper && !self && !byMe && (!reward || active && allowed)) || (active && requester && allowed))) {
-                                    val label=when {
-                                        review -> t("Zatwierdź","Approve")
-                                        !immediate && requester -> t("Zgłoś wykonanie","Submit claim")
-                                        reward -> t("Zrealizuj","Redeem")
-                                        e.cfg.optInt("minutes")>0 -> t("Rozpocznij","Start")
-                                        else -> t("Wykonano","Executed")
-                                    }
-                                    Button(onClick={doIt("start")},enabled=!busy){Text(label)}
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    if(primary!=null) Button(onClick={doIt("start")},enabled=!busy){Text(primary.label(pl))}
+                                    if(review && (primary!=null || keeper)) TextButton(enabled=!busy,onClick={doIt("contest")}){Text(t("Sprzeciw","Contest"))}
                                 }
-                                if(review && (immediate || keeper)) TextButton(onClick={doIt("contest")}){Text(t("Sprzeciw","Contest"))}
                                 if(active && reward && self && !data.optBoolean("requested"))
                                     TextButton(onClick={doIt("request")}){Text(t("Poproś o realizację","Request redemption"))}
                                 if(!reward && (byMe || keeper)) {
@@ -508,8 +532,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                                     TextButton(onClick={ask("cancel",t("Anuluj","Cancel"))}){Text(t("Anuluj","Cancel"))}
                                 }
                             }
-                            if(review) Text(if(reward)t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
-                                else t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection."),fontSize=12.sp,lineHeight=16.sp)
+                            if(review) Text(when {
+                                reward -> t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
+                                e.cfg.optInt("minutes")>0 -> t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection.")
+                                else -> t("Kara zostanie wykonana po akceptacji lub 14 dniach bez sprzeciwu.","Executed on approval or after 14 days without objection.")
+                            },fontSize=12.sp,lineHeight=16.sp)
                             if(!reward && open && (byMe || keeper) && e.cfg.optInt("minutes")>0) {
                                 var shorter by remember { mutableStateOf("") }
                                 Row(verticalAlignment=Alignment.CenterVertically) {

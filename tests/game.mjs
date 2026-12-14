@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 const db = new PGlite()
@@ -8,13 +8,9 @@ await db.exec(`create role anon; create role authenticated;
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
 insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
-await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
-for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs','202612140006_sessions','202612140007_entry_edits','202612140010_event_times']) {
-  await db.exec(readFileSync('supabase/migrations/'+migration+'.sql','utf8'))
+for(const migration of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql')).sort()) {
+  await db.exec(readFileSync('supabase/migrations/'+migration,'utf8'))
 }
 const dates=await db.query(`select
   qh_private.advance_date('2024-01-31 12:00Z','{"unit":"month","every":1}',2)='2024-03-31 12:00Z' as march,
@@ -164,6 +160,47 @@ const later=await create({},{kind:'reward',recipient:person,visibility:'private'
 await game(a,'start',{id:later})
 await advancePastFinish(later)
 assert.equal((await list()).find(x=>x.id===later).state,'redeemed')
+const settings=retry=>hold(a,'settings',{h,title:'Alpha',icon:'',description:'',capacity:8,retry})
+const crossing=await create({},{kind:'reward',recipient:person,visibility:'private',
+  deadline:new Date(Date.now()+3600000).toISOString()})
+await game(a,'start',{id:crossing})
+await db.exec('reset role')
+await db.query("update qh_private.entries set deadline=now()-interval '1 second' where id=$1",[crossing])
+await db.exec('set role authenticated')
+assert.equal((await list(b)).find(x=>x.id===crossing).state,'review')
+await game(b,'contest',{id:crossing})
+assert.equal((await list()).find(x=>x.id===crossing).state,'expired')
+await assert.rejects(game(b,'start',{id:crossing}))
+const cancelled=await create({minutes:10},{kind:'penalty',recipient:person,visibility:'private'})
+await game(a,'start',{id:cancelled})
+await assert.rejects(game(b,'cancel',{id:cancelled}))
+await game(a,'cancel',{id:cancelled})
+assert.equal((await list(b)).find(x=>x.id===cancelled).state,'cancelled')
+await assert.rejects(game(a,'finish',{id:cancelled}))
+await settings(false)
+for(const kind of ['reward','penalty']) {
+  const entry=await create({},{kind,recipient:person,visibility:'private'})
+  const claim=kind==='reward'?a:b
+  const decide=kind==='reward'?b:a
+  if(kind==='reward') {
+    await game(b,'request',{id:entry})
+    assert.equal((await list()).find(x=>x.id===entry).requested,true)
+  }
+  await game(claim,'start',{id:entry})
+  await assert.rejects(game(claim,'start',{id:entry}))
+  await game(decide,'contest',{id:entry})
+  const restored=(await list()).find(x=>x.id===entry)
+  assert.equal(restored.state,'active')
+  assert.equal(restored.finish,null)
+  assert.equal(restored.disputed,true)
+  await assert.rejects(game(claim,'start',{id:entry}))
+  await settings(true)
+  await game(claim,'start',{id:entry})
+  assert.equal((await list()).find(x=>x.id===entry).state,'review')
+  await game(decide,'start',{id:entry})
+  assert.equal((await list()).find(x=>x.id===entry).state,kind==='reward'?'redeemed':'executed')
+  await settings(false)
+}
 await assert.rejects(create({repeat:true,unit:'hour',every:168}))
 await create({repeat:true,unit:'day',every:1,schedule:'fixed',autoFail:true},{deadline:new Date(Date.now()-10000)})
 assert.ok((await list()).some(x=>x.state==='failed'))

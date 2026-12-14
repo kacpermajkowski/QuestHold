@@ -40,6 +40,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
 
+## Implementation notes for 0.8.15
+
+- Rewards and penalties show decisions and redemption requests first. Items within each section use the next deadline or finish time, with undated items last. Collapsed rows show a short countdown and expanded rows include the timestamp and seconds.
+- Primary actions follow the giver and recipient rules even for a participating Keeper. Open a review to choose approval or objection. A brief guard after a successful refresh prevents an immediate second tap from affecting the next item.
+- `.\q sql game` now applies all migrations and exercises both settings for repeated claims after an objection. Pending device checks include narrow screens, large text, changing Hold membership and background timer resumption.
+
 ## Implementation notes for 0.8.14
 
 - Chat and quest descriptions offer a resized still JPEG or the original file. JPEGs use a maximum long edge of 1920 pixels and quality 85. Originals keep animation and transparency. The encrypted attachment flow still accepts up to 8 MiB of source bytes.
