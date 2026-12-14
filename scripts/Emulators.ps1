@@ -1,4 +1,5 @@
-param([string]$Version = '0.8.10', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall)
+param([string]$Version = '0.8.10', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
+    [switch]$Latest, [switch]$Single, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
@@ -6,13 +7,34 @@ $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:ANDROID_AVD_HOME = "$root\.tools\avd"
 $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 $emu = "$env:ANDROID_HOME\emulator\emulator.exe"
+if ($Latest) {
+    $latestBuild = Get-ChildItem -LiteralPath "$root\checkpoints" -Directory |
+        Where-Object {
+            $_.Name -match '^\d+\.\d+\.\d+$' -and
+            (Test-Path -LiteralPath "$($_.FullName)\SHA256SUMS.txt" -PathType Leaf) -and
+            (Test-Path -LiteralPath "$($_.FullName)\QuestHold-$($_.Name)-x86_64.apk" -PathType Leaf)
+        } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if (!$latestBuild) { throw 'No archived QuestHold emulator APK found' }
+    $Version = $latestBuild.Name
+}
 $apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
 if (!$BootOnly -and !(Test-Path $apk)) { throw "Missing $apk" }
+if ($Latest) {
+    $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
+    $expectedLine = "$hash  $(Split-Path $apk -Leaf)"
+    if ((Get-Content -LiteralPath "$root\checkpoints\$Version\SHA256SUMS.txt") -notcontains $expectedLine) {
+        throw "APK checksum mismatch for $Version"
+    }
+}
 $cloud = [version]$Version -ge [version]'0.7.1'
 $tag = if ($cloud) {'google_apis'} else {'default'}
 $display = if ($cloud) {'Google APIs'} else {'Default'}
 $ids = if ($cloud) {@('QuestHold_Cloud_A','QuestHold_Cloud_B')} else {@('QuestHold_A','QuestHold_B')}
 if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\$tag\x86_64\system.img")) { throw "Missing Android 33 image" }
+$indices = if ($Single) { 0 } else { 0,1 }
+foreach ($tool in $adb,$emu) { if (!(Test-Path -LiteralPath $tool)) { throw "Missing $tool" } }
+foreach ($i in $indices) { Write-Host "QuestHold $Version - $($ids[$i]) on emulator-$(5554 + 2*$i)" }
+if ($Preview) { return }
 if (!$cloud -and [version]$Version -ge [version]'0.2.0') {
     $connection=Get-NetTCPConnection -LocalPort 17841 -State Listen -ErrorAction SilentlyContinue
     if (!$connection) {
@@ -21,8 +43,9 @@ if (!$cloud -and [version]$Version -ge [version]'0.2.0') {
     }
 }
 & $adb start-server
+if ($LASTEXITCODE) { throw 'ADB failed to start' }
 $devices = (& $adb devices) -join "\n"
-foreach ($i in 0,1) {
+foreach ($i in $indices) {
     $id = $ids[$i]
     $port = 5554 + 2*$i
     $dir = "$env:ANDROID_AVD_HOME\$id.avd"
@@ -68,7 +91,7 @@ skin.name=720x1440
     Start-Process -FilePath $emu -ArgumentList $options -RedirectStandardOutput "$root\.tools\$id.out.log" -RedirectStandardError "$root\.tools\$id.err.log"
 }
 if ($BootOnly) { return }
-foreach ($i in 0,1) {
+foreach ($i in $indices) {
     $serial = "emulator-$(5554 + 2*$i)"
     $deadline = (Get-Date).AddMinutes(12)
     do {
@@ -93,5 +116,8 @@ foreach ($i in 0,1) {
         if($LASTEXITCODE) {throw "Install failed on $serial"}
     }
     $foreground = & $adb -s $serial shell dumpsys activity activities | Select-String 'ResumedActivity.*app\.questhold/'
-    if (!$foreground) { & $adb -s $serial shell am start -W -n app.questhold/.MainActivity }
+    if (!$foreground) {
+        & $adb -s $serial shell am start -W -n app.questhold/.MainActivity
+        if ($LASTEXITCODE) { throw "Launch failed on $serial" }
+    }
 }

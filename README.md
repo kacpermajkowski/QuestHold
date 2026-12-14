@@ -6,6 +6,8 @@
 
 ## Test na komputerze
 
+Kliknij dwukrotnie [QuestHold.cmd](QuestHold.cmd) w głównym folderze projektu, aby uruchomić tylko emulator A. Skrypt wybiera najnowszy zarchiwizowany APK x86-64, sprawdza jego sumę kontrolną i zachowuje dane aplikacji. Jeśli emulator już działa, otworzy aplikację w tym samym oknie. Polecenie `.\QuestHold.cmd -Preview` sprawdza wybór bez uruchamiania emulatora.
+
 Na tym komputerze uruchom w PowerShell z katalogu projektu `.\scripts\Emulators.ps1`. Skrypt używa dwóch emulatorów Android 13 Google APIs, QuestHold_Cloud_A i QuestHold_Cloud_B, na portach ADB 5554 i 5556. Lokalna para QuestHold_A i QuestHold_B zachowuje wcześniejsze profile i dane. Można ją uruchomić z parametrem `-Version 0.7.0` po zamknięciu pary chmurowej. Supabase przydziela chmurowym profilom nowe tożsamości.
 
 1. Utwórz dwa różne profile. „Mam już profil” łączy dwa urządzenia z jedną osobą i służy do innego testu.
