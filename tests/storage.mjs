@@ -13,6 +13,9 @@ for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql'
   await db.exec(readFileSync('supabase/migrations/'+name,'utf8'))
 }
 assert.equal((await db.query('select public from storage.buckets')).rows[0].public,false)
+// An 8 MiB original needs space for a 12-byte nonce and 16-byte GCM tag.
+const bucket=(await db.query("select file_size_limit from storage.buckets where id='questhold-private'")).rows[0]
+assert.equal(Number(bucket.file_size_limit),8*1024*1024+12+16)
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])

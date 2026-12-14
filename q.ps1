@@ -1,6 +1,6 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','check','read','find','results','test','build','integration','sql','archive')]
+    [ValidateSet('help','check','read','find','results','test','build','integration','sql','archive','package')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -42,6 +42,7 @@ try {
     switch ($Task) {
         help {
             '.\q check | results | test | integration | build | sql [suite] | archive <version>'
+            '.\q package <version>   Build, verify signatures, archive and preview the emulator selection'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
@@ -78,6 +79,13 @@ try {
             else { & .\scripts\Sql.ps1 }
         }
         archive { & .\scripts\Dev.ps1 archive $Value }
+        package {
+            if ($Value -notmatch '^\d+\.\d+\.\d+$') { throw 'Supply a checkpoint version' }
+            if (Test-Path "checkpoints/$Value") { throw "Checkpoint $Value already exists" }
+            & $PSCommandPath build
+            & .\scripts\Dev.ps1 archive $Value
+            & .\scripts\Emulators.ps1 -Latest -Single -Preview
+        }
         { $_ -in 'test','build','integration' } {
             $log=".tools/$Task.log"
             New-Item -ItemType Directory -Force .tools | Out-Null

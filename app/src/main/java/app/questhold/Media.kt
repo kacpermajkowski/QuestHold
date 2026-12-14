@@ -67,15 +67,15 @@ private fun Context.readSmall(uri:Uri):ByteArray {
     }
     return result.toByteArray()
 }
-fun Channel.upload(ctx:Context,uri:Uri):JSONObject {
+fun Channel.upload(ctx:Context,uri:Uri,photo:Boolean=false):JSONObject {
     val voice=uri.scheme=="file"
-    val name=if(voice)"voice.m4a" else ctx.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+    val name=if(photo)"photo.jpg" else if(voice)"voice.m4a" else ctx.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
         if(it.moveToFirst())it.getString(0) else null
     } ?: "file"
-    val mime=if(voice)"audio/mp4" else ctx.contentResolver.getType(uri) ?: "application/octet-stream"
+    val mime=if(photo)"image/jpeg" else if(voice)"audio/mp4" else ctx.contentResolver.getType(uri) ?: "application/octet-stream"
     val key=randomKey()
     val id=UUID.randomUUID().toString()
-    val raw=ctx.readSmall(uri)
+    val raw=if(photo)ctx.photoJpeg(uri) else ctx.readSmall(uri)
     require(raw.isNotEmpty())
     val encrypted=Box.seal(SecretKeySpec(key,"AES"),raw,"$h/$id")
     rpc("blob","put",JSONObject().put("id",id).put("cipher",encrypted.b64()))
@@ -111,17 +111,18 @@ fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Bo
     var recorder by remember{mutableStateOf<MediaRecorder?>(null)}
     val tmp=remember{File(ctx.cacheDir,"voice-"+UUID.randomUUID()+".m4a")}
     fun fail(){Toast.makeText(ctx,if(pl)"Błąd załącznika. Limit 8 MB." else "Attachment failed. Limit 8 MB.",Toast.LENGTH_LONG).show()}
-    fun upload(uri:Uri){
+    fun upload(uri:Uri,photo:Boolean=false){
         sending=true
         onUploading(true)
         scope.launch {
-            try {onFile(vm.channel(h){upload(ctx,uri)})}
+            try {onFile(vm.channel(h){upload(ctx,uri,photo)})}
             catch(e:CancellationException){throw e}
             catch(_:Exception){fail()}
             finally {sending=false;onUploading(false);if(uri.scheme=="file")tmp.delete()}
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{upload(it)}}
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{upload(it,true)}}
     val mic=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
         if(granted) {
             val r=MediaRecorder()
@@ -142,19 +143,27 @@ fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Bo
             val r=recorder!!;recorder=null
             try{r.stop();upload(Uri.fromFile(tmp))}catch(_:Exception){fail()}finally{r.release()}
         }) {Text("■",color=MaterialTheme.colorScheme.error)}
-        else IconButton(onClick={if(voice)menu=true else picker.launch(if(audioOnly)"audio/*" else "*/*")}) {
+        else IconButton(onClick={if(audioOnly)picker.launch("audio/*") else menu=true}) {
             Icon(Icons.Default.Add,if(pl)"Załącz plik" else "Attach file")
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
-            DropdownMenuItem(text={Text(if(pl)"Zdjęcie, film lub plik" else "Photo, video or file")},onClick={menu=false;picker.launch("*/*")})
-            DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
-            DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
-            DropdownMenuItem(text={Text(if(pl)"Nagraj głos" else "Record voice")},onClick={menu=false;mic.launch(Manifest.permission.RECORD_AUDIO)})
+            DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})
+            DropdownMenuItem(text={Text(if(pl)"Oryginalny plik · do 8 MB" else "Original file · up to 8 MB")},onClick={menu=false;picker.launch("*/*")})
+            if(voice) {
+                DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
+                DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
+                DropdownMenuItem(text={Text(if(pl)"Nagraj głos" else "Record voice")},onClick={menu=false;mic.launch(Manifest.permission.RECORD_AUDIO)})
+            }
         }
     }
 }
 @Composable
 fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
+    key(h,meta.value("id")) { Attachment(vm,h,pl,meta) }
+}
+
+@Composable
+private fun Attachment(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var status by remember(meta.value("id")){mutableStateOf("")}
@@ -164,10 +173,19 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
     var playback by remember(h,meta.value("id")){mutableStateOf<ByteArray?>(null)}
     var fetching by remember(h,meta.value("id")){mutableStateOf(false)}
     var waiting by remember(h,meta.value("id")){mutableStateOf(false)}
+    var saving by remember { mutableStateOf(false) }
+    var export by remember { mutableStateOf(false) }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mime)){uri->
         if(uri!=null) scope.launch {
-            try {vm.channel(h){ctx.contentResolver.openOutputStream(uri)!!.use{it.write(download(ctx,meta))}}}
+            saving=true
+            try {
+                val bytes=vm.channel(h){download(ctx,meta)}
+                withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri,"wt")!!.use{it.write(bytes)} }
+                Toast.makeText(ctx,if(pl)"Zapisano plik" else "File saved",Toast.LENGTH_SHORT).show()
+            }
+            catch(e:CancellationException){throw e}
             catch(_:Exception){status=if(pl)"Błąd zapisu" else "Save failed"}
+            finally {saving=false}
         }
     }
     playback?.let { bytes ->
@@ -175,16 +193,7 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
             save={save.launch(meta.value("name"))},close={playback=null})
     }
     image?.let { preview ->
-        androidx.compose.ui.viewinterop.AndroidView(
-            factory={ android.widget.ImageView(it).apply { adjustViewBounds=true } },
-            modifier=Modifier.heightIn(max=190.dp),
-            update={ it.setImageDrawable(preview) }
-        )
-        DisposableEffect(preview) {
-            val animation=preview as? android.graphics.drawable.Animatable
-            animation?.start()
-            onDispose { animation?.stop() }
-        }
+        ImagePreview(preview,meta.value("name"),pl,save={save.launch(meta.value("name"))},close={image=null})
     }
     LaunchedEffect(fetching,h,meta.value("id")) {
         if(fetching) {
@@ -205,8 +214,13 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
                 }
                 val raw=fetch()
                 status=""
-                if(waiting && !mime.startsWith("image/")) {
-                    status=if(pl)"Gotowe do otwarcia" else "Ready to open"
+                if(waiting && (export || !mime.startsWith("image/"))) {
+                    status=if(export) (if(pl)"Gotowe do zapisu" else "Ready to save")
+                        else if(pl)"Gotowe do otwarcia" else "Ready to open"
+                    return@LaunchedEffect
+                }
+                if(export) {
+                    save.launch(meta.value("name"))
                     return@LaunchedEffect
                 }
                 if(mime.startsWith("audio/") || mime.startsWith("video/")) {
@@ -219,7 +233,7 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
                         try {
                             android.graphics.ImageDecoder.decodeDrawable(source) { decoder,info,_ ->
                                 val largest=maxOf(info.size.width,info.size.height)
-                                decoder.setTargetSampleSize(((largest+639)/640).coerceAtLeast(1))
+                                decoder.setTargetSampleSize(1+(largest-1)/1920)
                             }
                         } catch(_:java.io.IOException) { null }
                     }
@@ -245,13 +259,18 @@ fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
             } finally { fetching=false;waiting=false }
         }
     }
-    TextButton(enabled=!fetching || waiting,onClick={
-        if(fetching) status=""
-        fetching=!fetching
-    }) {
-        Text("📎 "+meta.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
+    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        TextButton(modifier=Modifier.weight(1f,false),enabled=!fetching && !saving,onClick={
+            export=false
+            fetching=true
+        }) {
+            Text("📎 "+meta.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        TextButton(enabled=!fetching && !saving,onClick={export=true;fetching=true}) {
+            Text(if(saving)"…" else if(pl)"Zapisz" else "Save")
+        }
     }
-    if(status.isNotBlank()) TextButton(enabled=waiting || !fetching,onClick={
+    if(status.isNotBlank()) TextButton(enabled=!saving && (waiting || !fetching),onClick={
         if(waiting) {status="";fetching=false} else fetching=true
     }) {Text(status+if(waiting) (if(pl)" · Anuluj" else " · Cancel") else "")}
 }

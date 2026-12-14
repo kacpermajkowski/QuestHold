@@ -11,7 +11,8 @@ Use `.\q` from the repository root for short PowerShell commands. Run it without
 | `.\q integration` | Run JVM tests with all migrations on an isolated in-memory loopback server |
 | `.\q test` or `.\q build` | Offline JVM tests, optionally with APKs. Full logs stay under `.tools/` |
 | `.\q sql chat` | Run the local chat SQL fixture |
-| `.\q archive 0.8.8` | Verify signatures and archive the specified build once |
+| `.\q package 0.8.14` | Build cloud APKs, check tests and signatures, archive once and preview the emulator selection |
+| `.\q archive 0.8.8` | Verify signatures and archive an already built version once |
 
 Use [the full backlog](BACKLOG.md) for acceptance details and [the approved design research](design/PLAN-UI.md) for every screen. Follow this order over the earlier encryption-first sequence in [PLAN.md](PLAN.md). Work top to bottom, then left to right within each priority. S means a local change, M spans a flow and L crosses systems. Move a dependency forward only when it blocks a normal user action.
 
@@ -38,6 +39,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
+
+## Implementation notes for 0.8.14
+
+- Chat and quest descriptions offer a resized still JPEG or the original file. JPEGs use a maximum long edge of 1920 pixels and quality 85. Originals keep animation and transparency. The encrypted attachment flow still accepts up to 8 MiB of source bytes.
+- Tap an image name to open a full-screen preview. Double tap or pinch to zoom and drag to pan. Save is available directly on attachments and in the viewer.
+- Device checks pending for JPEG orientation, GIF playback, large photos, zoom, TalkBack and the document picker including when the sender restores a missing file.
 
 ## Implementation notes for 0.8.13
 
