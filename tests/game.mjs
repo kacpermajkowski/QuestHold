@@ -13,7 +13,7 @@ await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202612130004_entries.sql','utf8'))
 await db.exec('create role service_role')
-for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs','202612140006_sessions']) {
+for(const migration of ['202612130006_push','202612130007_sync','202612140001_rules','202612140002_calendar','202612140005_key_epochs','202612140006_sessions','202612140007_entry_edits']) {
   await db.exec(readFileSync('supabase/migrations/'+migration+'.sql','utf8'))
 }
 const dates=await db.query(`select
@@ -88,6 +88,17 @@ for(const kind of ['reward','penalty']) {
 }
 await assert.rejects(create({},{kind:'reward',giver:person,recipient:owner}),/yourself/)
 await assert.rejects(create({},{kind:'reward',giver:person,recipient:person}),/yourself/)
+const editable=await create()
+const edit=(baseSignature,signature)=>game(a,'edit',{
+  id:editable,kind:'quest',visibility:'all',
+  payload:{ref:editable,source:a,key:a,packets:{},baseSignature,signature}
+})
+await edit(undefined,'first')
+await edit('first','second')
+await assert.rejects(edit('first','stale'),/quest changed/)
+const saved=(await list()).find(x=>x.id===editable).data
+assert.equal(saved.signature,'second')
+assert.ok(!('baseSignature' in saved))
 const personal=await create({},{recipient:owner})
 await game(a,'take',{id:personal})
 await game(a,'complete',{id:personal})

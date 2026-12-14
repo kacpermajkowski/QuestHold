@@ -120,6 +120,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
         if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
         if(form.isNotEmpty()) {
             val current=entries.find {it.id==form}
+            val revision=current?.row?.optJSONObject("data")?.value("signature")
+            val original=remember(form) { revision }
+            val changed=form!="new" && (current==null || current.closed || revision!=original)
             val cfg=current?.cfg ?: JSONObject()
             val old=current?.clear ?: JSONObject()
             var alarms by remember { mutableStateOf(cfg.rows("alarms")) }
@@ -134,7 +137,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             var only by remember { mutableStateOf(false) }
             var title by remember { mutableStateOf(old.value("title")) }
             var desc by remember { mutableStateOf(old.value("desc")) }
-            var files by remember { mutableStateOf(old.rows("files")) }
+            val description=remember(form) { DescriptionDraft(old) }
             var giver by remember { mutableStateOf(current?.giver ?: me) }
             var target by remember { mutableStateOf(current?.recipient.orEmpty()) }
             var visibility by remember { mutableStateOf(current?.row?.value("visibility") ?: if(quest)"all" else "private") }
@@ -155,7 +158,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
             val creator=current?.row?.value("creator") ?: me
             val personal=target.isNotEmpty() && target in setOf(me,creator,giver)
             val recipients=people-me-giver
-            val ok=title.isNotBlank() && (quest || target in recipients) && (visibility!="private" || target!="") &&
+            val ok=!description.uploading && !changed && title.isNotBlank() && (quest || target in recipients) && (visibility!="private" || target!="") &&
                 (visibility!="role" || role!="" && (!quest || target=="" || target==g.value("keeper") ||
                 g.rows("members").any {it.value("person")==target && role in it.strings("roles")})) &&
                 (personal || penalty.isBlank() || deadline!="" && target!="") &&
@@ -171,15 +174,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                     val args=JSONObject().put("kind",kind).put("visibility",visibility).put("giver",giver)
                         .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
                         .put("deadline",deadline.ifBlank{null}).put("config",options)
-                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",if(personal) "" else prize).put("penalty",if(personal) "" else penalty).put("files",org.json.JSONArray(files)).put("audio",audio).put("reminderText",messages)
+                    val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",if(personal) "" else prize).put("penalty",if(personal) "" else penalty).put("audio",audio).put("reminderText",messages)
+                    if(quest) clear.putDescription(description.snapshot())
                     val id=current?.id.orEmpty()
-                    execute { storeEntry(args,clear,id) }
+                    execute { storeEntry(args,clear,id,original) }
             }
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 TextButton(onClick={form="";error=""}) {Text(t("Anuluj","Cancel"))}
                 Spacer(Modifier.weight(1f))
                 Action(t("Zapisz","Save"),enabled=ok && !busy){saveEntry()}
             }
+            if(changed) Text(t("Zadanie zmieniono na innym urządzeniu. Otwórz je ponownie.",
+                "This quest changed on another device. Reopen it to edit the latest version."),
+                color=MaterialTheme.colorScheme.error)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(Unit) { if(current==null)focus.requestFocus() }
@@ -212,13 +219,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                         Switch(fail,{fail=it})
                     }
                 }
-                if(quest) TextButton(onClick={more=!more}){Text(t("Opis, pliki, nagroda, kara i cykl","Description, files, reward, penalty and schedule") + if(more)" ▲" else " ▼")}
+                if(quest) TextButton(enabled=!description.uploading,onClick={more=!more}){Text(t("Opis, pliki, nagroda, kara i cykl","Description, files, reward, penalty and schedule") + if(more)" ▲" else " ▼")}
                 if(quest && more) {
-                    OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(t("Opis","Description"))},maxLines=6)
-                    if(can("attach")){
-                        AddFile(vm,h,pl){files=files+it}
-                        files.forEach { f-> TextButton(onClick={files=files-f}){Text("📎 "+f.value("name")+" ×")} }
-                    }
+                    description.Editor(vm,h,pl,can("attach"))
                     if(!personal && can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
                     if(!personal && prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,label={Text(t("Ważność w dniach","Valid for days"))})
                     if(!personal && can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara (wymaga terminu i osoby)","Penalty (needs deadline and person)"))})
@@ -428,12 +431,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,onEditing:(Boo
                     if(open && more) {
                         val clear=e.clear!!
                         if(data.value("parent")!="") Text((if(reward)t("Za wykonanie: ","For completing: ") else t("Przekroczony termin: ","Deadline missed: "))+clear.value("title"))
-                        else if(clear.value("desc")!="") clear.value("desc").lines().filter{it.isNotBlank()}.forEach { line->
-                            Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(14.dp)) {
-                                Text(linkedText(line),Modifier.padding(10.dp))
+                        else clear.description().forEach { bubble ->
+                            if(bubble.file!=null) key(bubble.file.value("id")) { OpenFile(vm,h,pl,bubble.file) }
+                            else Surface(color=MaterialTheme.colorScheme.surfaceVariant,shape=RoundedCornerShape(14.dp)) {
+                                Text(linkedText(bubble.text),Modifier.padding(10.dp))
                             }
                         }
-                        if(quest) clear.rows("files").forEach {OpenFile(vm,h,pl,it)}
                         if(quest) {
                             if(clear.value("reward")!="") Text("🎁 "+clear.value("reward"))
                             if(clear.value("penalty")!="") Text("⏳ "+clear.value("penalty"))

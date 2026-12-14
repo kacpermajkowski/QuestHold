@@ -48,7 +48,7 @@ fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject
     if(id.isNotBlank()) args.put("id",id)
     return rpc("game",op,args)
 }
-fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String) {
+fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null) {
     val ref=id.ifBlank {UUID.randomUUID().toString()}
     val visibility=args.value("visibility")
     val group=directory()
@@ -60,6 +60,7 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String) {
     val source=JSONObject(crypto.bundle)
     val payload=crypto.encrypt(h,"entry",ref,clear.toString(),"",targets)
         .put("ref",ref).put("source",source.value("device")).put("key",source.value("identity"))
+    if(id.isNotBlank() && baseSignature!=null) payload.put("baseSignature",baseSignature)
     val packets=payload.getJSONObject("packets")
     for(recipient in targets) {
         val key=recipient.value("id")

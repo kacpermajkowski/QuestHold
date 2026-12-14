@@ -92,7 +92,7 @@ fun Channel.restoreFiles(ctx:Context) {
 }
 
 @Composable
-fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Boolean=false,onFile:(JSONObject)->Unit) {
+fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Boolean=false,onUploading:(Boolean)->Unit={},onFile:(JSONObject)->Unit) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var menu by remember{mutableStateOf(false)}
@@ -102,11 +102,12 @@ fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Bo
     fun fail(){Toast.makeText(ctx,if(pl)"Błąd załącznika. Limit 8 MB." else "Attachment failed. Limit 8 MB.",Toast.LENGTH_LONG).show()}
     fun upload(uri:Uri){
         sending=true
+        onUploading(true)
         scope.launch {
             try {onFile(vm.channel(h){upload(ctx,uri)})}
             catch(e:CancellationException){throw e}
             catch(_:Exception){fail()}
-            finally {sending=false;if(uri.scheme=="file")tmp.delete()}
+            finally {sending=false;onUploading(false);if(uri.scheme=="file")tmp.delete()}
         }
     }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{upload(it)}}
