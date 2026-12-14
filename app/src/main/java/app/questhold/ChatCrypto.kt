@@ -13,7 +13,9 @@ internal fun JSONObject.strings(key:String):Set<String> {
 
 // A new content key for every message revision. Signal pre-key messages carry only
 // the key and its binding to the signed ciphertext, never chat text.
-class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,private val privateKeys:JSONObject) {
+class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,private val privateKeys:JSONObject,save:()->Unit={}) {
+    private val sessions=SignalSessions(identity,privateKeys,save)
+    fun retainSessions(h:String,roles:Set<String>?)=sessions.retain(h,roles)
     val bundle:String get()=privateKeys.getString("bundle")
     private fun context(h:String, role:String, id:String, sender:String)="qh-chat-v1/$h/$role/$id/$sender"
 
@@ -42,14 +44,18 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
     fun wrap(targets:List<JSONObject>,key:ByteArray,signature:String):JSONObject =
         envelopes(targets,JSONObject().put("key",key.b64()).put("signature",signature))
 
-    private fun envelopes(targets:List<JSONObject>,content:JSONObject):JSONObject {
+    private fun envelopes(targets:List<JSONObject>,content:JSONObject,h:String="",role:String=""):JSONObject {
         val packets=JSONObject()
         for(target in targets) {
             val raw=target.getString("bundle")
             val info=JSONObject(raw)
             require(info.getString("device")==target.getString("id") && info.getString("identity")==target.getString("key"))
 
-            packets.put(target.getString("id"),Transfer(device,identity).send(raw,fingerprint(raw),content))
+            val peer=target.getString("id")
+            val packet=if(h.isNotEmpty() && peer!=device && target.optBoolean("ratchet"))
+                sessions.send(h,role,target,content)
+            else Transfer(device,identity).send(raw,fingerprint(raw),content)
+            packets.put(peer,packet)
         }
         return packets
     }
@@ -70,7 +76,7 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
             val packet=JSONObject().put("signature",signature).put("epoch",epoch)
                 .put("senderKey",sender.b64()).put("sealed",sealed.b64())
             val (modern,legacy)=targets.partition { it.optBoolean("senderKeys") }
-            val packets=envelopes(modern,packet)
+            val packets=envelopes(modern,packet,h,role)
             val compatible=wrap(legacy,key,signature)
             compatible.keys().forEach { id -> packets.put(id,compatible.getString(id)) }
             return message.put("epoch",epoch).put("packets",packets)
@@ -82,14 +88,16 @@ class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,
         val binding=context(h,msg.value("role"),msg.getString("id"),msg.getString("source"))
         val signed=binding+"/"+msg.getString("body")
         require(ECPublicKey(msg.bytes("key")).verifySignature(signed.toByteArray(),msg.bytes("signature")))
-        val received=Transfer(device,identity,privateKeys).receive(msg.getString("origin"),msg.getString("packet"),msg.getString("originKey"))
-        require(received.getString("signature")==msg.getString("signature"))
-        // Historical transfers grant only the selected message's content key.
-        val key=if(received.has("sealed")) {
+        fun unwrap(received:JSONObject):ByteArray {
+            require(received.getString("signature")==msg.getString("signature"))
+            if(!received.has("sealed")) return received.bytes("key")
             val epoch=received.getString("epoch")
-            Box.open(SecretKeySpec(received.bytes("senderKey"),"AES"),received.bytes("sealed"),
+            return Box.open(SecretKeySpec(received.bytes("senderKey"),"AES"),received.bytes("sealed"),
                 "$binding/$epoch/"+msg.getString("signature"))
-        } else received.bytes("key")
+        }
+        val packet=msg.getString("packet")
+        val key=if(packet.startsWith("qh2.")) sessions.receive(h,msg,::unwrap)
+            else unwrap(Transfer(device,identity,privateKeys).receive(msg.getString("origin"),packet,msg.getString("originKey")))
         return key to JSONObject(String(Box.open(SecretKeySpec(key,"AES"),msg.bytes("body"),binding),Charsets.UTF_8))
     }
 }

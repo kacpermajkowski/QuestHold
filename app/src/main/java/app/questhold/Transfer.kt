@@ -38,6 +38,9 @@ object Box {
     }
 }
 
+internal fun preKeyBundle(obj:JSONObject)=PreKeyBundle(obj.getInt("reg"),1,-1,null,1,ECPublicKey(obj.bytes("ec")),
+    obj.bytes("a"),IdentityKey(obj.bytes("identity")),1,KEMPublicKey(obj.bytes("pq")),obj.bytes("b"))
+
 // One-time Signal sessions for transferring secrets. Never reuse this transient store for chat.
 class Transfer(private val device: String, private val identity: IdentityKeyPair, private val saved:JSONObject?=null) {
     private val reg = saved?.getInt("reg") ?: (SecureRandom().nextInt(16380) + 1)
@@ -70,8 +73,7 @@ class Transfer(private val device: String, private val identity: IdentityKeyPair
         require(fingerprint(raw) == expectedHash)
         val obj = JSONObject(raw)
         val address = SignalProtocolAddress(UUID.fromString(obj.getString("device")).toString(),1)
-        val preKeys = PreKeyBundle(obj.getInt("reg"),1,-1,null,1,ECPublicKey(obj.bytes("ec")),
-            obj.bytes("a"),IdentityKey(obj.bytes("identity")),1,KEMPublicKey(obj.bytes("pq")),obj.bytes("b"))
+        val preKeys = preKeyBundle(obj)
         SessionBuilder(store,address).process(preKeys)
         val content = JSONObject().put("recipient",expectedHash).put("payload",payload)
         return SessionCipher(store,address).encrypt(content.toString().toByteArray()).serialize().b64()

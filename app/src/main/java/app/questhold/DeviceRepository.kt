@@ -180,10 +180,10 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         profileCheck=System.currentTimeMillis()
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
-    private var published=local.optBoolean("publishedSenderKeys")
+    private var published=local.optBoolean("publishedRatchet")
     private val chat by lazy {
         val keys=local.optJSONObject("signal") ?: Transfer(id,identity).snapshot().also {local.put("signal",it);save()}
-        ChatCrypto(id,identity,keys)
+        ChatCrypto(id,identity,keys,::save)
     }
     fun call(name:String,op:String,args:JSONObject):JSONObject {
         authenticate()
@@ -192,9 +192,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun publish() {
         if(!published && local.has("owner")) {
-            call("chat","publish",JSONObject().put("bundle",chat.bundle).put("senderKeys",true))
+            call("chat","publish",JSONObject().put("bundle",chat.bundle).put("senderKeys",true).put("ratchet",true))
             published=true
-            local.put("publishedSenderKeys",true)
+            local.put("publishedRatchet",true)
             save()
         }
     }
@@ -299,6 +299,12 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 chat.forgetHold(h)
+                val me=response.value("me")
+                if(updated==null) chat.retainSessions(h,null)
+                else if(updated.value("keeper")!=me) {
+                    val mine=updated.rows("members").firstOrNull { it.value("person")==me }
+                    chat.retainSessions(h,mine?.strings("roles").orEmpty()+"")
+                }
                 local.remove("cached:$h:chat")
                 local.remove("cached:$h:game")
             }

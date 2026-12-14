@@ -49,6 +49,27 @@ class ChatCryptoTest {
         assertFalse(first.contentEquals(message("a","one")))
     }
 
+    @Test fun sessionSurvivesRestartAndReorderedMessages() {
+        val a=Client()
+        val b=Client()
+        for(peer in listOf(a,b)) peer.directory.put("senderKeys",true).put("ratchet",true)
+        fun send(from:Client,to:Client,text:String):JSONObject {
+            val msg=from.crypto.encrypt("group","role",UUID.randomUUID().toString(),text,"",listOf(to.directory),epoch="v1")
+            return msg.put("source",from.id).put("origin",from.id).put("originKey",from.public)
+                .put("key",from.public).put("packet",msg.getJSONObject("packets").getString(to.id))
+        }
+        val first=send(a,b,"one")
+        val second=send(a,b,"two")
+        assertEquals("two",b.crypto.open("group",second).second.getString("text"))
+        assertEquals("one",b.crypto.open("group",first).second.getString("text"))
+        val reply=send(b,a,"reply")
+        assertTrue(reply.getString("packet").startsWith("qh2.v1.s."))
+        assertEquals("reply",a.crypto.open("group",reply).second.getString("text"))
+        val restart=ChatCrypto(b.id,b.pair,JSONObject(b.saved.toString()))
+        assertEquals("one",restart.open("group",first).second.getString("text"))
+        assertEquals("three",restart.open("group",send(a,b,"three")).second.getString("text"))
+    }
+
     @Test fun encryptedHistory() {
         val a=Client(); val b=Client(); val c=Client()
         val m=a.crypto.encrypt("g","r","id","Tekst 🔒","",listOf(a.directory,b.directory))
