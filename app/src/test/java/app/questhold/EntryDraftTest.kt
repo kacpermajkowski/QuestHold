@@ -80,4 +80,43 @@ class EntryDraftTest {
         drafts.retain(JSONObject())
         assertNull(drafts[key])
     }
+
+    @Test fun reviewedEditStartsFromSavedTextAndTargetsTheLatestRevision() {
+        val alarm=JSONObject().put("id","alarm").put("type","lasting")
+        val saved=SavedEdit("job","home","quest","q",
+            JSONObject().put("giver","alice").put("recipient","bob").put("visibility","all").put("deadline","2026-12-24T10:00:00Z")
+                .put("config",JSONObject().put("alarms",org.json.JSONArray().put(alarm))).toString(),
+            JSONObject().put("title","Walk the dog").put("desc","Park")
+                .put("reminderText",JSONObject().put("alarm","Shoes")).toString(),true,"quest changed")
+        val latest=quest("newer")
+        latest.row.put("visibility","all").put("deadline","2026-12-24T11:00:00+01:00")
+        latest.cfg.put("alarms",org.json.JSONArray().put(JSONObject(alarm.toString()).put("started","2026-12-23T10:00:00Z")))
+        val review=EntryDraft(key,latest,true,saved)
+        assertEquals("Walk the dog",review.title)
+        assertEquals("newer",review.original)
+        assertFalse(review.stale(latest))
+        assertTrue(review.stale(quest("newest")))
+        assertFalse(review.readable(quest(giver="bob"),"alice",false))
+        val current=EntryDraft(key,latest,false)
+        assertEquals(listOf(EntryField.TITLE,EntryField.DESCRIPTION,EntryField.QUESTEE),review.differences(current))
+        review.title="Walk"
+        review.target=""
+        review.description.items.clear()
+        assertTrue(review.differences(current).isEmpty())
+        review.messages.put("alarm","Boots")
+        assertEquals(listOf(EntryField.REMINDERS),review.differences(current))
+    }
+
+    @Test fun rejectedNewQuestReopensAsANewDraft() {
+        val saved=SavedEdit("job","home","quest","",JSONObject().put("giver","alice").put("visibility","private")
+            .put("recipient","bob").put("config",JSONObject()).toString(),JSONObject().put("title","Tea").toString(),true,"role")
+        val draft=EntryDraft(key,null,true,saved)
+        assertEquals("",draft.entryId)
+        assertNull(draft.original)
+        assertEquals("Tea" to "private",draft.title to draft.visibility)
+        assertEquals("bob",draft.target)
+        assertTrue(draft.readable(null,"alice",false))
+        assertFalse(draft.stale(null))
+        assertFalse(saved.conflict)
+    }
 }

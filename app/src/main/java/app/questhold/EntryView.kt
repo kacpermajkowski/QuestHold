@@ -78,7 +78,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     var outcome by rememberSaveable(mode){mutableStateOf("")}
     val draftKey=DraftKey(me,h,kind)
     val draft=vm.drafts[draftKey]
-    fun edit(item:Entry?=null){vm.drafts.open(EntryDraft(draftKey,item,can("notify")))}
+    fun edit(item:Entry?=null,saved:SavedEdit?=null){vm.drafts.open(EntryDraft(draftKey,item,can("notify"),saved))}
+    val savedEdits=vm.savedEdits.filter { it.hold==h && it.kind==kind }
     var expanded by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var awaitingRefresh by remember { mutableStateOf(false) }
@@ -189,6 +190,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             if(failed)FieldProblem(t("Nie zapisano. Sprawdź połączenie i uprawnienia.","Could not save. Check the connection and permissions."))
             val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),
                 "week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
+            val latest=remember(draft,current) { current?.takeIf { saved!=null }?.let { EntryDraft(key,it,false) } }
             val max=mapOf("hour" to 167,"day" to 30,"week" to 53,"month" to 11,"year" to 1)
             val creator=current?.row?.value("creator") ?: me
             val personal=target.isNotEmpty() && target in setOf(me,creator,giver)
@@ -255,6 +257,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 else t("Zadanie zmieniono na innym urządzeniu. Wczytaj najnowszą wersję, aby je edytować.",
                     "This quest changed on another device. Reload to edit the latest version."))
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                if(latest!=null) LatestVersion(draft,latest,people,roles,units,pl)
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(draft) { if(focusTitle){focus.requestFocus();focusTitle=false} }
                 OutlinedTextField(title,{title=it.take(100)},full.focusRequester(focus),
@@ -413,6 +416,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 }
             }
             if(create && !search)Action(t("Dodaj","Add"),"plus"){edit()}
+        }
+        SavedEditsRow(savedEdits,pl,!busy && !vm.busy,{ item ->
+            if(item.entry.isBlank())create else entries.any { it.id==item.entry && it.clear!=null && (keeper || it.giver==me) }
+        },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
+            confirm=t("Odrzucić zapisane zmiany?","Discard the saved changes?") to { vm.discardEdit(item.job) }
         }
         val inMode=remember(entries,kind,mode,me) { entries.filter { it.kind==kind && it.matchesFilter(mode,me) } }
         if(mode!="active")FlowRow(full,horizontalArrangement=Arrangement.SpaceBetween){
@@ -644,7 +652,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         FlowRow(full) {
                             if(quest && !e.closed) {
                                 if(byMe || keeper) {
-                                    TextButton(onClick={edit(e)}){Text(t("Edytuj","Edit"))}
+                                    // A second edit would conflict with the one still waiting.
+                                    val waiting=savedEdits.any { it.entry==e.id && !it.failed }
+                                    TextButton(enabled=!waiting,onClick={edit(e)}){
+                                        Text(if(waiting)t("Zmiana czeka na synchronizację","Edit waiting to sync") else t("Edytuj","Edit"))
+                                    }
                                     if(byMe) TextButton(onClick={ask("cancel",t("Anuluj","Cancel"))}){Text(t("Anuluj","Cancel"))}
                                 }
                                 if(can(if(data.value("creator")==me)"failOwn" else "failAll")) TextButton(onClick={ask("fail",t("Porażka","Fail"))}){Text(t("Porażka","Fail"))}

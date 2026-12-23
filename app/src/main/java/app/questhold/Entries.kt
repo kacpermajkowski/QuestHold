@@ -90,7 +90,12 @@ fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject
     if(id.isNotBlank()) args.put("id",id)
     return rpc("game",op,args)
 }
-fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null) {
+// The server applies each job once. A rejection while online is thrown instead.
+data class Submission(val job:String,val queued:Boolean)
+
+fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null,replaces:String?=null):Submission {
+    val copy=JSONObject().put("kind",args.value("kind")).put("entry",id).put("args",JSONObject(args.toString()))
+        .put("clear",JSONObject(clear.toString())).put("replaces",replaces)
     val ref=id.ifBlank {UUID.randomUUID().toString()}
     val visibility=args.value("visibility")
     val group=directory()
@@ -109,7 +114,8 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
         val key=recipient.value("id")
         packets.put(key,JSONObject().put("packet",packets.getString(key)).put("origin",source.value("device")).put("originKey",source.value("identity")))
     }
-    game(if(id.isBlank())"new" else "edit",ref,args.put("payload",payload))
+    val result=submit(if(id.isBlank())"new" else "edit",args.put("id",ref).put("payload",payload),copy)
+    return Submission(result.getString("job"),result.optBoolean("queued"))
 }
 fun Channel.entries(previous:List<Entry>)=decodeEntries(previous,game("list"))
 

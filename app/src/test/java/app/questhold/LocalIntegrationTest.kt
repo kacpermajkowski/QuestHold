@@ -30,7 +30,7 @@ class LocalIntegrationTest {
         val crypto=ChatCrypto(dev,pair,Transfer(dev,pair).snapshot())
         init {rpc("chat","publish",JSONObject().put("bundle",crypto.bundle))}
         fun hold(op:String,args:JSONObject)=rpc("hold",op,args.put("nick",name))
-        fun channel(h:String)=Channel(h,crypto,owner){n,o,a->rpc(n,o,a.put("h",h))}
+        fun channel(h:String)=Channel(h,crypto,owner,{o,a,_->rpc("game",o,a.put("h",h)).put("job","direct")}){n,o,a->rpc(n,o,a.put("h",h))}
     }
     @Test fun keeperDeliveryInspectionAndEditedReceiptsAreDistinct() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")

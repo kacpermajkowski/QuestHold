@@ -32,7 +32,7 @@ const server=createServer(async(req,res)=>{
     const token=signup?randomBytes(32).toString('hex'):refresh?body.refresh_token:req.headers.authorization?.slice(7)
     if(!token) throw Error('auth')
     const user=(await db.query(signup?'insert into auth.users(token) values($1) returning id':'select id from auth.users where token=$1',[token])).rows[0]
-    if(!user) throw Error('unknown')
+    if(!user) throw Object.assign(Error('unknown'),{status:signup||refresh?400:401})
     if(signup||refresh) return res.end(JSON.stringify({user,expires_in:3600,access_token:token,refresh_token:token}))
     const rpc={'/rest/v1/rpc/qh_cancel_pairing':'qh_cancel_pairing','/rest/v1/rpc/qh_device':'qh_device','/rest/v1/rpc/qh_hold':'qh_hold','/rest/v1/rpc/qh_chat':'qh_chat','/rest/v1/rpc/qh_history':'qh_history','/rest/v1/rpc/qh_game':'qh_game','/rest/v1/rpc/qh_events':'qh_events','/rest/v1/rpc/qh_blob':'qh_blob','/rest/v1/rpc/qh_files':'qh_files','/rest/v1/rpc/qh_sync':'qh_sync','/rest/v1/rpc/qh_profile':'qh_profile','/rest/v1/rpc/qh_board':'qh_board'}[req.url]
     if(!rpc) throw Error('unknown RPC')
@@ -42,7 +42,7 @@ const server=createServer(async(req,res)=>{
       return (await tx.query('select public.'+rpc+'($1,$2) as r',[body.op,JSON.stringify(body.args)])).rows[0].r
     })
     res.end(JSON.stringify(data))
-  } catch(e) {res.statusCode=400;res.end(JSON.stringify({message:e.message}))}
+  } catch(e) {res.statusCode=e.status??400;res.end(JSON.stringify({message:e.message}))}
 })
 server.listen(temporary?0:17841,'127.0.0.1',()=>{
     console.log(temporary ? server.address().port : 'QuestHold local relay ready')

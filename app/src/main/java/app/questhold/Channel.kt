@@ -18,7 +18,8 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
 
 internal const val CHAT_WINDOW=60
 
-class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,String,JSONObject)->JSONObject) {
+class Channel(val h:String,val crypto:ChatCrypto,val me:String,
+              internal val submit:(String,JSONObject,JSONObject)->JSONObject,val rpc:(String,String,JSONObject)->JSONObject) {
     fun action(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject {
         if(id.isNotBlank()) args.put("id",id)
         return rpc("chat",op,args)

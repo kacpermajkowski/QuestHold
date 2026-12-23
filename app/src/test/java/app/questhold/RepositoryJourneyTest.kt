@@ -276,4 +276,138 @@ class RepositoryJourneyTest {
             owner.holds("delete",JSONObject().put("h",h))
         }
     }
+
+    private class Shared(val keeper:DeviceRepository,val h:String,val store:State,val phone:()->DeviceRepository,val quest:String) {
+        var online=true
+    }
+    // The member gives a quest while online. Both people can edit it.
+    private fun withQuest(test:Shared.()->Unit) {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val keeper=user("Keeper")
+        val store=State()
+        lateinit var shared:Shared
+        var ready=false
+        fun phone()=DeviceRepository(store,"Phone","ranchu"){!ready || shared.online}
+        val member=phone().apply {profile("Member","");sync()}
+        val h=keeper.holds("create",JSONObject().put("title","Edits")).value("selected")
+        try {
+            val invite=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false))
+            member.holds("join",JSONObject().put("code",invite.value("code")))
+            keeper.holds("list",JSONObject())
+            val channel=member.channel(h)
+            channel.save("Original")
+            channel.recent()
+            shared=Shared(keeper,h,store,::phone,channel.entries(emptyList()).single().id)
+            ready=true
+            shared.test()
+        } finally { keeper.holds("delete",JSONObject().put("h",h)) }
+    }
+    private fun Channel.save(title:String,id:String="",replaces:String?=null,args:JSONObject=JSONObject()):Submission {
+        val current=if(id.isBlank())null else entries(emptyList()).single { it.id==id }
+        val base=current?.row?.getJSONObject("data")?.value("signature")
+        for((key,value) in listOf("kind" to "quest","visibility" to "all","giver" to (current?.giver ?: me))) if(!args.has(key)) args.put(key,value)
+        return storeEntry(args.put("config",JSONObject()),JSONObject().put("title",title),id,base,replaces)
+    }
+    private fun Channel.titles()=entries(emptyList()).map { it.title }.sorted()
+
+    @Test fun rejectedQuestEditSurvivesRestartAndCanBeResubmitted()=withQuest {
+        online=false
+        val sent=phone().channel(h).save("Offline version",quest)
+        assertTrue(sent.queued)
+        val waiting=phone().savedEdits.single()
+        assertEquals(sent.job,waiting.job)
+        assertFalse(waiting.failed)
+        // The queued command holds only ciphertext.
+        assertFalse(JSONObject(store.data).getJSONArray("pendingOps").toString().contains("Offline version"))
+        keeper.channel(h).save("Keeper version",quest)
+        online=true
+        phone().holds("list",JSONObject())
+        val resumed=phone()
+        assertEquals(0,resumed.queued)
+        assertEquals(0,resumed.rejected)
+        val rejected=resumed.savedEdits.single()
+        assertEquals(sent.job,rejected.job)
+        assertTrue(rejected.failed)
+        assertTrue(rejected.conflict)
+        assertEquals("Offline version",rejected.title)
+        assertEquals(quest,rejected.entry)
+        val channel=resumed.channel(h)
+        assertEquals(listOf("Keeper version"),channel.titles())
+        assertEquals(1,resumed.savedEdits.size)
+        val revised=channel.save("Merged version",quest,rejected.job)
+        assertFalse(revised.queued)
+        assertNotEquals(sent.job,revised.job)
+        assertTrue(phone().savedEdits.isEmpty())
+        assertEquals(listOf("Merged version"),keeper.channel(h).titles())
+    }
+
+    @Test fun revisedEditCanBeQueuedAgain()=withQuest {
+        online=false
+        phone().channel(h).save("First try",quest)
+        keeper.channel(h).save("Keeper version",quest)
+        online=true
+        val resumed=phone()
+        resumed.holds("list",JSONObject())
+        resumed.channel(h).titles()
+        val rejected=resumed.savedEdits.single().job
+        online=false
+        val revised=resumed.channel(h).save("Second try",quest,rejected)
+        val waiting=phone().savedEdits.single()
+        assertEquals(revised.job,waiting.job)
+        assertFalse(waiting.failed)
+        online=true
+        phone().holds("list",JSONObject())
+        assertTrue(phone().savedEdits.isEmpty())
+        assertEquals(0,phone().rejected)
+        assertEquals(listOf("Second try"),keeper.channel(h).titles())
+    }
+
+    @Test fun lostResponseAndExpiredSessionDoNotRejectOrRepeatQueuedWork()=withQuest {
+        online=false
+        phone().channel(h).save("Changed offline",quest)
+        phone().channel(h).save("New offline")
+        assertEquals(2,phone().queued)
+        online=true
+        // The server refuses the access token before it reads the queued command.
+        store.data=JSONObject(store.data).put("access","expired").toString()
+        assertThrows(SessionExpired::class.java){phone().holds("list",JSONObject())}
+        assertEquals(2,phone().queued)
+        assertTrue(phone().savedEdits.none { it.failed })
+        val beforeResponse=store.data
+        phone().holds("list",JSONObject())
+        assertTrue(phone().savedEdits.isEmpty())
+        // Simulate process death after the server committed but before the vault was updated.
+        store.data=JSONObject(beforeResponse).put("until",0).toString()
+        phone().holds("list",JSONObject())
+        assertEquals(0,phone().queued)
+        assertEquals(0,phone().rejected)
+        assertTrue(phone().savedEdits.isEmpty())
+        assertEquals(listOf("Changed offline","New offline"),keeper.channel(h).titles())
+    }
+
+    @Test fun rejectedEditIsRemovedWhenQuestAccessIsLost()=withQuest {
+        online=false
+        phone().channel(h).save("Private text",quest)
+        keeper.channel(h).run {save("Hidden",quest,args=JSONObject().put("visibility","private").put("recipient",me).put("giver",me))}
+        online=true
+        val resumed=phone()
+        resumed.holds("list",JSONObject())
+        assertTrue(resumed.channel(h).titles().isEmpty())
+        assertTrue(phone().savedEdits.isEmpty())
+        assertEquals(1,phone().rejected)
+        assertFalse(store.data.contains("Private text"))
+    }
+
+    @Test fun rejectedEditIsRemovedWithHoldMembership()=withQuest {
+        val member=JSONObject(store.data).value("owner")
+        online=false
+        phone().channel(h).save("Private text",quest)
+        phone().channel(h).save("New private text")
+        keeper.holds("kick",JSONObject().put("h",h).put("person",member))
+        online=true
+        phone().holds("list",JSONObject())
+        assertTrue(phone().savedEdits.isEmpty())
+        assertEquals(2,phone().rejected)
+        assertFalse(store.data.contains("rivate text"))
+    }
 }

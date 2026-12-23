@@ -63,6 +63,8 @@ data class Invitation(val qr:String,val label:String = "",val expiresAt:Long=0) 
     fun secondsLeft(now:Long=System.currentTimeMillis()):Long=((expiresAt-now+999)/1000).coerceIn(0L,300L)
 }
 class PairingExpired:IllegalStateException("Pairing expired")
+// The request never reached the application. Queued work must survive this.
+class SessionExpired:IllegalStateException("Session expired")
 class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MODEL,
     hardware:String=Build.HARDWARE, private val connected:()->Boolean={true}) {
     private val local = vault.read()
@@ -116,7 +118,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
             conn.doOutput = true
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            if(conn.responseCode>=500 || conn.responseCode==429) throw IOException("Temporary failure")
+            if(conn.responseCode>=500 || conn.responseCode in setOf(408,429)) throw IOException("Temporary failure")
+            if(conn.responseCode==401 && token!=null) {
+                // Refresh the session before the next request.
+                local.put("until",0)
+                save()
+                throw SessionExpired()
+            }
             if(conn.responseCode !in 200..299) {
                 val message = conn.errorStream?.bufferedReader()?.use { it.readText() }
                 throw IllegalStateException(runCatching { JSONObject(message ?: "{}").optString("message") }.getOrDefault(""))
@@ -160,7 +168,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 save()
@@ -221,7 +229,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun channel(h:String):Channel {
         check(!revoked){"Device revoked"}
         publish()
-        return Channel(h,chat,local.getString("owner")) { name,op,args->offlineCall(h,name,op,args.put("h",h)) }
+        return Channel(h,chat,local.getString("owner"),{ op,args,copy->offlineCall(h,"game",op,args.put("h",h),copy) }) { name,op,args->
+            offlineCall(h,name,op,args.put("h",h))
+        }
     }
     val queued get()=local.optJSONArray("pendingOps")?.length() ?: 0
     internal val outgoing get()=Outbox(local).items()
@@ -231,7 +241,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         save()
         if(retry) flush()
     }
+    internal val savedEdits get()=Outbox(local).edits()
+    fun discardEdit(job:String) {
+        val box=Outbox(local)
+        if(box.edits().any { it.job==job && it.failed } && box.forget(job)) save()
+    }
     val rejected get()=local.optInt("rejected")
+    private fun reportRejected(count:Int) { if(count>0) local.put("rejected",rejected+count) }
     fun acknowledge(){local.remove("rejected");save()}
     private fun enqueue(item:JSONObject) {
         val queue=local.optJSONArray("pendingOps") ?: JSONArray()
@@ -259,9 +275,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
     }
     private fun flush() {
+        if(queued==0 && !local.has("receipts")) return
+        // A failed sign-in says nothing about the queued work.
+        authenticate()
         local.optJSONObject("receipts")?.let { pending ->
             for(h in pending.keys().asSequence().toList()) {
                 try { call("chat","receipts",pending.getJSONObject(h)) }
+                catch(e:SessionExpired) { throw e }
                 catch(_:IllegalStateException) { /* Access was revoked or the Hold was removed. */ }
                 pending.remove(h)
                 save()
@@ -269,31 +289,43 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
         val queue=local.optJSONArray("pendingOps") ?: return
         while(queue.length()>0) {
-            try { call("sync","commit",queue.getJSONObject(0)) }
+            val item=queue.getJSONObject(0)
+            try {
+                call("sync","commit",item)
+                Outbox(local).forget(item.getString("job"))
+            } catch(e:SessionExpired) { throw e }
             catch(e:IllegalStateException) {
-                if(!Outbox(local).reject(queue.getJSONObject(0))) local.put("rejected",rejected+1)
+                if(!Outbox(local).reject(item,e.message.orEmpty())) reportRejected(1)
             }
             queue.remove(0)
             save()
         }
     }
-    private fun offlineCall(h:String,name:String,op:String,args:JSONObject):JSONObject {
+    private fun offlineCall(h:String,name:String,op:String,args:JSONObject,copy:JSONObject?=null):JSONObject {
         val cacheKey="cached:$h:$name"
         val write=(name=="game" && op !in listOf("list","share")) ||
             (name=="chat" && op in setOf("send","edit","delete","pin","react"))
         if(write) {
-            val item=JSONObject().put("job",UUID.randomUUID().toString()).put("kind",name).put("h",h).put("command",op).put("data",args)
+            val job=UUID.randomUUID().toString()
+            val item=JSONObject().put("job",job).put("kind",name).put("h",h).put("command",op).put("data",args)
+            // A revised submission replaces the rejected edit once it is committed or safely queued.
+            val replaced=copy?.remove("replaces") as? String
             try {
                 flush()
-                return call("sync","commit",item)
+                val result=call("sync","commit",item).put("job",job)
+                if(replaced!=null && Outbox(local).forget(replaced)) save()
+                return result
             } catch(_:IOException) {
+                if(copy!=null) Outbox(local).keep(item,copy)
+                if(replaced!=null) Outbox(local).forget(replaced)
                 enqueue(item)
-                return JSONObject().put("queued",true)
+                return JSONObject().put("queued",true).put("job",job)
             }
         }
         val list=op=="list" && !args.has("before") && (name=="chat" || name=="game" || name=="events")
         try {
             val data=call(name,op,args)
+            if(name=="game" && op=="list") dropLostEdits(h,data)
             if(list && !(name=="chat" && args.optInt("limit")==1 && local.has(cacheKey))) {
                 if(local.optJSONObject(cacheKey)?.toString()!=data.toString()) {local.put(cacheKey,data);save()}
             }
@@ -305,6 +337,15 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
             throw e
         }
+    }
+    private fun dropLostEdits(h:String,data:JSONObject) {
+        val group=cachedHolds().rows("holds").find { it.value("id")==h } ?: return
+        val me=local.getString("owner")
+        val editable=data.rows("entries").filter { it.value("giver")==me || group.value("keeper")==me }.map { it.value("id") }.toSet()
+        val lost=Outbox(local).retainEditable(h,editable)
+        if(lost==0) return
+        reportRejected(lost)
+        save()
     }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     // A preview has no membership snapshot. Never pass it through the cache and outbox reconciliation below.
@@ -328,7 +369,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
         val previous=cachedHolds()
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
-        Outbox(local).retain(permitted)
+        val lost=Outbox(local).retain(permitted)
+        reportRejected(lost)
         previous.rows("holds").forEach { old->
             val h=old.value("id")
             val updated=response.rows("holds").find{it.value("id")==h}
@@ -347,7 +389,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 vault.invalidateFiles(false)
             }
         }
-        if(op=="list" && previous.toString()==response.toString()) return previous
+        if(op=="list" && lost==0 && previous.toString()==response.toString()) return previous
         local.put("holds",response)
         save()
         return response

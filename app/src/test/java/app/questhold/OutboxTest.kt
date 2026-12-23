@@ -31,4 +31,28 @@ class OutboxTest {
         box.resolve("two",false)
         assertTrue(box.items().isEmpty())
     }
+
+    private fun edit(job:String,h:String,entry:String)=JSONObject().put("kind","game").put("h",h).put("job",job)
+        .put("command",if(entry=="")"new" else "edit").put("data",JSONObject().put("body","cipher"))
+    private fun Outbox.queue(item:JSONObject,entry:String)=keep(item,JSONObject().put("kind","quest").put("entry",entry)
+        .put("args",JSONObject()).put("clear",JSONObject().put("title","Text")))
+
+    @Test fun rejectedEditsKeepTheirContentUntilAccessEnds() {
+        val store=JSONObject()
+        val box=Outbox(store)
+        val items=mapOf("open" to edit("1","a","open"),"lost" to edit("2","a","lost"),"" to edit("3","a",""),"other" to edit("4","b","other"))
+        items.forEach { (entry,item) -> box.queue(item,entry) }
+        assertFalse(items.getValue("open").toString().contains("Text"))
+        assertEquals(0,box.retainEditable("a",emptySet()))
+        items.values.forEach { assertTrue(box.reject(it,"quest changed")) }
+        assertFalse(box.reject(edit("5","a","unknown"),"quest changed"))
+        val restored=Outbox(JSONObject(store.toString()))
+        assertEquals(1,restored.retainEditable("a",setOf("open")))
+        assertEquals(listOf("1","3","4"),restored.edits().map { it.job })
+        assertTrue(restored.edits().all { it.failed && it.conflict && it.title=="Text" })
+        assertEquals(1,restored.retain(setOf("a")))
+        assertTrue(restored.forget("1"))
+        assertFalse(restored.forget("1"))
+        assertEquals("3",restored.edits().single().job)
+    }
 }

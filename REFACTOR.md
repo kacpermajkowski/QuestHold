@@ -1,6 +1,6 @@
 # QuestHold · before the next feature
 
-The redundant-work cuts are done. Complete the five numbered changes in order, one reviewable change at a time. Start each with a regression test. Keep the existing Android module, encrypted storage format, Signal integration and server-side authorization. Use additive migrations for API changes. Older APKs must keep working.
+The redundant-work cuts and step 1 are done. Complete the remaining numbered changes in order, one reviewable change at a time. Start each with a regression test. Keep the existing Android module, encrypted storage format, Signal integration and server-side authorization. Use additive migrations for API changes. Older APKs must keep working.
 
 Reviewed v0.8.25. Findings are based on source, local tests and the probe described below. Timing and device-specific failures have not been reproduced on Android. Kotlin paths below start in [app/questhold](app/src/main/java/app/questhold/).
 
@@ -30,10 +30,13 @@ Keep `LegacyFiles`, the one-time `Transfer` packets and superseded SQL functions
 
 ## 1. Preserve offline edits through rejection
 
-`DeviceRepository.kt:266–300` returns a queued result on I/O failure. `Entries.kt:94–113` drops it and `MainActivity.kt:99–111` closes the draft. On replay, `Outbox.kt:18–22` preserves failed chat sends and edits. Failed quest edits leave only a count.
+A rejected offline quest edit used to leave only a count. An expired session also rejected everything in the queue.
 
-- [ ] Extend [RepositoryJourneyTest](app/src/test/java/app/questhold/RepositoryJourneyTest.kt) with an offline edit, restart, competing revision and reconnect. Return committed, queued or rejected outcomes with a stable job ID. Retain recoverable edits in protected storage. Distinguish temporary transport failures, conflicts and lost access.
-- **Pass when** retrying after a lost response reuses the job ID without duplicate effects, a stale edit can be reviewed against the current revision, and revoked users cannot reopen it. A revised submission gets a new ID.
+- [x] **Keep the content.** `Outbox` stores a copy of each queued quest, reward or penalty in the vault, apart from the encrypted command. A rejection keeps the copy with its job ID and reason. `storeEntry` returns the job ID and whether it was queued. A rejection while online still throws and leaves the form open.
+- [x] **Separate the causes.** Connection problems, HTTP 408 and expired sessions leave the queue intact. Conflicts and other rejections stay available for review. Losing the Hold, or the right to edit the quest, removes the copy at the next sync and leaves only a count.
+- [x] **Review and resubmit.** The editor reopens the saved version and lists each value it would replace in the latest one. Saving uses the latest revision and a new job ID. Edit is disabled while an earlier change to the same quest is waiting.
+
+Five `RepositoryJourneyTest` cases cover restart, competing revisions, a lost response, an expired session, resubmission online and offline, and lost quest or Hold access. The review screen has not been checked on a device.
 
 ## 2. Bind actions to the intended Hold and audience
 
@@ -44,7 +47,7 @@ Keep `LegacyFiles`, the one-time `Transfer` packets and superseded SQL functions
 
 ## 3. Give sync one owner
 
-`MainActivity.kt:137–175` and `Reminders.kt:54–95` both list Holds and restore files. The same mutex guards interactive work and the entire background Hold loop. A failed list or timeline request can skip later Holds. Background sync also decrypts every visible entry on each run because `Reminders.kt:71–74` discards the previous entries. With 60 quests on a desktop JVM and the local relay, a refresh took 66–81 ms this way and about 25 ms when they were reused.
+`MainActivity.kt:140–178` and `Reminders.kt:54–95` both list Holds and restore files. The same mutex guards interactive work and the entire background Hold loop. A failed list or timeline request can skip later Holds. Background sync also decrypts every visible entry on each run because `Reminders.kt:71–74` discards the previous entries. With 60 quests on a desktop JVM and the local relay, a refresh took 66–81 ms this way and about 25 ms when they were reused.
 
 - [ ] Extract a sync coordinator from reminders. Merge overlapping triggers, isolate failures per Hold and yield between batches. Keep session, outbox and vault mutations serialized. Recheck access before applying delayed responses. Reuse decrypted entries between runs, dropping them on role loss or revocation.
 - **Pass when** concurrent refresh and push share one in-flight refresh per Hold, a failing Hold cannot block the next, and a user action can run between batches. Verify with a delayed fake transport and call counts.
@@ -58,7 +61,7 @@ Cloud chat polls every six seconds. [qh_events](supabase/migrations/202612140012
 
 ## 5. Separate screen state from transport
 
-`EntryView`, `ChatView`, `Holds` and `MainActivity` contain 2,470 of 5,635 production Kotlin lines. Start with `EntryView.kt:184–240`, where Compose validates business rules and builds JSON.
+`EntryView`, `ChatView`, `Holds` and `MainActivity` contain 2,491 of 5,858 production Kotlin lines. Start with `EntryView.kt:185–242`, where Compose validates business rules and builds JSON.
 
 - [ ] Extract pure entry validation and command mapping. Give chat and Hold administration their own state and action handlers. Apply the same pattern to the entry editor. Keep navigation in the app shell. Move shared JSON helpers out of `Holds.kt` and replace its private `str` and `hasRole` with `value` and `strings`. On Android, `str` turns a JSON null into the text "null". Share the identical confirmation dialog in `Holds` and `EntryView`. Use typed inputs and outcomes at these boundaries.
 - **Pass when** entry validation, targeting and retry decisions run in JVM tests without Compose. Screens render state and emit actions. Existing bilingual labels and permission checks remain intact.

@@ -102,7 +102,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         draft.failed=false
         viewModelScope.launch {
             try {
-                channel(draft.key.hold){storeEntry(args,payload,draft.entryId,draft.original)}
+                channel(draft.key.hold){storeEntry(args,payload,draft.entryId,draft.original,draft.saved?.job)}
                 drafts.close(draft)
                 Sync.run(getApplication())
             } catch(e:CancellationException){throw e}
@@ -115,12 +115,15 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     private val io = Sync.lock
     var pendingCount by mutableIntStateOf(0)
     internal var outgoing by mutableStateOf(emptyList<Outgoing>())
+    internal var savedEdits by mutableStateOf(emptyList<SavedEdit>())
+    fun discardEdit(job:String)=task { repo.discardEdit(job) }
     fun resolveSend(job:String,retry:Boolean)=task { repo.resolveSend(job,retry) }
     var rejected by mutableIntStateOf(0)
     var revoked by mutableStateOf(false)
     private fun counts() {
         pendingCount=repo.queued;rejected=repo.rejected
         outgoing=repo.outgoing
+        savedEdits=repo.savedEdits
         if(repo.revoked && !revoked) {
             revoked=true; groups=JSONObject(); active="";detail=""
             viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }
@@ -434,6 +437,12 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.pendingCount>0) Text(t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount,Modifier.padding(horizontal=14.dp),fontSize=13.sp)
                 if(vm.rejected>0) TextButton(onClick=vm::dismissConflict){
                     Text(t("Odrzucone zmiany po synchronizacji: ","Changes rejected during sync: ")+vm.rejected+" · OK",color=colors.error)
+                }
+                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || it.kind!=vm.detail) }
+                if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
+                    vm.home=true;vm.active=elsewhere.first().hold;vm.detail=elsewhere.first().kind
+                }) {
+                    Text(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,color=colors.error)
                 }
                 if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
