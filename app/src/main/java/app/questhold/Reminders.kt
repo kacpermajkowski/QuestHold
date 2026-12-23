@@ -50,49 +50,59 @@ object Sync {
             }
         }
     }
-    private val transfers=mutableMapOf<String,HistoryTransfer>()
-    fun run(c:Context,done:()->Unit={}):Job=worker.launch {
-        try {
-            val remaining=ArrayDeque<String>()
-            lock.withLock {
-                val repo=repository(c)
-                if(!repo.snapshot().linked)return@withLock
-                val groups=repo.holds("list",JSONObject()).rows("holds")
-                val active=groups.map{it.value("id")}.toSet()
-                transfers.keys.retainAll(active)
-                Reminders.retain(c,active)
-                groups.forEach {
-                    val channel=repo.channel(it.value("id"))
-                    val latest=channel.recent()
-                    if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang,latest)
-                    val transfer=transfers.getOrPut(channel.h){ HistoryTransfer() }
-                    val entries=if(transfer.due(latest) || transfer.pendingEntries) {
-                        remaining.addLast(channel.h)
-                        val feed=channel.timeline(EventFeed())
-                        transfer.pendingEntries=feed.entries.any { e->e.secret!=null && e.row.strings("missing").isNotEmpty() }
-                        feed.entries.filterNot { e->e.row.has("revision") }
-                    } else channel.entries(emptyList())
-                    Reminders.reconcile(c,channel,entries)
-                    try { channel.restoreFiles(c) }
-                    catch(e:CancellationException){ throw e }
-                    catch(_:Exception){ /* A missing attachment must not block other Holds' reminders. */ }
-                }
+    private var coordinator:SyncCoordinator?=null
+    @Synchronized private fun coordinator(c:Context):SyncCoordinator {
+        return coordinator ?: SyncCoordinator(lock,worker,DeviceSync(c.applicationContext)).also { coordinator=it }
+    }
+    // Pass the Holds when the caller has just listed them.
+    fun run(c:Context,holds:List<String>?=null):Job=coordinator(c).request(holds)
+    fun run(c:Context,done:()->Unit):Job=worker.launch { run(c).join();done() }
+
+    // The caller holds the lock.
+    private class DeviceSync(private val c:Context):SyncWork {
+        private val transfers=mutableMapOf<String,HistoryTransfer>()
+        private var nextDeviceCheck=0L
+        override suspend fun holds():List<String>? {
+            val repo=repository(c)
+            if(!repo.snapshot().linked || repo.revoked) return null
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(now>=nextDeviceCheck) {
+                // Revocation clears private data even when the app stays closed.
+                repo.sync()
+                nextDeviceCheck=now+30000
             }
-            // Yield between bounded batches so opening chat or editing a quest
-            // never waits behind the entire history of a large Hold.
-            var budget=remaining.size+7
-            while(remaining.isNotEmpty() && budget-- > 0) {
-                delay(150)
-                val h=remaining.removeFirst()
-                lock.withLock {
-                    val transfer=transfers[h] ?: return@withLock
-                    val channel=repository(c).channel(h)
-                    if(transfer.step(channel,channel.directory())) remaining.addLast(h)
-                }
-            }
-        } catch(e:CancellationException){throw e}
-        catch(_:Exception){ /* Local alarms stay scheduled through network outages. */ }
-        finally{done()}
+            return repo.holds("list",JSONObject()).rows("holds").map { it.value("id") }
+        }
+        override suspend fun retain(holds:Set<String>) {
+            transfers.keys.retainAll(holds)
+            Reminders.retain(c,holds)
+        }
+        // Access may have changed since the Holds were listed.
+        private fun channel(hold:String):Channel? {
+            val repo=repository(c)
+            if(repo.revoked || repo.cachedHolds().rows("holds").none { it.value("id")==hold }) return null
+            return repo.channel(hold)
+        }
+        override suspend fun refresh(hold:String):Boolean {
+            val channel=channel(hold) ?: return false
+            val repo=repository(c)
+            val latest=channel.recent()
+            if(openChat!=hold) notifyChat(c,channel,repo.snapshot().lang,latest)
+            val transfer=transfers.getOrPut(hold){ HistoryTransfer() }
+            val sharing=transfer.due(latest) || transfer.pendingEntries
+            val known=repo.decrypted[hold].orEmpty()
+            val entries=if(sharing) channel.timeline(EventFeed(known)).entries else channel.entries(known)
+            repo.decrypted[hold]=entries
+            if(sharing) transfer.pendingEntries=entries.any { it.secret!=null && it.row.strings("missing").isNotEmpty() }
+            Reminders.reconcile(c,channel,entries.filterNot { it.row.has("revision") })
+            // A missing attachment must not repeat the whole Hold.
+            runCatching { channel.restoreFiles(c) }
+            return sharing
+        }
+        override suspend fun share(hold:String):Boolean {
+            val channel=channel(hold) ?: return false
+            return transfers[hold]?.step(channel,channel.directory()) ?: false
+        }
     }
 
     @SuppressLint("MissingPermission")

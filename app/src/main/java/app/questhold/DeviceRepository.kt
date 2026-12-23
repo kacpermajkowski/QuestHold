@@ -171,6 +171,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
+                decrypted.clear()
                 save()
                 vault.invalidateFiles(true)
             }
@@ -347,6 +348,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         reportRejected(lost)
         save()
     }
+    // Entries decrypted by background sync, kept only in memory and only while access is unchanged.
+    internal val decrypted=mutableMapOf<String,List<Entry>>()
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     // A preview has no membership snapshot. Never pass it through the cache and outbox reconciliation below.
     fun previewInvite(code:String):JSONObject {
@@ -377,6 +380,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 chat.forgetHold(h)
+                decrypted.remove(h)
                 val me=response.value("me")
                 if(updated==null) chat.retainSessions(h,null)
                 else if(updated.value("keeper")!=me) {

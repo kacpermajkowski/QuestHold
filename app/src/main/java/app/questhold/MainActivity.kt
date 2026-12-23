@@ -134,7 +134,6 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         try {withContext(Dispatchers.IO) { repo.channel(h).block() }} finally { counts() }
     }
     var offline by mutableStateOf(false)
-    private var nextRestore=0L
     private var nextAlertSync=0L
     private var nextDeviceCheck=0L
     suspend fun pollLocal() {
@@ -160,15 +159,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
                     state = repo.snapshot()
                     if(android.os.SystemClock.elapsedRealtime()>nextAlertSync) {
                         nextAlertSync=android.os.SystemClock.elapsedRealtime()+15000
-                        Sync.run(getApplication())
-                    }
-                    if(android.os.SystemClock.elapsedRealtime()>nextRestore) {
-                        nextRestore=android.os.SystemClock.elapsedRealtime()+30000
-                        withContext(Dispatchers.IO) {
-                            fresh.rows("holds").forEach { group ->
-                                repo.channel(group.getString("id")).restoreFiles(getApplication())
-                            }
-                        }
+                        Sync.run(getApplication(),fresh.rows("holds").map { it.value("id") })
                     }
                     offline = false
                     if(active.isNotBlank() && fresh.rows("holds").none {it.optString("id")==active}) {
