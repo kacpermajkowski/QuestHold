@@ -11,6 +11,8 @@ internal class HoldAccess(private val g:JSONObject?,val me:String) {
     val active=members.filter { it.value("status")=="active" }
     val waiting=members.filter { it.value("status")=="pending" }
     val roles=g?.rows("roles").orEmpty()
+    // The server deletes links that stop working. A saved list from before may still have them.
+    val links=g?.rows("invites").orEmpty().filter { it.optBoolean("authorized",true) }
     private val mine=active.find { it.value("person")==me }?.strings("roles").orEmpty()
 
     // The priority of the role that granted the permission. Only lower roles can be changed.

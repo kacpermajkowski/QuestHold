@@ -56,8 +56,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
         val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.take(256) } }
         Heading(t("Dołącz do Holdu","Join a Hold"))
-        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4,enabled=!vm.busy)
-        val token=InvitePhrase.decode(code)
+        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
+        val token=InviteLink.code(code)
         if(token.isNotBlank()) {
             var preview by remember(token) { mutableStateOf<JSONObject?>(null) }
             var failed by remember(token) { mutableStateOf(false) }
@@ -95,7 +95,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
                 }
             }
-        } else if(code.isNotBlank()) Text(t("Wpisz pełny link, kod lub 16 słów.","Enter a complete link, code or 16 words."),fontSize=13.sp)
+        } else if(code.isNotBlank()) Text(t("Wklej cały link albo zeskanuj kod QR.","Paste the whole link or scan the QR code."),fontSize=13.sp)
         WideButton(t("Skanuj QR","Scan QR"),!vm.busy,outline=true){scan.launch(ScanKind.INVITE)}
         return
     }
@@ -185,7 +185,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             MenuRow("people",t("Członkowie","Members"),"${active.size} / ${g.optInt("capacity")}"){page("members")}
             MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")}
             if(can("invite") || can("manageInvites") || can("cancelInvite") || can("review"))
-                MenuRow("mail",t("Zaproszenia","Invitations"),g.rows("invites").size.toString()){page("invites")}
+                MenuRow("mail",t("Zaproszenia","Invitations"),access.links.size.toString()){page("invites")}
             if(access.waiting.isNotEmpty()){
                 SectionLabel(t("Prośby o dołączenie","Join requests"))
                 Requests(vm,pl,h,access.waiting)

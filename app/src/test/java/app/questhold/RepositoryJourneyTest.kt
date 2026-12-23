@@ -6,16 +6,15 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 
 class RepositoryJourneyTest {
-    @Test fun phraseIsLossless(){
+    @Test fun inviteLinkIsLossless(){
         for(i in 0..255 step 16) {
             val token=(i until i+16).joinToString(""){it.toString(16).padStart(2,'0')}
-            assertEquals(token,InvitePhrase.decode(InvitePhrase.encode(token)))
-            assertEquals(token,InvitePhrase.decode(InvitePhrase.link(token)))
-            assertEquals(token,InvitePhrase.decode(token.chunked(4).joinToString("-")))
+            assertEquals(token,InviteLink.code(InviteLink.of(token)))
+            assertEquals(token,InviteLink.code(token))
         }
-        assertEquals("",InvitePhrase.decode("https://example.com/"+"a".repeat(32)))
-        assertEquals("",InvitePhrase.decode("apple ".repeat(15)))
-        assertEquals("",InvitePhrase.decode("questhold://join/extra/"+"a".repeat(32)))
+        assertEquals("",InviteLink.code("https://example.com/"+"a".repeat(32)))
+        assertEquals("",InviteLink.code("apple ".repeat(16)))
+        assertEquals("",InviteLink.code("questhold://join/extra/"+"a".repeat(32)))
     }
     private class State:StateStore {
         var data="{}"
@@ -38,8 +37,8 @@ class RepositoryJourneyTest {
             val role=keeper.holds("createRole",JSONObject().put("h",h).put("title","Helper").put("color",10))
                 .rows("holds").single().rows("roles").first { it.value("title")=="Helper" }.value("id")
             val token=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",true).put("role",role)).value("code")
-            for(input in listOf(InvitePhrase.link(token),InvitePhrase.encode(token),token)) {
-                val info=guest.previewInvite(InvitePhrase.decode(input))
+            for(input in listOf(InviteLink.of(token),token)) {
+                val info=guest.previewInvite(InviteLink.code(input))
                 assertEquals("Preview",info.value("title"))
                 assertEquals("Helper",info.value("role"))
                 assertTrue(info.getBoolean("review"))

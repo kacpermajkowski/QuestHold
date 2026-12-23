@@ -124,3 +124,30 @@ begin
   end loop;
   return result;
 end $$;
+
+-- A link goes away as soon as its creator may no longer give what it offers. Before, it stayed and did not work.
+create function qh_private.prune_invites(g uuid) returns void
+language sql set search_path='' as $$
+  delete from qh_private.invites i where i.h=g
+    and not coalesce(qh_private.may_invite(g,i.creator,i.role_id,i.multiple,i.review),false)
+$$;
+create function qh_private.prune_after_access() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if tg_table_name='holds' then perform qh_private.prune_invites(new.id);
+  elsif tg_table_name='roles' then perform qh_private.prune_invites(x.h) from (select distinct h from changed) x;
+  else perform qh_private.prune_invites(x.h) from (select distinct r.h from changed c join qh_private.roles r on r.id=c.role_id) x;
+  end if;
+  return null;
+end $$;
+create trigger prune_keeper after update of keeper on qh_private.holds
+  for each row execute function qh_private.prune_after_access();
+create trigger prune_roles after update on qh_private.roles
+  referencing new table as changed for each statement execute function qh_private.prune_after_access();
+create trigger prune_deleted_roles after delete on qh_private.roles
+  referencing old table as changed for each statement execute function qh_private.prune_after_access();
+create trigger prune_assigned after insert on qh_private.exceptions
+  referencing new table as changed for each statement execute function qh_private.prune_after_access();
+create trigger prune_unassigned after delete on qh_private.exceptions
+  referencing old table as changed for each statement execute function qh_private.prune_after_access();
+select qh_private.prune_invites(id) from qh_private.holds;

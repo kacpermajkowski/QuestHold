@@ -37,7 +37,7 @@ import com.journeyapps.barcodescanner.camera.CenterCropStrategy
 import kotlinx.coroutines.delay
 
 internal enum class ScanKind(private val accepts:(String)->Boolean) {
-    INVITE({ InvitePhrase.decode(it).isNotEmpty() }), DEVICE({ it.startsWith("qh1:") });
+    INVITE({ InviteLink.code(it).isNotEmpty() }), DEVICE({ it.startsWith("qh1:") });
     fun fits(value:String)=accepts(value)
 }
 

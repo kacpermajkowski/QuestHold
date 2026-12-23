@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -77,15 +78,6 @@ private fun Sheet(close:()->Unit,content:@Composable ColumnScope.()->Unit) {
     }
 }
 @Composable private fun SheetTitle(text:String)=Text(text,fontSize=19.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold)
-
-@Composable
-private fun SheetRow(symbol:String,label:String,tint:Color,click:()->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).clickable(role=Role.Button,onClick=click),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-        Glyph(symbol,20,tint)
-        Text(label,color=if(symbol=="bin")tint else Color.Unspecified,fontWeight=FontWeight.Medium,fontSize=16.sp)
-    }
-}
 
 // People who wait for a decision. A person with a request only the Keeper can settle has no buttons.
 // Without 'report' the page around it shows problems.
@@ -215,7 +207,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     val reviews=access.can("review")
     val creates=access.can("invite") && !vm.outdated
     val names=access.members.associate { it.value("person") to it.value("nickname") }
-    val links=group.rows("invites").sortedByDescending { it.value("code")==vm.lastInvite }
+    val links=access.links.sortedByDescending { it.value("code")==vm.lastInvite }
     val scope=rememberCoroutineScope()
     var chosen by rememberSaveable(h) { mutableStateOf("requests") }
     val tab=if(reviews)chosen else "links"
@@ -223,9 +215,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     // The list keeps its place when a new link appears above it.
     LaunchedEffect(vm.lastInvite) { if(vm.lastInvite.isNotEmpty()) list.scrollToItem(0) }
     var toast by remember(h) { mutableStateOf<Toast?>(null) }
-    var menu by remember(h) { mutableStateOf("") }
     var code by remember(h) { mutableStateOf("") }
-    var words by remember(h) { mutableStateOf("") }
     var confirm by remember(h) { mutableStateOf<Confirmation?>(null) }
     LaunchedEffect(toast) { if(toast!=null) { delay(3000);toast=null } }
     DisposableEffect(h) { onDispose { vm.lastInvite="" } }
@@ -247,9 +237,8 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     fun share(link:String)=context.startActivity(Intent.createChooser(
         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),null))
     fun revoke(token:String) {
-        menu=""
-        confirm=Confirmation(t("Cofnąć ten link?","Revoke this link?"),t("Link, kod QR i słowa przestaną działać. Wysłane już prośby pozostaną.",
-            "The link, QR code and words stop working. Requests already sent stay."),t("Cofnij","Revoke"),t("Zostaw","Keep it")) {
+        confirm=Confirmation(t("Cofnąć ten link?","Revoke this link?"),t("Link i kod QR przestaną działać. Wysłane już prośby pozostaną.",
+            "The link and QR code stop working. Requests already sent stay."),t("Cofnij","Revoke"),t("Zostaw","Keep it")) {
             scope.launch {
                 val reason=vm.settled("cancel",JSONObject().put("code",token),h)
                 vm.error=false
@@ -282,9 +271,9 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             else LazyColumn(Modifier.fillMaxSize(),list,contentPadding=PaddingValues(start=16.dp,end=16.dp,top=12.dp,bottom=72.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 items(links,key={it.value("code")}) { invite ->
                     LinkCard(invite,pl,if(invite.value("creator")==me)t("Ty","You") else names[invite.value("creator")] ?: "?",meta(invite),
-                        invite.value("code")==vm.lastInvite,access.canRevoke(invite) && !vm.busy && !vm.outdated,
-                        more={menu=invite.value("code")},revoke={revoke(invite.value("code"))},share={share(InvitePhrase.link(invite.value("code")))},
-                        copy={copy(InvitePhrase.link(invite.value("code")),t("Link skopiowany","Link copied"))},qr={code=invite.value("code")})
+                        invite.value("code")==vm.lastInvite,access.canRevoke(invite) && !vm.outdated,!vm.busy,
+                        revoke={revoke(invite.value("code"))},share={share(InviteLink.of(invite.value("code")))},
+                        copy={copy(InviteLink.of(invite.value("code")),t("Link skopiowany","Link copied"))},qr={code=invite.value("code")})
                 }
             }
             toast?.let { note ->
@@ -321,32 +310,13 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             LeftPill(invite,pl)
         }
     }
-    links.find { it.value("code")==menu }?.let { invite ->
-        Sheet({menu=""}) {
-            creator(invite)
-            Column {
-                SheetRow("text",t("Pokaż 16 słów","Show 16 words"),c.primary){words=menu;menu=""}
-                if(access.canRevoke(invite) && !vm.outdated) SheetRow("bin",t("Cofnij","Revoke"),c.error){revoke(menu)}
-            }
-        }
-    }
     links.find { it.value("code")==code }?.let { invite ->
-        val link=InvitePhrase.link(code)
+        val link=InviteLink.of(code)
         Sheet({code=""}) {
             SheetTitle(t("Daj do zeskanowania","Let them scan this"))
             val image=remember(link) { BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,720,720).asImageBitmap() }
             Image(image,"QR",Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(14.dp)))
             creator(invite)
-            Action(t("Użyj 16 słów","Use 16 words"),"text",weight=Weight.PLAIN,modifier=Modifier.fillMaxWidth()){words=code;code=""}
-        }
-    }
-    links.find { it.value("code")==words }?.let {
-        val phrase=remember(words) { InvitePhrase.encode(words) }
-        Sheet({words=""}) {
-            SheetTitle(t("16 słów do dołączenia","16 words to join"))
-            Text(phrase,fontSize=18.sp,lineHeight=27.sp)
-            Text(words.chunked(4).joinToString("-"),fontSize=12.sp,color=c.onSurfaceVariant)
-            WideButton(t("Kopiuj słowa","Copy the words"),outline=true) { words="";copy(phrase,t("Skopiowano 16 słów","16 words copied")) }
         }
     }
     // The form closes as soon as the link exists, so the request runs in the scope of the page.
@@ -368,46 +338,49 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
 }
 
 @Composable
-private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,meta:String,fresh:Boolean,revocable:Boolean,
-                     more:()->Unit,revoke:()->Unit,share:()->Unit,copy:()->Unit,qr:()->Unit) {
+private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,meta:String,fresh:Boolean,revocable:Boolean,idle:Boolean,
+                     revoke:()->Unit,share:()->Unit,copy:()->Unit,qr:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(14.dp)
-    val works=invite.optBoolean("authorized",true)
     val stacked=largeText()
-    Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer).then(if(fresh)Modifier.border(2.dp,c.primary,shape) else Modifier)) {
+    // On white the fill alone is too faint, so the light theme adds an outline and darker lines.
+    val light=c.surface.luminance()>.5f
+    val edge=when {
+        fresh -> Modifier.border(2.dp,c.primary,shape)
+        light -> Modifier.border(1.dp,c.outline.copy(alpha=.45f),shape)
+        else -> Modifier
+    }
+    val rule=if(light)c.outline.copy(alpha=.3f) else c.outlineVariant
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer).then(edge)) {
         Row(Modifier.fillMaxWidth().padding(start=12.dp).heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically) {
             Face(invite.value("creator"),name,38)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical=8.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    if(works && !stacked) LeftPill(invite,pl)
+                    if(!stacked) LeftPill(invite,pl)
                 }
-                Text(if(works)meta else t("Nie działa, brak uprawnień","Not working, lost permission"),fontSize=13.sp,lineHeight=18.sp,
-                    color=if(works)c.onSurfaceVariant else c.error)
-                if(works && stacked) LeftPill(invite,pl)
+                Text(meta,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                if(stacked) LeftPill(invite,pl)
             }
-            if(works) IconButton(more,Modifier.semantics { contentDescription=t("Więcej","More")+" · "+name }) { Glyph("more",20,c.onSurfaceVariant,true) }
-            else if(revocable) Action(t("Cofnij","Revoke"),weight=Weight.PLAIN,danger=true,modifier=Modifier.padding(end=4.dp),click=revoke)
+            if(revocable) IconButton(revoke,Modifier.semantics { contentDescription=t("Cofnij link","Revoke link")+" · "+name },idle) { Glyph("bin",20,c.onSurfaceVariant) }
             else Spacer(Modifier.width(12.dp))
         }
-        if(works) {
-            HorizontalDivider(color=c.outlineVariant)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                @Composable fun RowScope.act(symbol:String,label:String,click:()->Unit) {
-                    Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=click),verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
-                        if(!stacked) Glyph(symbol,18,c.primary)
-                        Text(label,color=c.primary,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    }
+        HorizontalDivider(color=rule)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            @Composable fun RowScope.act(symbol:String,label:String,click:()->Unit) {
+                Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=click),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
+                    if(!stacked) Glyph(symbol,18,c.primary)
+                    Text(label,color=c.primary,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                act("share",t("Wyślij","Share"),share)
-                VerticalDivider(color=c.outlineVariant)
-                act("copy",t("Kopiuj","Copy"),copy)
-                VerticalDivider(color=c.outlineVariant)
-                act("qr","QR",qr)
             }
+            act("share",t("Wyślij","Share"),share)
+            VerticalDivider(color=rule)
+            act("copy",t("Kopiuj","Copy"),copy)
+            VerticalDivider(color=rule)
+            act("qr","QR",qr)
         }
     }
 }

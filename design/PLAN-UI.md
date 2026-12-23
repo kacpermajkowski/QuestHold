@@ -52,7 +52,7 @@ Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pe
 
 **Powiadomienia** — Osobna strona w Holdzie, z przełącznikami w czterech grupach. Zmienia je tylko Keeper, dla wszystkich. Pozostali widzą je nieaktywne z wyjaśnieniem. Grupa ma ikonę, a szerszy rodzaj krótki opis pod nazwą. W systemie powiadomienie ma własny układ. Kolorowa etykieta mówi, co się stało, większy tekst podaje przedmiot, a obok jest ikona Holdu. Po rozwinięciu etykieta ma tło, a osoba inicjał. Nagrody są złote, kary i niewykonane zadania czerwone, reszta morska. Przypomnienie odlicza czas do terminu, gdy zostało mniej niż 24 godziny. Nagłówek podaje nazwę Holdu. Mała ikona to sam biały kontur rodzaju. Powiadomienia jednego Holdu tworzą grupę.
 
-**Pierwszy start** — Język, pseudonim, opcjonalne zdjęcie lub „Połącz urządzenie”. Przy QR porównaj kody. Wyjaśnij utratę ostatniego urządzenia przed odłączeniem. Bez Holdu pokaż „Utwórz” i „Dołącz” przez link, QR lub frazę. Uprzedź o zużyciu zaproszenia i pokaż stan wniosku.
+**Pierwszy start** — Język, pseudonim, opcjonalne zdjęcie lub „Połącz urządzenie”. Przy QR porównaj kody. Wyjaśnij utratę ostatniego urządzenia przed odłączeniem. Bez Holdu pokaż „Utwórz” i „Dołącz” przez link lub QR. Uprzedź o zużyciu zaproszenia i pokaż stan wniosku.
 
 ## Odbiór
 

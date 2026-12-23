@@ -383,7 +383,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 offline=false
             }
             if(op=="invite") lastInvite=result.getString("code")
-            if(op=="join" && InvitePhrase.decode(incoming)==command.args.value("code")) incoming=""
+            if(op=="join" && InviteLink.code(incoming)==command.args.value("code")) incoming=""
             command.destination(result,Place(active,detail))?.let { active=it.hold;detail=it.detail }
             if(result.optBoolean("pending")) notice="pending"
         }

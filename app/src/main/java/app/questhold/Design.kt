@@ -114,7 +114,6 @@ private val outlines = mapOf(
     "qr" to "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM20 14v1M14 20v-1",
     "door" to "M6 21V3h12v18M3 21h18M14.500 12v1",
     "link" to "M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1",
-    "more" to "M12 5v.4M12 12v.4M12 19v.4",
     "warn" to "M12 4 22 20H2zM12 10v4M12 17v.4",
     "lock" to "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2",
     "send" to "m3 3 18 9-18 9 3-9zM6 12h15",
