@@ -9,7 +9,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - A link disappears for good when its creator loses any permission it needs, also when a role or the Keeper changes. Triggers call `prune_invites`. Getting the permission back does not restore it. Requests already sent stay.
 - The 16 words are gone, also for joining. `InviteLink` reads a link, a QR code or the bare code. Without the words the card has a Revoke button instead of the dots.
 - In the light theme link cards have an outline and darker lines, because the fill alone was too faint on white.
-- Gaps: not compiled, built or seen on a screen.
+- v0.8.53 shows the real initials on your own link, not those of “You”. Seen on the emulator as a member: the link card in both themes, the QR sheet and the limited New link form.
+- Gaps: the Requests tab, the full New link form, revoking and Polish were not seen.
 
 ## Earlier: Invitations with tabs and profile pictures (v0.8.51)
 
@@ -17,21 +18,21 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - Everyone in a Hold sees the profile pictures of its members, also in chat, on the board and in the member list. Someone who waits is seen only by those who can review requests. The server stores ciphertext and one key packet for each device.
 - A picture reaches a new member or device when a device of its owner next syncs. Until then initials show. A person whose devices all run an older version also shows initials.
 - When the inviter can no longer give the requested role, only the Keeper can accept or decline. The server refuses others, also from older versions.
-- Gaps: not compiled, built or seen on a screen. Notifications still show an initial. No app test covers picture sharing, only the SQL suite `faces`.
+- Gaps: built in v0.8.53, but not seen on a screen. Notifications still show an initial. No app test covers picture sharing, only the SQL suite `faces`.
 
 ## Earlier: only the Keeper chooses notifications (v0.8.50)
 
 - The Keeper’s choices for a Hold apply to every member. The notification page in the profile and “For me” in the Hold are gone. Members see the Hold’s page with inactive switches.
 - The server ignores personal choices made earlier. Versions before 0.8.50 still show the personal switches, but the server refuses them. The table `notice_choices` stays, unused.
 - Android’s own notification settings and muting a persistent reminder for 15 minutes still work for each person.
-- Gaps: not compiled, built or seen on a screen.
+- Gaps: built in v0.8.53, but not seen on a screen.
 
 ## Earlier: drag roles to reorder them (v0.8.49)
 
 - Holding a role lifts it, and dragging moves it. The roles that can be moved wiggle slightly, the others make room with a soft spring. The arrows remain and use the same animation.
 - A role stops where the person’s permissions end. The new order shows at once and slides back if the server refuses.
 - `qh_hold reorder` accepts `others`, the passed roles nearest first. All swaps succeed or none, and each is checked as before. Older versions still send `other`.
-- Gaps: not compiled, built or seen on a screen. The list does not scroll by itself during a drag.
+- Gaps: built in v0.8.53, but not seen on a screen. The list does not scroll by itself during a drag.
 
 ## Earlier: role creation and any role color (v0.8.48)
 
@@ -95,9 +96,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
+- **Tests** — v0.8.53 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.52. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
 - **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
+- **Devices** — v0.8.53 is on one Android 13 emulator, signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. The user’s Galaxy S21 (Android 15) still has v0.8.48, because it refused the Wi-Fi debugging connection. The rule in [AGENTS](AGENTS.md) still applies to new installs.
 
 ## Worth knowing
 
