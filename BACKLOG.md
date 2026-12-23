@@ -8,8 +8,10 @@ Automated tests cover the logic of most items. These need real devices, two of t
 
 **Recent changes**
 
-- Open the board, each of its filters and the chat after a tab change, a return to the app, a restart and offline. The last content must appear at once, without a loading bar, also with a long chat and several Holds.
-- Use the board with many quests, rewards and penalties at 320 dp and with large text. Switch the kind in the add form. Open entries from notifications and chat.
+- Open the board, each of its columns and views, and the chat after a tab change, a return to the app, a restart and offline. The last content must appear at once, without a loading bar, also with a long chat and several Holds.
+- Use the board with many people, quests, rewards and penalties at 320 dp and with large text. Type a quest in each column. Switch the kind in the form. Open entries from notifications and chat.
+- Drag a quest to a person, a day and the edge of a long people bar, and drop it nowhere. Move one with TalkBack. Hand over an overdue quest with a penalty and undo it.
+- Start rewards and penalties in all three ways, also without an end, as the giver, the recipient and the Keeper.
 - Hold Send to choose a role, also with many roles. The test Hold has none.
 - Play a voice message on another phone. Record during a call and without a connection. Dictate in Polish and English, with pauses, while editing and offline.
 - Scan a real QR invite and a device code. Open notification settings from “Enable notifications” after a refusal.

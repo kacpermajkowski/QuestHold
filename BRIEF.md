@@ -31,8 +31,14 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Chat screen and composer | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
-| Board: the list of quests, rewards and penalties | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
-| Quest, reward and penalty form | `EntryDraft`, `EntryForm`, `EntryPicker`, `Description`, `SavedEdits` |
+| Board: columns, tabs, typing a quest, dragging, archive, actions | `EntryView` (the screen, and the actions each entry offers) |
+| Cards, archive rows, person and board colors | `EntryCard` (`BoardScene` holds what the parts need to draw an entry) |
+| The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
+| People bar above the columns | `PeopleBar` |
+| Moving a quest or handing it over | `QuestMoves` (the new draft and what stops it), `MovePanel` (days, drop targets, question before a handover, message with Undo) |
+| Which column, who starts a reward or penalty, status texts | `Obligations` (`BoardColumn`, `primaryAction`) |
+| Search, texts that explain an action | `EntrySearch`, `Effects` |
+| Quest, reward and penalty form | `EntryEditor` (the screen and its trays), `EntryDraft` (its state), `EntryForm` (checks and the command to send), `EntryPicker` (who can be chosen, `Choice`), `Description`, `SavedEdits` |
 | Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `Scanner` |
 | Invitations: requests, links, form for a new link | `Invites` (`Requests` is also used on the Hold and member screens), `InviteLink` |
 | Profile pictures of other people | `Faces` (`Face` draws one by person ID), `syncFaces` in `DeviceRepository`, `sealFace` in `ChatCrypto` |
@@ -51,7 +57,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
 | `qh_faces` | Encrypted profile pictures. `qh_board` returns `faces` and `faceWaiting`, so the app knows when to fetch or share. |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
-| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes. |
+| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the start choices and the removal of a penalty when a quest is handed over (kept in `withdrawn` for undoing). The rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes, and the trigger `begin_outcome` starts them or sets their expiry. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
 | `qh_notify` | Notification events and the Keeper’s choices. Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices, which `qh_board` returns as `silenced` in each Hold. |
@@ -70,7 +76,8 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 
 ## Recipes
 
-- **New action on an entry or message** — SQL in a new migration, a branch in `LocalChange`, the button in the view, `commandLabel` and `problemText` for refusals.
+- **New action on an entry or message** — SQL in a new migration, a branch in `LocalChange`, the button in the view (`CardAction` in `EntryView` for an entry), `commandLabel` and `problemText` for refusals.
+- **Change a quest without its form** — Build an `EntryDraft`, check it and pass its command to `vm.revise`, as `QuestMoves` and `EntryView` do. The content is encrypted again, so it is a full edit.
 - **New field in an entry** — Private text goes into the encrypted `payload` (`clear` in the app). Anything the server must act on goes into `config` or a column.
 - **New permission** — `Permissions.kt`, the group in `RoleAccess.kt`, the check in SQL and [UPRAWNIENIA](UPRAWNIENIA.md).
 - **New notification** — A `qh_private.note` call in a trigger and a text in `noticeText`. A new type also goes into `notice_types()` and `NoticeType`.
@@ -83,7 +90,8 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 - JSON is `org.json` with the helpers `value`, `rows`, `strings` and `bytes`. Parse server times with `instant()`.
 - Use the components in `Design.kt`. Sizes, colors and spacing are in the [UI rules](design/PLAN-UI.md).
 - The root screens in `vm.detail` are `board`, `chat` and empty for the Hold. Open the board with `vm.openBoard` or `vm.openEntry`. `vm.entryKind` narrows it to one kind.
-- `EntrySection` in `Obligations` holds the order and titles of the board’s sections.
+- `BoardColumn` in `Obligations` holds the order and titles of the board’s columns, and `Entry.column` places an entry.
+- `config.rewardStart` and `config.penaltyStart` are `now`, `them` (recipient) or `me` (giver). Older entries have neither. Read them with `Entry.starts`, and the duration with `Entry.lasts`.
 - Controls check permissions with `can(key)`. The server decides.
 - Unknown server codes show a generic sentence, so give a new refusal its own text.
 - Traps found so far are in “Worth knowing” in [STATUS](STATUS.md).
