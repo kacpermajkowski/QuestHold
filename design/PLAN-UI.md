@@ -1,13 +1,13 @@
 # QuestHold · interfejs Androida
 
-[Makieta HTML](preview.html) · [Podgląd](ekrany.png) · [Reguły produktu](../SPEC.md) · [Uprawnienia](../UPRAWNIENIA.md)
+[Reguły produktu](../SPEC.md) · [Uprawnienia](../UPRAWNIENIA.md)
 
-Makieta używa przykładowych danych. Testy w przeglądarce obejmują wyłącznie makietę. W aplikacji zachowaj wspólne komponenty Compose, polski i angielski oraz oba motywy.
+Aktualne ekrany zapisuje `.\q screens`. [Makieta](preview.html) i jej [podgląd](ekrany.png) pokazują pierwszy projekt sprzed zmian. Używaj wspólnych komponentów Compose, polskiego i angielskiego oraz obu motywów.
 
 ## Układ i wygląd
 
 - Odstępy w dp — 4 między powiązanymi liniami lub dymkami, 8 między ikoną i opisem, 12 wewnątrz dymka i za awatarem, 16 przy krawędzi i nad grupą, 24 między sekcjami formularza, 32 na starcie lub w pustym widoku.
-- Wiersz odpowiada za odstępy. Bez cieni i osobnych kart. Ikona 20–22 dp w kolumnie 48 dp. Tekst i separator od 52 dp. Typowy wiersz dwuliniowy 64 dp, po 10 dp w pionie. Ustawienia od 56 dp. Treść może zwiększyć wysokość.
+- Wiersz odpowiada za odstępy. Bez osobnych kart. Cień tylko pod panelem nad treścią. Ikona 20–22 dp w kolumnie 48 dp. Tekst i separator od 52 dp. Typowy wiersz dwuliniowy 64 dp, po 10 dp w pionie. Ustawienia od 56 dp. Treść może zwiększyć wysokość.
 - Systemowy krój z polskimi znakami. Rozmiar i interlinia w sp — ekran 25/32, panel 19/25, wiersz 16/22, wiadomość 15/21, opis 13/18, nawigacja 12/16. Interlinię podawaj względem rozmiaru, a tekst w stałym kształcie (inicjały, ikona Holdu) w dp. Wyróżnij tytuł i wybór. Promienie w dp — pola i przyciski 10, dymki 14, góra panelu 22.
 - Morski akcent oznacza wybór lub działanie. Zaległość oznacz też tekstem i zegarem. Kontrast tekstu minimum 4,5∶1. Niezachodzące pola dotyku od 48 × 48 dp.
 
@@ -32,7 +32,9 @@ Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłów
 
 ## Ekrany
 
-**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Pokaż wynik od razu, bez czekania na serwer. Wykonane zadanie zostaje na chwilę z wypełnionym znacznikiem, potem znika. Po odmowie serwera przywróć wpis i podaj powód. Potwierdzaj anulowanie.
+**Wszędzie** — Po otwarciu od razu pokaż ostatnio zapisaną treść i odśwież ją w tle. Pasek ładowania tylko wtedy, gdy nie ma czego pokazać. Wynik działania pokaż od razu. Po odmowie serwera przywróć wpis i podaj powód.
+
+**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Wykonane zadanie zostaje na chwilę z wypełnionym znacznikiem, potem znika. Potwierdzaj anulowanie.
 
 **Dodawanie** — Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
 
@@ -52,6 +54,4 @@ Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pe
 
 - Przy standardowym tekście jedno stuknięcie wystarcza do zmiany zakładki, wykonania zadania, sprawdzenia odczytu lub otwarcia ról z Holdu. Dwa do dodania prostego zadania, deklaracji lub zmiany odbiorców, bez wpisywania tekstu.
 - Sprawdź 320, 360 i 412 dp przy 100%, 130% i 200%, oba języki i motywy, długie nazwy, klawiaturę, brak sieci i uprawnień, ładowanie, puste wyniki, błąd i ponowienie. Na 360 × 800 dp przy 100% zmieść pięć pełnych typowych zadań. Bez przewijania podstawowych akcji w bok. Przy powiększeniu zachowaj treść i akcje.
-- Sprawdź TalkBack, etykiety, fokus po zamknięciu, przytrzymanie i dostępny gest Keepera bez przypadkowego odblokowania. Przed zmianą biblioteki sprawdź panel i menu na jednym formularzu, powrót systemowy i zależności. Usuń Material 3 dopiero po migracji i weryfikacji wszystkich ekranów.
-
-Źródła i uzasadnienie zachowano w historii Git pod `git show v0.8.25:design/PLAN-UI.md`.
+- Sprawdź TalkBack, etykiety, fokus po zamknięciu, przytrzymanie i dostępny gest Keepera bez przypadkowego odblokowania.

@@ -11,7 +11,7 @@ Wymagane są JDK 21, Android SDK Platform 35, Build Tools 36.0.0 oraz `ANDROID_H
 - **Bez chmury** użyj `.\gradlew.bat -PquestHoldLocal=true :app:testDebugUnitTest :app:assembleDebug`. Lokalny serwer Node i PGlite korzysta z portu 17841 i katalogu `.tools/relay-data`. Na telefonie bez serwera działa tylko profil lokalny.
 - **Z chmurą** skonfiguruj [Supabase i Firebase](supabase/README.md), następnie uruchom `.\q build`. Skrypt używa pamięci podręcznej Gradle w trybie offline. Przy pierwszym pobieraniu zależności użyj `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`.
 
-APK dla arm64-v8a, armeabi-v7a i x86_64 trafiają do `app/build/outputs/apk/debug/`. Aktualizacja bez utraty danych wymaga tego samego klucza podpisu. Nowe APK nie są archiwizowane, a każda kompilacja zastępuje poprzednią. Wersje oznaczają tagi Git.
+APK dla arm64-v8a, armeabi-v7a i x86_64 trafiają do `app/build/outputs/apk/debug/`, a każda kompilacja zastępuje poprzednie. Wersje oznaczają tagi Git. Aktualizacja bez utraty danych wymaga tego samego klucza podpisu.
 
 ## Testy lokalne
 
@@ -44,6 +44,4 @@ Po uzyskaniu zgody na emulatory i ADB użyj [QuestHold.cmd](QuestHold.cmd) dla j
 
 ## Ograniczenia
 
-Historia wymaga dostępnego urządzenia z kluczami. Serwer widzi metadane, w tym pseudonimy i role. Odłączenie urządzenia nie usuwa zdalnie kopii offline. Załączniki mają limit 8 MiB i planowany okres przechowywania 30 dni. Dostęp do starszych stron czatu i plików spoza pamięci podręcznej wymaga sieci. Android może opóźniać przypomnienia.
-
-Pierwotny plan i opis wersji 0.8.8–0.8.25 są dostępne przez `git show v0.8.25:PLAN.md` oraz `git show v0.8.25:MVP.md`.
+Historia wymaga dostępnego urządzenia z kluczami. Serwer widzi metadane, w tym pseudonimy i role. Odłączenie urządzenia nie usuwa zdalnie kopii offline. Załączniki mają limit 8 MiB i planowany okres przechowywania 30 dni. Dostęp do starszych stron czatu i plików spoza pamięci podręcznej wymaga sieci. Android może opóźniać przypomnienia. Jeśli telefon nie rozpoznaje języka offline, dyktowanie może wysłać dźwięk do jego usługi mowy.

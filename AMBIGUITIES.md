@@ -1,9 +1,11 @@
-# QuestHold decisions to revisit
+# QuestHold open questions
 
-- **Pending role requests.** If the inviter loses authority after a request has been submitted, only the Keeper can approve the requested role. Should reviewers also be able to admit the applicant with Default alone?
+Each keeps its current behavior until the user decides.
 
-- **Signal scope.** The accepted plan leaves private threads, calls, disappearing messages and view-once media for a later decision. Which belong in the first APK release?
-- **Personal quests.** The current rule suppresses both rewards and penalties for self-assignment, including quests completed by the creator with someone else named as giver. Should a personal quest allow an explicitly chosen deadline penalty?
-- **Keeper visibility.** The default audience opens immediately. Custom audiences currently require three taps for the Keeper even when explicitly included in that role. Should explicit membership open such messages immediately?
-- **History after deletion.** Chat keeps the original event and its encrypted source revision when a quest or penalty is removed. Should deletion instead purge the encrypted revision and leave a generic notice? Currently both the historical and latest audience rules must allow access. Private events have no public placeholder.
-- **Rejected edits to a deleted quest.** The app cannot tell a deleted quest from one the person may no longer see, so it removes the saved edit in both cases. Should the server report deletions so the author can reuse the text?
+- **Pending role requests.** If the inviter loses authority after a request was sent, only the Keeper can approve the requested role. Should reviewers be able to admit the person with Default alone?
+- **Permission defaults.** The [defaults](UPRAWNIENIA.md) and the limits of delegation were proposed and built. No approval is recorded. This includes everyone being able to give penalties. Are they right?
+- **Signal scope.** Private threads, calls, disappearing messages and view-once media are not built. Does the first APK release need any of them?
+- **Personal quests.** Self-assigned quests give no reward or penalty, also when someone else is named as giver. Should they allow a deliberately chosen deadline penalty?
+- **Keeper visibility.** The Keeper needs three taps to open messages for a role, even as a member of it. Should membership open them at once?
+- **History after deletion.** Chat keeps the original event and its encrypted revision after a quest or penalty is deleted. Both the old and the latest audience rules must allow access. Should deletion purge it and leave a generic notice?
+- **Rejected edits to a deleted quest.** The app cannot tell a deleted quest from a hidden one, so it removes the saved edit in both cases. Should the server report deletions so the author can reuse the text?

@@ -1,6 +1,6 @@
 # QuestHold product specification
 
-Current Android requirements supersede the [original brief](docs/original-brief.txt). See [STATUS](STATUS.md) for verification.
+These requirements supersede the [original brief](docs/original-brief.txt). [STATUS](STATUS.md) says what is verified.
 
 ## Identity and Holds
 
@@ -20,20 +20,22 @@ Current Android requirements supersede the [original brief](docs/original-brief.
 - Take is reversible and nonexclusive. The assignee or, when unassigned, anyone with visibility may complete. Accept the first valid completion only. Only the giver can cancel without new consequences. Archive done, late, failed and cancelled separately.
 - Award a reward on time or without a deadline. An overdue quest loses its reward. A configured penalty requires a deadline and assignee and applies once on passing the deadline. Edits cannot remove or reapply an incurred penalty. The quest either remains actionable or automatically fails.
 - Renew on a fixed schedule or after closure. Intervals are 1–167 hours, 1–30 days, 1–53 weeks, 1–11 months or yearly. Preserve the calendar anchor and schedule zone. Settle each instance separately.
-- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Current behavior also suppresses personal penalties pending review. Generated items inherit visibility. Manual grants default to private. Show active, received, given and archived items.
+- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Personal penalties are suppressed too, which is an [open question](AMBIGUITIES.md). Generated items inherit visibility. Manual grants default to private. Show active, received, given and archived items.
 - A recipient can redeem immediately or request redemption. A giver reporting delivery starts a 14-day objection window. Unused rewards expire. A timely claim stays under review until resolved. Recheck expiry on objection.
 - Penalties require a reason. Giver starts immediately. A receiver request waits for approval or 14 days without objection before instant execution or the full timer. The giver can shorten, finish early or cancel, never extend or rewrite the reason. Objection restores the previous state. The Hold controls repeat claims.
 
 ## Chat, media and reminders
 
-- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Remember the audience per Hold. No arbitrary recipient list. Hidden messages show the role requirement. Keeper inspection takes three taps.
+- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Holding Send chooses the audience. Remember it per Hold and keep a limited one visible while writing. No arbitrary recipient list. Hidden messages show the role requirement. Keeper inspection takes three taps.
 - Credit delivery once per person after a device receives the message. Count reads only for visible decrypted content. Indicate Keeper reads. Tap for readers, hold for full read and delivery details.
 - Support replies, reactions, edits, deletion, pins, search, typing, voice, pictures, videos, files, GIFs and stickers. Preserve audience restrictions on previews, history and quotes. Show creation, completion, cancellation, failure, lost rewards, penalties and custom reminders in chat.
+- A voice recording is sent as its own message, not as an attachment. Dictation writes words into the message field during speech.
 - Use Signal-based device communication and role access controls. New members gain readable history. Revoke access and rotate keys on removal. Eligible recipients may request missing attachments from sender devices. Show waiting or unavailable states.
 - Allow multiple immediate recurring, before-deadline and persistent notifications for the visible audience or assignee only. Silent, system or custom sound. Looping requires explicit permission, off by default. Mute for 15 minutes. Keep reminders for actionable overdue quests. Clear closed or inaccessible items.
 
 ## Sync and storage
 
+- Open chat, quests, rewards and penalties with the last saved content and refresh in the background. Show the result of an action at once.
 - Queue offline writes. Recheck access on the server and accept the first valid transaction once. Surface conflicts. Block revoked sessions even with unexpired tokens.
 - Encrypt content, files and sounds on devices. The server uses metadata for access, scheduling and settlement. Purge inaccessible local data on sync. Offline copies cannot be recalled remotely.
 - Send only sync signals through FCM. Catch up on missed events when the app opens.
