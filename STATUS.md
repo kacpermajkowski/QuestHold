@@ -4,6 +4,8 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 
 **Current work** — None claimed.
 
+**Phone install** — v0.8.33 was installed fresh and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
+
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 
 - Cause: one device lost its encryption session and opened a new one. The other read the new message first and an older one after it, which made the old session current again, so its replies used a session that no longer existed. Packet headers from the cloud and a test confirm this. How the emulator lost its session is not confirmed. Starting from an older snapshot is likely.
