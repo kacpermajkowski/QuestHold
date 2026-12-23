@@ -12,19 +12,6 @@ function Test-QuestHoldInstalled([string]$AdbPath,[string]$Device,[string]$Hash)
     $sum = & $AdbPath -s $Device shell sha256sum ($path.Trim() -replace '^package:','')
     return [bool]("$sum" -match "^$Hash\s")
 }
-# Installs over the current app, so its data stays. Emulators are ignored.
-function Install-QuestHoldPhone([string]$AdbPath,$Build) {
-    $list = @(& $AdbPath devices)
-    if ($list -match '\sunauthorized\s*$') { throw 'Unlock the phone and allow USB debugging.' }
-    $phones = @($list | Where-Object { $_ -match '^(?!emulator-)\S+\s+device\s*$' } | ForEach-Object { ($_ -split '\s+')[0] })
-    # Over Wi-Fi one phone can be listed under several addresses.
-    $phones = @($phones | Group-Object { "$(& $AdbPath -s $_ shell getprop ro.serialno)".Trim() } | ForEach-Object { $_.Group[0] })
-    if ($phones.Count -ne 1) { throw "Connect exactly one phone with USB debugging. Found $($phones.Count)." }
-    & $AdbPath -s $phones[0] install -r $Build.Apk
-    if ($LASTEXITCODE) { throw 'Install failed. Do not uninstall the app, because that deletes its keys.' }
-    Write-Host "Installed $($Build.Version)"
-    Start-QuestHoldActivity $AdbPath $phones[0]
-}
 function Start-QuestHoldActivity([string]$AdbPath,[string]$Device) {
     foreach ($attempt in 1,2) {
         $options = @('-W')

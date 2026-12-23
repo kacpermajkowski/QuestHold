@@ -92,8 +92,8 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 
 | Question | File |
 |---|---|
-| How do I work, test, commit and deploy? | [WORKFLOW](WORKFLOW.md) |
-| What is happening now, what is deployed? | [STATUS](STATUS.md) |
+| How do I branch, work, test, commit and release? | [WORKFLOW](WORKFLOW.md) |
+| What is happening now, what is released? | [STATUS](STATUS.md) |
 | What should the app do? | [SPEC](SPEC.md), [permissions](UPRAWNIENIA.md) |
 | What is left, what is undecided? | [BACKLOG](BACKLOG.md), [open questions](AMBIGUITIES.md) |
 | How do I build, test or release, and set up the computer or the cloud? | [DEVELOPMENT](docs/DEVELOPMENT.md), [supabase/README](supabase/README.md) |

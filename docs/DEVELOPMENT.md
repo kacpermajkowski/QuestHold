@@ -11,7 +11,7 @@ APKs for arm64-v8a, armeabi-v7a and x86_64 are written to `app/build/outputs/apk
 
 ## Releases
 
-Pushing `main` with a new `versionName` starts [the release workflow](../.github/workflows/release.yml). It runs the quick tests, builds and signs the APKs, creates the tag `v<version>` if it is missing, and publishes the release that Obtainium installs. A push without a new version releases nothing.
+`.\q release` moves `main` to `dev` and pushes it. A new `versionName` on `main` starts [the release workflow](../.github/workflows/release.yml). It runs the quick tests, builds and signs the APKs, creates the tag `v<version>` if it is missing, and publishes the release that Obtainium installs. A push without a new version releases nothing.
 
 The repository needs two Actions secrets:
 

@@ -4,12 +4,14 @@
 
 1. [BRIEF](BRIEF.md) — what the app is, which file does what, how a change travels. Read it instead of exploring the code.
 2. [STATUS](STATUS.md) — active work, what is deployed, known traps.
-3. [WORKFLOW](WORKFLOW.md) — how to write, commit, migrate and deploy.
+3. [WORKFLOW](WORKFLOW.md) — how to branch, write, commit, migrate and release.
 
 Then run `.\q check`, inspect the relevant diff and open only the files BRIEF names for your task. Work in English. New user instructions take priority.
 
 - **Speed and UX come before stability.** Follow [WORKFLOW](WORKFLOW.md): write the change, migrate the cloud if needed, commit it as a new version, and continue with the next task.
-- **Build only when the user asks to deploy to the phone or emulator.** Until then, no Gradle, picture, emulator, ADB or upload. One request covers one deployment. Do not offer it after each change. Say that the change is not built.
+- **One feature branch for each request**, with all its tweaks and fixes: `.\q start <name>`. When it is done, merge it into `dev` with `.\q finish`, without asking. Push every commit on every branch.
+- **Merge into `main` only when the user says so**, with `.\q release`. GitHub Actions then publishes the version and Obtainium installs it. One request covers one release. Do not offer it after each change.
+- **Build only before a release or when the user asks.** Until then, no Gradle, picture or emulator. Say that the change is not built. Do not use ADB on the user’s phone.
 - **App data is disposable for now.** There are no actual users, so changes and migrations may delete or rewrite it without asking.
 - **Commit actively.** Every finished change gets its own commit and version with `.\q ship`, which does not build.
 - **Do not archive APKs.** Never add to `checkpoints/`. Mark versions with Git tags and use the APKs in `app/build/outputs/apk/debug/`.

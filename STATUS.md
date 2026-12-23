@@ -1,6 +1,6 @@
 # QuestHold · v0.8.62
 
-Branch `main` contains all released work. New work goes on feature branches. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
+Released versions are on `main`, finished features on `dev`, and each request has its own `feature/` branch. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
@@ -140,7 +140,8 @@ Branch `main` contains all released work. New work goes on feature branches. Old
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.62 passes the build, 113 quick JVM tests and all 24 of `RepositoryJourneyTest`. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
 - **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.62 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of a cloud Hold with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
+- **Release** — v0.8.62 is the first [GitHub release](https://github.com/kacpermajkowski/QuestHold/releases). GitHub signs with the same key as this computer.
+- **Devices** — v0.8.62 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The phone gets new versions through Obtainium, not ADB. The emulator is signed in as “Tester A”, a member of a cloud Hold with other people. Only look there unless the user says otherwise.
 
 ## Worth knowing
 

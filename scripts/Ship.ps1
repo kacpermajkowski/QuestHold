@@ -1,10 +1,18 @@
-# Commits the staged files. If the app changed since the last version, also raises the version and tags it. Never builds.
+# Commits the staged files on a feature branch and pushes them. If the app changed since the last version, also raises
+# the version and tags it. Never builds.
 param([Parameter(Mandatory)][string]$Message)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $gradle="$PWD\app\build.gradle.kts"
 $status="$PWD\STATUS.md"
 $utf8=New-Object Text.UTF8Encoding $false
+$branch=git branch --show-current
+if($branch -notlike 'feature/*'){ throw "This is $branch. Run .\q start <name> first." }
+# The commit stays when there is no connection. The next push sends it.
+function Send-Branch([string[]]$Tag) {
+    git push -q -u origin $branch @Tag
+    if($LASTEXITCODE){ Write-Warning 'Committed, but not pushed' }
+}
 function Save-Commit {
     $file="$PWD\.tools\commit.txt"
     [IO.File]::WriteAllText($file,$Message.Replace("`r",''),$utf8)
@@ -18,7 +26,7 @@ try {
     if(!$staged -and !$app){ throw "Nothing changed since $last" }
     git diff --cached --check
     if($LASTEXITCODE){ throw 'Whitespace errors' }
-    if(!$app){ Save-Commit;git log -1 --oneline;return }
+    if(!$app){ Save-Commit;Send-Branch;git log -1 --oneline;return }
     git diff --quiet -- app/build.gradle.kts STATUS.md
     if($LASTEXITCODE){ throw 'app/build.gradle.kts or STATUS.md has unstaged changes. Stage or remove them first.' }
 
@@ -46,6 +54,7 @@ try {
     }
     git tag "v$version"
     if($LASTEXITCODE){ throw 'Tag failed' }
+    Send-Branch "refs/tags/v$version"
     if(Test-Path .tools\look\before){ Remove-Item .tools\look\before\*.png }
     git log -1 --oneline --decorate
 } finally { Pop-Location }

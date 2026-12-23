@@ -1,7 +1,7 @@
 # Short, low-output commands for work from the repository root.
 param(
     [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql',
-        'compile','one','look','before','claim','ship','waiting','approve','install','stop')]
+        'compile','one','look','before','claim','ship','waiting','approve','start','finish','release','stop')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -59,7 +59,9 @@ try {
             '.\q compile | one <Class or Class.test> | stop'
             '.\q before|look "chat; quest > Add" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
-            '.\q build, .\q install   Only when the user asks to deploy, every time'
+            '.\q start <name> | finish   Feature branch from dev, and back into dev'
+            '.\q release   Only when the user says to merge to main. GitHub then publishes the version'
+            '.\q build   Before a release, or when the user asks'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
@@ -93,10 +95,7 @@ try {
             $note
         }
         ship { & .\scripts\Ship.ps1 $Value }
-        install {
-            . .\scripts\Launch.ps1
-            Install-QuestHoldPhone .\.tools\sdk\platform-tools\adb.exe (Get-QuestHoldBuild -Abi arm64-v8a)
-        }
+        { $_ -in 'start','finish','release' } { & .\scripts\Branch.ps1 $Task $Value }
         stop {
             # Only test workers and temporary relays of this folder.
             $found=@(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='node.exe'" | Where-Object {
