@@ -543,7 +543,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         if(finishing)CompleteButton(t("Wykonano","Done")+" · "+e.title,false,true){}
                         else if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){complete(e)}
                         else Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
-                            if(quest && e.closed)Glyph(if(e.state=="done")"check" else "close",20,if(e.state=="done")colors.primary else colors.onSurfaceVariant,true)
+                            if(quest && e.closed)when(e.state) {
+                                "done" -> Glyph("check",20,colors.primary,true)
+                                "late" -> Glyph("clockDone",24,colors.primary,true)
+                                else -> Glyph("clockClosed",24,colors.onSurfaceVariant,true)
+                            }
                             else Initials(people[if(self || e.recipient.isBlank())e.giver else e.recipient] ?: "?",34)
                         }
                         Column(Modifier.weight(1f)) {

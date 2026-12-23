@@ -20,7 +20,7 @@ Makieta używa przykładowych danych. Testy w przeglądarce obejmują wyłączni
 | Własny dymek | `#E3F2EB` | `#204339` |
 | Błąd | `#A23629` | `#FFAB9D` |
 
-Przyciski mają trzy wagi. Wypełnienie dla głównej akcji, ton dla przydatnych, sam tekst dla rzadkich i niszczących. Wypełniony znacznik oznacza zakończone zadanie, więc przycisk wykonania ma obrys. Czas wpisuje się w minutach, godzinach lub dniach.
+Przyciski mają trzy wagi. Wypełnienie dla głównej akcji, ton dla przydatnych, sam tekst dla rzadkich i niszczących. Wypełniony znacznik oznacza zakończone zadanie, więc przycisk wykonania ma obrys. W archiwum haczyk oznacza wykonanie w terminie, zegar z haczykiem w prawym dolnym rogu wykonanie po terminie, a zegar z krzyżykiem anulowanie lub porażkę. Czas wpisuje się w minutach, godzinach lub dniach.
 
 ## Nawigacja
 

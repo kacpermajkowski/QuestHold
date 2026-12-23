@@ -1,8 +1,10 @@
-# QuestHold · v0.8.30
+# QuestHold · v0.8.31
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230003_dispatch.sql`
 
 **Current work** — None claimed.
+
+**Archive icons in v0.8.31** — A tick means done on time, a clock with a small tick done late, and a clock with a small ✕ cancelled or failed.
 
 **Immediate results in v0.8.30** — Quest, reward, penalty, form and chat actions show their result when tapped. Before, they waited for the server and for background sync.
 
