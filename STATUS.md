@@ -1,6 +1,6 @@
 # QuestHold · v0.8.27
 
-Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230002_offline_admin.sql`
+Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230003_dispatch.sql`
 
 **Current work** — None claimed.
 
@@ -17,12 +17,12 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 - Chat returns to its last position in each Hold, also after leaving the app.
 - Dates and durations follow the selected language. TalkBack can reveal restricted messages for the Keeper by role name.
 
-**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. Without the last two migrations, 112 of the 115 JVM tests pass. The other three test what the migrations add. The app then loads full lists, keeps cached files and sends administration directly. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
+**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. Without the last two migrations, 112 of the 115 JVM tests pass. The other three test what the migrations add. The app then loads full lists, keeps cached files and sends administration directly. Nothing in this version has run on a device. Real push, cloud load, TalkBack and layouts are unverified.
 
-**Simultaneous actions** — Reviewed in code only. Joins, approvals, administration, quest actions and settlement lock the Hold before reading its state, so the last seat, a limited invite and the first completion are decided one at a time. `qh_dispatch` can deadlock with an action because it locks several Holds in one transaction. PostgREST reports a deadlock as HTTP 500, which keeps a queued action for retry, and its job ID prevents applying it twice.
+**Simultaneous actions** — [Parallel sessions](tests/concurrency.mjs) in real Postgres 17 confirm one winner for the last seat, limited invites, first completion, edits and administration. Retries run once and deadlines settle once. In one forced order the push job made Postgres cancel a person’s action. `202612230003_dispatch.sql` fixes this by skipping Holds in use.
 
-**Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device, the cloud or separate database sessions.
+**Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device or the cloud.
 
-**Cloud** — All migrations are deployed, the last two on 2026-12-23. Checked afterwards: functions, access rights, unchanged row counts, refusal without a session, and the scheduled push job. Not checked: signed-in requests from the app.
+**Cloud** — Every migration except `202612230003_dispatch.sql` is deployed, the last two on 2026-12-23. Checked afterwards: functions, access rights, unchanged row counts, refusal without a session, and the scheduled push job. Not checked: signed-in requests from the app.
 
-**Next** — Device checks are postponed at the user’s request (2026-12-23) and stay unverified in the [backlog](BACKLOG.md). With approval to use Docker and download a Postgres image, test simultaneous actions in separate database sessions.
+**Next** — Device checks are postponed at the user’s request (2026-12-23) and stay unverified in the [backlog](BACKLOG.md). With approval, deploy `202612230003_dispatch.sql`.

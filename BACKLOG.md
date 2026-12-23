@@ -17,12 +17,12 @@ Postponed by the user on 2026-12-23.
 
 **Holds and devices**
 
-- Check simultaneous claims on the last seat and limited invites in separate database sessions. Test role delegation, reordering, exclusions, bans, role deletion, departures, rejoining and stale offline actions.
+- Test role delegation, reordering, exclusions, bans, role deletion, departures, rejoining and stale offline actions.
 - Exercise linking, history transfer, interrupted scans, restart, device removal during sync and upgrades. Check revocation stops delivery and removes inaccessible local data.
 
 **Quests and obligations**
 
-- Verify delegated creation, private visibility, lost roles, departed participants, archive navigation and concurrent completion. Cover nonexclusive Take, giver cancellation, exact deadlines, late rewards, one penalty and self-grant prevention.
+- Verify delegated creation, private visibility, lost roles, departed participants, and archive navigation. Cover nonexclusive Take, giver cancellation, exact deadlines, late rewards, one penalty and self-grant prevention.
 - Test renewal across zone changes, concurrent edits, offline periods and real notification delivery. Check redemption, expiry, disputes crossing expiry, 14-day decisions, retry settings and state restoration.
 - Check immediate and delayed penalty starts, cancellation races, immutable reasons, shortening and links between visible quests and outcomes.
 
@@ -41,7 +41,6 @@ Postponed by the user on 2026-12-23.
 
 - Preserve send order and deduplicate retries after reconnect. Test restart, stale access, conflicts and prolonged disconnection. Implement encrypted Room storage, incremental sync, active-view Realtime and durable WorkManager retries.
 - Review key rotation after membership, ban and device changes, obsolete keys, legacy formats and custom encryption. Review backend permissions, unattended schedules, FCM refresh, stale tokens and outages.
-- Stop `qh_dispatch` from waiting on Holds while it holds push queue rows. A deadlock delays an action but does not lose it.
 - Measure contention, indexes, free-tier usage, traffic, battery, database growth and load.
 - Before release, run JVM integration and current SQL suites. Review security, backups, logs, debug paths, licenses, dependencies and APK size. Verify release signing, upgrades and migrations.
 - Resolve [open decisions](AMBIGUITIES.md) together after independent work. Phone verification precedes the later Google Play release.
