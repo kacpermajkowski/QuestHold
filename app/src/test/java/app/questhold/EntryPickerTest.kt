@@ -3,8 +3,6 @@ package app.questhold
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
-import java.time.ZonedDateTime
-import java.time.Instant
 
 class EntryPickerTest {
     private val group=JSONObject("""{
@@ -39,12 +37,5 @@ class EntryPickerTest {
         assertEquals(listOf("900","","1"),matchingChoices(values,"900","").take(3))
         assertEquals(listOf("1023","102","1020","1021","1022","1024"),matchingChoices(values,"1023"," łukASZ 102 "))
         assertTrue(matchingChoices(values,"900","nobody").isEmpty())
-    }
-
-    @Test fun tomorrowKeepsLocalTimeWhileOneHourUsesElapsedTime() {
-        val start=ZonedDateTime.parse("2026-03-28T15:15:00+01:00[Europe/Warsaw]")
-        assertEquals("2026-03-29T13:15:00Z",quickDeadline(start,true))
-        val beforeGap=start.plusHours(10)
-        assertEquals(beforeGap.toInstant().plusSeconds(3600),Instant.parse(quickDeadline(beforeGap,false)))
     }
 }

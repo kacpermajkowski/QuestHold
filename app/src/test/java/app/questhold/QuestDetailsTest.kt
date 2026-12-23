@@ -8,23 +8,25 @@ import java.time.ZoneId
 class QuestDetailsTest {
     private fun quest(state:String,overdue:Boolean=false,visible:Boolean=true):Entry {
         val row=JSONObject().put("id","q").put("kind","quest").put("state",state)
-            .put("deadline","2026-03-01T10:00Z").put("overdue",overdue).put("config",JSONObject())
+            .put("deadline","2099-03-01T10:00Z").put("overdue",overdue).put("config",JSONObject())
         val clear=JSONObject().put("reward","Coffee").put("penalty","Dishes")
         return Entry(row,clear.takeIf { visible },null)
     }
 
+    private fun Entry.promise(kind:String)=stake(kind,EntryLinks(listOf(this)))?.let { it.text to it.lost }
+
     @Test fun noPromisesAfterCancellationOrMissedDeadlines() {
         val active=quest("active")
-        assertEquals("For on-time completion",active.unissuedLabel("reward",false))
-        assertEquals("If overdue",active.unissuedLabel("penalty",false))
+        assertEquals("Coffee" to false,active.promise("reward"))
+        assertEquals("Dishes" to false,active.promise("penalty"))
         for(state in listOf("active","failed","late")) {
             val late=quest(state,true)
-            assertEquals("Reward lost",late.unissuedLabel("reward",false))
-            assertEquals("",late.unissuedLabel("penalty",true))
+            assertEquals("Coffee" to true,late.promise("reward"))
+            assertNull(late.promise("penalty"))
         }
         for(state in listOf("done","failed","cancelled"))
-            for(kind in listOf("reward","penalty")) assertEquals("",quest(state).unissuedLabel(kind,false))
-        assertEquals("",quest("active",visible=false).unissuedLabel("reward",true))
+            for(kind in listOf("reward","penalty")) assertNull(quest(state).promise(kind))
+        assertNull(quest("active",visible=false).promise("reward"))
     }
 
     @Test fun recurrenceRespectsPolishFormsAndCalendarZone() {

@@ -60,7 +60,7 @@ class EntryDraftTest {
         assertEquals(draft.command(false,"UTC").clear.toString(),resumed.command(false,"UTC").clear.toString())
         assertFalse(resumed.stale(source))
         assertTrue(resumed.stale(quest("newer")))
-        assertFalse(resumed.readable(quest(giver="bob"),"alice",false))
+        assertFalse(resumed.readable(quest(giver="bob"),"alice"))
     }
 
     @Test fun verifyAccessAndOriginalVersionBeforeShowingAnEdit() {
@@ -70,10 +70,9 @@ class EntryDraftTest {
         assertFalse(edit.stale(quest()))
         assertTrue(edit.stale(quest("changed")))
         assertTrue(edit.stale(null))
-        assertFalse(edit.readable(null,"alice",true))
-        assertFalse(edit.readable(quest(visible=false),"alice",true))
-        assertFalse(edit.readable(quest(giver="bob"),"alice",false))
-        assertTrue(edit.readable(quest(giver="bob"),"alice",true))
+        assertFalse(edit.readable(null,"alice"))
+        assertFalse(edit.readable(quest(visible=false),"alice"))
+        assertFalse(edit.readable(quest(giver="bob"),"alice"))
         edit.messages.remove("alarm")
         assertEquals("Shoes",source.clear!!.getJSONObject("reminderText").getString("alarm"))
     }
@@ -82,7 +81,7 @@ class EntryDraftTest {
         val edit=EntryDraft(key,quest(),true)
         assertEquals(DraftExit.LEAVE,edit.exitAction())
         edit.mins="30"
-        assertFalse(edit.readable(null,"alice",true))
+        assertFalse(edit.readable(null,"alice"))
         assertEquals(DraftExit.CONFIRM,edit.exitAction())
         edit.submitting=true
         assertEquals(DraftExit.WAIT,edit.exitAction())
@@ -157,7 +156,7 @@ class EntryDraftTest {
         assertEquals("newer",review.original)
         assertFalse(review.stale(latest))
         assertTrue(review.stale(quest("newest")))
-        assertFalse(review.readable(quest(giver="bob"),"alice",false))
+        assertFalse(review.readable(quest(giver="bob"),"alice"))
         val current=EntryDraft(key,latest,false)
         assertEquals(listOf(EntryField.TITLE,EntryField.DESCRIPTION,EntryField.QUESTEE),review.differences(current))
         review.title="Walk"
@@ -176,7 +175,7 @@ class EntryDraftTest {
         assertNull(draft.original)
         assertEquals("Tea" to "private",draft.title to draft.visibility)
         assertEquals("bob",draft.target)
-        assertTrue(draft.readable(null,"alice",false))
+        assertTrue(draft.readable(null,"alice"))
         assertFalse(draft.stale(null))
         assertFalse(saved.conflict)
     }
