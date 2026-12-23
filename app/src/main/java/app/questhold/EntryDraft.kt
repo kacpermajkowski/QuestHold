@@ -83,24 +83,36 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var fail by mutableStateOf(cfg.optBoolean("autoFail"))
     var prize by mutableStateOf(old.value("reward"))
     var penalty by mutableStateOf(old.value("penalty"))
-    var duration by mutableStateOf(cfg.value("minutes"))
-    var validity by mutableStateOf(cfg.value("validDays"))
+    private val gives=key.kind.let { mapOf("reward" to (it=="reward" || cfg.optBoolean("reward")),"penalty" to (it=="penalty" || cfg.optBoolean("penalty"))) }
+        .mapValues { it.value && (current!=null || args!=null) }
+    // Minutes and days, or ENDLESS. The choice of who starts them is empty in entries from older versions.
+    var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.value("minutes") else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
+    var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.value("validDays") else if(gives.getValue("reward"))ENDLESS else "7")
+    var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { if(gives.getValue("penalty"))"" else "now" })
+    var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { if(gives.getValue("reward"))"" else "them" })
     var unit by mutableStateOf(cfg.value("unit"))
     var every by mutableStateOf(cfg.value("every").ifEmpty{"1"})
     var schedule by mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"})
-    var more by mutableStateOf(current!=null || saved!=null)
+    // The open tray of the form. A new form shows what is missing only after the first attempt to save.
+    var tray by mutableStateOf("")
+    var tried by mutableStateOf(false)
 
-    private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,
+    private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardStart,penaltyStart,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
-    private val initial=snapshot()
+    private var initial=snapshot()
+    // Filled in by a tap on a person or column, so leaving needs no question.
+    fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
     private val texts get()=mapOf("title" to ::title,"desc" to ::desc,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
         "role" to ::role,"deadline" to ::deadline,"prize" to ::prize,"penalty" to ::penalty,"duration" to ::duration,
-        "validity" to ::validity,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
+        "validity" to ::validity,"rewardStart" to ::rewardStart,"penaltyStart" to ::penaltyStart,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
-    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"more" to ::more,"alarmPanel" to ::alarmPanel)
+    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"alarmPanel" to ::alarmPanel)
     init {
         if(stored!=null) {
-            texts.forEach { (name,field) -> field.set(stored.value(name)) }
+            // A draft stored by an older version lacks some fields.
+            texts.forEach { (name,field) -> if(stored.has(name)) field.set(stored.value(name)) }
+            if(validity.isEmpty() && !stored.has("rewardStart")) validity=ENDLESS
+            if(duration.isEmpty() && !stored.has("penaltyStart")) duration=ENDLESS
             flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
             alarms=stored.rows("alarms")
             messages=stored.getJSONObject("messages")
@@ -127,8 +139,9 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         dirty() || parked.values.any { it.dirty() } -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
-    fun readable(entry:Entry?,me:String,keeper:Boolean):Boolean =
-        me==key.person && (entryId.isBlank() || entry!=null && entry.id==entryId && entry.clear!=null && (keeper || entry.giver==me))
+    // Only the giver edits a quest, not even the Keeper.
+    fun readable(entry:Entry?,me:String):Boolean =
+        me==key.person && (entryId.isBlank() || entry!=null && entry.id==entryId && entry.clear!=null && entry.giver==me)
     fun stale(entry:Entry?):Boolean = entryId.isNotBlank() && (entry==null || entry.id!=entryId ||
         entry.closed || entry.row.optJSONObject("data")?.value("signature")!=original)
 }
@@ -152,8 +165,8 @@ internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
             EntryField.QUESTEE -> target!=latest.target
             EntryField.VISIBILITY -> visibility!=latest.visibility || visibility=="role" && role!=latest.role
             EntryField.DEADLINE -> time(deadline)!=time(latest.deadline) || deadline.isNotBlank() && fail!=latest.fail
-            EntryField.REWARD -> prize!=latest.prize || prize.isNotBlank() && validity!=latest.validity
-            EntryField.PENALTY -> penalty!=latest.penalty || penalty.isNotBlank() && duration!=latest.duration
+            EntryField.REWARD -> prize!=latest.prize || prize.isNotBlank() && (validity!=latest.validity || rewardStart!=latest.rewardStart)
+            EntryField.PENALTY -> penalty!=latest.penalty || penalty.isNotBlank() && (duration!=latest.duration || penaltyStart!=latest.penaltyStart)
             EntryField.REPEAT -> repeats()!=latest.repeats()
             EntryField.REMINDERS -> reminders()!=latest.reminders()
         }

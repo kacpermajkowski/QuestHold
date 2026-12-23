@@ -42,7 +42,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -387,24 +386,13 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
     }
 }
 
-private const val ENDLESS="∞"
 
-// A slider for a quick choice and a box for an exact number, both from 1 to "most".
-// The last place on the slider, after the largest number, means no limit. "endless" is its spoken name.
+// A slider for a quick choice and a box for an exact number.
 @Composable
 private fun Amount(label:String,value:String,most:Int,endless:String,change:(String)->Unit) {
-    fun text(place:Float)=place.roundToInt().let { if(it>most)ENDLESS else it.toString() }
-    var place by remember { mutableFloatStateOf(1f) }
-    // The thumb follows the finger, and the box when a number is typed.
-    val shown=when(value) {
-        text(place) -> place
-        ENDLESS -> most+1f
-        else -> (value.toIntOrNull() ?: 1).coerceIn(1,most).toFloat()
-    }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Slider(shown,{place=it;change(text(it))},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless else value },
-            valueRange=1f..most+1f)
-        OutlinedTextField(value,{ typed -> change(typed.filter(Char::isDigit).take(4).let { if((it.toIntOrNull() ?: 0)>most)most.toString() else it }) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
+        AmountSlider(label,value,most,endless,Modifier.weight(1f),change)
+        OutlinedTextField(value,{ typed -> change(amountText(typed,most)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
     }
 }

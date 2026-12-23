@@ -4,46 +4,51 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// The order of the one list with quests, rewards and penalties. What waits for this person comes first.
-internal enum class EntrySection(private val pl:String,private val en:String) {
-    DECIDE("Twoja decyzja","Your decision"),
-    REQUESTED("Prośby o realizację","Redemption requests"),
-    OVERDUE("Po terminie","Overdue"),
+// The columns of the board, from left to right.
+internal enum class BoardColumn(private val pl:String,private val en:String) {
+    OVERDUE("Zaległe","Overdue"),
     TODAY("Dzisiaj","Today"),
     TOMORROW("Jutro","Tomorrow"),
     LATER("Później","Later"),
     UNDATED("Bez terminu","No deadline"),
-    RUNNING("Kary w toku","Penalties in progress"),
-    PENALTIES("Oczekujące kary","Pending penalties"),
-    REWARDS("Nagrody do odebrania","Rewards to redeem"),
-    WAITING("Oczekują na decyzję","Awaiting a decision"),
-    GIVEN("Przyznane przeze mnie","Given by me"),
-    OTHER("Nagrody i kary innych","Other people’s rewards and penalties");
+    DONE("Gotowe","Done");
     fun label(polish:Boolean)=if(polish)pl else en
+    // The day a quest gets when it is added here. Null means no deadline.
+    fun day(today:LocalDate):LocalDate? = when(this) {
+        TOMORROW -> today.plusDays(1)
+        LATER -> today.plusDays(2)
+        UNDATED -> null
+        else -> today
+    }
 }
 
-internal fun Entry.section(me:String,today:LocalDate,zone:ZoneId):EntrySection {
-    if(kind=="quest") {
-        val due=row.value("deadline")
-        if(due.isBlank())return EntrySection.UNDATED
-        if(row.optBoolean("overdue"))return EntrySection.OVERDUE
-        val date=instant(due).atZone(zone).toLocalDate()
-        return when {
-            // Completed on time just before midnight, so not overdue.
-            date<today -> if(state=="done")EntrySection.TODAY else EntrySection.OVERDUE
-            date==today -> EntrySection.TODAY
-            date==today.plusDays(1) -> EntrySection.TOMORROW
-            else -> EntrySection.LATER
-        }
-    }
-    val reward=kind=="reward"
+// The giver can move a missed quest to a later day. It still counts as overdue for its reward and penalty.
+internal val Entry.postponed get()=row.optBoolean("overdue") && row.value("overdue_at").let { missed ->
+    val due=row.value("deadline")
+    missed.isNotBlank() && (due.isBlank() || instant(due)>instant(missed))
+}
+
+// The person has to decide something about this reward or penalty.
+internal fun Entry.awaits(me:String)=when(state) {
+    "review" -> (if(kind=="reward") recipient else giver)==me
+    "active" -> kind!="quest" && giver==me && row.optBoolean("requested")
+    else -> false
+}
+
+// Rewards and penalties go by the day they expire or end. What waits for this person is always in Today.
+internal fun Entry.column(me:String,today:LocalDate,zone:ZoneId):BoardColumn {
+    val quest=kind=="quest"
+    if(awaits(me))return BoardColumn.TODAY
+    val time=if(quest) row.value("deadline").takeIf { it.isNotBlank() }?.let(::instant) else obligationTime().takeIf { it!=Instant.MAX }
+    if(time==null)return BoardColumn.UNDATED
+    if(quest && row.optBoolean("overdue") && !postponed)return BoardColumn.OVERDUE
+    val date=time.atZone(zone).toLocalDate()
     return when {
-        state=="review" -> if((if(reward) recipient else giver)==me) EntrySection.DECIDE else EntrySection.WAITING
-        state=="running" -> EntrySection.RUNNING
-        reward && giver==me && row.optBoolean("requested") -> EntrySection.REQUESTED
-        recipient==me -> if(reward) EntrySection.REWARDS else EntrySection.PENALTIES
-        giver==me -> EntrySection.GIVEN
-        else -> EntrySection.OTHER
+        // Completed on time just before midnight, so not overdue.
+        date<today -> if(quest && state!="done")BoardColumn.OVERDUE else BoardColumn.TODAY
+        date==today -> BoardColumn.TODAY
+        date==today.plusDays(1) -> BoardColumn.TOMORROW
+        else -> BoardColumn.LATER
     }
 }
 
@@ -52,12 +57,25 @@ internal fun Entry.obligationTime():Instant {
     return if(time.isBlank()) Instant.MAX else instant(time)
 }
 
-internal enum class ObligationAction { REDEEM, CLAIM_REWARD, CLAIM_PENALTY, START, EXECUTE, APPROVE }
+// Who starts a reward or penalty: "now", "them" for the recipient, "me" for the giver. Empty in older entries.
+internal fun Entry.starts(of:String=kind)=cfg.value(of+"Start")
+// How long it runs or stays valid, in minutes. Zero means no end, or a one-time penalty in older entries.
+internal fun Entry.lasts(of:String=kind)=if(of=="reward") cfg.optInt("validDays")*DAY.toInt() else cfg.optInt("minutes")
+
+internal enum class ObligationAction { REDEEM, CLAIM_REWARD, CLAIM_PENALTY, START, EXECUTE, APPROVE, FINISH;
+    val command get()=if(this==FINISH)"finish" else "start"
+}
 
 internal fun Entry.primaryAction(me:String,keeper:Boolean,retry:Boolean):ObligationAction? {
-    if(clear==null || kind=="quest" || closed || state=="running") return null
+    if(clear==null || kind=="quest" || closed) return null
     val reward=kind=="reward"
-    val immediate=if(reward) recipient==me else giver==me || keeper && recipient!=me
+    val leads=giver==me || keeper && recipient!=me
+    if(state=="running") return if(!reward && (giver==me || keeper)) ObligationAction.FINISH else null
+    if(state=="active") when(starts()) {
+        "me","now" -> return if(leads) ObligationAction.START else null
+        "them" -> if(!reward) return if(recipient==me) ObligationAction.START else null
+    }
+    val immediate=if(reward) recipient==me else leads
     if(state=="review") return if(immediate) ObligationAction.APPROVE else null
     if(immediate) return when {
         reward -> ObligationAction.REDEEM
@@ -72,22 +90,30 @@ internal fun Entry.primaryAction(me:String,keeper:Boolean,retry:Boolean):Obligat
     }
 }
 
+// The recipient may ask for a reward, and for a penalty only when the giver chooses its start.
+internal fun Entry.canRequest(me:String)=state=="active" && recipient==me && clear!=null && !row.optBoolean("requested") &&
+    (kind=="reward" || kind=="penalty" && starts()=="me")
+
 internal fun ObligationAction.label(pl:Boolean):String = when(this) {
     ObligationAction.REDEEM -> if(pl)"Odbierz" else "Redeem"
     ObligationAction.CLAIM_REWARD -> if(pl)"Zgłoś realizację" else "Report delivery"
     ObligationAction.CLAIM_PENALTY -> if(pl)"Zgłoś rozpoczęcie" else "Request start"
-    ObligationAction.START -> if(pl)"Rozpocznij teraz" else "Start now"
+    ObligationAction.START -> if(pl)"Rozpocznij" else "Start now"
     ObligationAction.EXECUTE -> if(pl)"Oznacz jako wykonaną" else "Mark executed"
     ObligationAction.APPROVE -> if(pl)"Zatwierdź" else "Approve"
+    ObligationAction.FINISH -> if(pl)"Zakończ" else "Finish"
 }
 
-internal fun obligationCountdown(review:Boolean,left:Long,pl:Boolean,exact:Boolean):String {
+internal fun obligationCountdown(kind:String,left:Long,pl:Boolean,exact:Boolean):String {
     if(left<=0) return if(pl)"Oczekiwanie na aktualizację" else "Awaiting update"
     val days=left/86400
     val hours=left/3600%24
     val minutes=left/60%60
-    val prefix=if(review) (if(pl)"Czas na sprzeciw" else "Time to object")
-        else if(pl)"Do końca kary" else "Penalty remaining"
+    val prefix=when(kind) {
+        "review" -> if(pl)"Czas na sprzeciw" else "Time to object"
+        "reward" -> if(pl)"Do końca nagrody" else "Reward remaining"
+        else -> if(pl)"Do końca kary" else "Penalty remaining"
+    }
     val duration=when {
         exact -> (if(days>0)"$days d " else "")+"%02d:%02d:%02d".format(hours,minutes,left%60)
         days>0 -> "$days d $hours h"
@@ -96,4 +122,63 @@ internal fun obligationCountdown(review:Boolean,left:Long,pl:Boolean,exact:Boole
         else -> "< 1 min"
     }
     return "$prefix · $duration"
+}
+
+internal fun daysLabel(days:Long,pl:Boolean)=if(pl)(if(days==1L)"1 dzień" else "$days dni") else if(days==1L)"1 day" else "$days days"
+internal fun spanLabel(minutes:Long,pl:Boolean)=if(minutes>0 && minutes%DAY==0L)daysLabel(minutes/DAY,pl) else durationLabel(minutes)
+
+// The state of a reward or penalty in a few words, for its card.
+internal fun Entry.outcomeStatus(me:String,giverName:String,now:Instant,today:LocalDate,zone:ZoneId,pl:Boolean):String {
+    fun t(p:String,e:String)=if(pl)p else e
+    val left=java.time.Duration.between(now,obligationTime().takeIf { it!=Instant.MAX } ?: now).toMinutes().coerceAtLeast(0)
+    val remaining=if(left>=DAY) daysLabel(left/DAY,pl) else if(left>=HOUR)"${left/HOUR} h" else "$left min"
+    return when {
+        kind=="quest" || closed -> ""
+        state=="running" -> if(obligationTime()==Instant.MAX)t("Bez końca","No end") else t("Jeszcze $remaining","$remaining left")
+        state=="review" -> if(awaits(me))t("Czeka na Ciebie","Waiting for you") else t("Czas na sprzeciw","Time to object")
+        row.optBoolean("requested") -> t("Prośba o rozpoczęcie","Start requested").takeIf { starts()=="me" } ?: t("Prośba o realizację","Requested")
+        starts()=="me" -> if(giver==me)t("Ty zaczynasz","Waiting for you") else t("Zaczyna $giverName","$giverName starts it")
+        kind=="penalty" && starts()=="them" -> if(recipient==me)t("Czeka na Ciebie","Waiting for you") else t("Nie zaczęta","Not started yet")
+        row.value("deadline").isNotBlank() -> t("Do: ","Until ")+dueLabel(row.value("deadline"),today,pl,zone)
+        kind=="penalty" -> if(lasts()>0)spanLabel(lasts().toLong(),pl) else t("Jednorazowa","One-time")
+        else -> ""
+    }
+}
+
+// When and for how long the reward or penalty of a quest will run.
+internal fun Entry.stakeNote(of:String,me:String,names:(String)->String,pl:Boolean):String {
+    fun t(p:String,e:String)=if(pl)p else e
+    val reward=of=="reward"
+    val mode=starts(of).ifEmpty { if(reward)"them" else "me" }
+    val span=lasts(of).toLong()
+    val length=when {
+        span>0 -> if(reward)t("Ważna ","Valid for ")+spanLabel(span,pl) else t("Trwa ","Lasts ")+spanLabel(span,pl)
+        reward -> t("Ważna bezterminowo","Valid forever")
+        starts(of).isEmpty() -> t("Jednorazowa","One-time")
+        else -> if(giver==me)t("Trwa, aż ją zakończysz","Lasts until you end it") else t("Trwa do odwołania","Lasts until ended")
+    }
+    val person=if(mode=="them")recipient else giver
+    val start=when {
+        mode=="now" -> t("Zaczyna się od razu","Starts right away")
+        person==me -> t("Ty wybierasz, kiedy","You choose when")
+        person.isBlank() -> t("Wykonawca wybiera, kiedy","They choose when")
+        else -> names(person)+t(" wybiera, kiedy"," chooses when")
+    }
+    return "$length. $start"
+}
+
+// What a quest still promises. A lost reward stays visible, crossed out. A penalty already given shows its own entry.
+internal class Stake(val text:String,val lost:Boolean,val issued:Entry?)
+internal fun Entry.stake(of:String,links:EntryLinks):Stake? {
+    if(kind!="quest" || clear==null) return null
+    val issued=links.outcome(this,of)
+    val text=clear.value(of)
+    val missed=row.optBoolean("overdue") || state=="late" || state=="active" && row.value("deadline").let { it.isNotBlank() && instant(it)<=Instant.now() }
+    return when {
+        issued!=null -> Stake(issued.title,false,issued)
+        text.isBlank() -> null
+        of=="reward" && missed -> Stake(text,true,null)
+        closed || row.optBoolean("overdue") -> null
+        else -> Stake(text,false,null)
+    }
 }

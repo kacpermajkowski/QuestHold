@@ -1,7 +1,5 @@
 package app.questhold
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -21,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import org.json.JSONObject
-import java.time.*
 
 internal class EntryAudience(group:JSONObject) {
     private val members=group.rows("members").filter { it.value("status")=="active" }
@@ -96,33 +92,4 @@ internal fun Choice(label:String,current:String,values:Map<String,String>,pl:Boo
 private fun ChoiceItem(name:String,selected:Boolean,choose:()->Unit) {
     DropdownMenuItem(text={Text(name,fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)},
         trailingIcon={if(selected)Glyph("check",18,MaterialTheme.colorScheme.primary)},onClick=choose)
-}
-
-internal fun quickDeadline(now:ZonedDateTime,tomorrow:Boolean):String =
-    (if(tomorrow)now.plusDays(1) else now.plusHours(1)).withSecond(0).withNano(0).toInstant().toString()
-
-@Composable
-internal fun DeadlineField(value:String,pl:Boolean,reward:Boolean,change:(String)->Unit) {
-    val ctx=LocalContext.current
-    fun t(p:String,e:String)=if(pl)p else e
-    val label=if(reward)t("Wygasa","Expires") else t("Termin","Deadline")
-    fun choose() {
-        val date=if(value.isEmpty())ZonedDateTime.now().plusHours(1) else instant(value).atZone(ZoneId.systemDefault())
-        DatePickerDialog(ctx,{_,y,m,d->
-            TimePickerDialog(ctx,{_,hr,min->
-                change(LocalDateTime.of(y,m+1,d,hr,min).atZone(date.zone).toInstant().toString())
-            },date.hour,date.minute,true).show()
-        },date.year,date.monthValue-1,date.dayOfMonth).show()
-    }
-    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        Row(Modifier.clickable(role=Role.Button){choose()}.heightIn(min=48.dp).weight(1f,false),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Glyph("clock",18,MaterialTheme.colorScheme.primary)
-            Text(if(value.isBlank())label else "$label · "+localTime(value,pl),fontSize=15.sp,fontWeight=if(value.isBlank())FontWeight.Normal else FontWeight.SemiBold)
-        }
-        if(value.isEmpty()) {
-            TextButton(onClick={change(quickDeadline(ZonedDateTime.now(),false))}){Text(t("+1 godz.","+1 hr"))}
-            TextButton(onClick={change(quickDeadline(ZonedDateTime.now(),true))}){Text(t("Jutro","Tomorrow"))}
-        } else IconButton(onClick={change("")},modifier=Modifier.semantics {contentDescription=t("Usuń termin","Clear date")}){Glyph("close",18)}
-    }
 }

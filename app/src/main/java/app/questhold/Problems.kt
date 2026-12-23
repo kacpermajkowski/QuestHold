@@ -1,6 +1,8 @@
 package app.questhold
 
 import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -30,7 +32,7 @@ internal fun problemText(code:String,pl:Boolean):String {
         "member","recipient","target","invalid target","invalid recipient" -> t("Wybrana osoba nie może tego otrzymać. Sprawdź członkostwo i rolę.",
             "The selected person cannot receive this. Check their membership and role.")
         "attachment denied","attachment owner","attachment unavailable" -> t("Załącznik jest niedostępny. Dodaj go ponownie.","The attachment is unavailable. Add it again.")
-        "duration","period","schedule","timezone","alarm","penalty" -> t("Sprawdź termin, powtarzanie i przypomnienia.","Check the deadline, repetition and reminders.")
+        "start mode","duration","period","schedule","timezone","alarm","penalty" -> t("Sprawdź termin, powtarzanie i przypomnienia.","Check the deadline, repetition and reminders.")
         "rank","denied","self role","self order","self assignment","rule","edit","remove","delete","create","giver","scope",
         "protected denial","protected order","protected assignment","invite denied","role denied" ->
             t("Nie masz uprawnień do tej zmiany.","You don’t have permission for this change.")
@@ -81,16 +83,29 @@ internal fun localTime(s:String,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):S
     OffsetDateTime.parse(s).atZoneSameInstant(zone).format(if(pl)DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
         else DateTimeFormatter.ofPattern("d MMM yyyy HH:mm",Locale.ENGLISH))
 
-// The section heading already names today and tomorrow, so only the time remains there.
-internal fun questDueLabel(due:String,section:EntrySection,year:Int,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):String {
+// A quest due at any time of a day ends with its last minute, which no label shows.
+internal val ANY_TIME:LocalTime=LocalTime.of(23,59)
+
+internal fun dayLabel(date:LocalDate,today:LocalDate,pl:Boolean):String {
+    val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
+    fun text(pattern:String)=date.format(DateTimeFormatter.ofPattern(pattern,locale))
+    val days=today.until(date,java.time.temporal.ChronoUnit.DAYS)
+    return when {
+        days==-1L -> if(pl)"Wczoraj" else "Yesterday"
+        days==0L -> if(pl)"Dzisiaj" else "Today"
+        days==1L -> if(pl)"Jutro" else "Tomorrow"
+        days in -6..6 -> text("EEE d").replaceFirstChar { it.titlecase(locale) }
+        date.year==today.year -> text("d MMM")
+        else -> text("d MMM yyyy")
+    }
+}
+
+// The headings of Today and Tomorrow already name the day, so only the time remains there.
+internal fun dueLabel(due:String,today:LocalDate,pl:Boolean,zone:ZoneId=ZoneId.systemDefault(),timeOnly:Boolean=false):String {
     if(due.isBlank()) return ""
     val date=OffsetDateTime.parse(due).atZoneSameInstant(zone)
-    return when {
-        section==EntrySection.TODAY || section==EntrySection.TOMORROW -> date.format(DateTimeFormatter.ofPattern("HH:mm"))
-        date.year!=year -> localTime(due,pl,zone)
-        pl -> date.format(DateTimeFormatter.ofPattern("dd.MM · HH:mm"))
-        else -> date.format(DateTimeFormatter.ofPattern("d MMM · HH:mm",Locale.ENGLISH))
-    }
+    val time=if(date.toLocalTime().withSecond(0).withNano(0)==ANY_TIME) "" else date.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return listOf(if(timeOnly) "" else dayLabel(date.toLocalDate(),today,pl),time).filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 internal fun durationLabel(minutes:Long):String=listOf(minutes/1440 to "d",minutes/60%24 to "h",minutes%60 to "min")

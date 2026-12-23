@@ -468,9 +468,10 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         return true
     }
     private fun dropLostEdits(h:String,data:JSONObject) {
-        val group=cachedHolds().rows("holds").find { it.value("id")==h } ?: return
+        if(cachedHolds().rows("holds").none { it.value("id")==h }) return
         val me=local.getString("owner")
-        val editable=data.rows("entries").filter { it.value("giver")==me || group.value("keeper")==me }.map { it.value("id") }.toSet()
+        // Only the giver edits a quest.
+        val editable=data.rows("entries").filter { it.value("giver")==me }.map { it.value("id") }.toSet()
         val lost=Outbox(local).retainEditable(h,editable)
         val discarded=dropDrafts { hold,entry -> hold==h && entry.isNotBlank() && entry !in editable }
         if(lost==0 && !discarded) return

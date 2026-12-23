@@ -135,15 +135,27 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             composers.keys.retainAll(ids)
             changes.removeAll { it.hold !in ids }
         }
-    internal fun saveDraft(draft:EntryDraft,command:EntryCommand) {
-        if(drafts[draft.key]!==draft || draft.submitting)return
+    // Returns the ID of the entry, or null when nothing was sent.
+    internal fun saveDraft(draft:EntryDraft,command:EntryCommand):String? {
+        if(drafts[draft.key]!==draft || draft.submitting)return null
         draft.submitting=true
         draft.failure=null
         val id=draft.entryId.ifBlank { java.util.UUID.randomUUID().toString() }
         // The form closes at once. It returns with the reason if the server refuses.
         change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear),
-            {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).job},
+            {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).also { signatures[id]=it.signature }.job},
             {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
+        return id
+    }
+    // Versions sent from here that no list includes yet. The next edit of the same entry builds on them.
+    private val signatures=java.util.concurrent.ConcurrentHashMap<String,String>()
+    // Changes a quest without its form. "restore" also returns the penalty taken back a moment ago.
+    internal fun revise(item:Entry,command:EntryCommand,restore:Boolean=false) {
+        if(restore) command.args.put("restore",true)
+        change(LocalChange(item.row.value("h").ifBlank { active },"game","edit",item.id,command.args,command.clear,item.title),{
+            val base=signatures[item.id] ?: item.row.optJSONObject("data")?.value("signature")?.ifEmpty { null }
+            storeEntry(command.args,command.clear,item.id,base).also { signatures[item.id]=it.signature }.job
+        })
     }
     // The person's own picture changes at once, before the server has it.
     // "state" is set after the repository exists. Asking the repository first can crash the first frame.
@@ -219,6 +231,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
         apply(result)
         changes.removeAll(included)
+        signatures.keys.retainAll(changes.map { it.id }.toSet())
     }
     // What a screen can show before the server answers. Reading it never waits for the lock.
     internal fun shown(h:String)=if(::repo.isInitialized) repo.shown[h] else null

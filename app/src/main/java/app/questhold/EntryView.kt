@@ -1,70 +1,57 @@
 package app.questhold
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.*
-import androidx.compose.ui.semantics.*
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.drop
 import org.json.JSONObject
 import java.time.*
 import java.time.format.DateTimeFormatter
-import androidx.compose.ui.text.style.TextOverflow
+import java.util.Locale
 
-@Composable
-private fun ObligationTimer(entry:Entry,pl:Boolean,exact:Boolean,lifecycle:Lifecycle) {
-    val until=entry.obligationTime().epochSecond
-    fun seconds()=(until-Instant.now().epochSecond).coerceAtLeast(0)
-    var left by remember(until){mutableLongStateOf(seconds())}
-    LaunchedEffect(until,exact) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while(isActive) {
-                left=seconds()
-                if(left==0L)break
-                delay(if(exact) 1000L else minOf(left,60L)*1000L)
-            }
-        }
-    }
-    Text(obligationCountdown(entry.state=="review",left,pl,exact),fontSize=13.sp,
-        fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
-}
+// The card being moved. "at" follows the finger and is null when it was only lifted.
+private class Moving(val id:String) { var at by mutableStateOf<Offset?>(null) }
 
-// Tells a reward from a penalty in the shared list. Quests have their own marks there.
-@Composable
-private fun KindMark(reward:Boolean,pl:Boolean) {
-    val colors=MaterialTheme.colorScheme
-    val label=if(reward) (if(pl)"Nagroda" else "Reward") else if(pl)"Kara" else "Penalty"
-    Box(Modifier.size(34.dp).background(colors.surfaceVariant,CircleShape).semantics { contentDescription=label },
-        contentAlignment=Alignment.Center){Glyph(if(reward)"gift" else "time",18,colors.primary)}
-}
-
-// The board of a Hold: its quests, rewards and penalties in one list, which vm.entryKind can narrow to one of them.
+// The board of a Hold: its quests, rewards and penalties in columns by day, which vm.entryKind can narrow to one kind.
 @Composable
 fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
+    val view=LocalView.current
     val lifecycle=(ctx as MainActivity).lifecycle
+    val scope=rememberCoroutineScope()
+    val colors=MaterialTheme.colorScheme
     val me=vm.groups.value("me")
     val h=g.value("id")
     val keeper=me==g.value("keeper")
@@ -72,7 +59,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
-    val roles=audience.roles
     val full=Modifier.fillMaxWidth()
     val start=remember { vm.shown(h)?.entries }
     var fetched by remember { mutableStateOf(start.orEmpty()) }
@@ -82,45 +68,147 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // True after the server answers. Older saved entries can already be on screen.
     var loaded by remember { mutableStateOf(false) }
     var known by remember { mutableStateOf(start!=null) }
-    val targetEntry=vm.entryTarget?.takeIf { it.hold==h }
-    var mode by rememberSaveable { mutableStateOf("active") }
-    // Quests seen since this view was opened. The value is the section of a quest last seen unfinished, so
-    // completing it moves nothing. It is null for a quest that was already completed, which goes below the others.
-    val visit=remember(mode,kind) { HashMap<String,EntrySection?>() }
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while(isActive) { now=Instant.now();delay(60000) } }
     }
-    var query by remember(search){mutableStateOf("")}
-    var outcome by rememberSaveable(mode,kind){mutableStateOf("")}
-    // Only in the archive, where entries of all people are mixed.
-    var own by rememberSaveable(mode){mutableStateOf(false)}
+    // A change made between two ticks must not look like it lies in the future.
+    val clock=remember(now,entries){maxOf(now,Instant.now())}
+    val zone=ZoneId.systemDefault()
+    val scene=remember(pl,me,keeper,audience,links,clock,zone,vm.waitingEntries,g) {
+        BoardScene(pl,me,keeper,g.optBoolean("retry"),people,audience.roles,links,clock,zone,vm.waitingEntries)
+    }
+    val today=scene.today
     val draft=vm.drafts.current(me,h)
     fun sending(kind:String)=vm.drafts[DraftKey(me,h,kind)]?.submitting==true
     fun edit(kind:String,item:Entry?=null,saved:SavedEdit?=null){
         if(!sending(kind))vm.drafts.open(EntryDraft(DraftKey(me,h,kind),item,can("notify"),saved))
     }
     val savedEdits=vm.savedEdits.filter { it.hold==h }
-    var expanded by remember { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf("all") }
+    val pager=rememberPagerState(BoardColumn.TODAY.ordinal){BoardColumn.values().size}
+    // Closed entries stay in their column until the column or the filter changes.
+    val stay=remember(mode,kind,search){mutableStateMapOf<String,BoardColumn>()}
+    LaunchedEffect(pager,stay){snapshotFlow { pager.settledPage }.drop(1).collect { stay.clear() }}
+    fun go(column:BoardColumn){scope.launch { pager.animateScrollToPage(column.ordinal) }}
+    var query by remember(search){mutableStateOf("")}
+    var outcome by rememberSaveable(kind){mutableStateOf("")}
+    var opened by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var unsynced by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
     var shortening by remember { mutableStateOf<Entry?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf<BoardMessage?>(null) }
+    var fresh by remember { mutableStateOf("") }
+    var asking by remember { mutableStateOf<Handover?>(null) }
+    var moving by remember { mutableStateOf<Moving?>(null) }
+    val targets=remember { DropTargets() }
+    val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed } }
+    LaunchedEffect(moved==null){if(moved==null)moving=null}
+    LaunchedEffect(message) {
+        if(message!=null) { delay(7000);message=null;fresh="" }
+    }
     fun creates(kind:String)=can(when(kind){"quest"->"quest";"reward"->"giveReward";else->"givePenalty"})
-    // What "Add" creates. The form can still switch to another kind.
-    val adds=(if(kind=="")entryKinds else listOf(kind)).firstOrNull(::creates)
-    val statuses=mapOf("active" to t("Aktywne","Active"),"done" to t("Wykonano","Done"),"late" to t("Po terminie","Late"),
-        "failed" to t("Porażka","Failed"),"cancelled" to t("Anulowano","Cancelled"),"review" to t("Czas na sprzeciw","Under review"),
-        "running" to t("W toku","Running"),"executed" to t("Kara wykonana","Executed"),"redeemed" to t("Zrealizowano","Redeemed"),"expired" to t("Wygasła","Expired"))
+    // What a new entry is. The form can still switch to another kind.
+    val adds=(if(kind=="")entryKinds else listOf(kind)+entryKinds).firstOrNull(::creates)
+    fun columnOf(e:Entry)=if(e.closed)stay[e.id] ?: BoardColumn.DONE else e.column(me,today,zone)
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
-        error=""
+        error="";message=null;fresh=""
+        if(op in setOf("complete","start","finish") && !item.closed)stay[item.id]=columnOf(item)
         vm.change(LocalChange(h,"game",op,item.id,args,title=item.title),{game(op,item.id,args,item.title).getString("job")})
     }
     fun undo(item:Entry) {
+        fun run() {
+            val back=columnOf(item)==BoardColumn.DONE
+            act("undo",item)
+            if(back)item.copy(row=JSONObject(item.row.toString()).put("state","active")).let {
+                message=BoardMessage(t("Wróciło do: ","Back in ")+it.column(me,today,zone).label(pl))
+            }
+        }
         val effect=item.undoEffect(links.outcome(item,"reward"),Instant.now(),pl)
-        if(effect=="")act("undo",item)
-        else confirm=Confirmation(t("Cofnij wykonanie","Undo completion")+" · "+item.title+"?",effect) { act("undo",item) }
+        if(effect=="")run()
+        else confirm=Confirmation(t("Cofnij wykonanie","Undo completion")+" · "+item.title+"?",effect) { run() }
+    }
+    // The latest state of an entry. Buttons in a message can outlive the list they were made from.
+    val current=rememberUpdatedState(entries)
+    fun changed(before:Entry,text:String,passed:Boolean):BoardMessage {
+        val old=EntryDraft(DraftKey(me,h,"quest"),before,false)
+        val command=old.command(old.check(before,me,audience).personal,zone.id)
+        return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command,passed);fresh="" } }
+    }
+    fun revise(quest:Entry,draft:EntryDraft,text:String,column:BoardColumn?) {
+        val passed=draft.target!=quest.recipient
+        val undo=changed(quest,text,passed)
+        vm.revise(quest,draft.command(draft.check(quest,me,audience).personal,zone.id))
+        if(passed && mode=="mine" && draft.target.isNotEmpty() && draft.target!=me)mode="all"
+        fresh=quest.id
+        message=undo
+        column?.let(::go)
+    }
+    // Two edits would conflict while the first still waits for its answer.
+    fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending }
+    fun refuse(problem:MoveProblem){message=BoardMessage(problem.text(pl))}
+    fun give(quest:Entry,person:String) {
+        moving=null
+        if(quest.recipient==person || busy(quest))return
+        if(!can("target"))return run { message=BoardMessage(t("Nie możesz wybierać wykonawcy.","You cannot choose the questee.")) }
+        val draft=quest.handedTo(person,me)
+        val check=draft.check(quest,me,audience)
+        check.moveProblem()?.let { return refuse(it) }
+        fun go()=revise(quest,draft,when(person) {
+            "" -> t("Teraz może to zrobić każdy","Anyone can do it now")
+            me -> t("Zadanie jest Twoje","Given to you")
+            else -> t("Przekazano: ","Given to ")+scene.name(person)
+        },null)
+        val ask=quest.handover(person,links,check.personal,::go)
+        if(quest.recipient.isNotEmpty() || ask.own)asking=ask else go()
+    }
+    fun place(quest:Entry,day:LocalDate?) {
+        moving=null
+        val before=quest.row.value("deadline").takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
+        if(before==day || busy(quest))return
+        val draft=quest.movedTo(day,me,Instant.now(),zone)
+        draft.check(quest,me,audience).moveProblem()?.let { return refuse(it) }
+        val name=day?.let { dayLabel(it,today,pl) }
+        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,
+            when(day) { null -> BoardColumn.UNDATED;today -> BoardColumn.TODAY;today.plusDays(1) -> BoardColumn.TOMORROW;else -> BoardColumn.LATER })
+    }
+    fun drop(quest:Entry,target:String?) = when {
+        target==null -> moving=null
+        target.startsWith("p:") -> give(quest,target.drop(2))
+        target=="dn" -> place(quest,null)
+        else -> place(quest,today.plusDays(target.drop(1).toLong()))
+    }
+    fun lift(e:Entry) {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        message=null;fresh="";opened=""
+        if(e.giver!=me)message=BoardMessage(t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
+        else if(!busy(e))moving=Moving(e.id)
+    }
+    fun begin(title:String,person:String,day:LocalDate?) {
+        val kind=adds ?: return
+        if(sending(kind))return
+        message=null;fresh=""
+        val next=EntryDraft(DraftKey(me,h,kind),null,can("notify"))
+        next.preset {
+            if(kind=="quest") {
+                if(can("target"))target=person
+                deadline=day?.let { dueOn(it,null,Instant.now(),zone) }.orEmpty()
+            } else if(person in audience.recipients(me,me))target=person
+        }
+        next.title=title.take(100)
+        vm.drafts.open(next)
+    }
+    fun saved(id:String,draft:EntryDraft,before:Entry?) {
+        val quest=draft.key.kind=="quest"
+        val column=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper).find { it.id==id }?.column(me,today,zone) ?: BoardColumn.TODAY
+        if(before==null && mode=="mine" && draft.target.isNotEmpty() && draft.target!=me)mode="all"
+        fresh=id
+        val remove=can(if(quest)"deleteOwn" else "removeReward") || draft.key.kind=="penalty"
+        message=if(before!=null)changed(before,t("Zapisano: ","Saved in ")+column.label(pl),draft.target!=before.recipient)
+            else BoardMessage(t("Dodano: ","Added to ")+column.label(pl),if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
+        go(column)
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -142,533 +230,365 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
     }
     LaunchedEffect(draft){onEditing(draft!=null)}
-    BackHandler(enabled=draft==null && (expanded!="" || search || mode!="active" || kind!="")) {
+    BackHandler(enabled=draft==null && (moving!=null || search || kind!="" || mode!="all" || pager.currentPage!=BoardColumn.TODAY.ordinal)) {
         when {
-            expanded!="" -> expanded=""
+            moving!=null -> moving=null
             search -> closeSearch()
-            outcome!="" || own -> {outcome="";own=false}
-            mode!="active" -> mode="active"
-            else -> vm.entryKind=""
+            outcome!="" -> outcome=""
+            kind!="" -> vm.entryKind=""
+            pager.currentPage!=BoardColumn.TODAY.ordinal -> go(BoardColumn.TODAY)
+            else -> mode="all"
         }
         error=""
     }
+    // A notification or a chat event opens its entry on top of the right column.
+    val target=vm.entryTarget?.takeIf { it.hold==h }
+    LaunchedEffect(target,loaded) {
+        if(target==null || !loaded)return@LaunchedEffect
+        if(search)closeSearch()
+        mode="all"
+        outcome=""
+        val selected=entries.find { it.id==target.id }
+        if(selected==null)error=t("Wpis jest niedostępny.","Entry unavailable.")
+        else {
+            opened=selected.id
+            pager.scrollToPage(columnOf(selected).ordinal)
+        }
+        if(vm.entryTarget==target)vm.entryTarget=null
+    }
+    // Opening the board for one kind shows the first column that has it.
+    LaunchedEffect(kind,known || loaded) {
+        if(kind.isEmpty() || !known && !loaded || target!=null)return@LaunchedEffect
+        val columns=entries.filter { it.kind==kind && !it.closed }.map { it.column(me,today,zone) }.toSet()
+        if(columns.isNotEmpty() && BoardColumn.TODAY !in columns)pager.scrollToPage(columns.min().ordinal)
+    }
     ConfirmDialog(confirm,pl){confirm=null}
+    asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
     shortening?.let { item ->
         val total=item.cfg.optInt("minutes")
         var shorter by remember(item.id) { mutableStateOf("") }
         val minutes=shorter.toIntOrNull()
+        val least=if(item.starts().isEmpty())0 else 1
         AlertDialog(onDismissRequest={shortening=null},title={Text(t("Skróć karę","Shorten penalty"))},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(item.title+" · "+durationLabel(total.toLong()))
+                Text(item.title+" · "+spanLabel(total.toLong(),pl))
                 DurationField(t("Nowy łączny czas","New total time"),shorter,pl){shorter=it}
                 if(minutes!=null && minutes>=total)FieldProblem(t("Podaj czas krótszy niż obecny.","Enter less than the current time."))
             }
-        },confirmButton={TextButton(enabled=minutes!=null && minutes<total,onClick={
+        },confirmButton={TextButton(enabled=minutes!=null && minutes in least until total,onClick={
             shortening=null
             act("shorten",item,JSONObject().put("minutes",minutes))
         }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
-        if(error!="") Text(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+    fun settle(e:Entry,action:ObligationAction) {
+        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me)) {
+            opened="";act(action.command,e)
+        }
+    }
+    entries.find { it.id==opened }?.let { e ->
+        fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,scene.retry,pl)) { opened="";act(op,e) }}
+        fun run(block:()->Unit)={ opened="";block() }
+        val idle=scene.idle(e)
+        val own=e.giver==me
+        val quest=e.kind=="quest"
+        val reward=e.kind=="reward"
+        val readable=e.clear!=null
+        val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
+        val actions=buildList {
+            if(quest && !e.closed) {
+                if(own && readable) {
+                    add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit("quest",e) }))
+                    add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { go(columnOf(e));moving=Moving(e.id) }))
+                }
+                if(e.recipient=="" || e.recipient==me) {
+                    val on=me in e.row.strings("volunteers")
+                    add(CardAction(if(on)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),idle,side=!own){act("take",e,JSONObject().put("on",!on))})
+                }
+                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
+                if(own)add(CardAction(t("Anuluj zadanie","Cancel quest"),idle){ask("cancel",t("Anuluj zadanie","Cancel quest"))})
+                if(can(if(e.row.value("creator")==me)"failOwn" else "failAll"))add(CardAction(t("Porażka","Fail"),idle){ask("fail",t("Porażka","Fail"))})
+            }
+            if(quest && scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
+            if(!quest && !e.closed && readable) {
+                val primary=e.primaryAction(me,keeper,scene.retry)
+                if(e.state=="review" && (primary!=null || keeper))
+                    add(CardAction(t("Sprzeciw","Contest"),idle,side=true){ask("contest",t("Sprzeciw","Contest"))})
+                if(e.canRequest(me))add(CardAction(if(reward && e.starts()!="me")t("Poproś o realizację","Request redemption") else t("Poproś o rozpoczęcie","Ask to start"),
+                    idle,side=true,run=run { act("request",e) }))
+                if(primary!=null)add(CardAction(primary.label(pl),idle,main=true){settle(e,primary)})
+                if(reward && e.state=="running" && (own || keeper || e.recipient==me))add(CardAction(t("Zakończ nagrodę","End reward"),idle){ask("finish",t("Zakończ nagrodę","End reward"))})
+                if(!reward && (own || keeper)) {
+                    if(e.cfg.optInt("minutes")>0)add(CardAction(t("Skróć","Shorten"),idle){shortening=e;opened=""})
+                    add(CardAction(t("Anuluj karę","Cancel penalty"),idle){ask("cancel",t("Anuluj karę","Cancel penalty"))})
+                }
+            }
+            val remove=when(e.kind) {
+                "quest" -> can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll")
+                "reward" -> can(if(own)"removeReward" else "removeAnyReward")
+                else -> own || keeper
+            }
+            if(remove)add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
+        }
+        EntrySheet(vm,h,scene,e,actions,{opened=""}){opened=it.id}
+    }
+
+    if(draft!=null) {
+        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,::creates,{ error=it },{ edit(draft.key.kind,it) },
+            { quest,confirm -> asking=quest.handover(draft.target,links,draft.check(quest,me,audience).personal,confirm) },::saved)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        if(error!="") Text(error,full.padding(horizontal=16.dp,vertical=4.dp).clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
         if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),fontSize=13.sp) }
-        if(draft!=null) {
-            val quest=draft.key.kind=="quest"
-            val reward=draft.key.kind=="reward"
-            val current=entries.find {it.id==draft.entryId}
-            var discard by remember(draft) { mutableStateOf(false) }
-            var reload by remember(draft) { mutableStateOf(false) }
-            fun leaveEditor() {
-                error=""
-                if(reload && current!=null && !current.closed && draft.readable(current,me,keeper))edit(draft.key.kind,current)
-                else vm.closeDraft(draft)
-            }
-            fun requestExit(latest:Boolean) {
-                reload=latest
-                when(draft.exitAction()) {
-                    DraftExit.WAIT -> return
-                    DraftExit.CONFIRM -> discard=true
-                    DraftExit.LEAVE -> leaveEditor()
-                }
-            }
-            fun closeForm()=requestExit(false)
-            BackHandler { closeForm() }
-            if(discard)AlertDialog(onDismissRequest={discard=false},
-                title={Text(if(reload)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?")
-                    else t("Odrzucić zmiany?","Discard changes?"))},
-                confirmButton={TextButton(onClick={discard=false;leaveEditor()}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
-                dismissButton={TextButton(onClick={discard=false}){Text(t("Zachowaj szkic","Keep draft"))}})
-            if(draft.entryId.isNotBlank() && !loaded) {
-                LinearProgressIndicator(full)
-                Text(t("Sprawdzanie dostępu…","Checking access…"),Modifier.padding(vertical=12.dp),fontSize=14.sp)
-                TextButton(onClick=::closeForm){Text(t("Zamknij","Close"))}
-                return@Column
-            }
-            if(!draft.readable(current,me,keeper)) {
-                LaunchedEffect(draft){vm.closeDraft(draft);error=t("Brak dostępu do edycji.","Editing access lost.")}
-                return@Column
-            }
-            with(draft) {
-            failure?.let { FieldProblem(problemText(it,pl)) }
-            val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),
-                "week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
-            val latest=remember(draft,current) { current?.takeIf { saved!=null }?.let { EntryDraft(key,it,false) } }
-            val recipients=remember(audience,me,giver){audience.recipients(me,giver)}
-            val questees=remember(audience,visibility,role){audience.questees(if(visibility=="role")role else "")}
-            val canRemind=quest && (can("notify") || can("lasting"))
-            val check=EntryCheck(draft,current,me,people.keys,roles.keys,if(quest)questees.keys else recipients.keys,canRemind)
-            val personal=check.personal
-            val targetOptions=remember(quest,questees,recipients,pl,me){
-                if(!quest)recipients else mapOf("" to t("Dowolny","Anyone"))+questees.mapValues { (id,name) ->
-                    if(id==me)name+t(" (Ty)"," (you)") else name
-                }
-            }
-            val numbers=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done)
-            fun saveEntry() {
-                if(check.ok) vm.saveDraft(draft,draft.command(personal,ZoneId.systemDefault().id))
-            }
-            Row(full,verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=::closeForm,modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close")}
-                Text(when {
-                    current!=null -> t("Edytuj zadanie","Edit quest")
-                    quest -> t("Nowe zadanie","New quest")
-                    reward -> t("Nowa nagroda","New reward")
-                    else -> t("Nowa kara","New penalty")
-                },Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                if(check.changed && current!=null && !current.closed)
-                    Action(t("Wczytaj","Reload")){requestExit(true)}
-                else Action(t("Zapisz","Save"),enabled=check.ok){saveEntry()}
-            }
-            val kinds=linkedMapOf("quest" to t("Zadanie","Quest"),"reward" to t("Nagroda","Reward"),"penalty" to t("Kara","Penalty")).filterKeys(::creates)
-            if(entryId.isBlank() && saved==null && kinds.size>1)FlowRow(full,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Chips(kinds,key.kind,{ next ->
-                    !description.uploading && !uploadingAudio && (next==key.kind || vm.drafts[key.copy(kind=next)]==null)
-                }) { next ->
-                    vm.drafts.change(draft,next,can("notify"),if(next=="quest")can("target") else target in audience.recipients(me,me))
-                }
-            }
-            if(check.changed)FieldProblem(if(current?.closed==true)
-                t("Zadanie jest już w archiwum. Nie można zapisać zmian.","This quest is archived. Changes can no longer be saved.")
-                else t("Zadanie zmieniono na innym urządzeniu. Wczytaj najnowszą wersję, aby je edytować.",
-                    "This quest changed on another device. Reload to edit the latest version."))
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(latest!=null) LatestVersion(draft,latest,people,roles,units,pl)
-                val focus=remember { FocusRequester() }
-                LaunchedEffect(draft) { if(focusTitle){focus.requestFocus();focusTitle=false} }
-                OutlinedTextField(title,{title=it.take(100)},full.focusRequester(focus),
-                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
-                    keyboardActions=KeyboardActions(onDone={saveEntry()}),
-                    label={Text(if(quest)t("Co jest do zrobienia?","What needs doing?") else t("Nazwa","Name"))},singleLine=true)
-                if(!quest && !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(t("Powód","Reason"))},maxLines=6)
-                Panel {
-                    if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people,pl,
-                        selectedLabel=if(giver==me)t("Ty","You") else people[giver]){giver=it; if(!quest && target==giver)target=""}
-                    if(check.missingGiver) FieldProblem(t("Wybierz aktywną osobę.","Choose an active giver."))
-                    if(!quest || can("target")) Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,targetOptions,pl,
-                        selectedLabel=targetOptions[target] ?: people[target]){target=it}
-                    if(quest && personal) Text(t("Własne zadanie bez nagrody i kary","Personal quest without a reward or penalty"),fontSize=13.sp)
-                    if(!quest && recipients.isEmpty()) Text(t("Brak dostępnych odbiorców","No eligible recipients"),fontSize=13.sp)
-                    if(!quest || can("visibility")) Choice(t("Widoczność","Visibility"),visibility,
-                        mapOf("all" to t("Wszyscy","Everyone"),"private" to t("Prywatne","Private"),"role" to t("Rola","Role")),pl){visibility=it}
-                    if(visibility=="role") Choice(t("Rola","Role"),role,roles,pl){role=it}
-                    when {
-                        check.missingRole && roles.isEmpty() -> FieldProblem(t("Brak ról. Zmień widoczność.","No roles available. Change visibility."))
-                        check.missingRole -> FieldProblem(t("Wybierz rolę.","Choose a role."))
-                        check.invalidTarget && target !in people -> FieldProblem(t("Ta osoba opuściła Hold. Wybierz inną.","This person left the Hold. Choose someone else."))
-                        check.invalidTarget -> FieldProblem(t("Wykonawca nie ma tej roli. Zmień osobę lub rolę.","The questee lacks this role. Change the questee or role."))
-                        check.missingPerson && quest -> FieldProblem(t("Prywatne zadanie wymaga wykonawcy.","Choose a questee for a private quest."))
-                        check.missingPerson && recipients.isNotEmpty() && title.isNotBlank() -> FieldProblem(t("Wybierz odbiorcę.","Choose a recipient."))
-                    }
-                    if(quest || reward)DeadlineField(deadline,pl,reward){deadline=it}
-                    if(quest && deadline!="") Toggle(t("Automatyczna porażka po terminie","Fail automatically when overdue"),fail){fail=it}
-                }
-                if(quest) Expander("filter",t("Więcej opcji","More options"),if(more)"" else
-                    t("Opis, pliki, nagroda, kara, powtarzanie","Description, files, reward, penalty, repeat"),more,!description.uploading){more=!more}
-                if(quest && more) {
-                    description.Editor(vm,h,pl,can("attach"))
-                    if(!personal && can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
-                    if(!personal && prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Ważność w dniach","Valid for days"))})
-                    if(check.invalidValidity)FieldProblem(t("Podaj co najmniej 1 dzień lub zostaw puste.","Enter at least 1 day or leave blank."))
-                    if(!personal && can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara","Penalty"))})
-                    if(!personal && penalty.isNotBlank()) DurationField(t("Czas trwania kary","Penalty duration"),duration,pl,
-                        hint=t("Puste oznacza karę jednorazową.","Leave blank for a one-time penalty.")){duration=it}
-                    if(can("repeat")) Choice(t("Powtarzaj","Repeat"),unit,units){unit=it;every="1"}
-                    if(unit!=""){
-                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Co","Every")+" (1–"+repeatLimits[unit]+")")})
-                        if(check.invalidPeriod)FieldProblem(t("Wpisz liczbę od 1 do ","Enter a number from 1 to ")+repeatLimits[unit])
-                        Choice(t("Następne zadanie","Next quest"),schedule,mapOf("fixed" to t("O stałej porze","On a fixed schedule"),"after" to t("Po zamknięciu","After closing")),pl){schedule=it}
-                    }
-                }
-                if(!quest && !reward) DurationField(t("Czas trwania","Duration"),duration,pl,
-                    hint=t("Puste oznacza karę jednorazową.","Leave blank for a one-time penalty.")){duration=it}
-                if(quest && check.missingPenalty)FieldProblem(when {
-                    deadline.isEmpty() && target.isEmpty() -> t("Wybierz osobę i termin dla kary.","Choose a questee and deadline for the penalty.")
-                    deadline.isEmpty() -> t("Kara wymaga terminu.","Choose a deadline for the penalty.")
-                    else -> t("Kara wymaga wykonawcy.","Choose a questee for the penalty.")
-                })
-                if(!more && (check.invalidValidity || check.invalidPeriod))FieldProblem(t("Sprawdź pola w sekcji Więcej opcji.","Check the fields under More options."))
-                if(!alarmPanel && check.invalidReminder)FieldProblem(t("Sprawdź termin i osobę w przypomnieniach.","Check the deadline and questee in Reminders."))
-                if(canRemind) {
-                    Expander("bell",t("Przypomnienia","Reminders"),if(alarmPanel)"" else alarms.joinToString { it.reminderLabel(pl) }.ifEmpty { t("Brak","None") },
-                        alarmPanel,!uploadingAudio){alarmPanel=!alarmPanel}
-                    if(alarmPanel) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        NotificationPrompt(pl)
-                        if(!holdSends(vm.groups,h,NoticeType.REMINDER)) Text(
-                            t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),
-                            fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        val types=linkedMapOf<String,String>()
-                        if(can("notify")) {
-                            types["cycle"]=t("Cykliczne","Recurring")
-                            if(deadline!="")types["before"]=t("Przed terminem","Before due")
-                        }
-                        if(can("lasting"))types["lasting"]=t("Trwałe","Persistent")
-                        val sounds=linkedMapOf("quiet" to t("Cichy","Silent"),"default" to t("Systemowy","System"))
-                        if(can("sound")) sounds["custom"]=t("Własny","Custom")
-                        alarms.forEachIndexed { index,a ->
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(a.reminderLabel(pl),fontWeight=FontWeight.SemiBold)
-                                    Text(a.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if(a.value("type")=="before" && deadline.isEmpty())
-                                        Text(t("Wybierz termin","Choose a deadline"),fontSize=13.sp,color=MaterialTheme.colorScheme.error)
-                                    if(a.optBoolean("only") && target.isEmpty())
-                                        Text(t("Wybierz wykonawcę","Choose a questee"),fontSize=13.sp,color=MaterialTheme.colorScheme.error)
-                                    val note=messages.value(a.value("id"))
-                                    if(note.isNotBlank()) Text(note,fontSize=13.sp)
-                                }
-                                IconButton(onClick={messages.remove(a.value("id"));soundsByRule.remove(a.value("id"));alarms=alarms.filterIndexed{i,_->i!=index}}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
-                            }
-                        }
-                        Choice(t("Typ","Type"),typ,types){typ=it}
-                        if(typ!="lasting") DurationField(if(typ=="before")t("Ile przed terminem","Time before the deadline") else t("Powtarzaj co","Repeat every"),mins,pl){mins=it}
-                        Choice(t("Dźwięk","Sound"),sound,sounds){sound=it}
-                        if(sound=="custom") Row(verticalAlignment=Alignment.CenterVertically){
-                            AddFile(vm,h,pl,audioUpload,audioOnly=true){audio=it}
-                            Text(audio?.value("name") ?: t("Wybierz plik dźwiękowy","Choose an audio file"))
-                        }
-                        if(sound=="custom") FailedUploadRow(vm,h,pl,audioUpload){audio=it}
-                        if(typ=="lasting" && can("loop") && sound!="quiet") Toggle(t("Zapętl dźwięk","Loop sound"),loop){loop=it}
-                        if(target!="") Toggle(t("Tylko wykonawca","Questee only"),only){only=it}
-                        OutlinedTextField(reminderText,{reminderText=it.take(240)},full,
-                            label={Text(t("Treść przypomnienia na czacie (opcjonalna)","Chat reminder (optional)"))})
-                        Action(t("Dodaj przypomnienie","Add reminder"),"plus",!uploadingAudio && typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),Weight.TONE) {
-                            val alarmId=java.util.UUID.randomUUID().toString()
-                            if(sound=="custom") soundsByRule.put(alarmId,audio)
-                            if(reminderText.isNotBlank()) messages=JSONObject(messages.toString()).put(alarmId,reminderText.trim())
-                            reminderText=""
-                            alarms=alarms+JSONObject().put("id",alarmId).put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)
-                                .put("only",only && target!="").put("sound",sound).put("loop",can("loop") && loop && typ=="lasting" && sound!="quiet")
-                        }
-                    }
-                    if(check.pendingNote)FieldProblem(t("Dodaj przypomnienie lub wyczyść jego treść.","Add the reminder or clear its message."))
-                }
-                if(check.missingReason && title.isNotBlank())FieldProblem(t("Podaj powód kary.","Give a reason for the penalty."))
-            }
-            }
-            return@Column
-        }
-        val colors=MaterialTheme.colorScheme
-        val modes=linkedMapOf("active" to t("Aktywne","Active"))
-        modes["mine"]=t("Dla mnie","For me")
-        modes["given"]=t("Ode mnie","From me")
-        modes["archive"]=t("Archiwum","Archive")
-        val archived=mode=="archive"
-        val state=rememberLazyListState()
-        // The first list keeps its restored position.
-        var placed by remember { mutableStateOf(listOf(kind,mode,query,outcome,own)) }
-        LaunchedEffect(kind,mode,query,outcome,own){
-            val view=listOf(kind,mode,query,outcome,own)
-            if(view==placed)return@LaunchedEffect
-            placed=view
-            if(targetEntry==null && expanded.isBlank() && entries.isNotEmpty())state.scrollToItem(0)
-        }
-        if(search)SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(top=8.dp)){
-            query=it;expanded=""
-        }
-        // Without a chosen kind the list shows all three. Tapping the chosen one again returns to that.
-        @Composable fun kinds()=Chips(linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),
-            "penalty" to t("Kary","Penalties")),kind){vm.entryKind=if(it==kind)"" else it;expanded=""}
-        @Composable fun add(){if(adds!=null && !search)Action(t("Dodaj","Add"),"plus",enabled=!sending(adds)){edit(adds)}}
-        // Large text needs the full width for the filters.
-        if(largeText())FlowRow(full.padding(top=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){kinds();add()}
-        else Row(full.padding(top=4.dp),verticalAlignment=Alignment.CenterVertically) {
-            FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp)){kinds()}
-            add()
-        }
-        ViewTabs(modes,mode){mode=it;expanded=""}
         SavedEditsRow(savedEdits.filter { it.failed },pl,entryKinds.none(::sending) && !vm.busy,{ item ->
-            if(item.entry.isBlank())creates(item.kind) else entries.any { it.id==item.entry && it.clear!=null && (keeper || it.giver==me) }
+            if(item.entry.isBlank())creates(item.kind) else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
         },{ item -> edit(item.kind,entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
-        val zone=ZoneId.systemDefault()
-        val today=LocalDate.now()
-        val inMode=remember(entries,kind,mode,own,targetEntry,me,now,today,zone) {
-            entries.filter { e ->
-                if(kind!="" && e.kind!=kind)return@filter false
-                if(archived && own && targetEntry==null && e.recipient!=me)return@filter false
-                val recent=e.justCompleted(now)
-                val shown=e.matchesFilter(mode,me,recent || !archived && e.completed && e.id in visit)
-                if(shown && e.kind=="quest" && !archived) {
-                    if(!e.closed)visit[e.id]=e.section(me,today,zone) else if(e.id !in visit)visit[e.id]=null
+        // The gesture outlives the composition that started it.
+        val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }
+        val dropping by rememberUpdatedState<(Entry,String?)->Unit> { quest,place -> drop(quest,place) }
+        @Composable fun card(e:Entry,column:BoardColumn?,modifier:Modifier=Modifier) {
+            val movable=column!=null && e.kind=="quest" && !e.closed && e.clear!=null
+            var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
+                if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
+            }.semantics {
+                if(movable && e.giver==me)customActions=listOf(CustomAccessibilityAction(t("Przenieś","Move")){lift(e);true})
+            // Inside clickable, so letting go after a hold does not open the card.
+            }.then(if(!movable)Modifier else Modifier.pointerInput(e.id) {
+                var travelled=Offset.Zero
+                fun entry()=current.value.find { it.id==e.id }
+                detectDragGesturesAfterLongPress(onDragStart={ travelled=Offset.Zero;if(moving==null)entry()?.let(lifting) },
+                    onDragEnd={
+                        val at=moving?.takeIf { it.id==e.id }?.at
+                        if(at!=null) { val quest=entry();if(quest!=null)dropping(quest,targets.at(at)) else moving=null }
+                    },onDragCancel={ if(moving?.at!=null)moving=null }) { change,by ->
+                    val card=moving?.takeIf { it.id==e.id } ?: return@detectDragGesturesAfterLongPress
+                    change.consume()
+                    travelled+=by
+                    val here=place?.takeIf { it.isAttached }
+                    val board=targets.board?.takeIf { it.isAttached }
+                    if(here!=null && board!=null && (card.at!=null || travelled.getDistance()>8.dp.toPx()))card.at=board.localPositionOf(here,change.position)
                 }
-                shown
+            })
+            Box(modifier.onGloballyPositioned { place=it }) {
+                BoardCard(scene,e,CardLook(column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
+                    {act("complete",e)},{undo(e)},{settle(e,it)}) {opened=e.id}
             }
         }
-        if(archived)FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Chips(mapOf("mine" to t("Tylko dla mnie","Only for me")),if(own)"mine" else ""){own=!own;expanded=""}
-            Box {
-                var choose by remember { mutableStateOf(false) }
-                val all=t("Wszystkie stany","All statuses")
-                TextButton(onClick={choose=true}) {
-                    Text(statuses[outcome] ?: all)
-                    Glyph("down",16)
-                }
-                DropdownMenu(choose,{choose=false}) {
-                    val counts=inMode.groupingBy {it.state}.eachCount()
-                    for(code in listOf("")+statuses.keys.filter {it in counts || it==outcome}) {
-                        DropdownMenuItem(text={Text((statuses[code] ?: all)+" · "+if(code=="")inMode.size else counts[code] ?: 0)},
-                            trailingIcon={if(outcome==code)Glyph("check")},onClick={outcome=code;expanded="";choose=false})
+        val kinds=linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),"penalty" to t("Kary","Penalties"))
+        if(search) {
+            SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=16.dp,top=8.dp,end=16.dp)){query=it}
+            FlowRow(full.padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Chips(kinds,kind){vm.entryKind=if(it==kind)"" else it}
+            }
+            val found=remember(entries,query,kind,people,links) {
+                entries.filter { (kind=="" || it.kind==kind) && it.matchesSearch(query,people,links) }
+                    .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
+            }
+            if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
+            LazyColumn(contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                items(found,key={it.id}) { e -> if(e.closed)PastRow(scene,e){opened=e.id} else card(e,null) }
+            }
+            return@Column
+        }
+        val bar=rememberScrollState()
+        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
+            val over by remember { derivedStateOf { moving?.at?.let(targets::at) } }
+            LaunchedEffect(moving) {
+                val card=moving ?: return@LaunchedEffect
+                val edge=36*view.resources.displayMetrics.density
+                // More people than fit: holding the card at the edge of the bar scrolls it.
+                while(isActive) {
+                    val at=card.at
+                    val width=targets.board?.takeIf { it.isAttached }?.size?.width ?: 0
+                    if(at!=null && at.y<3*edge) {
+                        if(at.x<edge)bar.scrollTo((bar.value-edge/6).toInt()) else if(at.x>width-edge)bar.scrollTo((bar.value+edge/6).toInt())
                     }
+                    delay(16)
                 }
             }
-        }
-        val matches=remember(inMode,query,outcome,people,links,targetEntry) {
-            if(targetEntry!=null)inMode else inMode.filter { (outcome.isBlank() || it.state==outcome) && it.matchesSearch(query,people,links) }
-        }
-        val months=remember(matches,archived,zone){if(archived)archiveMonths(matches,zone) else emptyList()}
-        fun group(e:Entry)=(visit[e.id]?.takeIf { e.completed } ?: e.section(me,today,zone)).ordinal
-        val labels=if(archived)months.map { it.label(pl) } else EntrySection.values().map { it.label(pl) }
-        val groups=remember(matches,mode,months,today,zone,me) {
-            if(archived)months.indices.associateWith {months[it].items}
-            // A section never mixes quests with rewards or penalties.
-            else matches.groupBy(::group).toSortedMap().mapValues { (_,items) ->
-                if(items[0].kind=="quest")items.sortedWith(compareBy<Entry>({ it.completed && visit[it.id]==null },
-                    { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) }))
-                else items.sortedBy { it.obligationTime() }
-            }
-        }
-        LaunchedEffect(targetEntry,loaded,mode,entries) {
-            val destination=targetEntry ?: return@LaunchedEffect
-            if(!loaded) return@LaunchedEffect
-            query=""
-            outcome=""
-            own=false
-            if(search)closeSearch()
-            val selected=entries.find { it.id==destination.id }
-            if(selected==null) {
-                error=t("Wpis jest niedostępny.","Entry unavailable.")
-                vm.entryTarget=null
-                return@LaunchedEffect
-            }
-            val desired=if(selected.closed && !selected.justCompleted(now)) "archive" else "active"
-            if(mode!=desired) {
-                mode=desired
-                return@LaunchedEffect
-            }
-            var position=0
-            for(rows in groups.values) {
-                val index=rows.indexOf(selected)
-                if(index>=0) {
-                    expanded=selected.id
-                    state.scrollToItem(position+1+index)
-                    break
+            Column(Modifier.fillMaxSize()) {
+                PeopleBar(scene,entries,moved,over,bar,targets,{ adds!=null && !sending(adds) && (it=="" || adds!="quest" || can("target")) }) { person ->
+                    if(moved!=null)give(moved,person) else begin("",person,BoardColumn.values()[pager.currentPage].day(today))
                 }
-                position+=1+rows.size
-            }
-            if(vm.entryTarget==destination) vm.entryTarget=null
-        }
-        if(groups.isEmpty() && loaded) {
-            val filtered=query.isNotBlank() || outcome.isNotBlank() || own
-            Column(full.padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(when {
-                    filtered -> t("Brak wyników","No matches")
-                    archived -> t("Archiwum jest puste","Archive is empty")
-                    else -> t("Brak wpisów w tym widoku","Nothing here yet")
-                },color=colors.onSurfaceVariant)
-                if(filtered)TextButton(onClick={query="";outcome="";own=false}){Text(t("Wyczyść filtry","Clear filters"))}
-                else if(adds!=null && mode=="active")Action(when(adds){"quest"->t("Dodaj pierwsze zadanie","Add the first quest");"reward"->t("Przyznaj nagrodę","Give a reward")
-                    else->t("Nałóż karę","Give a penalty")},"plus",enabled=!sending(adds),weight=Weight.TONE){edit(adds)}
-            }
-        }
-        // Without this, an empty first frame would reset the restored position.
-        if(!loaded && !known && entries.isEmpty()) LinearProgressIndicator(full)
-        else LazyColumn(state=state,contentPadding=PaddingValues(bottom=16.dp)) {
-          groups.forEach { (section,raw) ->
-            item(key="section-$section") {
-                Text(labels[section]+"  "+raw.size,Modifier.padding(top=8.dp,bottom=2.dp),
-                    fontWeight=FontWeight.SemiBold,fontSize=13.sp,lineHeight=18.sp,
-                    color=if(!archived && section==EntrySection.OVERDUE.ordinal)colors.error else colors.onSurfaceVariant)
-            }
-            itemsIndexed(raw,key={_,entry->entry.id}) { index,e->
-                val quest=e.kind=="quest"
-                val reward=e.kind=="reward"
-                val self=e.recipient==me
-                val byMe=e.giver==me
-                val data=e.row
-                val open=e.id==expanded
-                val more=e.clear!=null
-                val retry=g.optBoolean("retry")
-                val primary=e.primaryAction(me,keeper,retry)
-                // A second action would conflict with the one still waiting for a connection.
-                val waiting=vm.waitingEntries[e.id]
-                val idle=waiting==null
-                // A completed quest that is still in its section.
-                val ticked=e.completed && !archived
-                // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
-                val undoable=more && e.canUndo(me,now) && (idle || waiting=="complete")
-                fun doIt(op:String,args:JSONObject=JSONObject()){if(idle)act(op,e,args)}
-                fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,retry,pl)) { doIt(op) }}
-                fun settle(action:ObligationAction){confirm=Confirmation(action.label(pl)+" · "+e.title+"?",
-                    action.effect(e.cfg.optInt("minutes"),retry,reward,pl)) { doIt("start") }}
-                val completes=quest && !e.closed && more && (self || keeper || e.recipient=="")
-                val former=t("Były członek","Former member")
-                fun person(id:String)=if(id==me)t("Ty","You") else people[id] ?: former
-                val between=when {
-                    e.giver==e.recipient -> if(self)t("Własne","Personal") else person(e.giver)
-                    e.recipient.isBlank() -> person(e.giver)+" → "+t("Dowolny","Anyone")
-                    else -> person(e.giver)+" → "+person(e.recipient)
+                if(moved!=null)Box(full.heightIn(min=50.dp).padding(horizontal=18.dp),contentAlignment=Alignment.CenterStart) {
+                    Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=14.sp,color=colors.onSurfaceVariant)
+                } else BoardTabs(pl,mode,pager.currentPage,{mode=it;message=null;fresh=""},::go)
+                if(kind!="")Row(Modifier.padding(start=16.dp).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
+                    .semantics { contentDescription=t("Pokaż wszystko","Show everything") }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(t("Tylko: ","Only: ")+kinds[kind],fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.primary);Glyph("close",14,colors.primary,true)
                 }
-                val late=(data.optBoolean("overdue") || !archived && section==EntrySection.OVERDUE.ordinal) && !e.closed
-                val timed=!quest && more && (e.state=="review" || e.state=="running")
-                val whenText=localTime(when {
-                    e.closed -> data.value("changed")
-                    timed -> data.value("finish")
-                    else -> data.value("deadline")
-                },pl)
-                val volunteers=data.strings("volunteers")
-                val names=volunteers.joinToString { person(it) }
-                val take=quest && (e.recipient=="" || self) && !e.closed
-                val lead=when {
-                    e.closed -> statuses[e.state].orEmpty()+" · "+whenText
-                    quest -> questDueLabel(data.value("deadline"),EntrySection.values()[section],today.year,pl)
-                    else -> ""
+                if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
+                val placed=remember(entries,mode,kind,stay.toMap(),scene) {
+                    entries.filter { (kind=="" || it.kind==kind) && it.inView(mode,me) }.groupBy(::columnOf)
                 }
-                val large=largeText()
-                val inset=if(large)0.dp else 52.dp
-                fun toggle(){expanded=if(open)"" else e.id}
-                Column(full.animateItem()) {
-                    if(index>0)HorizontalDivider(Modifier.padding(start=inset),color=colors.outlineVariant)
-                    Row(full.clickable(onClickLabel=if(open)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details"),onClick=::toggle).padding(vertical=6.dp),
-                        verticalAlignment=if(open)Alignment.Top else Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        if(ticked)CompleteButton((if(undoable)t("Cofnij wykonanie","Undo completion") else t("Wykonano","Done"))+" · "+e.title,undoable,true){undo(e)}
-                        else if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){act("complete",e)}
-                        else Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
-                            if(quest && e.closed)when(e.state) {
-                                "done" -> Glyph("check",20,colors.primary,true)
-                                "late" -> Glyph("clockDone",24,colors.primary,true)
-                                else -> Glyph("clockClosed",24,colors.onSurfaceVariant,true)
+                val quick=rememberSaveable { mutableStateOf("") }
+                var quickColumn by rememberSaveable { mutableIntStateOf(-1) }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    // The neighbors always show an edge. On a wide screen every column can still reach the center.
+                    val width=min(max(maxWidth-88.dp,260.dp),max(302.dp,maxWidth/2-18.dp))
+                    HorizontalPager(pager,Modifier.fillMaxSize(),PaddingValues(horizontal=14.dp),PageSize.Fixed(width),pageSpacing=10.dp,
+                        snapPosition=SnapPosition.Center,verticalAlignment=Alignment.Top,userScrollEnabled=moving==null) { page ->
+                        val column=BoardColumn.values()[page]
+                        val here=page==pager.currentPage
+                        val list=placed[column].orEmpty()
+                        val drop=when(column){BoardColumn.TODAY->"c:d0";BoardColumn.TOMORROW->"c:d1";BoardColumn.UNDATED->"c:dn";else->null}
+                        if(drop!=null)DisposableEffect(drop){onDispose { targets.forget(drop) }}
+                        Box(Modifier.fillMaxSize().then(if(drop==null)Modifier else Modifier.drop(targets,drop)).alpha(if(moved!=null && !here).4f else 1f)
+                            .clip(RoundedCornerShape(topStart=18.dp,topEnd=18.dp)).background(colors.surfaceContainer)) {
+                            Box(if(here)Modifier else Modifier.clearAndSetSemantics {}) {
+                                ColumnContent(scene,column,list,outcome,{outcome=it},moved==null && column in BoardColumn.TODAY..BoardColumn.UNDATED && adds=="quest",
+                                    if(quickColumn==page)quick.value else "",{quickColumn=page;quick.value=it},{ title ->
+                                        if(!sending("quest")) { quick.value="";begin(title,"",column.day(today)) }
+                                    },{opened=it.id}) { e,modifier -> card(e,column,modifier) }
                             }
-                            else if(!quest)KindMark(reward,pl)
-                            else (if(self || e.recipient.isBlank())e.giver else e.recipient).let { Face(it,people[it] ?: "?",34) }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold,
-                                    fontSize=16.sp,maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis,
-                                    color=if(ticked)colors.onSurfaceVariant else Color.Unspecified,
-                                    textDecoration=if(ticked)androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                                Glyph(if(open)"up" else "down",16,colors.onSurfaceVariant)
-                            }
-                            @Composable fun facts() {
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                    if(late && lead!="")Glyph("clock",14,colors.error)
-                                    Text(buildAnnotatedString {
-                                        if(lead!="")withStyle(SpanStyle(color=if(late)colors.error else colors.onSurface)){append(lead+" · ")}
-                                        append(between)
-                                        if(take && names!="" && !open)append(" · "+t("podjęte: ","taken by ")+names)
-                                    },fontSize=13.sp,color=colors.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                }
-                                if(waiting!=null) Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",waiting,pl),
-                                    color=colors.primary,fontSize=13.sp)
-                                if(!more) Text(t("Klucz prześle urządzenie osoby, która ma dostęp, gdy połączy się z siecią.",
-                                    "A device with access will send the key when it comes online."),fontSize=13.sp,color=colors.onSurfaceVariant)
-                                if(reward && !byMe && data.optBoolean("requested") && e.state=="active")
-                                    Text(t("Prośba o realizację","Redemption requested"),color=colors.primary,fontSize=13.sp)
-                                if(timed)ObligationTimer(e,pl,open,lifecycle)
-                                else if(!quest && !e.closed && more && whenText!="")
-                                    Text(t("Wygasa","Expires")+" · "+whenText,fontSize=13.sp,color=colors.onSurfaceVariant)
-                                else if(!quest && !reward && !e.closed && more) {
-                                    val duration=e.cfg.optInt("minutes")
-                                    Text(if(duration>0)durationLabel(duration.toLong()) else t("Jednorazowa","One-time"),fontSize=13.sp,color=colors.onSurfaceVariant)
-                                }
-                            }
-                            @Composable fun shortcut() {
-                                if(quest || e.closed || open)return
-                                if(e.state=="review" && (primary!=null || keeper))Action(t("Rozpatrz","Review"),weight=Weight.TONE,click=::toggle)
-                                else if(primary!=null)Action(primary.label(pl),enabled=idle,weight=Weight.TONE){settle(primary)}
-                            }
-                            if(large){facts();shortcut()}
-                            else Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Column(Modifier.weight(1f)){facts()}
-                                shortcut()
-                            }
-                        }
-                    }
-                    if(open && more) Column(full.padding(start=inset,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        val clear=e.clear!!
-                        if(data.value("parent")!="") {
-                            val source=links.source(e)
-                            if(source!=null) Action((if(reward)t("Za wykonanie","For completing") else t("Przekroczony termin","Missed deadline"))+" · "+source.title,
-                                "right",weight=Weight.PLAIN){vm.openEntry(h,"quest",source.id)}
-                            else Text(if(reward)t("Za wykonanie zadania","For quest completion")
-                                else t("Przekroczony termin zadania","Missed quest deadline"),fontSize=14.sp)
-                        }
-                        else clear.description().forEach { bubble ->
-                            if(bubble.file!=null) key(bubble.file.value("id")) { OpenFile(vm,h,pl,bubble.file) }
-                            else Surface(color=colors.surfaceContainer,shape=RoundedCornerShape(14.dp)) {
-                                Text(linkedText(bubble.text),Modifier.padding(horizontal=12.dp,vertical=8.dp),fontSize=15.sp)
-                            }
-                        }
-                        if(quest) {
-                            if(names!="")DetailLine("flag",t("Podjęte: ","Taken by ")+names)
-                            QuestDetails(e,links,people,roles,statuses,pl){vm.openEntry(h,it.kind,it.id)}
-                        } else {
-                            val minutes=e.cfg.optInt("minutes")
-                            if(timed && whenText!="")DetailLine("clock",(if(e.state=="review")t("Sprzeciw do","Object by") else t("Koniec","Ends"))+" · "+whenText)
-                            if(minutes>0 && !reward && timed)DetailLine("time",t("Łącznie","In total")+" · "+durationLabel(minutes.toLong()))
-                            if(e.state=="review") Text(when {
-                                reward -> t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
-                                minutes>0 -> t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection.")
-                                else -> t("Kara zostanie wykonana po akceptacji lub 14 dniach bez sprzeciwu.","Executed on approval or after 14 days without objection.")
-                            },fontSize=13.sp,color=colors.onSurfaceVariant)
-                        }
-                        FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            if(undoable)Action(t("Cofnij wykonanie","Undo completion"),weight=Weight.TONE){undo(e)}
-                            if(quest && !e.closed) {
-                                if(completes)Action(t("Wykonaj","Complete"),"check",idle){act("complete",e)}
-                                if(take)Action(if(me in volunteers)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),enabled=idle,weight=Weight.TONE){doIt("take",JSONObject().put("on",me !in volunteers))}
-                                if(byMe || keeper) {
-                                    // A second edit would conflict with the one still waiting.
-                                    val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
-                                    Action(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),enabled=!editing,weight=Weight.TONE){edit(e.kind,e)}
-                                }
-                                if(byMe)Action(t("Anuluj zadanie","Cancel quest"),enabled=idle,weight=Weight.PLAIN){ask("cancel",t("Anuluj zadanie","Cancel quest"))}
-                                if(can(if(data.value("creator")==me)"failOwn" else "failAll"))
-                                    Action(t("Porażka","Fail"),enabled=idle,weight=Weight.PLAIN){ask("fail",t("Porażka","Fail"))}
-                            }
-                            if(!quest && !e.closed) {
-                                if(primary!=null)Action(primary.label(pl),enabled=idle){settle(primary)}
-                                if(e.state=="review" && (primary!=null || keeper))
-                                    Action(t("Sprzeciw","Contest"),enabled=idle,weight=Weight.TONE){ask("contest",t("Sprzeciw","Contest"))}
-                                if(e.state=="active" && reward && self && !data.optBoolean("requested"))
-                                    Action(t("Poproś o realizację","Request redemption"),enabled=idle,weight=Weight.TONE){doIt("request")}
-                                if(!reward && (byMe || keeper)) {
-                                    if(e.state=="running")Action(t("Zakończ","Finish"),enabled=idle,weight=Weight.TONE){ask("finish",t("Zakończ","Finish"))}
-                                    if(e.cfg.optInt("minutes")>0)Action(t("Skróć","Shorten"),enabled=idle,weight=Weight.TONE){shortening=e}
-                                    Action(t("Anuluj karę","Cancel penalty"),enabled=idle,weight=Weight.PLAIN){ask("cancel",t("Anuluj karę","Cancel penalty"))}
-                                }
-                            }
-                            val remove=when(e.kind) {
-                                "quest" -> can(if(data.value("creator")==me)"deleteOwn" else "deleteAll")
-                                "reward" -> can(if(byMe)"removeReward" else "removeAnyReward")
-                                else -> byMe || keeper
-                            }
-                            if(remove)Action(t("Usuń","Delete"),enabled=idle,weight=Weight.PLAIN,danger=true){ask("remove",t("Usuń","Delete"))}
+                            if(!here && moved==null)Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() },null,role=Role.Button){go(column)}
+                                .semantics { contentDescription=(if(page<pager.currentPage)t("Poprzednia kolumna: ","Previous column: ") else t("Następna kolumna: ","Next column: "))+column.label(pl) })
                         }
                     }
                 }
             }
-          }
+            if(moved!=null) {
+                MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}
+                moving?.at?.let { at ->
+                    var size by remember { mutableStateOf(IntSize.Zero) }
+                    GhostCard(scene,moved,Modifier.offset {
+                        val above=at.y>=260.dp.toPx()
+                        IntOffset((at.x-size.width/2).toInt(),(if(above)at.y-size.height*1.35f else at.y+56.dp.toPx()).toInt())
+                    }.onSizeChanged { size=it })
+                }
+            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null;fresh=""} }
+        }
+    }
+}
+
+@Composable
+private fun BoardTabs(pl:Boolean,mode:String,page:Int,choose:(String)->Unit,go:(BoardColumn)->Unit) {
+    val c=MaterialTheme.colorScheme
+    @Composable fun tab(label:String,on:Boolean,click:()->Unit)=Box(Modifier.heightIn(min=46.dp).selectable(on,role=Role.Tab,onClick=click),contentAlignment=Alignment.Center) {
+        Text(label,Modifier.background(if(on)c.primaryContainer else Color.Transparent,RoundedCornerShape(17.dp)).padding(horizontal=if(pl)8.dp else 11.dp,vertical=7.dp),
+            fontSize=14.sp,lineHeight=20.sp,maxLines=1,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant)
+    }
+    FlowRow(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,bottom=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+        Row {
+            tab(if(pl)"Wszystko" else "All",mode=="all"){choose("all")}
+            tab(if(pl)"Dla mnie" else "For me",mode=="mine"){choose("mine")}
+            tab(if(pl)"Ode mnie" else "From me",mode=="given"){choose("given")}
+        }
+        Row {
+            tab(if(pl)"Dziś" else "Today",page==BoardColumn.TODAY.ordinal){go(BoardColumn.TODAY)}
+            tab(if(pl)"Gotowe" else "Done",page==BoardColumn.DONE.ordinal){go(BoardColumn.DONE)}
+        }
+    }
+}
+
+// One column: its quests, the field for a new one and then rewards and penalties. Done also holds the archive.
+@Composable
+private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry>,outcome:String,filter:(String)->Unit,canAdd:Boolean,typed:String,type:(String)->Unit,
+                          add:(String)->Unit,open:(Entry)->Unit,card:@Composable (Entry,Modifier)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val pl=scene.pl
+    fun t(p:String,e:String)=if(pl)p else e
+    val done=column==BoardColumn.DONE
+    val recent=remember(entries,scene.today,done){if(!done)emptyList() else entries.filter { instant(it.row.value("changed")).atZone(scene.zone).toLocalDate()==scene.today }
+        .sortedByDescending { instant(it.row.value("changed")) }}
+    val quests=remember(entries,done){if(done)emptyList() else entries.filter { it.kind=="quest" }.sortedWith(compareBy<Entry>(
+        { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) },{ instant(it.row.value("created")) }))}
+    val others=remember(entries,done){if(done)emptyList() else entries.filter { it.kind!="quest" }.sortedWith(compareBy<Entry>({ !it.awaits(scene.me) },{ it.obligationTime() }))}
+    val earlier=remember(entries,recent,outcome,done){if(!done)emptyList() else archiveMonths((entries-recent.toSet()).filter { outcome=="" || stateLabel(it,false)==outcome },scene.zone)}
+    val count=if(done)recent.size else entries.count { !it.closed }
+    val late=column==BoardColumn.OVERDUE && count>0
+    val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
+    fun date(day:LocalDate)=day.format(DateTimeFormatter.ofPattern("EEE d MMM",locale))
+    val list=rememberLazyListState()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().heightIn(min=44.dp).padding(horizontal=16.dp).semantics(mergeDescendants=true) { heading() },
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(column.label(pl),fontSize=17.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface,maxLines=1)
+            Text(when(column) { BoardColumn.TODAY -> date(scene.today);BoardColumn.TOMORROW -> date(scene.today.plusDays(1))
+                BoardColumn.LATER -> t("Od: ","From ")+date(scene.today.plusDays(2));else -> "" },Modifier.weight(1f),fontSize=13.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(count>0)Text(count.toString(),fontSize=15.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface)
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            val field=52.dp
+            LazyColumn(Modifier.fillMaxSize(),list,PaddingValues(start=8.dp,end=8.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                items(if(done)recent else quests,key={it.id}) { e -> card(e,Modifier.animateItem()) }
+                if(if(done)recent.isEmpty() else quests.isEmpty())item("empty") {
+                    Text(when(column) {
+                        BoardColumn.OVERDUE -> t("Nic zaległego","Nothing overdue")
+                        BoardColumn.TODAY -> t("Nic na dzisiaj","Nothing for today")
+                        BoardColumn.TOMORROW -> t("Nic na jutro","Nothing for tomorrow")
+                        BoardColumn.LATER -> t("Nic na później","Nothing later")
+                        BoardColumn.UNDATED -> t("Brak zadań bez terminu","No quests without a deadline")
+                        BoardColumn.DONE -> t("Dziś nic nie ukończono","Nothing done today")
+                    },Modifier.padding(horizontal=8.dp,vertical=14.dp),fontSize=15.sp,lineHeight=21.sp,color=c.onSurfaceVariant)
+                }
+                // Holds the place of the field for a new quest, which stays on screen while the column scrolls.
+                if(canAdd)item("quick"){Spacer(Modifier.height(field))}
+                if(others.isNotEmpty())item("others") {
+                    Text(t("Nagrody i kary","Rewards and penalties"),Modifier.padding(start=8.dp,top=12.dp).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+                }
+                items(others,key={it.id}) { e -> card(e,Modifier.animateItem()) }
+                if(done) {
+                    item("earlier") {
+                        Row(Modifier.fillMaxWidth().padding(start=8.dp,top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(t("Wcześniej","Earlier"),Modifier.weight(1f).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+                            Box {
+                                var choose by remember { mutableStateOf(false) }
+                                val counts=remember(entries,recent){(entries-recent.toSet()).groupBy { stateLabel(it,false) }}
+                                TextButton(onClick={choose=true}) {
+                                    Text(counts[outcome]?.first()?.let { stateLabel(it,pl) } ?: t("Wszystkie stany","All statuses"),fontSize=13.sp)
+                                    Glyph("down",15)
+                                }
+                                DropdownMenu(choose,{choose=false}) {
+                                    DropdownMenuItem(text={Text(t("Wszystkie stany","All statuses"))},trailingIcon={if(outcome=="")Glyph("check")},onClick={filter("");choose=false})
+                                    for((code,items) in counts)DropdownMenuItem(text={Text(stateLabel(items[0],pl)+" · "+items.size)},
+                                        trailingIcon={if(outcome==code)Glyph("check")},onClick={filter(code);choose=false})
+                                }
+                            }
+                        }
+                    }
+                    if(earlier.isEmpty())item("nothing"){Text(t("Pusto","Nothing here"),Modifier.padding(horizontal=8.dp,vertical=4.dp),fontSize=14.sp,color=c.onSurfaceVariant)}
+                    for(month in earlier) {
+                        item("month-${month.month}"){Text(month.label(pl),Modifier.padding(start=8.dp,top=8.dp),fontSize=13.sp,color=c.onSurfaceVariant)}
+                        items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
+                    }
+                }
+            }
+            if(canAdd) {
+                val height=constraints.maxHeight
+                QuickField(typed,t("Wpisz nowe zadanie","Type a new quest"),t("Nowe zadanie: ","New quest in ")+column.label(pl),t("Dalej","Continue"),
+                    Modifier.padding(horizontal=8.dp).offset {
+                        val bottom=height-(field+8.dp).roundToPx()
+                        val info=list.layoutInfo
+                        val slot=info.visibleItemsInfo.find { it.key=="quick" }
+                        val hidden=slot==null && (info.visibleItemsInfo.firstOrNull()?.index ?: 0)>quests.size
+                        IntOffset(0,if(hidden)-field.roundToPx()*2 else minOf(slot?.offset ?: bottom,bottom).coerceAtLeast(-field.roundToPx()*2))
+                    },type,add)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickField(value:String,hint:String,label:String,next:String,modifier:Modifier,change:(String)->Unit,add:(String)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val ready=value.isNotBlank()
+    fun send(){if(ready)add(value.trim())}
+    Row(modifier.fillMaxWidth().height(52.dp).background(c.surfaceContainer,RoundedCornerShape(14.dp)).dashed(c.outline,14.dp).padding(start=14.dp,end=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Glyph("plus",20,c.primary,true)
+        BasicTextField(value,{change(it.take(100))},Modifier.weight(1f).semantics { contentDescription=label },singleLine=true,cursorBrush=SolidColor(c.primary),
+            textStyle=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontWeight=FontWeight.Medium),
+            keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={send()}),
+            decorationBox={ field -> Box(contentAlignment=Alignment.CenterStart) {
+                if(value.isEmpty())Text(hint,color=c.onSurfaceVariant,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                field()
+            } })
+        if(ready)Box(Modifier.size(44.dp,48.dp).clickable(role=Role.Button){send()}.semantics { contentDescription=next },contentAlignment=Alignment.Center) {
+            Box(Modifier.size(36.dp).background(c.primary,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){Glyph("right",20,c.onPrimary,true)}
         }
     }
 }

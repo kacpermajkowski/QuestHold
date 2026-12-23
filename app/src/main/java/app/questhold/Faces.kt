@@ -53,4 +53,10 @@ internal fun Avatar(name:String,avatar:String,size:Int) {
 }
 
 @Composable
+internal fun facePicture(person:String):androidx.compose.ui.graphics.ImageBitmap? {
+    val data=LocalFaces.current[person].orEmpty()
+    return remember(data) { data.takeIf { it.isNotEmpty() }?.let(::picture)?.asImageBitmap() }
+}
+
+@Composable
 internal fun Face(person:String,name:String,size:Int=30)=Avatar(name,LocalFaces.current[person].orEmpty(),size)

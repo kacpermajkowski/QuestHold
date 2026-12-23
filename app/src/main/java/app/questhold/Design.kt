@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import kotlin.math.roundToInt
 
 // "board" holds quests, rewards and penalties. The empty name is the Hold itself.
 internal val sections = listOf("board","chat","")
@@ -102,6 +103,7 @@ private val outlines = mapOf(
     "up" to "m6 15 6-6 6 6",
     "right" to "m9 6 6 6-6 6",
     "plus" to "M12 4v16M4 12h16",
+    "minus" to "M4 12h16",
     "close" to "M5 5l14 14M19 5 5 19",
     "check" to "m4 12 5 5 11-11",
     "filter" to "M3 7h3m5 0h10M3 17h10m5 0h3M8.5 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5ZM15.5 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5Z",
@@ -185,18 +187,6 @@ internal fun WideButton(label:String,enabled:Boolean=true,modifier:Modifier=Modi
     if(outline)OutlinedButton(click,size,enabled,shape,content=text) else Button(click,size,enabled,shape,content=text)
 }
 
-// An outline, because a filled tick reads as a finished quest.
-@Composable
-internal fun CompleteButton(label:String,enabled:Boolean,done:Boolean=false,click:()->Unit) {
-    val c=MaterialTheme.colorScheme
-    val ink=if(enabled || done)c.primary else c.outline
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=click)
-        .semantics{contentDescription=label},contentAlignment=Alignment.Center) {
-        Box(Modifier.size(30.dp).background(if(done)ink else Color.Transparent,CircleShape).border(2.dp,ink,CircleShape),
-            contentAlignment=Alignment.Center){Glyph("check",16,if(done)c.onPrimary else ink,true)}
-    }
-}
-
 @Composable
 internal fun Toggle(label:String,checked:Boolean,enabled:Boolean=true,change:(Boolean)->Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=change),
@@ -268,6 +258,24 @@ internal fun DurationField(label:String,minutes:String,pl:Boolean,modifier:Modif
         })
 }
 
+internal const val ENDLESS="∞"
+internal fun amountText(typed:String,most:Int)=typed.filter(Char::isDigit).take(4).let { if((it.toIntOrNull() ?: 0)>most)most.toString() else it }
+
+// Chooses from 1 to "most". The last place, after the largest number, means no limit. "endless" is its spoken name.
+@Composable
+internal fun AmountSlider(label:String,value:String,most:Int,endless:String,modifier:Modifier=Modifier,change:(String)->Unit) {
+    fun text(place:Float)=place.roundToInt().let { if(it>most)ENDLESS else it.toString() }
+    var place by remember { mutableFloatStateOf(1f) }
+    // The thumb follows the finger, and the number when one is typed.
+    val shown=when(value) {
+        text(place) -> place
+        ENDLESS -> most+1f
+        else -> (value.toIntOrNull() ?: 1).coerceIn(1,most).toFloat()
+    }
+    Slider(shown,{place=it;change(text(it))},modifier.semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless else value },
+        valueRange=1f..most+1f)
+}
+
 // Text inside a fixed shape keeps its size, otherwise large system text spills out.
 @Composable
 internal fun fixedText(size:Float)=with(LocalDensity.current){size.dp.toSp()}
@@ -285,21 +293,6 @@ internal fun Initials(name:String,size:Int=30) {
 internal fun SectionLabel(label:String) {
     Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
         fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-// Keeps the usual views one tap away. Labels wrap instead of scrolling sideways.
-@Composable
-internal fun ViewTabs(views:Map<String,String>,selected:String,choose:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
-    FlowRow(Modifier.fillMaxWidth()) {
-        views.forEach { (key,label) ->
-            val on=key==selected
-            Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp)).selectable(on,role=Role.Tab){choose(key)},contentAlignment=Alignment.Center) {
-                Text(label,Modifier.background(if(on)c.surfaceVariant else Color.Transparent,RoundedCornerShape(10.dp)).padding(horizontal=9.dp,vertical=6.dp),
-                    fontSize=14.sp,fontWeight=if(on)FontWeight.SemiBold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant,maxLines=1)
-            }
-        }
-    }
 }
 
 // Optional filters or choices. The outline sets them apart from the views. Place them in a row that can wrap.

@@ -3,9 +3,9 @@ package app.questhold
 import java.time.Instant
 
 // What will happen, shown before the person confirms.
-internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl:Boolean):String {
+internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl:Boolean,giver:Boolean=true):String {
     fun t(p:String,e:String)=if(pl)p else e
-    val time=durationLabel(minutes.toLong())
+    val time=spanLabel(minutes.toLong(),pl)
     val objection=if(retry) "" else t(" Po sprzeciwie nie można zgłosić tego ponownie."," After an objection, this cannot be reported again.")
     return when(this) {
         ObligationAction.REDEEM -> t("Nagroda trafi do archiwum jako zrealizowana. Nie można tego cofnąć.",
@@ -16,8 +16,15 @@ internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl
             "The giver has 14 days to object. After approval or 14 days, the timer starts: $time.")
             else t("Nakładający ma 14 dni na sprzeciw. Po jego zgodzie lub po 14 dniach kara zostanie uznana za wykonaną.",
                 "The giver has 14 days to object. After approval or 14 days, the penalty counts as executed."))+objection
-        ObligationAction.START -> t("Licznik ruszy od razu: $time. Możesz go potem skrócić lub zakończyć, ale nie wydłużyć.",
-            "The timer starts now: $time. You can shorten or end it later, but not extend it.")
+        ObligationAction.START -> when {
+            reward && minutes>0 -> t("Nagroda rusza od razu i trwa: $time.","The reward starts now and lasts $time.")
+            reward -> t("Nagroda rusza od razu i trwa, aż ktoś ją zakończy.","The reward starts now and lasts until someone ends it.")
+            minutes<=0 -> t("Kara rusza od razu i trwa, aż zostanie zakończona.","The penalty starts now and lasts until it is ended.")
+            giver -> t("Licznik ruszy od razu: $time. Możesz go potem skrócić lub zakończyć, ale nie wydłużyć.",
+                "The timer starts now: $time. You can shorten or end it later, but not extend it.")
+            else -> t("Licznik ruszy od razu: $time. Nie można go zatrzymać.","The timer starts now: $time. It cannot be paused.")
+        }
+        ObligationAction.FINISH -> t("Kara skończy się teraz i trafi do archiwum jako wykonana.","The penalty ends now and moves to the archive as executed.")
         ObligationAction.EXECUTE -> t("Kara trafi do archiwum jako wykonana. Nie można tego cofnąć.",
             "The penalty moves to the archive as executed. This cannot be undone.")
         ObligationAction.APPROVE -> when {
@@ -39,7 +46,8 @@ internal fun Entry.effect(op:String,retry:Boolean,pl:Boolean):String {
             else t("Kara trafi do archiwum jako anulowana. Nie można tego cofnąć.","The penalty moves to the archive as cancelled. This cannot be undone.")
         "fail" -> t("Zadanie trafi do archiwum jako nieudane, bez nagrody. Kara już naliczona pozostanie.",
             "The quest moves to the archive as failed, without a reward. A penalty already given remains.")+next
-        "finish" -> t("Kara skończy się teraz i trafi do archiwum jako wykonana.","The penalty ends now and moves to the archive as executed.")
+        "finish" -> if(kind=="reward") t("Nagroda skończy się teraz i trafi do archiwum jako zrealizowana.","The reward ends now and moves to the archive as redeemed.")
+            else t("Kara skończy się teraz i trafi do archiwum jako wykonana.","The penalty ends now and moves to the archive as executed.")
         "contest" -> t("Wróci poprzedni stan. ","The previous state returns. ")+if(retry)
             t("Druga osoba będzie mogła zgłosić to ponownie.","The other person can report it again.")
             else t("W tym Holdzie nie można zgłosić tego ponownie.","This Hold does not allow reporting it again.")

@@ -45,6 +45,10 @@ internal class DescriptionDraft(original:JSONObject) {
         return result
     }
     fun reset() { editing=-1; draft="" }
+    // Emptying the field removes the text it edits.
+    fun write(text:String) {
+        if(text.isEmpty() && editing>=0) { items.removeAt(editing);reset() } else draft=text.take(2400)
+    }
     fun commit() {
         if(draft.isBlank()) return
         val result=snapshot()
@@ -58,7 +62,7 @@ internal class DescriptionDraft(original:JSONObject) {
 internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
     items.forEachIndexed { index,item ->
-        Row(verticalAlignment=Alignment.CenterVertically) {
+        if(index!=editing)Row(verticalAlignment=Alignment.CenterVertically) {
             Surface(modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp),
                 color=MaterialTheme.colorScheme.surfaceVariant) {
                 Text(item.file?.let { "📎 "+it.value("name") } ?: item.text,
@@ -85,13 +89,11 @@ internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:
         }
     }
     Row(verticalAlignment=Alignment.CenterVertically) {
-        if(attach && editing<0) AddFile(vm,h,pl,upload,onFile=::addFile)
-        OutlinedTextField(draft,{draft=it.take(2400)},Modifier.weight(1f),maxLines=6,
-            label={Text(if(editing<0)t("Opis","Description") else t("Edytuj","Edit"))})
-        if(editing>=0) IconButton(onClick=::reset) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
-        IconButton(onClick=::commit,enabled=draft.isNotBlank()) {
+        PlainField(draft,t("Dodaj notatkę","Add a note"),t("Notatka","Note"),16,Modifier.weight(1f).heightIn(min=44.dp),change=::write)
+        if(draft.isNotBlank()) IconButton(onClick=::commit) {
             Icon(Icons.Default.Check,t("Zapisz dymek","Save bubble"))
         }
+        if(attach) AddFile(vm,h,pl,upload,onFile=::addFile)
     }
     FailedUploadRow(vm,h,pl,upload,::addFile)
 }

@@ -62,9 +62,9 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                 EntryField.DEADLINE -> t("Termin","Deadline") to localTime(latest.deadline,pl)+
                     if(latest.deadline.isNotBlank() && latest.fail)t(" · automatyczna porażka"," · fails automatically") else ""
                 EntryField.REWARD -> t("Nagroda","Reward") to latest.prize+
-                    if(latest.prize.isNotBlank() && latest.validity.isNotBlank())" · ${latest.validity} "+t("dni","days") else ""
+                    if(latest.prize.isNotBlank())" · "+(latest.validity.toLongOrNull()?.let { daysLabel(it,pl) } ?: t("bez końca","no end")) else ""
                 EntryField.PENALTY -> t("Kara","Penalty") to latest.penalty+
-                    if(latest.penalty.isNotBlank() && latest.duration.isNotBlank())" · "+durationLabel(latest.duration.toLong()) else ""
+                    if(latest.penalty.isNotBlank())" · "+(latest.duration.toLongOrNull()?.let { spanLabel(it,pl) } ?: t("bez końca","no end")) else ""
                 EntryField.REPEAT -> t("Powtarzaj","Repeat") to if(latest.unit.isBlank())units.getValue("")
                     else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("O stałej porze","On a fixed schedule")
                 EntryField.REMINDERS -> t("Przypomnienia","Reminders") to latest.alarms.joinToString { it.reminderLabel(pl) }

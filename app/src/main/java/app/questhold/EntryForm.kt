@@ -17,17 +17,23 @@ internal class EntryCheck(draft:EntryDraft,current:Entry?,me:String,people:Set<S
     val missingPerson=draft.target.isEmpty() && (!quest || draft.visibility=="private")
     val missingRole=draft.visibility=="role" && draft.role !in roles
     val invalidTarget=draft.target.isNotEmpty() && draft.target !in allowed
-    val missingPenalty=!personal && draft.penalty.isNotBlank() && (draft.deadline.isEmpty() || draft.target.isEmpty())
+    // A penalty that was already given is not given again, so it needs no person or day. See dropSpentPenalty.
+    val missingPenalty=current?.row?.optBoolean("overdue")!=true && !personal && draft.penalty.isNotBlank() && (draft.deadline.isEmpty() || draft.target.isEmpty())
     val invalidReminder=draft.alarms.any {
         it.optBoolean("only") && draft.target.isEmpty() || it.value("type")=="before" && draft.deadline.isEmpty()
     }
     val invalidPeriod=draft.unit!="" && (draft.every.toIntOrNull() ?: 0) !in 1..(repeatLimits[draft.unit] ?: 0)
-    val invalidValidity=!personal && draft.prize.isNotBlank() && draft.validity.isNotEmpty() && (draft.validity.toIntOrNull() ?: 0)<1
+    val noPerson=draft.target.isEmpty()
+    // An empty box must not mean "no end".
+    val invalidValidity=(draft.key.kind=="reward" || !personal && draft.prize.isNotBlank()) &&
+        draft.validity!=ENDLESS && (draft.validity.toIntOrNull() ?: 0)<1
+    val invalidDuration=(draft.key.kind=="penalty" || !personal && draft.penalty.isNotBlank()) &&
+        draft.duration!=ENDLESS && (draft.duration.toIntOrNull() ?: 0)<1
     val pendingNote=draft.reminderText.isNotBlank() && canRemind
     val missingReason=draft.key.kind=="penalty" && draft.desc.isBlank()
     val ok=draft.title.isNotBlank() && !draft.uploadingAudio && !draft.description.uploading && !changed && !missingGiver &&
         !missingPerson && !missingRole && !invalidTarget && !missingPenalty && !invalidReminder && !invalidPeriod &&
-        !invalidValidity && !pendingNote && !missingReason
+        !invalidValidity && !invalidDuration && !pendingNote && !missingReason
 }
 
 // `args` is readable by the server. `clear` is encrypted on this device.
@@ -38,7 +44,9 @@ internal fun EntryDraft.command(personal:Boolean,zone:String):EntryCommand {
     val punished=!personal && penalty.isNotBlank()
     val options=JSONObject().put("autoFail",fail && deadline.isNotBlank()).put("reward",rewarded).put("penalty",punished)
         .put("minutes",duration.toIntOrNull()?.takeIf { !personal && (key.kind=="penalty" || punished) })
-        .put("validDays",validity.toIntOrNull()?.takeIf { rewarded })
+        .put("validDays",validity.toIntOrNull()?.takeIf { key.kind=="reward" || rewarded })
+        .put("rewardStart",rewardStart.takeIf { it.isNotEmpty() && (key.kind=="reward" || rewarded) })
+        .put("penaltyStart",penaltyStart.takeIf { it.isNotEmpty() && (key.kind=="penalty" || punished) })
     if(alarms.isNotEmpty()) options.put("alarms",JSONArray(alarms))
     // Keep the zone of an existing schedule, or its calendar days would shift.
     if(unit!="") options.put("repeat",true).put("unit",unit).put("every",every.toInt()).put("schedule",schedule)

@@ -1,0 +1,280 @@
+package app.questhold
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import org.json.JSONObject
+import java.time.*
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+// The colors of the board that the shared theme lacks.
+internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val redBand:Color,val high:Color,val card:Color,
+                           val edge:Color,val anyone:Color,val errorSoft:Color) {
+    fun ink(reward:Boolean,error:Color)=if(reward)gold else error
+    fun band(reward:Boolean)=if(reward)goldBand else redBand
+}
+private val darkBoard=BoardColors(true,Color(0xFFE9C46A),Color(0xFF3A3727),Color(0xFF3E322F),Color(0xFF2A3A34),Color(0xFF2A3A34),
+    Color.Transparent,Color(0xFF3A4C45),Color(0xFF43302C))
+private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFFBF0EE),Color(0xFFE9EFEC),Color(0xFFFFFFFF),
+    Color(0xFFDCE4E0),Color(0xFFE9EFEC),Color(0xFFFAE9E6))
+@Composable internal fun boardColors()=if(MaterialTheme.colorScheme.surface.luminance()<.5f)darkBoard else lightBoard
+
+// Each person keeps one color on every device. The deep tone marks people on a light background.
+internal class PersonColor(val soft:Color,val deep:Color)
+private val personColors=listOf(0xFF8DDCC1 to 0xFF106453,0xFF5FA8F0 to 0xFF1C64AE,0xFFEE7FAA to 0xFFB5366C,0xFFEDA83F to 0xFF8F5600,
+    0xFFA98BEE to 0xFF6C49BC,0xFFE58A6B to 0xFFA8421F,0xFF9CCB5A to 0xFF4A6B12,0xFF62C9D8 to 0xFF0E6472,0xFFD7A6E0 to 0xFF863C96)
+    .map { (soft,deep) -> PersonColor(Color(soft),Color(deep)) }
+internal val darkInk=Color(0xFF151E1C)
+internal fun colorPlaces(people:Collection<String>,size:Int=personColors.size):Map<String,Int> {
+    val used=HashSet<Int>()
+    return people.sorted().associateWith { id ->
+        if(used.size==size)used.clear()
+        var place=id.hashCode().mod(size)
+        while(!used.add(place))place=(place+1)%size
+        place
+    }
+}
+
+// What every part of the board needs to draw an entry.
+internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val retry:Boolean,val people:Map<String,String>,
+                          val roles:Map<String,String>,val links:EntryLinks,val now:Instant,val zone:ZoneId,val waiting:Map<String,String>) {
+    val today:LocalDate=now.atZone(zone).toLocalDate()
+    private val places=colorPlaces(people.keys)
+    fun t(p:String,e:String)=if(pl)p else e
+    fun color(person:String)=places[person]?.let(personColors::get)
+    fun name(person:String)=if(person.isBlank())t("Dowolny","Anyone") else people[person] ?: t("Były członek","Former member")
+    fun you(person:String)=if(person==me)t("Ty","You") else name(person)
+    fun idle(e:Entry)=waiting[e.id]==null
+    fun completes(e:Entry)=e.kind=="quest" && !e.closed && e.clear!=null && (e.recipient==me || keeper || e.recipient.isBlank())
+    // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
+    fun undoable(e:Entry)=e.clear!=null && e.canUndo(me,now) && (idle(e) || waiting[e.id]=="complete")
+    fun late(e:Entry)=e.kind=="quest" && !e.closed && e.column(me,today,zone)==BoardColumn.OVERDUE
+    fun title(e:Entry)=if(e.clear!=null)e.title else t("Oczekiwanie na klucz","Waiting for key")
+    fun time(e:Entry,column:BoardColumn?=null):String = when {
+        e.closed -> dueLabel(e.row.value("changed"),today,pl,zone)
+        e.kind!="quest" -> if(e.clear==null) "" else e.outcomeStatus(me,name(e.giver),now,today,zone,pl)
+        else -> dueLabel(e.row.value("deadline"),today,pl,zone,column==BoardColumn.TODAY || column==BoardColumn.TOMORROW)
+    }
+}
+
+internal fun stateLabel(e:Entry,pl:Boolean)=when(e.state) {
+    "done","late" -> if(pl)"Gotowe" else "Done"
+    "failed" -> if(pl)"Porażka" else "Failed"
+    "cancelled" -> if(pl)"Anulowano" else "Cancelled"
+    "redeemed" -> if(pl)"Odebrana" else "Used"
+    "executed" -> if(pl)"Koniec" else "Over"
+    "expired" -> if(pl)"Wygasła" else "Expired"
+    "running" -> if(pl)"W toku" else "Running"
+    "review" -> if(pl)"Czas na sprzeciw" else "Under review"
+    else -> if(pl)"Aktywna" else "Active"
+}
+
+// A profile picture where there is one, otherwise the first letter. Nobody is drawn as a group of people.
+@Composable
+internal fun PersonMark(scene:BoardScene,person:String,shape:Shape,size:DpSize,letter:Float,modifier:Modifier=Modifier,deep:Boolean=false) {
+    val c=MaterialTheme.colorScheme
+    val board=boardColors()
+    val color=scene.color(person)
+    val solid=deep && !board.dark
+    val fill=when {
+        person.isBlank() || color==null -> if(solid)Color(0xFF5A6B64) else board.anyone
+        solid -> color.deep
+        else -> color.soft
+    }
+    val ink=if(solid)Color.White else if(person.isBlank() || color==null)c.onSurfaceVariant else darkInk
+    val picture=if(person.isBlank())null else facePicture(person)
+    Box(modifier.size(size).clip(shape).background(fill),contentAlignment=Alignment.Center) {
+        when {
+            picture!=null -> Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            person.isBlank() -> Glyph("people",(letter+4).toInt(),ink,true)
+            else -> Text(scene.name(person).trim().take(1).uppercase(),color=ink,fontWeight=FontWeight.Bold,fontSize=fixedText(letter),
+                lineHeight=fixedText(letter*1.3f),maxLines=1)
+        }
+    }
+}
+
+@Composable
+internal fun Stamp(label:String,size:Int=15) {
+    val ink=MaterialTheme.colorScheme.primary
+    val large=size>20
+    Box(Modifier.rotate(-9f).border(2.5.dp,ink,RoundedCornerShape(7.dp)).padding(4.5.dp)) {
+        Text(label,Modifier.border(1.dp,ink,RoundedCornerShape(3.dp)).padding(horizontal=if(large)14.dp else 8.dp,vertical=if(large)3.dp else 0.dp),
+            color=ink,fontWeight=FontWeight.Bold,fontSize=size.sp,lineHeight=(size+6).sp,letterSpacing=.4.sp,maxLines=1)
+    }
+}
+
+// A round seal with a wavy edge, for repetition and reminders.
+@Composable
+internal fun Seal(symbol:String,size:Int) {
+    val c=MaterialTheme.colorScheme
+    Box(Modifier.size(size.dp).drawBehind {
+        val unit=this.size.width/48f
+        val path=Path()
+        for(i in 0..96) {
+            val angle=i/96.0*PI*2
+            val radius=22+1.6*cos(angle*14)
+            val x=((24+radius*cos(angle))*unit).toFloat()
+            val y=((24+radius*sin(angle))*unit).toFloat()
+            if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
+        }
+        path.close()
+        drawPath(path,c.primaryContainer)
+        drawPath(path,c.primary,style=Stroke((if(size>30)1.6f else 2.6f)*unit))
+    },contentAlignment=Alignment.Center){Glyph(symbol,size/2,c.primary,true)}
+}
+
+internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
+    val line=width.toPx()
+    drawRoundRect(color,Offset(line/2,line/2),androidx.compose.ui.geometry.Size(size.width-line,size.height-line),
+        androidx.compose.ui.geometry.CornerRadius(radius.toPx()-line/2),
+        Stroke(line,pathEffect=PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx()))))
+}
+
+// Reward or penalty as one quiet line on a full tint. The opened card shows it larger, with a note.
+@Composable
+internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,note:String?=null,open:(()->Unit)?=null) {
+    val c=MaterialTheme.colorScheme
+    val board=boardColors()
+    val large=note!=null
+    Row(modifier.fillMaxHeight().background(board.band(reward)).then(if(open==null)Modifier else Modifier.clickable(role=Role.Button,onClick=open))
+        .padding(horizontal=if(large)14.dp else 10.dp,vertical=if(large)12.dp else 7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+        Box(Modifier.padding(top=if(large)2.dp else 1.dp)){Glyph(if(reward)"gift" else "warn",if(large)18 else 16,board.ink(reward,c.error))}
+        Column(Modifier.weight(1f)) {
+            Text(stake.text,fontSize=if(large)15.sp else 13.sp,lineHeight=if(large)20.sp else 18.sp,fontWeight=FontWeight.Medium,
+                maxLines=if(large)4 else 2,overflow=TextOverflow.Ellipsis,color=if(stake.lost)c.onSurfaceVariant else c.onSurface,
+                textDecoration=if(stake.lost)TextDecoration.LineThrough else null)
+            if(!note.isNullOrEmpty())Text(note,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+        }
+        if(open!=null)Glyph("right",15,c.onSurfaceVariant)
+    }
+}
+
+internal class CardLook(val column:BoardColumn?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
+
+// One entry in a column. The parent handles taps and dragging through "touch".
+@Composable
+internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tick:()->Unit,undo:()->Unit,settle:(ObligationAction)->Unit,review:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val board=boardColors()
+    val pl=scene.pl
+    fun t(p:String,en:String)=if(pl)p else en
+    val quest=e.kind=="quest"
+    val reward=e.kind=="reward"
+    val off=e.closed
+    val late=scene.late(e)
+    val idle=scene.idle(e)
+    val shape=RoundedCornerShape(15.dp)
+    val faded=if(off).42f else 1f
+    val taken=if(quest && !off && (e.recipient.isBlank() || e.recipient==scene.me))e.row.strings("volunteers") else emptyList()
+    val win=e.stake("reward",scene.links)
+    val risk=e.stake("penalty",scene.links)
+    Column(Modifier.fillMaxWidth().graphicsLayer {
+        alpha=if(look.dim).35f else 1f
+        if(look.held) { rotationZ=-2f;scaleX=1.02f;scaleY=1.02f;shadowElevation=14.dp.toPx();this.shape=shape }
+    }.clip(shape).background(if(quest)board.card else board.band(reward))
+        .border(1.5.dp,when { look.held || look.fresh -> c.primary; late -> c.error; else -> board.edge },shape).then(touch)) {
+        Row(verticalAlignment=Alignment.Top) {
+            PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
+            val time=scene.time(e,look.column)
+            Text(buildAnnotatedString {
+                append(scene.name(e.recipient))
+                if(taken.isNotEmpty())append(t(" · podjęte: "," · taken by ")+taken.joinToString { scene.you(it) })
+                if(time.isNotEmpty()) {
+                    append(" · ")
+                    withStyle(SpanStyle(color=if(late)c.error else c.onSurface,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)){append(time)}
+                }
+            },Modifier.weight(1f).padding(start=10.dp,top=9.dp,end=4.dp).alpha(faded),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant,
+                maxLines=2,overflow=TextOverflow.Ellipsis)
+            when {
+                look.still -> {}
+                off && scene.undoable(e) -> Box(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClick=undo)
+                    .semantics { contentDescription=t("Cofnij wykonanie","Undo completion")+" · "+e.title }.padding(horizontal=12.dp),
+                    contentAlignment=Alignment.Center){Text(t("Cofnij","Undo"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=c.primary)}
+                scene.completes(e) -> Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled=idle,role=Role.Button,onClick=tick)
+                    .semantics { contentDescription=t("Wykonaj","Complete")+" · "+e.title },contentAlignment=Alignment.Center) {
+                    val ink=if(idle)c.primary else c.outline
+                    Box(Modifier.size(30.dp).dashed(ink,15.dp,2.dp),contentAlignment=Alignment.Center){Glyph("check",15,ink,true)}
+                }
+                !quest && !off -> Box(Modifier.padding(top=10.dp,end=14.dp).semantics { contentDescription=if(reward)t("Nagroda","Reward") else t("Kara","Penalty") }) {
+                    Glyph(if(reward)"gift" else "warn",20,board.ink(reward,c.error))
+                }
+            }
+        }
+        val primary=if(look.still)null else e.primaryAction(scene.me,scene.keeper,scene.retry)
+        @Composable fun button() {
+            if(quest || off || primary==null && !(e.state=="review" && scene.keeper))return
+            val ink=board.ink(reward,c.error)
+            val decides=e.state=="review"
+            val label=if(decides || primary==null)t("Rozpatrz","Review") else primary.label(pl)
+            Box(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(11.dp)).background(ink.copy(alpha=.133f))
+                .clickable(enabled=idle,role=Role.Button){if(decides || primary==null)review() else settle(primary)}
+                .semantics { contentDescription=label+" · "+e.title }.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
+                Text(label,fontSize=14.sp,fontWeight=FontWeight.Bold,color=if(idle)ink else c.onSurfaceVariant)
+            }
+        }
+        val large=largeText()
+        Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(start=13.dp,top=2.dp,end=12.dp,bottom=9.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(scene.title(e),Modifier.weight(1f).alpha(faded),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis)
+            if(off)Stamp(stateLabel(e,pl))
+            else if(quest && e.cfg.value("unit").isNotEmpty())Box(Modifier.semantics { contentDescription=t("Powtarza się","Repeats") }){Seal("repeat",24)}
+            if(!large)button()
+        }
+        if(large)Box(Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp)){button()}
+        scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),
+            Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp),fontSize=13.sp,lineHeight=18.sp,color=c.primary) }
+        if(win!=null || risk!=null)Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(faded),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+            if(win!=null)StakeBand(win,true,Modifier.weight(1f))
+            if(risk!=null)StakeBand(risk,false,Modifier.weight(1f))
+        }
+    }
+}
+
+// The card under the finger while it is dragged.
+@Composable
+internal fun GhostCard(scene:BoardScene,e:Entry,modifier:Modifier) {
+    val c=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(15.dp)
+    Column(modifier.width(250.dp).graphicsLayer { rotationZ=-2f }.shadow(16.dp,shape).background(boardColors().card,shape).border(1.5.dp,c.primary,shape).clearAndSetSemantics {}) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f)
+            Text(scene.name(e.recipient),fontSize=14.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+        Text(e.title,Modifier.padding(start=13.dp,top=2.dp,end=13.dp,bottom=12.dp),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,
+            maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+
+// A closed entry in the archive under Done and in the search results.
+@Composable
+internal fun PastRow(scene:BoardScene,e:Entry,open:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val icon=when(e.state) { "done","late","redeemed","executed" -> "check"; else -> "close" }
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(role=Role.Button,onClick=open).padding(horizontal=12.dp,vertical=9.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+        Glyph(if(e.kind=="quest")icon else if(e.kind=="reward")"gift" else "warn",16,c.onSurfaceVariant,true)
+        Column(Modifier.weight(1f)) {
+            Text(scene.title(e),fontSize=15.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+            Text(listOf(scene.name(e.recipient),scene.time(e),stateLabel(e,scene.pl).takeIf { e.state!="done" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "),
+                fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+        }
+    }
+    HorizontalDivider(color=c.outlineVariant)
+}

@@ -37,18 +37,15 @@ internal class EntryLinks(entries:List<Entry>) {
 }
 
 internal val Entry.completed get()=kind=="quest" && (state=="done" || state=="late")
-// A completed quest stays in its usual section for an hour. Only then it moves to the archive.
-internal fun Entry.justCompleted(now:Instant)=completed && now<instant(row.value("changed")).plusSeconds(3600)
 // Mirrors 'undo' in qh_game. completed_by is the questee, done_by the person who marked the quest.
 internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_by")==me || row.value("creator")==me) &&
     now<instant(row.value("changed")).plusSeconds(86400)
 
-// 'staying' keeps a completed quest among the active ones.
-internal fun Entry.matchesFilter(mode:String,me:String,staying:Boolean=false):Boolean = when(mode) {
-    "archive" -> closed && !staying
-    "given" -> (!closed || staying) && giver==me
-    "mine" -> (!closed || staying) && recipient==me
-    else -> !closed || staying
+// The views of the board. A quest for anyone is also for me.
+internal fun Entry.inView(view:String,me:String):Boolean = when(view) {
+    "mine" -> recipient==me || kind=="quest" && recipient.isBlank()
+    "given" -> giver==me
+    else -> true
 }
 
 internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
@@ -97,7 +94,7 @@ fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject(),title:Strin
     return if(title.isEmpty()) rpc("game",op,args) else submit("game",op,args,JSONObject().put("title",title))
 }
 // The server applies each job once. A rejection while online is thrown instead.
-data class Submission(val job:String,val queued:Boolean)
+data class Submission(val job:String,val queued:Boolean,val signature:String="")
 
 fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null,replaces:String?=null,
                        ref:String=id.ifBlank { UUID.randomUUID().toString() }):Submission {
@@ -121,7 +118,7 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
         packets.put(key,JSONObject().put("packet",packets.getString(key)).put("origin",source.value("device")).put("originKey",source.value("identity")))
     }
     val result=submit("game",if(id.isBlank())"new" else "edit",args.put("id",ref).put("payload",payload),copy)
-    return Submission(result.getString("job"),result.optBoolean("queued"))
+    return Submission(result.getString("job"),result.optBoolean("queued"),payload.getString("signature"))
 }
 fun Channel.entries(previous:List<Entry>)=decodeEntries(previous,game("list").rows("entries"))
 

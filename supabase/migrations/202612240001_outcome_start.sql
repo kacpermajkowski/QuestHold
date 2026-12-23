@@ -48,7 +48,7 @@ begin
     if (cfg ? 'rewardStart' and (cfg->>'validDays')::int not between 1 and 3650) or
        (cfg ? 'penaltyStart' and (cfg->>'minutes')::int not between 1 and 5256000) then raise exception 'duration'; end if;
   end if;
-  if op in ('undo','edit','start','request','finish') then
+  if op in ('undo','edit','start','request','finish','shorten') then
     select owner_id into strict me from qh_private.devices where device=auth.uid() and not revoked for share;
     select keeper=me into strict boss from qh_private.holds where id=g for update;
     if not qh_private.can_read(g,me,null) then raise exception 'not member'; end if;
@@ -107,6 +107,9 @@ begin
       return '{}'::jsonb;
     end if;
   end if;
+
+  -- Zero would mean no end for a penalty that has not started yet.
+  if op='shorten' and x.state='active' and x.config ? 'penaltyStart' and coalesce((args->>'minutes')::int,0)<1 then raise exception 'duration'; end if;
 
   answer:=qh_private.qh_game(op,args);
   if op='complete' then
