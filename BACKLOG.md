@@ -4,6 +4,8 @@ Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behav
 
 ## Check v0.8.27 on devices
 
+Postponed by the user on 2026-12-23.
+
 - Close the app from the system while a quest form and a chat draft are open. Check both return, and that a lost role or Hold removes them.
 - Send messages, complete quests and change roles offline. Change the audience from another device before reconnecting. Check the queue, rejection reasons and returning a message to the composer.
 - Interrupt uploads, exceed 8 MB and deny the microphone. Leave the chat during an upload. Check retry and the record button.

@@ -25,4 +25,4 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 
 **Cloud** — All migrations are deployed, the last two on 2026-12-23. Checked afterwards: functions, access rights, unchanged row counts, refusal without a session, and the scheduled push job. Not checked: signed-in requests from the app.
 
-**Next** — Run the [device checks](BACKLOG.md) against the cloud, starting with the changes above.
+**Next** — Device checks are postponed at the user’s request (2026-12-23) and stay unverified in the [backlog](BACKLOG.md). With approval to use Docker and download a Postgres image, test simultaneous actions in separate database sessions.
