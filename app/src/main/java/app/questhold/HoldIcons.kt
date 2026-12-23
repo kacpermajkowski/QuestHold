@@ -78,7 +78,7 @@ internal fun HoldIcon(icon:String,size:Int=34) {
     }
 }
 
-// The same tile as a picture for notifications. Without an icon there is none.
+// The picture for notifications. The layout draws the tile behind it, so it follows the dark theme.
 internal fun holdBadge(icon:String):Bitmap? {
     val picture=iconPicture(icon)
     val text=iconText(icon)
@@ -88,8 +88,7 @@ internal fun holdBadge(icon:String):Bitmap? {
     val canvas=android.graphics.Canvas(image)
     val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
     val area=android.graphics.RectF(0f,0f,side,side)
-    canvas.clipPath(android.graphics.Path().apply { addRoundRect(area,side*.28f,side*.28f,android.graphics.Path.Direction.CW) })
-    canvas.drawColor(0xFFE3F2EB.toInt())
+    canvas.clipPath(android.graphics.Path().apply { addRoundRect(area,side*.25f,side*.25f,android.graphics.Path.Direction.CW) })
     if(picture!=null) canvas.drawBitmap(picture,null,area,paint)
     else {
         paint.textSize=side*.56f

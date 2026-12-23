@@ -1,4 +1,4 @@
-# QuestHold · v0.8.46
+# QuestHold · v0.8.47
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
@@ -9,7 +9,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - Notifications use own layouts inside the system frame: a colored label, the item in larger text and the Hold icon. Unfolded, they also show the person with an initial. Rewards are gold, penalties and missed quests red.
 - Reminders count down to the deadline when less than 24 hours remain. Alarms now store it as `due`. A persistent reminder is replaced silently when the deadline changes.
 - `minSdk` stays 28, because nothing here needs a newer Android.
-- Gaps: not compiled, built or seen on a phone. Check the folded height with large text on Samsung. A countdown left on screen goes below zero after the deadline.
+- v0.8.47 fixes the private text styles that stopped the build, and the Hold picture's background follows the dark theme. Sample notifications were checked on the Android 13 emulator in both themes.
+- Gaps: not checked with a real event, on Samsung or with large text. The unfolded reward, penalty and reminder were not seen. A countdown left on screen goes below zero after the deadline.
 
 ## Earlier: clearer notifications (v0.8.45)
 
@@ -59,9 +60,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.44 passes the build, 114 quick JVM tests and all 24 of `RepositoryJourneyTest`. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
+- **Tests** — v0.8.47 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
 - **Cloud** — Every migration is deployed, the last being `202612230008_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.44 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
+- **Devices** — v0.8.47 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
 

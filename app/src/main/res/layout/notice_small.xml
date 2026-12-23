@@ -6,13 +6,13 @@
         <TextView android:id="@+id/notice_label" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="12sp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true" android:ellipsize="end"/>
         <TextView android:id="@+id/notice_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
-            android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title" android:textSize="16sp"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="16sp"
             android:includeFontPadding="false" android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
     <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp">
-        <ImageView android:id="@+id/notice_picture" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:visibility="gone"/>
+        <ImageView android:id="@+id/notice_picture" android:background="@drawable/notice_tile" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:visibility="gone"/>
         <Chronometer android:id="@+id/notice_timer" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textAppearance="@android:style/TextAppearance.DeviceDefault.Notification.Title" android:textSize="17sp"
+                android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="17sp"
                 android:textColor="@color/notice_plain" android:fontFeatureSettings="tnum" android:singleLine="true" android:visibility="gone"/>
     </FrameLayout>
 </LinearLayout>
