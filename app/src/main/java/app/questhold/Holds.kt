@@ -203,42 +203,20 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     if(screen=="members") {
         var selected by remember(vm.active){ mutableStateOf("") }
         active.find {it.value("person")==selected}?.let { member ->
-            val effective=MemberAccess(roles,member,selected==g.value("keeper"))
             var search by remember(selected){mutableStateOf("")}
-            var preview by remember(selected){mutableStateOf(false)}
             AlertDialog(onDismissRequest={selected=""},title={Text(member.value("nickname"))},text={
                 Column {
-                    if(active.size>1) Text(t("Urządzenia","Devices")+" · "+(vm.groups.optJSONObject("deviceCounts")?.optInt(selected) ?: 0))
-                    TextButton(onClick={preview=!preview;search=""}) {
-                        Text(if(preview)t("← Role","← Roles") else t("Sprawdź uprawnienia →","View permissions →"))
-                    }
-                    if(preview || roles.size>8) Field(if(preview)t("Szukaj uprawnienia","Find permission") else t("Szukaj roli","Find role"),search){search=it}
-                    key(preview,search) {
+                    if(roles.size>8) Field(t("Szukaj roli","Find role"),search){search=it}
+                    key(search) {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-                            if(preview) {
-                                val groups=permissionGroups(search)
-                                if(groups.isEmpty()) item { Text(t("Brak wyników","No matches")) }
-                                groups.forEach { (group,rules) ->
-                                    item { SectionLabel(t(group.pl,group.en)) }
-                                    items(rules,key={it.key}) { perm ->
-                                        val source=effective.resolve(perm.key)
-                                        Column(Modifier.padding(vertical=6.dp)) {
-                                            Text(t(perm.pl,perm.en),fontWeight=FontWeight.Medium)
-                                            Text((if(source.allowed)t("Tak","Yes") else t("Nie","No"))+" · "+source.name,
-                                                fontSize=13.sp,color=if(source.allowed)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            } else {
-                                if(selected==g.value("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
-                                val filtered=roles.filter { it.value("title").contains(search.trim(),true) }
-                                if(filtered.isEmpty())item { Text(t("Brak wyników","No matches")) }
-                                items(filtered,key={it.value("id")}) { role ->
-                                    val id=role.value("id")
-                                    val included=(id in member.strings("roles"))
-                                    Toggle(role.value("title"),included,!vm.busy && access.canAssign(role,selected,!included)) {
-                                        send("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
-                                    }
+                            if(selected==g.value("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
+                            val filtered=roles.filter { it.value("title").contains(search.trim(),true) }
+                            if(filtered.isEmpty())item { Text(t("Brak wyników","No matches")) }
+                            items(filtered,key={it.value("id")}) { role ->
+                                val id=role.value("id")
+                                val included=(id in member.strings("roles"))
+                                Toggle(role.value("title"),included,!vm.busy && access.canAssign(role,selected,!included)) {
+                                    send("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
                                 }
                             }
                         }
@@ -270,7 +248,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
+                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person},verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),34)}
                     Spacer(Modifier.width(4.dp))
                     Column(Modifier.weight(1f)) {
@@ -281,10 +259,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                 banned -> t("Zablokowany","Banned")
                                 else -> (listOfNotNull(if(person==g.value("keeper"))"Keeper" else null)+own.map {it.value("title")})
                                     .joinToString().ifEmpty {t("Członek","Member")}
-                            } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            },fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if(!banned && actions.isEmpty()) Icon(Icons.Default.KeyboardArrowRight,t("Role i uprawnienia","Roles and permissions"),Modifier.size(20.dp))
+                    if(!banned && actions.isEmpty()) Icon(Icons.Default.KeyboardArrowRight,t("Role","Roles"),Modifier.size(20.dp))
                     if(actions.isNotEmpty()) Box {
                         var show by remember(person){mutableStateOf(false)}
                         IconButton(onClick={show=true}) {Icon(Icons.Default.MoreVert,t("Akcje","Actions"))}

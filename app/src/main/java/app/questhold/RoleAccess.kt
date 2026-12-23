@@ -29,20 +29,5 @@ internal fun permissionGroups(search:String):Map<PermissionGroup,List<Permission
     }.groupBy { it.group }
 }
 
-internal data class PermissionSource(val allowed:Boolean,val name:String)
-
-internal class MemberAccess(roles:List<JSONObject>,member:JSONObject,private val keeper:Boolean) {
-    private val ids=member.strings("roles").toSet()
-    private val stack=roles.filter { it.optInt("priority")==0 || it.value("id") in ids }
-        .sortedByDescending { it.optInt("priority") }
-
-    fun resolve(key:String):PermissionSource {
-        if(keeper)return PermissionSource(true,"Keeper")
-        val role=stack.firstOrNull { it.optJSONObject("rules")?.has(key)==true }
-            ?: return PermissionSource(false,"—")
-        return PermissionSource(role.getJSONObject("rules").optBoolean(key),role.value("title"))
-    }
-}
-
 internal fun JSONObject.matchesMember(query:String):Boolean =
     value("nickname").contains(query.trim(),ignoreCase=true)

@@ -1,10 +1,16 @@
-# QuestHold · v0.8.60
+# QuestHold · v0.8.61
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: the Keeper reads role messages at once (v0.8.60)
+## Last change: simpler member list and member window (v0.8.61)
+
+- The number of devices is gone from the member list and the member window. The server still returns `deviceCounts`, unused.
+- “View permissions” is gone from the member window, which now shows only the roles. The permissions of a role are still on the role’s own page.
+- Gaps: not compiled, built or seen on a screen. A redesign of showing and assigning roles waits for the user’s choice.
+
+## Earlier: the Keeper reads role messages at once (v0.8.60)
 
 - The Keeper no longer taps three times. Messages for every role show like the rest, also in search, pinned messages and saved content.
 - A role message now counts as read by the Keeper, with the shield, as soon as it is on the Keeper’s screen. Before, that needed the three taps.
