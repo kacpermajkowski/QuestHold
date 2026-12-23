@@ -21,4 +21,20 @@ Test-ActivityLaunch @('ok') $true
 Test-ActivityLaunch @('timeout','ok') $true
 Test-ActivityLaunch @('error') $false
 Test-ActivityLaunch @('timeout','timeout') $false
+
+function Invoke-FakePackage {
+    if ($args -contains 'pm') { return $script:paths }
+    if ($args[-1] -ne '/data/app/x==/base.apk') { throw "Unexpected path $($args[-1])" }
+    "$($script:sum)  $($args[-1])"
+}
+function Test-Installed($Paths, [string]$Sum, [bool]$Expected) {
+    $script:paths=$Paths
+    $script:sum=$Sum
+    if ((Test-QuestHoldInstalled Invoke-FakePackage test ('AB'*32)) -ne $Expected) { throw 'Wrong installed result' }
+}
+$base='package:/data/app/x==/base.apk'
+Test-Installed $base ('ab'*32) $true
+Test-Installed @($base,'package:/data/app/x==/split.apk') ('ab'*32) $true
+Test-Installed $base ('cd'*32) $false
+Test-Installed $null '' $false
 Write-Host 'Launch checks passed'

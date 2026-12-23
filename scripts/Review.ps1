@@ -28,12 +28,10 @@ if(!(Test-Path $marker) -or (Get-Process -Id (Get-Content $marker) -ErrorAction 
 if((Invoke-ReviewDevice emu avd name) -notcontains $id){throw 'Wrong AVD'}
 if($Task -eq 'stop'){Invoke-ReviewDevice emu kill;return}
 if($Task -in 'start','update'){
-    $latest=Get-ChildItem "$root\checkpoints" -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-    $apk="$($latest.FullName)\QuestHold-$($latest.Name)-x86_64.apk"
-    if((Get-Content "$($latest.FullName)\SHA256SUMS.txt") -notcontains "$((Get-FileHash $apk).Hash)  $(Split-Path $apk -Leaf)"){throw 'Invalid APK'}
-    Invoke-ReviewDevice shell input keyevent 82
-    Invoke-ReviewDevice install -r $apk
     . "$PSScriptRoot\Launch.ps1"
+    $build=Get-QuestHoldBuild
+    Invoke-ReviewDevice shell input keyevent 82
+    Invoke-ReviewDevice install -r $build.Apk
     Start-QuestHoldActivity $adb $serial
     Start-Sleep 3
 }

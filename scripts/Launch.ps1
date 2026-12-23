@@ -1,3 +1,17 @@
+function Get-QuestHoldBuild([string]$Folder = "$PSScriptRoot\..\app\build\outputs\apk\debug") {
+    if (!(Test-Path -LiteralPath "$Folder\output-metadata.json")) { throw 'No APK found. Run .\q build first.' }
+    $meta = Get-Content -LiteralPath "$Folder\output-metadata.json" -Raw | ConvertFrom-Json
+    $item = $meta.elements | Where-Object { $_.filters[0].value -eq 'x86_64' }
+    $apk = "$Folder\$($item.outputFile)"
+    if (!$item -or !(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'No x86_64 APK found. Run .\q build first.' }
+    [pscustomobject]@{ Version=$item.versionName; Apk=(Resolve-Path -LiteralPath $apk).Path; Hash=(Get-FileHash -LiteralPath $apk).Hash }
+}
+function Test-QuestHoldInstalled([string]$AdbPath,[string]$Device,[string]$Hash) {
+    $path = @(& $AdbPath -s $Device shell pm path app.questhold) -match '^package:.*/base\.apk\s*$' | Select-Object -First 1
+    if (!$path) { return $false }
+    $sum = & $AdbPath -s $Device shell sha256sum ($path.Trim() -replace '^package:','')
+    return [bool]("$sum" -match "^$Hash\s")
+}
 function Start-QuestHoldActivity([string]$AdbPath,[string]$Device) {
     foreach ($attempt in 1,2) {
         $options = @('-W')

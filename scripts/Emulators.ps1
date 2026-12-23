@@ -1,5 +1,5 @@
-param([string]$Version = '0.8.25', [switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
-    [switch]$Latest, [switch]$Single, [switch]$Preview)
+param([switch]$Software, [switch]$BootOnly, [switch]$ColdBoot, [switch]$Reinstall,
+    [switch]$Single, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:ANDROID_HOME = "$root\.tools\sdk"
@@ -7,41 +7,18 @@ $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:ANDROID_AVD_HOME = "$root\.tools\avd"
 $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 $emu = "$env:ANDROID_HOME\emulator\emulator.exe"
-if ($Latest) {
-    $latestBuild = Get-ChildItem -LiteralPath "$root\checkpoints" -Directory |
-        Where-Object {
-            $_.Name -match '^\d+\.\d+\.\d+$' -and
-            (Test-Path -LiteralPath "$($_.FullName)\SHA256SUMS.txt" -PathType Leaf) -and
-            (Test-Path -LiteralPath "$($_.FullName)\QuestHold-$($_.Name)-x86_64.apk" -PathType Leaf)
-        } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-    if (!$latestBuild) { throw 'No archived QuestHold emulator APK found' }
-    $Version = $latestBuild.Name
+$ids = 'QuestHold_Cloud_A','QuestHold_Cloud_B'
+if ($BootOnly) { $label = 'Boot only' }
+else {
+    . "$PSScriptRoot\Launch.ps1"
+    $build = Get-QuestHoldBuild
+    $label = "QuestHold $($build.Version)"
 }
-$apk = "$root\checkpoints\$Version\QuestHold-$Version-x86_64.apk"
-if (!$BootOnly -and !(Test-Path $apk)) { throw "Missing $apk" }
-if ($Latest) {
-    $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
-    $expectedLine = "$hash  $(Split-Path $apk -Leaf)"
-    if ((Get-Content -LiteralPath "$root\checkpoints\$Version\SHA256SUMS.txt") -notcontains $expectedLine) {
-        throw "APK checksum mismatch for $Version"
-    }
-}
-$cloud = [version]$Version -ge [version]'0.7.1'
-$tag = if ($cloud) {'google_apis'} else {'default'}
-$display = if ($cloud) {'Google APIs'} else {'Default'}
-$ids = if ($cloud) {@('QuestHold_Cloud_A','QuestHold_Cloud_B')} else {@('QuestHold_A','QuestHold_B')}
-if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\$tag\x86_64\system.img")) { throw "Missing Android 33 image" }
+if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\google_apis\x86_64\system.img")) { throw "Missing Android 33 image" }
 $indices = if ($Single) { 0 } else { 0,1 }
 foreach ($tool in $adb,$emu) { if (!(Test-Path -LiteralPath $tool)) { throw "Missing $tool" } }
-foreach ($i in $indices) { Write-Host "QuestHold $Version - $($ids[$i]) on emulator-$(5554 + 2*$i)" }
+foreach ($i in $indices) { Write-Host "$label - $($ids[$i]) on emulator-$(5554 + 2*$i)" }
 if ($Preview) { return }
-if (!$cloud -and [version]$Version -ge [version]'0.2.0') {
-    $connection=Get-NetTCPConnection -LocalPort 17841 -State Listen -ErrorAction SilentlyContinue
-    if (!$connection) {
-        Copy-Item "$root\tests\relay.mjs" "$root\.tools\relay.mjs"
-        Start-Process -FilePath (Get-Command node.exe).Source -WorkingDirectory $root -ArgumentList '.tools/relay.mjs' -WindowStyle Hidden -RedirectStandardOutput "$root\.tools\relay.log" -RedirectStandardError "$root\.tools\relay.err.log"
-    }
-}
 & $adb start-server
 if ($LASTEXITCODE) { throw 'ADB failed to start' }
 $devices = (& $adb devices) -join "\n"
@@ -75,9 +52,9 @@ hw.camera.back=virtualscene
 hw.camera.front=none
 hw.audioInput=no
 disk.dataPartition.size=3G
-image.sysdir.1=system-images\android-33\$tag\x86_64\
-tag.id=$tag
-tag.display=$display
+image.sysdir.1=system-images\android-33\google_apis\x86_64\
+tag.id=google_apis
+tag.display=Google APIs
 showDeviceFrame=no
 skin.dynamic=yes
 skin.name=720x1440
@@ -107,17 +84,14 @@ foreach ($i in $indices) {
     if ((& $adb -s $serial emu avd name) -notcontains $expected) { throw "Wrong AVD on $serial" }
     & $adb -s $serial shell input keyevent 82
     & $adb -s $serial shell svc power stayon true
-    if (!$cloud -and [version]$Version -ge [version]'0.2.0') { & $adb -s $serial reverse tcp:17841 tcp:17841 }
     # Reinstalling terminates the process restored by Quick Boot.
-    $packageInfo = & $adb -s $serial shell dumpsys package app.questhold
-    $installed = $packageInfo -match ('^\s*versionName=' + [regex]::Escape($Version) + '\s*$')
-    if ($Reinstall -or !$installed) {
-        & $adb -s $serial install -r $apk
+    # Builds can share a version, so compare the APK itself.
+    if ($Reinstall -or !(Test-QuestHoldInstalled $adb $serial $build.Hash)) {
+        & $adb -s $serial install -r $build.Apk
         if($LASTEXITCODE) {throw "Install failed on $serial"}
     }
     $foreground = & $adb -s $serial shell dumpsys activity activities | Select-String 'ResumedActivity.*app\.questhold/'
     if (!$foreground) {
-        . "$PSScriptRoot\Launch.ps1"
         Start-QuestHoldActivity $adb $serial
     }
 }

@@ -1,6 +1,5 @@
 param(
-    [ValidateSet('test','build','check','archive')][string]$Task='test',
-    [string]$Version,
+    [ValidateSet('test','build','check')][string]$Task='test',
     [int]$TestPort=0
 )
 $ErrorActionPreference='Stop'
@@ -18,11 +17,6 @@ try {
     if(Test-Path 'C:\Program Files\Java\jdk-21'){ $env:JAVA_HOME='C:\Program Files\Java\jdk-21' }
     if(Test-Path .tools\sdk){ $env:ANDROID_HOME="$PWD\.tools\sdk" }
     if(Test-Path .tools\gradle){ $env:GRADLE_USER_HOME="$PWD\.tools\gradle" }
-    if($Task -eq 'archive'){
-        if(!$Version){throw 'Supply a checkpoint version'}
-        & .\scripts\Checkpoint.ps1 -Version $Version
-        return
-    }
     $gradle=Get-ChildItem "$HOME\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat -ErrorAction SilentlyContinue | Select-Object -First 1
     $runner=if($gradle){$gradle.FullName}else{'.\gradlew.bat'}
     $tasks=@(':app:testDebugUnitTest')
