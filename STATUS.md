@@ -1,4 +1,4 @@
-# QuestHold · v0.8.52
+# QuestHold · v0.8.53
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 

@@ -270,7 +270,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                 if(creates)t("Utwórz link, aby zaprosić pierwszą osobę.","Create one to invite the first person.") else "")
             else LazyColumn(Modifier.fillMaxSize(),list,contentPadding=PaddingValues(start=16.dp,end=16.dp,top=12.dp,bottom=72.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 items(links,key={it.value("code")}) { invite ->
-                    LinkCard(invite,pl,if(invite.value("creator")==me)t("Ty","You") else names[invite.value("creator")] ?: "?",meta(invite),
+                    LinkCard(invite,pl,if(invite.value("creator")==me)t("Ty","You") else names[invite.value("creator")] ?: "?",names[invite.value("creator")] ?: "?",meta(invite),
                         invite.value("code")==vm.lastInvite,access.canRevoke(invite) && !vm.outdated,!vm.busy,
                         revoke={revoke(invite.value("code"))},share={share(InviteLink.of(invite.value("code")))},
                         copy={copy(InviteLink.of(invite.value("code")),t("Link skopiowany","Link copied"))},qr={code=invite.value("code")})
@@ -338,7 +338,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
 }
 
 @Composable
-private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,meta:String,fresh:Boolean,revocable:Boolean,idle:Boolean,
+private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,meta:String,fresh:Boolean,revocable:Boolean,idle:Boolean,
                      revoke:()->Unit,share:()->Unit,copy:()->Unit,qr:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
@@ -354,7 +354,7 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,meta:String,fresh:
     val rule=if(light)c.outline.copy(alpha=.3f) else c.outlineVariant
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer).then(edge)) {
         Row(Modifier.fillMaxWidth().padding(start=12.dp).heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically) {
-            Face(invite.value("creator"),name,38)
+            Face(invite.value("creator"),nickname,38)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical=8.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
