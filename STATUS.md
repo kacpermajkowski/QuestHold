@@ -21,6 +21,6 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 
 **Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device or the cloud.
 
-**Cloud** — Every migration except `202612230003_dispatch.sql` is deployed, the last two on 2026-12-23. Checked afterwards: functions, access rights, unchanged row counts, refusal without a session, and the scheduled push job. Not checked: signed-in requests from the app.
+**Cloud** — Every migration is deployed, the last three on 2026-12-23. Checked afterwards: functions, access rights, unchanged row counts, refusal without a session (first two), and the scheduled push job. Not checked: signed-in requests from the app.
 
-**Next** — Device checks are postponed at the user’s request (2026-12-23) and stay unverified in the [backlog](BACKLOG.md). With approval, deploy `202612230003_dispatch.sql`.
+**Next** — Device checks are postponed at the user’s request (2026-12-23) and stay unverified in the [backlog](BACKLOG.md).
