@@ -98,7 +98,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.53 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.52. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
 - **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.53 is on one Android 13 emulator, signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. The user’s Galaxy S21 (Android 15) still has v0.8.48, because it refused the Wi-Fi debugging connection. The rule in [AGENTS](AGENTS.md) still applies to new installs.
+- **Devices** — v0.8.53 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
 
 ## Worth knowing
 
