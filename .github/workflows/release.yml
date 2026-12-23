@@ -47,8 +47,11 @@ jobs:
         run: |
           test -n "$CLIENT_PROPERTIES" && test -n "$SIGNING_KEYSTORE"
           printf '%s\n' "$CLIENT_PROPERTIES" > local.properties
-          mkdir -p ~/.android
-          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > ~/.android/debug.keystore
+          # The runner sets XDG_CONFIG_HOME, so Gradle would look elsewhere and create a new key.
+          mkdir -p "$HOME/.android"
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android | grep -i sha-256
       - name: Test and build
         if: steps.version.outputs.new
         run: ./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug
@@ -60,7 +63,8 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             apk="release/QuestHold-${{ steps.version.outputs.name }}-$abi.apk"
             cp "app/build/outputs/apk/debug/app-$abi-debug.apk" "$apk"
-            "$signer" verify --print-certs "$apk" | grep -q "$CERTIFICATE"
+            "$signer" verify --print-certs "$apk" | tee certificate.txt
+            grep -q "$CERTIFICATE" certificate.txt
           done
       - name: Tag and publish
         if: steps.version.outputs.new
