@@ -18,7 +18,7 @@ internal fun Entry.obligationSection(me:String):ObligationSection = when {
 
 internal fun Entry.obligationTime():Instant {
     val time=if(state=="running" || state=="review") row.value("finish") else row.value("deadline")
-    return if(time.isBlank()) Instant.MAX else Instant.parse(time)
+    return if(time.isBlank()) Instant.MAX else instant(time)
 }
 
 internal enum class ObligationAction { REDEEM, CLAIM_REWARD, CLAIM_PENALTY, START, EXECUTE, APPROVE }

@@ -2,7 +2,7 @@
 
 Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behavior. Within a priority, start with small changes unless a dependency blocks a complete user journey. Remove finished items. Record any remaining checks separately.
 
-## Check v0.8.28 on devices
+## Check v0.8.29 on devices
 
 Postponed by the user on 2026-12-23.
 

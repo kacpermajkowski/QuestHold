@@ -444,7 +444,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             if(archived)months.indices.associateWith {months[it].items}
             else matches.groupBy(::group).toSortedMap().mapValues { (_,items) ->
                 when {
-                    quest -> items.sortedBy { it.row.value("deadline").takeIf(String::isNotBlank)?.let(Instant::parse) }
+                    quest -> items.sortedBy { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) }
                     else -> items.sortedBy { it.obligationTime() }
                 }
             }

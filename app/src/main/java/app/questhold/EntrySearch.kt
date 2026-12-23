@@ -1,6 +1,5 @@
 package app.questhold
 
-import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,7 +25,7 @@ internal data class ArchiveMonth(val month:YearMonth,val items:List<Entry>) {
 }
 
 internal fun archiveMonths(items:List<Entry>,zone:ZoneId):List<ArchiveMonth> =
-    items.map { it to Instant.parse(it.row.getString("changed")) }
+    items.map { it to instant(it.row.getString("changed")) }
         .sortedByDescending { it.second }
         .groupBy({ YearMonth.from(it.second.atZone(zone)) },{ it.first })
         .map { (month,entries)->ArchiveMonth(month,entries) }

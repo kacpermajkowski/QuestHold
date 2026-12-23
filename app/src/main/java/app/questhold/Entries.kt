@@ -56,12 +56,12 @@ internal data class ChatReminder(val id:String,val time:Instant,val text:String)
 // Each schedule runs only within the lifetime of the corresponding revision.
 internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):List<ChatReminder> {
     val notes=clear?.optJSONObject("reminderText") ?: return emptyList()
-    val created=Instant.parse(row.value("created"))
-    val since=row.value("revision_since").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: created
-    val retired=row.value("retired").takeIf { it.isNotBlank() }?.let(Instant::parse)
-    val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(Instant::parse)
+    val created=instant(row.value("created"))
+    val since=row.value("revision_since").takeIf { it.isNotBlank() }?.let(::instant) ?: created
+    val retired=row.value("retired").takeIf { it.isNotBlank() }?.let(::instant)
+    val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(::instant)
     val end=when {
-        closed -> Instant.parse(row.value("changed"))
+        closed -> instant(row.value("changed"))
         cfg.optBoolean("autoFail") && due!=null -> due
         else -> now
     }.coerceAtMost(now).coerceAtMost(retired?.minusNanos(1) ?: now)
@@ -71,7 +71,7 @@ internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):
             val key=rule.value("id")
             val text=notes.value(key)
             if(text.isBlank()) continue
-            val start=rule.value("started").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: created
+            val start=rule.value("started").takeIf { it.isNotBlank() }?.let(::instant) ?: created
             val seconds=rule.optLong("min")*60L
             val first=if(rule.value("type")=="before") (due ?: continue).minusSeconds(seconds).coerceAtLeast(start) else start
             if(first>end) continue

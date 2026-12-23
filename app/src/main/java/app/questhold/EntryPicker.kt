@@ -107,7 +107,7 @@ internal fun DeadlineField(value:String,pl:Boolean,reward:Boolean,change:(String
     fun t(p:String,e:String)=if(pl)p else e
     val label=if(reward)t("Wygasa","Expires") else t("Termin","Deadline")
     fun choose() {
-        val date=if(value.isEmpty())ZonedDateTime.now().plusHours(1) else Instant.parse(value).atZone(ZoneId.systemDefault())
+        val date=if(value.isEmpty())ZonedDateTime.now().plusHours(1) else instant(value).atZone(ZoneId.systemDefault())
         DatePickerDialog(ctx,{_,y,m,d->
             TimePickerDialog(ctx,{_,hr,min->
                 change(LocalDateTime.of(y,m+1,d,hr,min).atZone(date.zone).toInstant().toString())
