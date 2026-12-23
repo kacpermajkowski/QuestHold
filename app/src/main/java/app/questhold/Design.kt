@@ -276,15 +276,6 @@ internal fun Initials(name:String,size:Int=30) {
 }
 
 @Composable
-internal fun HoldIcon(icon:String,size:Int=34) {
-    val c=MaterialTheme.colorScheme
-    Box(Modifier.size(size.dp).background(c.surfaceVariant,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
-        if(icon.isBlank())Glyph("flag",size*3/5,c.primary)
-        else Text(icon,fontSize=fixedText(size*0.52f),maxLines=1)
-    }
-}
-
-@Composable
 internal fun SectionLabel(label:String) {
     Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
         fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)

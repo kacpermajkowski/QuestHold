@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for the AndroidX emoji picker, which is a View. The colors match holdColors in Design.kt. -->
+<resources>
+    <color name="picker_accent">#106453</color>
+    <style name="HoldEmojiPicker" parent="Theme.AppCompat.DayNight">
+        <item name="colorAccent">@color/picker_accent</item>
+        <item name="colorPrimary">@color/picker_accent</item>
+    </style>
+</resources>

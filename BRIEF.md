@@ -32,6 +32,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Quest, reward and penalty lists | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
 | Quest, reward and penalty form | `EntryDraft`, `EntryForm`, `EntryPicker`, `Description`, `SavedEdits` |
 | Holds, members, roles, invites | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `InvitePhrase`, `Scanner` |
+| Hold icon: emoji picker, photo crop | `HoldIcons` (an emoji, or `img:` and base64 in the same `icon` field) |
 | Encryption and linking | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Shared look, error texts, dates, JSON | `Design`, `ConfirmDialog`, `Problems`, `Json` |
 

@@ -70,7 +70,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     fun can(key:String)=!vm.outdated && access.can(key)
     val active=access.active
     val roles=access.roles
-    val name=if(g==null) "" else g.value("icon")+"  "+g.value("title")
+    val name=if(g==null) "" else listOf(iconText(g.value("icon")),g.value("title")).filter { it.isNotBlank() }.joinToString("  ")
     @Composable fun leave() {
         val action=if(boss)t("Usuń Hold","Delete Hold") else t("Opuść Hold","Leave Hold")
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -135,8 +135,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         LaunchedEffect(vm.notice,g) { if(vm.notice=="changed") opened=g }
         Heading(if(create)t("Nowy Hold","New Hold") else t("Ustawienia","Settings"))
         if(create || can("edit")) {
-            Row(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(icon,{if(it.length<=12) icon=it},Modifier.width(if(largeText())112.dp else 80.dp),singleLine=true,label={Text(t("Ikona","Icon"))})
+            Row(full,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                HoldIconButton(icon,pl){icon=it}
                 OutlinedTextField(title,{title=it.take(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
             }
             OutlinedTextField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
@@ -160,8 +160,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(requests.isNotEmpty()) {
             SectionLabel(t("Oczekujące prośby","Pending requests"))
             requests.forEach { request ->
-                Text(listOf(request.value("icon")+" "+request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),
-                    Modifier.padding(vertical=6.dp),fontWeight=FontWeight.Medium)
+                Row(Modifier.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    HoldIcon(request.value("icon"))
+                    Text(listOf(request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Medium)
+                }
             }
         }
         if(groups.isEmpty() && requests.isEmpty()) Panel {

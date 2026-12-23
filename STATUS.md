@@ -1,10 +1,16 @@
-# QuestHold · v0.8.40
+# QuestHold · v0.8.41
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
-**Current work** — None claimed. Next are the device checks and the rest of the [backlog](BACKLOG.md). The user postponed systematic phone checks, so ask before starting them.
+**Current work** — None claimed.
 
-## Last change: saved content without a loading bar (v0.8.38)
+## Last change: Hold icon from any emoji or a cropped photo (v0.8.41)
+
+- Create and Settings open the AndroidX emoji picker, or a photo with a square crop. A photo becomes a 192 px WebP of at most 15 kB inside the `icon` field.
+- The server can read the picture, like the Hold name, because invites show it before joining.
+- Gaps: not compiled, built or seen on a screen. The picker has no search. Versions before 0.8.41 show a picture as text.
+
+## Earlier: saved content without a loading bar (v0.8.38)
 
 - Chat, quests, rewards and penalties start from the last content and refresh in the background, after a tab change, a return to the app, a restart and offline. A bar appears only when nothing is saved. The header bar at startup follows the same rule.
 - `DeviceRepository.shown` keeps the decrypted lists of each Hold in memory, and screens read it without `Sync.lock`. Revocation, a lost Hold and any change of roles, members or Keeper clear it.
@@ -15,8 +21,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33, which has the latest migration.
-- **Cloud** — Every migration is deployed, the last being `202612230005_minimum_app.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33. `holds`, `polling` and `rules` also passed with migration `202612230006`.
+- **Cloud** — Every migration is deployed, the last being `202612230006_hold_icons.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.40 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing

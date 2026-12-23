@@ -37,8 +37,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 55
-        versionName = "0.8.40"
+        versionCode = 56
+        versionName = "0.8.41"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",
@@ -83,6 +83,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.emoji2:emoji2-emojipicker:1.5.0")
     implementation("org.signal:libsignal-android:0.86.5")
     implementation("org.signal:libsignal-client:0.86.5")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
