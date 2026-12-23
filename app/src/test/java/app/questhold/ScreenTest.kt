@@ -1,0 +1,233 @@
+package app.questhold
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+
+// Opens the real app against the temporary relay and saves screenshots to .tools/screens.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class ScreenTest {
+    @get:Rule val compose=createEmptyComposeRule()
+    private class State:StateStore {
+        var data="{}"
+        override fun read()=JSONObject(data)
+        override fun save(state:JSONObject){ data=state.toString() }
+    }
+    private val out=File("../.tools/screens").apply { mkdirs() }
+    private val wanted=System.getenv("QH_SCREENS").orEmpty()
+    private lateinit var vm:AccountModel
+    private lateinit var scenario:ActivityScenario<MainActivity>
+
+    private fun json(vararg pairs:Pair<String,Any?>)=JSONObject().also { for((k,v) in pairs) it.put(k,v) }
+    private fun user(name:String,store:State=State())=DeviceRepository(store,"Pixel 8","ranchu").apply {
+        profile(name,"");sync();holds("list",JSONObject())
+    }
+    private fun DeviceRepository.hold(op:String,vararg pairs:Pair<String,Any?>)=holds(op,json(*pairs))
+    private fun Channel.add(kind:String,title:String,recipient:String="",due:Duration?=null,config:JSONObject=JSONObject(),
+                            extra:JSONObject=JSONObject(),visibility:String="all",role:String?=null):String {
+        val clear=json("title" to title)
+        extra.keys().forEach { clear.put(it,extra.get(it)) }
+        val args=json("kind" to kind,"visibility" to visibility,"role" to role,"giver" to me,"recipient" to recipient.ifBlank { null },
+            "deadline" to due?.let { Instant.now().plus(it).toString() },"config" to config)
+        val before=entries(emptyList()).map { it.id }.toSet()
+        storeEntry(args,clear,"")
+        return entries(emptyList()).first { it.id !in before }.id
+    }
+
+    private lateinit var h:String
+    private lateinit var mine:DeviceRepository
+    private lateinit var members:List<DeviceRepository>
+    private fun seed(lang:String) {
+        val pl=lang=="pl"
+        fun t(p:String,e:String)=if(pl)p else e
+        mine=user("Kacper")
+        mine.preferences(lang,1)
+        val group=mine.hold("create","title" to t("Dom na Zielonej","Green Street Home"),"icon" to "🏡","description" to t("Wspólne sprawy domowe","Shared household tasks"))
+        h=group.value("selected")
+        val code=mine.hold("invite","h" to h,"uses" to -1,"review" to false).value("code")
+        members=listOf("Ola","Marek","Aleksandra Wiśniewska-Nowakowska").map { user(it).apply { hold("join","code" to code) } }
+        val (ola,marek)=members
+        val board=mine.holds("list",JSONObject())
+        val people=board.rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
+        val me=people.getValue("Kacper")
+        fun role(title:String,color:Int)=mine.hold("createRole","h" to h,"title" to title,"color" to color).rows("holds").single()
+            .rows("roles").first { it.value("title")==title }.value("id")
+        val parents=role(t("Rodzice","Parents"),0x865ac0)
+        val cooks=role(t("Kuchnia","Kitchen"),0xbe6423)
+        mine.hold("assign","h" to h,"role" to cooks,"person" to people.getValue("Ola"),"enabled" to true)
+        mine.hold("assign","h" to h,"role" to parents,"person" to people.getValue("Marek"),"enabled" to true)
+        for(repo in members) repo.holds("list",JSONObject())
+        fun hours(n:Long)=Duration.ofHours(n)
+        val home=mine.channel(h)
+        home.add("quest",t("Oddać książki do biblioteki","Return the library books"),me,hours(-20))
+        home.add("quest",t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),Duration.ofMinutes(50),
+            json("reward" to true,"penalty" to true,"minutes" to 60),json("reward" to t("Wybór filmu","Pick the film"),"penalty" to t("Zmywanie","Washing up")))
+        val shop=home.add("quest",t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),json("reward" to true),
+            json("reward" to t("Deser","Dessert"),"bubbles" to JSONArray(listOf(json("text" to t("Chleb, masło, jajka i pomidory","Bread, butter, eggs and tomatoes")),json("text" to t("Rachunek wrzuć na czat","Post the receipt in chat"))))))
+        ola.channel(h).add("quest",t("Umówić przegląd pieca i sprawdzić, czy gwarancja jeszcze obowiązuje","Book the boiler service and check whether the warranty still applies"),me,hours(24*6),
+            json("repeat" to true,"unit" to "month","every" to 6,"schedule" to "fixed"))
+        home.add("quest",t("Posprzątać garaż","Tidy the garage"))
+        val done=marek.channel(h).add("quest",t("Podlać kwiaty","Water the plants"),me,hours(5),json("reward" to true),json("reward" to t("Kawa do łóżka","Coffee in bed")))
+        home.game("complete",done)
+        ola.channel(h).game("take",shop)
+        ola.channel(h).add("reward",t("Wieczór bez obowiązków","An evening off"),me,hours(24*9),visibility="private")
+        home.add("reward",t("Wspólne wyjście do kina","A trip to the cinema"),people.getValue("Ola"),hours(24*3),visibility="private")
+        val asked=home.add("reward",t("Masaż","Massage"),people.getValue("Marek"),visibility="private")
+        marek.channel(h).game("request",asked)
+        val given=home.add("reward",t("Śniadanie","Breakfast"),people.getValue("Ola"),visibility="private")
+        home.game("start",given)
+        val mean=marek.channel(h).add("penalty",t("Zakaz konsoli","No console"),me,config=json("minutes" to 1440),extra=json("desc" to t("Głośna gra po 22:00","Loud games after 10 pm")),visibility="private")
+        home.game("start",mean)
+        val chores=home.add("penalty",t("Odkurzanie salonu","Vacuum the living room"),people.getValue("Marek"),config=json("minutes" to 90),extra=json("desc" to t("Buty na dywanie","Shoes on the carpet")),visibility="private")
+        home.game("start",chores)
+        val asks=home.add("penalty",t("Mycie auta","Wash the car"),people.getValue("Ola"),extra=json("desc" to t("Pusty bak","Empty tank")),visibility="private")
+        ola.channel(h).game("start",asks)
+        home.recent()
+        ola.channel(h).send("",t("Kto dziś gotuje?","Who’s cooking tonight?"),"","")
+        marek.channel(h).send("",t("Mogę zrobić makaron. Będę około 18:30, tylko muszę jeszcze odebrać paczkę.","I can make pasta. I’ll be home around 6:30, I just need to collect a parcel first."),"","")
+        val letters=home.inbox(emptyList(),60,setOf(home.directory().value("defaultRole")))
+        val first=letters.last().id
+        home.send("",t("Super, kupię parmezan","Great, I’ll get parmesan"),first,"")
+        home.send("",t("I coś na deser 🍰","And something for dessert 🍰"),"","")
+        marek.channel(h).send(parents,t("Prezent dla Oli schowałem w szafie","Ola’s present is hidden in the wardrobe"),"","")
+        for(repo in members) {
+            val channel=repo.channel(h)
+            channel.recent()
+            val seen=channel.inbox(emptyList(),60,setOf(channel.directory().value("defaultRole")))
+            channel.sendReceipts("read",seen.mapNotNull { m -> m.raw.value("signature").takeIf { m.payload!=null }?.let { m.id to it } }.toMap())
+        }
+        mine.hold("invite","h" to h,"uses" to 1,"review" to true,"days" to 7)
+        val asking=user(t("Sąsiad Tomek","Tom next door"))
+        val request=mine.hold("invite","h" to h,"uses" to 1,"review" to true).value("code")
+        asking.hold("join","code" to request)
+        mine.holds("list",JSONObject())
+    }
+
+    private fun settle(ms:Long=900) {
+        // Requests run on other threads. Give them time, then let Compose draw the result.
+        val end=System.currentTimeMillis()+ms
+        while(System.currentTimeMillis()<end) {
+            Thread.sleep(60)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            compose.waitForIdle()
+        }
+    }
+    private fun shot(name:String) {
+        settle(300)
+        // Dialogs and menus are separate windows above the activity.
+        val global=Class.forName("android.view.WindowManagerGlobal")
+        val manager=global.getMethod("getInstance").invoke(null)
+        lateinit var result:Bitmap
+        scenario.onActivity { activity ->
+            val base=activity.window.decorView
+            result=Bitmap.createBitmap(base.width,base.height,Bitmap.Config.ARGB_8888)
+            val canvas=Canvas(result)
+            @Suppress("UNCHECKED_CAST")
+            val views=global.getDeclaredField("mViews").apply { isAccessible=true }.get(manager) as List<android.view.View>
+            for(view in views) {
+                val params=view.layoutParams as? android.view.WindowManager.LayoutParams
+                if(view!==base && params!=null && params.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND!=0) canvas.drawColor(0x66000000)
+                val place=IntArray(2).also(view::getLocationOnScreen)
+                val centred=view!==base && params?.gravity==android.view.Gravity.CENTER
+                canvas.save()
+                canvas.translate((if(centred)(base.width-view.width)/2 else place[0]).toFloat(),(if(centred)(base.height-view.height)/2 else place[1]).toFloat())
+                view.draw(canvas)
+                canvas.restore()
+            }
+        }
+        File(out,"$name.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG,100,it) }
+        println("SHOT $name ${result.width}x${result.height}")
+    }
+    private fun open(detail:String,home:Boolean=true) {
+        scenario.onActivity { vm.home=home;vm.active=if(home) h else vm.active;vm.detail=detail;vm.notice="";vm.error=false }
+        settle()
+    }
+    private fun launch(lang:String,theme:Int,qualifiers:String,font:Float) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(font)
+        mine.preferences(lang,theme)
+        Sync::class.java.getDeclaredField("instance").apply { isAccessible=true }.set(Sync,mine)
+        scenario=ActivityScenario.launch(MainActivity::class.java)
+        scenario.onActivity { vm=ViewModelProvider(it)[AccountModel::class.java] }
+        settle(2500)
+    }
+
+    @Test fun tour() {
+        val pl=!wanted.contains("en")
+        val lang=if(pl)"pl" else "en"
+        fun t(p:String,e:String)=if(pl)p else e
+        seed(lang)
+        val dark=wanted.contains("dark")
+        val large=wanted.contains("large")
+        val narrow=wanted.contains("narrow")
+        val tag=listOf(lang,if(dark)"dark" else "light",if(large)"200" else "100").joinToString("-")
+        val size="w${if(narrow)320 else 360}dp-h800dp-xhdpi"
+        val scale=if(large)2f else 1f
+        launch(lang,if(dark)2 else 1,size,scale)
+        fun save(name:String)=shot("$tag-$name")
+        save("01-holds")
+        open("quest");save("02-quests")
+        compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performScrollTo().performClick();settle(400);save("03-quest-open")
+        compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performClick()
+        compose.onNodeWithText(t("Dodaj","Add")).performClick();settle();save("04-quest-new")
+        compose.onNodeWithText(t("Więcej opcji","More options"),substring=true).performClick();settle(400);save("05-quest-more")
+        compose.onNodeWithText(t("Więcej opcji","More options"),substring=true).performScrollTo().performClick()
+        compose.onNodeWithText(t("Przypomnienia","Reminders"),substring=true).performScrollTo().performClick();settle(400);save("06-quest-reminders")
+        compose.onNodeWithContentDescription(t("Anuluj","Cancel")).performClick();settle(500)
+        compose.onNodeWithText(t("Archiwum","Archive")).performClick();settle(500);save("21-archive")
+        compose.onNodeWithText(t("Aktywne","Active")).performClick();settle(400)
+        compose.onNodeWithContentDescription(t("Szukaj","Search")).performClick();settle(400);save("30-search")
+        open("reward");save("07-rewards")
+        open("penalty");save("08-penalties")
+        compose.onNodeWithText(t("Odkurzanie salonu","Vacuum the living room")).performScrollTo().performClick();settle(400);save("09-penalty-open")
+        // Without a device, a Material text field inside a dialog never settles on wider screens.
+        if(narrow) {
+            compose.onNodeWithText(t("Skróć","Shorten")).performScrollTo().performClick();settle(500);save("22-shorten")
+            compose.onNodeWithText(t("Wróć","Go back")).performClick()
+        }
+        compose.onNodeWithText(t("Dodaj","Add")).performClick();settle();save("23-penalty-new")
+        compose.onNodeWithContentDescription(t("Anuluj","Cancel")).performClick();settle(500)
+        open("chat");settle(1500);save("10-chat")
+        compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")
+        compose.onNodeWithContentDescription(t("Zamknij","Close")).performClick()
+        open("");save("12-hold")
+        open("members");save("13-members")
+        compose.onNodeWithText("Marek").performClick();settle(400);save("28-member")
+        compose.onNodeWithText(t("Zamknij","Close")).performClick()
+        open("roles");save("14-roles")
+        val role=vm.groups.rows("holds").single().rows("roles").first { it.optInt("priority")>0 }.value("id")
+        open("role:$role");save("15-role")
+        open("invites");save("16-invites")
+        compose.onAllNodesWithText("QR")[0].performClick();settle(500);save("29-qr")
+        open("invite");save("17-invite")
+        open("settings");save("18-settings")
+        open("join");save("19-join")
+        open("createRole");save("24-role-new")
+        scenario.onActivity { vm.active="" };open("create",home=false)
+        scenario.onActivity { vm.home=true };settle();save("25-hold-new")
+        open("",home=false);save("20-profile")
+        mine.hold("create","title" to t("Pusty","Empty"),"icon" to "🧪")
+        scenario.close()
+        launch(lang,if(dark)2 else 1,size,scale)
+        val empty=mine.cachedHolds().rows("holds").first { it.value("id")!=h }.value("id")
+        scenario.onActivity { vm.active=empty;vm.detail="quest" };settle(1500);save("26-quests-empty")
+        scenario.close()
+        mine=DeviceRepository(State(),"Pixel 8","ranchu")
+        launch(lang,if(dark)2 else 1,size,scale);save("27-first-start")
+        scenario.close()
+    }
+}

@@ -47,7 +47,7 @@ internal fun Entry.unissuedLabel(outcome:String,pl:Boolean):String {
 }
 
 @Composable
-private fun DetailLine(icon:String,label:String,warning:Boolean=false) {
+internal fun DetailLine(icon:String,label:String,warning:Boolean=false) {
     val color=if(warning)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Glyph(icon,17,color)
@@ -66,8 +66,9 @@ internal fun QuestDetails(e:Entry,links:EntryLinks,people:Map<String,String>,rol
         else -> t("Cały Hold","Entire Hold")
     }
     DetailLine(if(e.row.value("visibility")=="private")"lock" else "people",audience)
-    if(e.closed && e.row.value("deadline").isNotEmpty())
-        DetailLine("clock",t("Termin","Deadline")+" · "+localTime(e.row.value("deadline"),pl))
+    val late=!e.closed && e.row.optBoolean("overdue")
+    if(e.row.value("deadline").isNotEmpty())
+        DetailLine("clock",(if(late)t("Po terminie","Overdue") else t("Termin","Deadline"))+" · "+localTime(e.row.value("deadline"),pl),late)
     val repeat=e.cfg.repeatLabel(pl)
     if(repeat.isNotBlank())DetailLine("repeat",repeat)
     if(!e.closed && e.cfg.optBoolean("autoFail") && e.row.value("deadline").isNotEmpty())

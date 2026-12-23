@@ -1,4 +1,5 @@
 # Use a private, in-memory relay so integration tests never touch emulator profiles.
+param([string]$Screens)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $relay=$null
@@ -15,7 +16,7 @@ try {
         }
         $port=Get-Content "$base.port" -First 1
     } until($port -match '^\d+$')
-    & .\scripts\Dev.ps1 test -TestPort $port
+    & .\scripts\Dev.ps1 test -TestPort $port -Screens $Screens
 } finally {
     if($relay -and !$relay.HasExited){ $relay.Kill(); $relay.WaitForExit() }
     foreach($suffix in '.mjs','.port','.err'){

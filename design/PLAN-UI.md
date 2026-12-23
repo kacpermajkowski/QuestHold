@@ -8,7 +8,7 @@ Makieta używa przykładowych danych. Testy w przeglądarce obejmują wyłączni
 
 - Odstępy w dp — 4 między powiązanymi liniami lub dymkami, 8 między ikoną i opisem, 12 wewnątrz dymka i za awatarem, 16 przy krawędzi i nad grupą, 24 między sekcjami formularza, 32 na starcie lub w pustym widoku.
 - Wiersz odpowiada za odstępy. Bez cieni i osobnych kart. Ikona 20–22 dp w kolumnie 48 dp. Tekst i separator od 52 dp. Typowy wiersz dwuliniowy 64 dp, po 10 dp w pionie. Ustawienia od 56 dp. Treść może zwiększyć wysokość.
-- Systemowy krój z polskimi znakami. Rozmiar i interlinia w sp — ekran 25/32, panel 19/25, wiersz 16/22, wiadomość 15/21, opis 13/18, nawigacja 12/16. Wyróżnij tytuł i wybór. Promienie w dp — pola i przyciski 10, dymki 14, góra panelu 22.
+- Systemowy krój z polskimi znakami. Rozmiar i interlinia w sp — ekran 25/32, panel 19/25, wiersz 16/22, wiadomość 15/21, opis 13/18, nawigacja 12/16. Interlinię podawaj względem rozmiaru, a tekst w stałym kształcie (inicjały, ikona Holdu) w dp. Wyróżnij tytuł i wybór. Promienie w dp — pola i przyciski 10, dymki 14, góra panelu 22.
 - Morski akcent oznacza wybór lub działanie. Zaległość oznacz też tekstem i zegarem. Kontrast tekstu minimum 4,5∶1. Niezachodzące pola dotyku od 48 × 48 dp.
 
 | Kolor | Jasny | Ciemny |
@@ -19,6 +19,8 @@ Makieta używa przykładowych danych. Testy w przeglądarce obejmują wyłączni
 | Akcja | `#106453` | `#8DDCC1` |
 | Własny dymek | `#E3F2EB` | `#204339` |
 | Błąd | `#A23629` | `#FFAB9D` |
+
+Przyciski mają trzy wagi. Wypełnienie dla głównej akcji, ton dla przydatnych, sam tekst dla rzadkich i niszczących. Wypełniony znacznik oznacza zakończone zadanie, więc przycisk wykonania ma obrys. Czas wpisuje się w minutach, godzinach lub dniach.
 
 ## Nawigacja
 
@@ -38,7 +40,7 @@ Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłów
 
 Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Trzy stuknięcia Keepera odsłaniają rolę na sesję. Zmiana Holdu lub utrata dostępu czyści podglądy. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
 
-**Nagrody i kary** — Najpierw decyzje. W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania w pionie. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
+**Nagrody i kary** — Najpierw decyzje. W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania według wagi. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
 
 **Hold i profil** — Jedna lista administracji z licznikami, wyszukiwaniem osób i uprawnieniami według priorytetu. Pokaż wynik dziedziczenia. „Zaproś” otwiera wybór lub formularz. Dopiero utworzenie zapisuje zaproszenie. Usuwanie Holdu na końcu ustawień z nazwą i skutkami. W profilu pseudonim, zdjęcie, język, motyw i ostatnia aktywność urządzeń. Innym pokaż tylko liczbę urządzeń.
 

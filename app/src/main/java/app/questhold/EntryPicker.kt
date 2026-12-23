@@ -58,9 +58,9 @@ internal fun Choice(label:String,current:String,values:Map<String,String>,pl:Boo
     Box {
         Row(Modifier.fillMaxWidth().clickable(enabled,role=Role.Button){expanded=true}.heightIn(min=48.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(label,Modifier.weight(1f),fontSize=14.sp)
-            Text(selectedLabel ?: values[current] ?: if(pl)"Wybierz" else "Choose",Modifier.widthIn(max=165.dp),
-                fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,
+            Text(label,Modifier.weight(1f),fontSize=15.sp)
+            Text(selectedLabel ?: values[current] ?: if(pl)"Wybierz" else "Choose",Modifier.widthIn(max=190.dp),
+                fontSize=15.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.End,maxLines=2,overflow=TextOverflow.Ellipsis,
                 color=when { !enabled -> colors.onSurfaceVariant; current.isNotBlank() && current !in values -> colors.error; else -> colors.primary })
             if(enabled)Glyph("down",16,colors.onSurfaceVariant)
         }
@@ -118,7 +118,7 @@ internal fun DeadlineField(value:String,pl:Boolean,reward:Boolean,change:(String
         Row(Modifier.clickable(role=Role.Button){choose()}.heightIn(min=48.dp).weight(1f,false),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Glyph("clock",18,MaterialTheme.colorScheme.primary)
-            Text(if(value.isBlank())label else "$label · "+localTime(value,pl),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+            Text(if(value.isBlank())label else "$label · "+localTime(value,pl),fontSize=15.sp,fontWeight=if(value.isBlank())FontWeight.Normal else FontWeight.SemiBold)
         }
         if(value.isEmpty()) {
             TextButton(onClick={change(quickDeadline(ZonedDateTime.now(),false))}){Text(t("+1 godz.","+1 hr"))}

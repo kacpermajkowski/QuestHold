@@ -2,7 +2,7 @@
 
 Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behavior. Within a priority, start with small changes unless a dependency blocks a complete user journey. Remove finished items. Record any remaining checks separately.
 
-## Check v0.8.27 on devices
+## Check v0.8.28 on devices
 
 Postponed by the user on 2026-12-23.
 
@@ -11,6 +11,7 @@ Postponed by the user on 2026-12-23.
 - Interrupt uploads, exceed 8 MB and deny the microphone. Leave the chat during an upload. Check retry and the record button.
 - Swipe away persistent reminders on Android 14 and later. Check they return silently, and that muting and closing the quest still remove them.
 - Review the new confirmations and labels in both languages at 320–412 dp and 200% text. Check the Keeper action and role colors with TalkBack.
+- Check the redesigned forms with the keyboard open, the unit menu in duration fields and the Shorten penalty dialog at 360 dp and wider.
 - Switch between Holds and leave the app while reading older messages, quests and rewards. Check every list returns to its place. Check five quests fit on 360 × 800 dp.
 
 ## Verify existing behavior

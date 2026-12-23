@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.selection.selectable
@@ -30,22 +32,21 @@ import org.json.JSONObject
 
 @Composable
 private fun RequestRow(vm:AccountModel,pl:Boolean,hold:String,member:JSONObject) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Initials(member.value("nickname"),34)}
         Column(Modifier.weight(1f)) {
-            Text(member.value("nickname"),fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(member.value("nickname"),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
             val role=member.value("requestedTitle")
             val label=when {
                 member.optBoolean("keeperReview") -> if(pl)"Wymaga zgody Keepera" else "Keeper approval required"
                 role.isNotBlank() -> if(pl)"Prosi o rolę" else "Requested role"
                 else -> if(pl)"Chce dołączyć" else "Wants to join"
             }
-            Text(listOf(label,role).filter { it.isNotBlank() }.joinToString(" · "),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listOf(label,role).filter { it.isNotBlank() }.joinToString(" · "),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         fun review(op:String)=vm.hold(op,JSONObject().put("person",member.value("person")).put("h",hold))
         IconButton(onClick={review("reject")},enabled=!vm.busy) {Icon(Icons.Default.Close,if(pl)"Odrzuć" else "Reject")}
-        FilledTonalButton(onClick={review("approve")},enabled=!vm.busy && !member.optBoolean("keeperReview"),contentPadding=PaddingValues(horizontal=12.dp)){
-            Text(if(pl)"Przyjmij" else "Approve")
-        }
+        Action(if(pl)"Przyjmij" else "Approve",enabled=!vm.busy && !member.optBoolean("keeperReview"),weight=Weight.TONE){review("approve")}
     }
 }
 
@@ -71,15 +72,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val roles=access.roles
     val name=if(g==null) "" else g.value("icon")+"  "+g.value("title")
     @Composable fun leave() {
-        val action=if(boss)t("Usuń hold","Delete hold") else t("Opuść hold","Leave hold")
-        TextButton(onClick={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl)) { send(if(boss)"delete" else "leave") }}) {
-            Text(action,color=MaterialTheme.colorScheme.error)
-        }
+        val action=if(boss)t("Usuń Hold","Delete Hold") else t("Opuść Hold","Leave Hold")
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Action(action,weight=Weight.PLAIN,danger=true,click={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl)) { send(if(boss)"delete" else "leave") }})
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
         val scan=rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { value->code=value.take(256) } }
-        Heading(t("Dołącz do holdu","Join a hold"))
+        Heading(t("Dołącz do Holdu","Join a Hold"))
         OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4,enabled=!vm.busy)
         val token=InvitePhrase.decode(code)
         if(token.isNotBlank()) {
@@ -97,13 +97,16 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             when {
                 failed -> TextButton(onClick={attempt++}){Text(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"))}
                 info==null -> LinearProgressIndicator(full)
-                info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje holdy i prośby.",
+                info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje Holdy i prośby.",
                     "Invite unavailable. Check your Holds and pending requests."),color=MaterialTheme.colorScheme.error)
                 else -> {
                     val review=info.optBoolean("review")
                     val available=!info.optBoolean("full") || review
                     Panel {
-                        Text(info.value("icon")+" "+info.value("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            HoldIcon(info.value("icon"),40)
+                            Text(info.value("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        }
                         Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
                         if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires"),pl))
                         if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
@@ -112,15 +115,12 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                               "Sending a request uses one invitation use, even if declined.")
                             else t("Dołączenie wymaga akceptacji.","Joining requires approval."),fontSize=14.sp)
                     }
-                    if(available) Button(onClick={send("join",JSONObject().put("code",token))},modifier=full,enabled=!vm.busy) {
-                        Text(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"))
-                    } else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
+                    if(available) WideButton(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"),!vm.busy){send("join",JSONObject().put("code",token))}
+                    else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
                 }
             }
         } else if(code.isNotBlank()) Text(t("Wpisz pełny link, kod lub 16 słów.","Enter a complete link, code or 16 words."),fontSize=13.sp)
-        OutlinedButton(enabled=!vm.busy,onClick={scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))},modifier=full){
-            Text(t("Skanuj QR","Scan QR"))
-        }
+        WideButton(t("Skanuj QR","Scan QR"),!vm.busy,outline=true){scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))}
         return
     }
     if(screen=="create" || (screen=="settings" && g!=null)) {
@@ -133,25 +133,27 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var opened by remember { mutableStateOf(g) }
         // After a conflict, saving again replaces the latest values.
         LaunchedEffect(vm.notice,g) { if(vm.notice=="changed") opened=g }
-        Heading(if(create)t("Nowy hold","New hold") else t("Ustawienia","Settings"))
+        Heading(if(create)t("Nowy Hold","New Hold") else t("Ustawienia","Settings"))
         if(create || can("edit")) {
-            Field(t("Nazwa","Name"),title){title=it.take(60)}
-            Field(t("Ikona emoji","Emoji icon"),icon){if(it.length<=12) icon=it}
-            Field(t("Opis","Description"),info){info=it.take(500)}
+            Row(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(icon,{if(it.length<=12) icon=it},Modifier.width(if(largeText())112.dp else 80.dp),singleLine=true,label={Text(t("Ikona","Icon"))})
+                OutlinedTextField(title,{title=it.take(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
+            }
+            OutlinedTextField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
         }
-        if(create || can("limit")) Field(t("Limit osób (8–1024)","Capacity (8–1024)"),limit){limit=it.filter(Char::isDigit).take(4)}
+        if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od 8 do 1024","From 8 to 1024"),true){limit=it.filter(Char::isDigit).take(4)}
         if(boss) Toggle(t("Ponawianie zgłoszeń po sprzeciwie","Allow resubmission after objection"),retry){retry=it}
         val form=HoldForm(title,icon,info,limit,retry)
-        if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && form.valid,onClick={
+        if(create || can("edit") || can("limit")) WideButton(if(create)t("Utwórz","Create") else t("Zapisz","Save"),!vm.busy && form.valid) {
             send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity","retry")))
-        }) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
+        }
         if(!create) leave()
         return
     }
     if(g==null) {
-        Row(full,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(t("Holdy","Holds"),Modifier.weight(1f),fontSize=25.sp,fontWeight=FontWeight.Bold)
-            TextButton(onClick={vm.incoming="";vm.active="";page("join")}) {Text(t("Dołącz","Join"))}
+        Heading(t("Holdy","Holds")) {
+            Action(t("Dołącz","Join"),weight=Weight.PLAIN){vm.incoming="";vm.active="";page("join")}
+            Spacer(Modifier.width(4.dp))
             Action(t("Nowy","New"),"plus"){vm.active="";page("create")}
         }
         val requests=vm.groups.rows("requests")
@@ -164,7 +166,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         if(groups.isEmpty() && requests.isEmpty()) Panel {
             Text(t("Zacznij od grupy","Start with a group"),fontSize=18.sp,fontWeight=FontWeight.Bold)
-            Text(t("Utwórz hold lub dołącz przez zaproszenie.","Create a hold or use an invitation."))
+            Text(t("Utwórz Hold lub dołącz przez zaproszenie.","Create a Hold or use an invitation."))
         }
         groups.forEach { row ->
             val id=row.value("id")
@@ -176,9 +178,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Column(full) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable {open("quest")}.padding(vertical=9.dp,horizontal=4.dp),
+                        Row(Modifier.weight(1f).clickable {open("quest")}.padding(vertical=8.dp),
                             verticalAlignment=Alignment.CenterVertically) {
-                            Text(row.value("icon"),fontSize=23.sp,maxLines=1,modifier=Modifier.width(38.dp))
+                            HoldIcon(row.value("icon"),40)
+                            Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(row.value("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Text((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"),
@@ -188,7 +191,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         IconButton(onClick={open("chat")},modifier=Modifier.semantics{contentDescription=t("Czat","Chat")}){Glyph("chat",tint=MaterialTheme.colorScheme.primary)}
                         IconButton(onClick={open("")},modifier=Modifier.semantics{contentDescription="Hold"}){Glyph("people")}
                     }
-                    waiting.forEach { HorizontalDivider(color=MaterialTheme.colorScheme.surfaceVariant);RequestRow(vm,pl,id,it) }
+                    waiting.forEach { RequestRow(vm,pl,id,it) }
                 }
             }
         }
@@ -196,11 +199,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="") {
         Column(full) {
-            Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Hold",Modifier.weight(1f),fontSize=25.sp,fontWeight=FontWeight.Bold)
+            Heading("Hold") {
                 if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
             }
-            if(g.value("description").isNotBlank()) Text(g.value("description"),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(g.value("description").isNotBlank()) Text(g.value("description"),fontSize=15.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             SectionLabel(t("Ludzie i dostęp","People and access"))
             MenuRow("people",t("Członkowie","Members"),"${active.size} / ${g.optInt("capacity")}"){page("members")}
             MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")}
@@ -261,44 +263,45 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 }
             },confirmButton={TextButton(onClick={selected=""}){Text(t("Zamknij","Close"))}})
         }
-        Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Text(t("Członkowie","Members")+"  "+active.size+"/"+g.optInt("capacity"),Modifier.weight(1f),
-                fontSize=17.sp,fontWeight=FontWeight.Bold)
+        Heading(t("Członkowie","Members")) {
             if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
         }
-        if(g.value("description").isNotBlank()) Text(g.value("description"),full,fontSize=14.sp)
-        if(access.waiting.isNotEmpty()) Panel {access.waiting.forEach {RequestRow(vm,pl,h,it)}}
+        if(access.waiting.isNotEmpty()) Column(full) {
+            SectionLabel(t("Prośby o dołączenie","Join requests"))
+            access.waiting.forEach {RequestRow(vm,pl,h,it)}
+        }
         var query by remember { mutableStateOf("") }
         if(access.members.size>8 || query.isNotEmpty()) Field(t("Szukaj osoby","Search members"),query){query=it}
         val results=access.members.filter { it.value("status")!="pending" && it.matchesMember(query) }
         var limit by remember(query) { mutableIntStateOf(24) }
-        Panel {
+        Column(full) {
+            SectionLabel(t("W Holdzie","In this Hold")+" · "+active.size+" / "+g.optInt("capacity"))
             if(results.isEmpty()) Text(t("Brak wyników","No matches"))
             results.take(limit).forEachIndexed { index,m ->
-                if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.surfaceVariant)
+                if(index>0) HorizontalDivider(Modifier.padding(start=52.dp),color=MaterialTheme.colorScheme.outlineVariant)
                 val person=m.value("person")
                 val banned=m.value("status")=="banned"
-                val role=roles.firstOrNull {(it.value("id") in m.strings("roles")) && it.optInt("priority")>0}
+                // Everyone has the default role, so naming it says nothing.
+                val own=roles.filter {(it.value("id") in m.strings("roles")) && it.optInt("priority")>0}
+                val role=own.firstOrNull()
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
-                    "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż hold","Transfer hold"))
+                    "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=48.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
-                        Text(m.value("nickname").take(1).uppercase(),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(10.dp))
+                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Initials(m.value("nickname"),34)}
+                    Spacer(Modifier.width(4.dp))
                     Column(Modifier.weight(1f)) {
                         Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             if(role!=null) Box(Modifier.padding(end=5.dp).size(8.dp).background(Color(role.optInt("color") or 0xff000000.toInt()),CircleShape))
                             Text(when {
                                 banned -> t("Zablokowany","Banned")
-                                person==g.value("keeper") -> "Keeper · "+roles.filter {(it.value("id") in m.strings("roles"))}.joinToString {it.value("title")}
-                                else -> roles.filter {(it.value("id") in m.strings("roles"))}.joinToString {it.value("title")}
-                            } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                else -> (listOfNotNull(if(person==g.value("keeper"))"Keeper" else null)+own.map {it.value("title")})
+                                    .joinToString().ifEmpty {t("Członek","Member")}
+                            } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if(!banned) Icon(Icons.Default.KeyboardArrowRight,t("Role i uprawnienia","Roles and permissions"),Modifier.size(20.dp))
+                    if(!banned && actions.isEmpty()) Icon(Icons.Default.KeyboardArrowRight,t("Role i uprawnienia","Roles and permissions"),Modifier.size(20.dp))
                     if(actions.isNotEmpty()) Box {
                         var show by remember(person){mutableStateOf(false)}
                         IconButton(onClick={show=true}) {Icon(Icons.Default.MoreVert,t("Akcje","Actions"))}
@@ -320,33 +323,23 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     if(screen=="invites") {
         Heading(t("Zaproszenia","Invitations"))
         val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
-        if(can("invite")) Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Button(onClick={send("invite",JSONObject().put("uses",1).put("review",true))},enabled=!vm.busy,
-                modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=8.dp)) {
-                Text(t("Utwórz jednorazowe z akceptacją","Create one-time with approval"),fontSize=13.sp)
-            }
-            TextButton(onClick={page("invite")}) {Text(t("Inne","Custom"))}
+        if(can("invite")) FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Action(t("Jednorazowe z akceptacją","One-time with approval"),"plus",!vm.busy){send("invite",JSONObject().put("uses",1).put("review",true))}
+            Action(t("Inne…","Custom…"),weight=Weight.TONE){page("invite")}
         }
         g.rows("invites").sortedByDescending {it.value("code")==vm.lastInvite}.forEach { inv ->
             val code=inv.value("code")
             val link=InvitePhrase.link(code)
             var expanded by remember(code){mutableStateOf(code==vm.lastInvite)}
             Panel {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
                 val valid=inv.optBoolean("authorized",true)
-                if(!valid) Text(t("Uprawnienia wygasły","Permissions lost"),color=MaterialTheme.colorScheme.error)
-                Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.Bold)
+                if(!valid) Text(t("Uprawnienia wygasły","Permissions lost"),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.SemiBold)
                 val roleName=roles.find { it.value("id")==inv.value("role_id") }?.value("title") ?: t("Domyślna","Default")
-                Text(roleName+" · "+t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.optInt("remaining"),fontSize=13.sp)
-                if(inv.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(inv.value("expires"),pl),fontSize=13.sp)
-                }
-                TextButton(enabled=inv.optBoolean("authorized",true),onClick={expanded=!expanded}) { Text("QR") }
-                TextButton(enabled=inv.optBoolean("authorized",true),onClick={clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",link))}) {
-                        Text(t("Link","Copy link"))
-                }
-                }
-                if(expanded && inv.optBoolean("authorized",true)) {
+                Text(listOfNotNull(t("Rola: ","Role: ")+roleName,t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.optInt("remaining"),
+                    if(inv.value("expires").isNotBlank())t("Wygasa ","Expires ")+localTime(inv.value("expires"),pl) else null).joinToString(" · "),
+                    fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(expanded && valid) {
                 val image=remember(code){BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,480,480)}
                 Image(image.asImageBitmap(),"QR",Modifier.size(148.dp).align(Alignment.CenterHorizontally))
                 androidx.compose.foundation.text.selection.SelectionContainer {Text(code.chunked(4).joinToString("-"))}
@@ -354,18 +347,20 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 Text(phrase,Modifier.clickable(onClickLabel=t("Kopiuj frazę","Copy phrase")) {clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",phrase))}.padding(vertical=6.dp),
                     color=MaterialTheme.colorScheme.primary,fontSize=14.sp,lineHeight=19.sp)
                 }
-                Row {
-                    TextButton(enabled=inv.optBoolean("authorized",true),onClick={
+                FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Action(t("Udostępnij","Share"),enabled=valid,weight=Weight.TONE) {
                         val share=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link)
                         context.startActivity(Intent.createChooser(share,null))
-                    }) {Text(t("Udostępnij","Share"))}
+                    }
+                    Action(t("Kopiuj link","Copy link"),enabled=valid,weight=Weight.TONE){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",link))}
+                    Action("QR",enabled=valid,weight=Weight.TONE){expanded=!expanded}
                     if(access.canRevoke(inv))
-                        TextButton(enabled=!vm.busy,onClick={
+                        Action(t("Cofnij","Revoke"),enabled=!vm.busy,weight=Weight.PLAIN,danger=true) {
                             confirm=Confirmation(t("Cofnąć zaproszenie?","Revoke this invite?"),t("Link, QR i fraza przestaną działać. Wysłane już prośby pozostaną.",
                                 "The link, QR code and phrase stop working. Requests already sent remain.")) {
                                 send("cancel",JSONObject().put("code",code))
                             }
-                        }) {Text(t("Cofnij","Revoke"))}
+                        }
                 }
             }
         }
@@ -376,35 +371,47 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var review by remember { mutableStateOf(true) }
         var role by remember { mutableStateOf("") }
         Heading(t("Nowe zaproszenie","New invitation"))
-        if(can("multi")) Field(t("Liczba użyć (puste = bez limitu)","Uses (empty = unlimited)"),uses){uses=it.filter(Char::isDigit).take(7)}
-        Field(t("Ważność w dniach (opcjonalna)","Days until expiry (optional)"),days){days=it.filter(Char::isDigit).take(4)}
+        if(can("multi")) Field(t("Liczba użyć","Uses"),uses,t("Puste oznacza brak limitu.","Leave blank for no limit."),true){uses=it.filter(Char::isDigit).take(7)}
+        Field(t("Ważność w dniach","Days until expiry"),days,t("Puste oznacza brak terminu.","Leave blank for no expiry."),true){days=it.filter(Char::isDigit).take(4)}
         if(can("instant")) Toggle(t("Wymagaj zatwierdzenia","Require approval"),review){review=it}
         else Text(t("Wymagane zatwierdzenie członkostwa","Approval required"))
         if(access.inviteRoles.isNotEmpty()) SectionLabel(t("Dodatkowa rola po dołączeniu (opcjonalna)","Extra role after joining (optional)"))
-        access.inviteRoles.forEach { r ->
+        FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) { access.inviteRoles.forEach { r ->
             FilterChip(role==r.value("id"),{ role=if(role==r.value("id"))"" else r.value("id") },{Text(r.value("title"))})
-        }
+        } }
         val form=InviteForm(uses,days,review,role)
-        Button(onClick={send("invite",form.args())},enabled=!vm.busy && form.valid,modifier=full){Text(t("Generuj","Generate"))}
+        WideButton(t("Utwórz zaproszenie","Create invitation"),!vm.busy && form.valid){send("invite",form.args())}
     }
     if(screen=="roles") {
-        Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Text(t("Priorytet ról","Role priority"),Modifier.weight(1f),fontWeight=FontWeight.Bold)
-            if(can("createRole")) TextButton(onClick={page("createRole")}){Text(t("+ Dodaj rolę","+ Add role"))}
+        Heading(t("Role","Roles")) {
+            if(can("createRole"))Action(t("Dodaj","Add"),"plus"){page("createRole")}
         }
-        Panel {
-            Text("Keeper  ·  "+t("pełny dostęp","full access"),fontWeight=FontWeight.Bold)
+        val quiet=MaterialTheme.colorScheme.onSurfaceVariant
+        Text(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides."),full,fontSize=13.sp,color=quiet)
+        @Composable fun row(title:String,meta:String,mark:@Composable ()->Unit,modifier:Modifier=Modifier,end:@Composable ()->Unit={}) {
+            Row(full.heightIn(min=56.dp).then(modifier),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){mark()}
+                Spacer(Modifier.width(4.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(meta,fontSize=13.sp,color=quiet)
+                }
+                end()
+            }
+        }
+        Column(full) {
+            row("Keeper",t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.primary,true)})
             roles.forEachIndexed { index,r->
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))
-                    TextButton(modifier=Modifier.weight(1f),onClick={page("role:"+r.value("id"))}) {
-                        Text(r.value("title"),modifier=Modifier.fillMaxWidth())
-                    }
+                HorizontalDivider(Modifier.padding(start=52.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                val count=active.count {r.value("id") in it.strings("roles")}
+                row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy w Holdzie","Everyone in the Hold") else t("Osoby: ","People: ")+count,
+                    {Box(Modifier.size(16.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))},
+                    Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button){page("role:"+r.value("id"))}) {
                     val prev=roles.getOrNull(index-1)
                     if(prev!=null && access.canMoveUp(r,prev))
-                        TextButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))}){
-                            Text("↑",fontSize=22.sp,modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") })
-                        }
+                        IconButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))},
+                            modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") }){Glyph("up",20,MaterialTheme.colorScheme.primary)}
+                    Glyph("right",16,quiet)
                 }
             }
         }
@@ -429,10 +436,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var config by remember(id){ mutableStateOf(create) }
         var opened by remember(id){ mutableStateOf(r) }
         LaunchedEffect(vm.notice,r) { if(vm.notice=="changed") opened=r }
-        Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Text(if(create)t("Nowa rola","New role") else r.value("title"),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp)
-            if(!create && access.canEdit(r))
-                TextButton(onClick={config=!config}) {Text(t("Edytuj","Edit"))}
+        Heading(if(create)t("Nowa rola","New role") else r.value("title")) {
+            if(!create && access.canEdit(r))Action(if(config)t("Zwiń","Close") else t("Edytuj","Edit"),weight=Weight.TONE){config=!config}
         }
         if(config) {
         if(create || (access.canEdit(r))) {
@@ -453,10 +458,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 if(boss) Toggle(t("Wszyscy poza wyjątkami","Everyone except exclusions"),automatic){automatic=it}
                 Toggle(t("Wiadomości spoza roli","Messages from non-members"),outside){outside=it}
             }
-            Button(onClick={send(if(create)"createRole" else "editRole",data().put("title",title).put("color",color)
+            WideButton(if(create)t("Utwórz","Create") else t("Zapisz ustawienia","Save settings"),title.isNotBlank()&&!vm.busy) {
+                send(if(create)"createRole" else "editRole",data().put("title",title).put("color",color)
                 .put("automatic",automatic).put("outside",outside)
-                .put("was",if(create)null else opened.pick("title","color","automatic","outside")))},enabled=title.isNotBlank()&&!vm.busy,modifier=full) {
-                Text(if(create)t("Utwórz","Create") else t("Zapisz ustawienia","Save settings"))
+                .put("was",if(create)null else opened.pick("title","color","automatic","outside")))
             }
         }
         }
@@ -538,12 +543,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
 }
 
-@Composable private fun Field(label:String,value:String,change:(String)->Unit) {
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,shape=RoundedCornerShape(14.dp))
-}
-@Composable private fun Toggle(label:String,checked:Boolean,enabled:Boolean=true,change:(Boolean)->Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f))
-        Switch(checked,change,enabled=enabled)
-    }
+@Composable private fun Field(label:String,value:String,hint:String="",number:Boolean=false,change:(String)->Unit) {
+    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,supportingText=if(hint.isEmpty())null else ({Text(hint)}),
+        keyboardOptions=if(number)KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done) else KeyboardOptions.Default)
 }

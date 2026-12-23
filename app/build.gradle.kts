@@ -14,6 +14,14 @@ tasks.withType<Test>().configureEach {
         systemProperty("questhold.test.port",port)
     }
     if(integration=="1") outputs.upToDateWhen { false }
+    // The screen tour renders the real app without a device. It runs alone through .\q screens.
+    val screens=providers.gradleProperty("screens").orNull
+    if(screens==null) exclude("**/ScreenTest*") else {
+        include("**/ScreenTest*")
+        maxHeapSize="3g"
+        environment("QH_SCREENS",screens)
+        systemProperty("robolectric.graphicsMode","NATIVE")
+    }
 }
 val localRelay = providers.gradleProperty("questHoldLocal").orNull == "true"
 val config = Properties().apply {
@@ -26,8 +34,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.8.27"
+        versionCode = 43
+        versionName = "0.8.28"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",
@@ -47,6 +55,7 @@ android {
         }
     }
     buildFeatures { resValues = true; compose = true; buildConfig = true }
+    testOptions.unitTests.isIncludeAndroidResources = true
     packaging.jniLibs {
         excludes += "**/libsignal_jni_testing.so"
         useLegacyPackaging = true
@@ -76,4 +85,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250107")
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
 }

@@ -1,23 +1,21 @@
-# QuestHold · v0.8.27
+# QuestHold · v0.8.28
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230003_dispatch.sql`
 
 **Current work** — None claimed.
 
-**Last app change** — The [refactoring plan](REFACTOR.md) and the remaining [specification](SPEC.md) gaps are implemented.
+**Last app change** — A review of the real screens led to a redesign of the weak ones. Behavior, permissions and server calls are unchanged.
 
-- Hold administration queues offline. The server applies each command once, rechecks access and rejects it if the replaced value has changed.
-- Quest forms and chat drafts return after the system closes the app. They stay in the encrypted vault.
-- Queued messages show their text. If the audience's keys change while a message waits, the app encrypts it again for the same role. Rejected messages can return to the composer.
-- Rejected changes name the action, Hold and reason. Entries with a queued action are marked and locked.
-- Failed uploads show the reason and can be retried. Uploads continue when leaving the chat.
-- Confirmations explain the effect of obligations, cancellations, deletion, leaving, bans and transfers. Unlinking warns when one device remains.
-- Persistent reminders return silently after being swiped away on Android 14 and later.
-- Completing a quest is the first control in its row. Taking it is in the details. Overdue quests show a clock. Obligation actions are stacked.
-- Chat returns to its last position in each Hold, also after leaving the app.
-- Dates and durations follow the selected language. TalkBack can reveal restricted messages for the Keeper by role name.
+- Open quests have an outlined tick. The filled one looked finished. The due time, people and volunteers share one line under the title.
+- The usual views sit above every list. Rewards and penalties keep the rarer ones behind an icon. Their rows hold the countdown and one action.
+- Details list facts first, then ranked actions. Fill marks the main one, tone the useful ones and plain text the rare or destructive ones. Shortening a penalty opens a dialog.
+- Durations and reminders take minutes, hours or days. Stored values stay in minutes.
+- More options and Reminders open in place and say what they hold. An empty list offers the first entry.
+- Roles, members, invitations and requests share one row layout. Roles say how priority works. Members no longer repeat the default role.
+- The header shows the Hold’s icon. The profile has a language choice. Fields, buttons and headings look the same everywhere.
+- Dark dialogs and menus no longer use Material purple. At 200% text, icons no longer cover names, initials stay in their circles and labels wrap between words.
 
-**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. Without the last two migrations, 112 of the 115 JVM tests pass. The other three test what the migrations add. The app then loads full lists, keeps cached files and sends administration directly. Nothing in this version has run on a device. Real push, cloud load, TalkBack and layouts are unverified.
+**Verification** — 118 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. `.\q screens` opens the real app without a device, fills a Hold and saves about 30 [screens](app/src/test/java/app/questhold/ScreenTest.kt) to `.tools/screens`. Reviewed in Polish at 360 dp with 100% and 200% text in the light theme, and in English at 320 dp in the dark theme. The tour does not show the keyboard, system bars, pickers, media or offline states. The shortening dialog renders only at 320 dp, because a Material text field in a dialog never settles in this test environment on wider screens. Nothing in this version has run on a device. Real push, cloud load and TalkBack are unverified.
 
 **Simultaneous actions** — [Parallel sessions](tests/concurrency.mjs) in real Postgres 17 confirm one winner for the last seat, limited invites, first completion, edits and administration. Retries run once and deadlines settle once. In one forced order the push job made Postgres cancel a person’s action. `202612230003_dispatch.sql` fixes this by skipping Holds in use.
 

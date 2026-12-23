@@ -74,7 +74,7 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                 EntryField.PENALTY -> t("Kara","Penalty") to latest.penalty+
                     if(latest.penalty.isNotBlank() && latest.duration.isNotBlank())" · "+durationLabel(latest.duration.toLong()) else ""
                 EntryField.REPEAT -> t("Powtarzaj","Repeat") to if(latest.unit.isBlank())units.getValue("")
-                    else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("Stały","Fixed")
+                    else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("O stałej porze","On a fixed schedule")
                 EntryField.REMINDERS -> t("Przypomnienia","Reminders") to latest.alarms.joinToString { it.reminderLabel(pl) }
             }
             Text("$label: "+value.ifBlank { none },fontSize=13.sp,lineHeight=18.sp)

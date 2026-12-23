@@ -343,14 +343,17 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                     if(taps>=3){opened=opened+m.role;taps=0}
                                 }
                             },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
-                            Column(Modifier.padding(horizontal=12.dp,vertical=7.dp)) {
+                            Column(Modifier.padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.Center) {
                                 if(!unlocked) {
-                                    Text("🔒 "+when {
+                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Glyph("lock",16,colors.onSurfaceVariant)
+                                    Text(when {
                                         !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
                                         keeper && m.role.isNotBlank() && m.role !in opened -> label(m.role)+t(" · stuknij 3 razy"," · tap 3 times")
                                         else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
                                             "Waiting for a key. A device with access will send it when it comes online.")
                                     },fontSize=13.sp,color=colors.onSurfaceVariant)
+                                    }
                                 } else {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
                                     if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold)
@@ -440,7 +443,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 confirmButton={TextButton(onClick={expanded=false}) { Text(t("Zamknij","Close")) }})
         }
         if(can("send")) {
-            HorizontalDivider(color=colors.outlineVariant)
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 val fixed=composer.edit.isNotEmpty() || composer.reply!=null
                 val ink=if(writing.valid) colors.primary else colors.error
@@ -611,12 +613,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     }
                     FlowRow(full,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     if(can("send") && access.canSendTo(current.role))
-                        TextButton(onClick={composer.replyTo(current);selected=""}){Text(t("Odpowiedz","Reply"))}
-                    if(own && can("send") && can("editMessage")) TextButton(enabled=!uploading && !recording,onClick={composer.edit(current);selected=""}){Text(t("Edytuj","Edit"))}
-                    if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
+                        Action(t("Odpowiedz","Reply"),weight=Weight.TONE){composer.replyTo(current);selected=""}
+                    if(own && can("send") && can("editMessage")) Action(t("Edytuj","Edit"),enabled=!uploading && !recording,weight=Weight.PLAIN){composer.edit(current);selected=""}
+                    if(can("pin")) Action(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"),weight=Weight.PLAIN){act({action("pin",id)})}
                     if(can(if(own)"removeMessage" else "moderate")) {
                         var sure by remember { mutableStateOf(false) }
-                        TextButton(onClick={if(sure)act({action("delete",id)}) else sure=true}){Text(if(sure)t("Potwierdź usunięcie","Confirm deletion") else t("Usuń","Delete"),color=colors.error)}
+                        Action(if(sure)t("Potwierdź usunięcie","Confirm deletion") else t("Usuń","Delete"),weight=Weight.PLAIN,danger=true){if(sure)act({action("delete",id)}) else sure=true}
                     }
                     }
                     HorizontalDivider(color=colors.outlineVariant)

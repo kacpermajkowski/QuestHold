@@ -1,6 +1,7 @@
 param(
     [ValidateSet('test','build','check')][string]$Task='test',
-    [int]$TestPort=0
+    [int]$TestPort=0,
+    [string]$Screens
 )
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
@@ -23,6 +24,7 @@ try {
     if($TestPort){
         if($Task -ne 'test'){throw 'Only JVM tests may use the temporary relay'}
         $tasks+='-PquestHoldLocal=true','-PlocalIntegration=1',"-PrelayPort=$TestPort"
+        if($Screens){ $tasks+="-Pscreens=$Screens" }
     }
     if($Task -eq 'build'){ $tasks+=':app:assembleDebug' }
     & $runner --offline --console=plain --max-workers=1 @tasks

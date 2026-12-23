@@ -21,6 +21,7 @@ Do testów SQL i integracyjnych potrzebny jest Node.js. Zainstaluj PGlite polece
 |---|---|
 | `.\q test` | Testy JVM bez integracji, z konfiguracją chmurową |
 | `.\q integration` | Pełne testy JVM z tymczasową bazą w pamięci |
+| `.\q screens [opcje]` | Zrzuty prawdziwych ekranów bez urządzenia, w `.tools/screens`. Opcje łącz myślnikiem: `en`, `dark`, `large` (tekst 200%), `narrow` (320 dp). Pierwsze uruchomienie wymaga pobrania Robolectric poleceniem `.\gradlew.bat :app:testDebugUnitTest -Pscreens=all` |
 | `.\q sql all` | devices, holds, game, chat, alerts, storage, sync, blobs, polling, rules |
 | `.\q sql concurrency` | Równoczesne działania w prawdziwym Postgresie. Wymaga uruchomionego Dockera i obrazu `postgres:17` |
 | `.\q sql <nazwa>` | Jeden zestaw, na przykład `.\q sql polling` |

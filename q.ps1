@@ -1,6 +1,6 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','status','check','read','find','results','test','build','integration','sql')]
+    [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -41,7 +41,7 @@ Push-Location $PSScriptRoot
 try {
     switch ($Task) {
         help {
-            '.\q status | check | results | test | integration | build | sql [suite or all]'
+            '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
@@ -88,11 +88,12 @@ try {
             elseif ($Value) { & .\scripts\Sql.ps1 $Value }
             else { & .\scripts\Sql.ps1 }
         }
-        { $_ -in 'test','build','integration' } {
+        { $_ -in 'test','build','integration','screens' } {
             $log=".tools/$Task.log"
             New-Item -ItemType Directory -Force .tools | Out-Null
             try {
                 if ($Task -eq 'integration') { & .\scripts\Integration.ps1 *> $log }
+                elseif ($Task -eq 'screens') { & .\scripts\Integration.ps1 -Screens $(if ($Value) { $Value } else { 'all' }) *> $log }
                 else { & .\scripts\Dev.ps1 $Task *> $log }
             }
             catch {

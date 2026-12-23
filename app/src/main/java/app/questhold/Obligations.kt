@@ -42,11 +42,11 @@ internal fun Entry.primaryAction(me:String,keeper:Boolean,retry:Boolean):Obligat
 }
 
 internal fun ObligationAction.label(pl:Boolean):String = when(this) {
-    ObligationAction.REDEEM -> if(pl)"Odebrano" else "Redeem"
+    ObligationAction.REDEEM -> if(pl)"Odbierz" else "Redeem"
     ObligationAction.CLAIM_REWARD -> if(pl)"Zgłoś realizację" else "Report delivery"
     ObligationAction.CLAIM_PENALTY -> if(pl)"Zgłoś rozpoczęcie" else "Request start"
     ObligationAction.START -> if(pl)"Rozpocznij teraz" else "Start now"
-    ObligationAction.EXECUTE -> if(pl)"Wykonano" else "Mark executed"
+    ObligationAction.EXECUTE -> if(pl)"Oznacz jako wykonaną" else "Mark executed"
     ObligationAction.APPROVE -> if(pl)"Zatwierdź" else "Approve"
 }
 

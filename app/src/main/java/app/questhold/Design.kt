@@ -3,6 +3,7 @@ package app.questhold
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -23,6 +24,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 
@@ -58,18 +62,34 @@ internal fun holdColors(dark:Boolean): ColorScheme {
     val ink = Color(if(dark) 0xFFEFF5F1 else 0xFF172C27)
     val paper = Color(if(dark) 0xFF151E1C else 0xFFFFFFFF)
     val accent = Color(if(dark) 0xFF8DDCC1 else 0xFF106453)
+    // Dialogs, menus and switches take the raised tones. Unset ones fall back to Material purple.
+    val raised = Color(if(dark) 0xFF202E29 else 0xFFF3F6F4)
     val soft = Color(if(dark) 0xFF204339 else 0xFFE3F2EB)
     return (if(dark) darkColorScheme() else lightColorScheme()).copy(
         primary=accent, onPrimary=paper, secondary=accent, onSecondary=paper,
         primaryContainer=soft, onPrimaryContainer=ink, secondaryContainer=soft, onSecondaryContainer=ink,
         surface=paper, background=paper, onSurface=ink, onBackground=ink,
         surfaceVariant=soft, onSurfaceVariant=Color(if(dark) 0xFFB0C2BA else 0xFF54665F),
-        surfaceContainer=Color(if(dark) 0xFF202E29 else 0xFFF3F6F4),
+        surfaceContainer=raised, surfaceContainerLow=raised, surfaceContainerHigh=if(dark)raised else paper,
+        surfaceContainerHighest=if(dark)Color(0xFF2A3A34) else raised, surfaceTint=accent,
         outline=Color(if(dark) 0xFF93A69E else 0xFF778B82),
         outlineVariant=Color(if(dark) 0xFF30413A else 0xFFE4E9E6),
         error=Color(if(dark) 0xFFFFAB9D else 0xFFA23629)
     )
 }
+
+// Line height follows the font size, so small text stays tight at every system text size.
+internal val holdType = Typography().run {
+    fun TextStyle.even(ratio:Float=1.375f)=copy(lineHeight=ratio.em,letterSpacing=0.sp)
+    copy(bodyLarge=bodyLarge.even(),bodyMedium=bodyMedium.even(),bodySmall=bodySmall.even(),
+        titleMedium=titleMedium.even(),headlineSmall=headlineSmall.copy(fontSize=19.sp,fontWeight=FontWeight.Bold).even(1.3f),
+        labelLarge=labelLarge.even(),labelMedium=labelMedium.even())
+}
+internal val holdShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(12.dp),
+    extraLarge=RoundedCornerShape(22.dp))
+
+// Side-by-side layouts stop fitting on a phone above this text size.
+@Composable internal fun largeText()=LocalDensity.current.fontScale>1.3f
 
 private val outlines = mapOf(
     "flag" to "M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0",
@@ -79,6 +99,7 @@ private val outlines = mapOf(
     "time" to "M5 3h14M5 21h14M7 3v3q0 3 5 6-5 3-5 6v3m10-18v3q0 3-5 6 5 3 5 6v3M9 17h6",
     "people" to "M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M9 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8Zm7 1a4 4 0 0 1 0 7m2 3q4 1 4 6",
     "down" to "m6 9 6 6 6-6",
+    "up" to "m6 15 6-6 6 6",
     "right" to "m9 6 6 6-6 6",
     "plus" to "M12 4v16M4 12h16",
     "close" to "M5 5l14 14M19 5 5 19",
@@ -96,6 +117,7 @@ private val outlines = mapOf(
     "mic" to "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
     "stop" to "M7 7h10v10H7z",
     "phone" to "M6 2h12v20H6ZM11 18h2",
+    "bell" to "M6 9a6 6 0 0 1 12 0c0 6 2 6.500 2 8H4c0-1.500 2-2 2-8ZM10 20.500q2 1.500 4 0",
     "repeat" to "m15 2 4 4-4 4M19 6H8q-5 0-5 6m6 10-4-4 4-4m-4 4h11q5 0 5-6"
 )
 
@@ -109,27 +131,147 @@ internal fun Glyph(name:String, size:Int=21, tint:Color=LocalContentColor.curren
     }
 }
 
+// Fill marks the main action, tone the other useful ones and plain the rare or destructive ones.
+internal enum class Weight { FILL, TONE, PLAIN }
+
 @Composable
-internal fun Action(label:String, symbol:String?=null, enabled:Boolean=true, click:()->Unit) {
+internal fun Action(label:String, symbol:String?=null, enabled:Boolean=true, weight:Weight=Weight.FILL, danger:Boolean=false,
+                    modifier:Modifier=Modifier, click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp))
-        .clickable(enabled=enabled,role=Role.Button,onClick=click),contentAlignment=Alignment.Center) {
-        Row(Modifier.background(if(enabled)c.primary else c.surfaceContainer,RoundedCornerShape(10.dp))
-            .padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+    val fill=when {
+        weight==Weight.PLAIN -> Color.Transparent
+        !enabled -> c.surfaceContainer
+        weight==Weight.TONE -> c.surfaceVariant
+        danger -> c.error
+        else -> c.primary
+    }
+    val ink=when {
+        !enabled -> c.onSurfaceVariant
+        weight==Weight.FILL -> c.onPrimary
+        danger -> c.error
+        else -> c.primary
+    }
+    Box(modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp))
+        .clickable(enabled=enabled,role=Role.Button,onClick=click),contentAlignment=Alignment.Center,propagateMinConstraints=false) {
+        Row(Modifier.background(fill,RoundedCornerShape(10.dp)).heightIn(min=36.dp)
+            .padding(horizontal=if(weight==Weight.PLAIN)8.dp else 12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            val ink=if(enabled)c.onPrimary else c.onSurfaceVariant
             if(symbol!=null) Glyph(symbol,17,ink,true)
-            Text(label,color=ink,fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=20.sp)
+            Text(label,color=ink,fontWeight=FontWeight.SemiBold,fontSize=14.sp,textAlign=TextAlign.Center)
         }
     }
 }
 
+// The one full-width button that finishes a form.
 @Composable
-internal fun Initials(name:String) {
+internal fun WideButton(label:String,enabled:Boolean=true,modifier:Modifier=Modifier.fillMaxWidth(),outline:Boolean=false,click:()->Unit) {
+    val shape=RoundedCornerShape(10.dp)
+    val size=modifier.heightIn(min=48.dp)
+    val text:@Composable RowScope.()->Unit={Text(label,textAlign=TextAlign.Center)}
+    if(outline)OutlinedButton(click,size,enabled,shape,content=text) else Button(click,size,enabled,shape,content=text)
+}
+
+// An outline, because a filled tick reads as a finished quest.
+@Composable
+internal fun CompleteButton(label:String,enabled:Boolean,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val ink=if(enabled)c.primary else c.outline
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=click)
+        .semantics{contentDescription=label},contentAlignment=Alignment.Center) {
+        Box(Modifier.size(30.dp).border(2.dp,ink,CircleShape),contentAlignment=Alignment.Center){Glyph("check",16,ink,true)}
+    }
+}
+
+@Composable
+internal fun Toggle(label:String,checked:Boolean,enabled:Boolean=true,change:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=change),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(label,Modifier.weight(1f),fontSize=15.sp)
+        Switch(checked,null,enabled=enabled)
+    }
+}
+
+// A row that opens more of the same form underneath.
+@Composable
+internal fun Expander(symbol:String,label:String,meta:String,open:Boolean,enabled:Boolean=true,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    HorizontalDivider(color=c.outlineVariant)
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled,role=Role.Button,onClick=click).padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Glyph(symbol,20,c.primary)
+        Column(Modifier.weight(1f)) {
+            Text(label,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+            if(meta.isNotEmpty())Text(meta,fontSize=13.sp,color=c.onSurfaceVariant)
+        }
+        Glyph(if(open)"up" else "down",16,c.onSurfaceVariant)
+    }
+}
+
+// Splits stored minutes into the largest unit that shows them exactly.
+internal const val HOUR=60L
+internal const val DAY=1440L
+internal fun durationUnit(minutes:String,chosen:Long):Long {
+    val total=minutes.toLongOrNull() ?: return chosen
+    return if(total%chosen==0L)chosen else 1L
+}
+internal fun naturalUnit(minutes:String):Long {
+    val total=minutes.toLongOrNull()?.takeIf { it>0 } ?: return 1L
+    return if(total%DAY==0L)DAY else if(total%HOUR==0L)HOUR else 1L
+}
+internal fun durationMinutes(amount:String,unit:Long):String? {
+    val digits=amount.filter(Char::isDigit).take(6)
+    if(digits.isEmpty()) return ""
+    return (digits.toLong()*unit).takeIf { it<=999999 }?.toString()
+}
+
+@Composable
+internal fun DurationField(label:String,minutes:String,pl:Boolean,modifier:Modifier=Modifier.fillMaxWidth(),hint:String="",change:(String)->Unit) {
+    var chosen by remember { mutableLongStateOf(naturalUnit(minutes)) }
+    var open by remember { mutableStateOf(false) }
+    val unit=durationUnit(minutes,chosen)
+    val names=linkedMapOf(1L to "min",HOUR to if(pl)"godz." else "hours",DAY to if(pl)"dni" else "days")
+    val amount=minutes.toLongOrNull()?.let { (it/unit).toString() }.orEmpty()
+    OutlinedTextField(amount,{ typed -> durationMinutes(typed,unit)?.let(change) },modifier,singleLine=true,label={Text(label)},
+        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done),
+        supportingText=if(hint.isEmpty())null else ({Text(hint)}),
+        trailingIcon={
+            Box {
+                Row(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClickLabel=if(pl)"Zmień jednostkę" else "Change unit"){open=true}
+                    .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(names.getValue(unit),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                    Glyph("down",14,MaterialTheme.colorScheme.primary)
+                }
+                DropdownMenu(open,{open=false}) {
+                    names.forEach { (size,name) ->
+                        DropdownMenuItem(text={Text(name)},trailingIcon={if(size==unit)Glyph("check",18,MaterialTheme.colorScheme.primary)},onClick={
+                            open=false
+                            durationMinutes(amount,size)?.let { chosen=size;change(it) }
+                        })
+                    }
+                }
+            }
+        })
+}
+
+// Text inside a fixed shape keeps its size, otherwise large system text spills out.
+@Composable
+internal fun fixedText(size:Float)=with(LocalDensity.current){size.dp.toSp()}
+
+@Composable
+internal fun Initials(name:String,size:Int=30) {
     val c=MaterialTheme.colorScheme
     val letters=name.trim().split(" ").filter{it.isNotBlank()}.take(2).joinToString(""){it.take(1)}.uppercase()
-    Box(Modifier.size(30.dp).background(c.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
-        Text(letters,color=c.primary,fontWeight=FontWeight.Bold,fontSize=11.sp,lineHeight=14.sp,maxLines=1)
+    Box(Modifier.size(size.dp).background(c.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
+        Text(letters,color=c.primary,fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.37f),maxLines=1)
+    }
+}
+
+@Composable
+internal fun HoldIcon(icon:String,size:Int=34) {
+    val c=MaterialTheme.colorScheme
+    Box(Modifier.size(size.dp).background(c.surfaceVariant,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
+        if(icon.isBlank())Glyph("flag",size*3/5,c.primary)
+        else Text(icon,fontSize=fixedText(size*0.52f),maxLines=1)
     }
 }
 
@@ -137,6 +279,21 @@ internal fun Initials(name:String) {
 internal fun SectionLabel(label:String) {
     Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
         fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// Keeps the usual views one tap away. Labels wrap instead of scrolling sideways.
+@Composable
+internal fun ViewTabs(views:Map<String,String>,selected:String,choose:(String)->Unit) {
+    val c=MaterialTheme.colorScheme
+    FlowRow(Modifier.fillMaxWidth()) {
+        views.forEach { (key,label) ->
+            val on=key==selected
+            Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp)).selectable(on,role=Role.Tab){choose(key)},contentAlignment=Alignment.Center) {
+                Text(label,Modifier.background(if(on)c.surfaceVariant else Color.Transparent,RoundedCornerShape(10.dp)).padding(horizontal=9.dp,vertical=6.dp),
+                    fontSize=14.sp,fontWeight=if(on)FontWeight.SemiBold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant,maxLines=1)
+            }
+        }
+    }
 }
 
 @Composable

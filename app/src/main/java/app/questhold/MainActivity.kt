@@ -406,7 +406,7 @@ fun QuestHold(vm:AccountModel) {
         if(invitation!=null) vm.cancelLink()
         vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
     }
-    MaterialTheme(colorScheme=colors,shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(12.dp))) {
+    MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
             val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
@@ -425,21 +425,21 @@ fun QuestHold(vm:AccountModel) {
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
-                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
                             Row(Modifier.heightIn(min=56.dp).clickable{switch=true}.padding(start=8.dp),
                                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.size(32.dp).background(colors.primary,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
-                                    Glyph("flag",20,colors.onPrimary)
-                                }
-                                Text(chosen!!.value("title"),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
+                                HoldIcon(chosen!!.value("icon"))
+                                Text(chosen.value("title"),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
                                 Glyph("down",16)
                             }
                             DropdownMenu(switch,{switch=false}) {
                                 vm.groups.rows("holds").forEach { group ->
-                                    DropdownMenuItem(text={ Text(group.value("icon")+"  "+group.value("title")) },
+                                    DropdownMenuItem(text={ Text(group.value("title"),maxLines=2,overflow=TextOverflow.Ellipsis) },
+                                        leadingIcon={HoldIcon(group.value("icon"),28)},
+                                        trailingIcon={if(group.value("id")==vm.active)Glyph("check",18,colors.primary)},
                                         onClick={switch=false;vm.active=group.value("id");vm.notice="";vm.error=false})
                                 }
                                 HorizontalDivider()
@@ -456,19 +456,23 @@ fun QuestHold(vm:AccountModel) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack,t("Wstecz","Back"))
                     } else Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.padding(horizontal=7.dp).size(30.dp))
                     val selected=vm.groups.rows("holds").find {it.optString("id")==vm.active}
+                    if(ready && vm.home && vm.online && selected!=null) {
+                        HoldIcon(selected.value("icon"),30)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     val label=when {
                         !ready -> "QuestHold"
                         !vm.home || !vm.online -> t("Profil","Profile")
-                        selected!=null -> selected.optString("icon")+" "+selected.optString("title")
+                        selected!=null -> selected.optString("title")
                         else -> "QuestHold"
                     }
                     Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.5).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
-                    if(profile!=null && (!ready || !vm.home || !vm.online)) {
+                    if(profile!=null && !ready) {
                         TextButton(onClick={vm.prefs(if(pl) "en" else "pl",profile.theme)},enabled=!vm.busy) {
                             Text(if(pl) "English" else "Polski")
                         }
-                    } else if(profile!=null) {
+                    } else if(profile!=null && vm.home && vm.online) {
                         if(!root) IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
                             Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
                         }
@@ -479,8 +483,10 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else HorizontalDivider(color=colors.outlineVariant)
-                if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
-                if(vm.pendingCount>0) Text(t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount,Modifier.padding(horizontal=14.dp),fontSize=13.sp)
+                val connection=listOfNotNull(if(vm.offline)t("Offline · ostatnie zapisane dane","Offline · cached data") else null,
+                    if(vm.pendingCount>0)t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount else null)
+                if(connection.isNotEmpty()) Text(connection.joinToString(" · "),Modifier.fillMaxWidth().background(colors.surfaceContainer)
+                    .padding(horizontal=16.dp,vertical=6.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
                 if(vm.rejected>0) RejectedChanges(vm,pl)
                 val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || it.kind!=vm.detail) }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
@@ -522,7 +528,6 @@ fun QuestHold(vm:AccountModel) {
                         Text(t("Włącz powiadomienia","Enable notifications"))
                     }
                 }
-                val wide = Modifier.fillMaxWidth().heightIn(min=46.dp)
                 if(vm.finishingLink) {
                     Heading(t("Kończenie łączenia","Finishing device link"))
                     Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",
@@ -532,7 +537,7 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(vm.notice=="expiredLink") {
                     Text(t("Kod jest już nieważny.","The code is no longer valid."))
-                    Button(onClick=vm::start,modifier=wide,enabled=!vm.busy){Text(t("Nowy kod","New code"))}
+                    WideButton(t("Nowy kod","New code"),!vm.busy,click=vm::start)
                 }
                 if(invitation != null) {
                     var left by remember(invitation){mutableLongStateOf(invitation.secondsLeft())}
@@ -576,7 +581,7 @@ fun QuestHold(vm:AccountModel) {
                         OutlinedTextField(name,{ if(it.length<=40) name=it },Modifier.weight(1f),singleLine=true,
                             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
                             keyboardActions=KeyboardActions(onDone={if(name.isNotBlank()) vm.save(name,avatar)}),
-                            label={ Text(t("Pseudonim","Display name")) },shape=RoundedCornerShape(10.dp))
+                            label={ Text(t("Pseudonim","Display name")) })
                     }
                     if(avatar.isNotEmpty()) TextButton(onClick={vm.photo=""}) { Text(t("Usuń zdjęcie","Remove photo")) }
                     if(new) Panel {
@@ -584,13 +589,9 @@ fun QuestHold(vm:AccountModel) {
                         Text(t("Utrata wszystkich połączonych urządzeń oznacza utratę dostępu do profilu.",
                             "If you lose all linked devices, you lose access to this profile."))
                     }
-                    Button(onClick={vm.save(name,avatar)},shape=RoundedCornerShape(10.dp),modifier=wide,enabled=name.isNotBlank() && !vm.busy) {
-                        Text(if(new) t("Utwórz profil","Create profile") else t("Zapisz","Save"))
-                    }
+                    WideButton(if(new) t("Utwórz profil","Create profile") else t("Zapisz","Save"),name.isNotBlank() && !vm.busy){vm.save(name,avatar)}
                     if(!new) TextButton(onClick={vm.editing=false; vm.photo=null}) { Text(t("Anuluj","Cancel")) }
-                    else if(vm.online) OutlinedButton(onClick=vm::start,modifier=wide,enabled=!vm.busy) {
-                        Text(t("Mam już profil","I already have a profile"))
-                    }
+                    else if(vm.online) WideButton(t("Mam już profil","I already have a profile"),!vm.busy,outline=true,click=vm::start)
                 } else {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable{vm.editing=true}.padding(6.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -619,16 +620,23 @@ fun QuestHold(vm:AccountModel) {
                         }
                         if(vm.online && profile.devices.size==1) Text(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
                             "This is the only device with access to your profile. Link another so you don’t lose it."),fontSize=13.sp,lineHeight=18.sp)
-                        if(profile.linked) OutlinedButton(onClick={
+                        if(profile.linked) WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,outline=true) {
                             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 .setPrompt(t("Zeskanuj kod QuestHold","Scan a QuestHold code")).setBeepEnabled(false))
-                        },modifier=wide,enabled=!vm.busy) { Text(t("Dodaj urządzenie","Add device")) }
+                        }
                         if(vm.notice=="approved") Text(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.",
                             "Finish linking on the other device, then refresh."))
                     }
                     Panel {
-                        Text(t("Wygląd","Appearance"),fontWeight=FontWeight.Bold)
-                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Text(t("Język","Language"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            for((code,title) in listOf("pl" to "Polski","en" to "English"))
+                                FilterChip(pl==(code=="pl"),{vm.prefs(code,profile.theme)},{Text(title)},enabled=!vm.busy)
+                        }
+                    }
+                    Panel {
+                        Text(t("Wygląd","Appearance"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             listOf(t("System","System"),t("Jasny","Light"),t("Ciemny","Dark")).forEachIndexed { index,title ->
                                 FilterChip(profile.theme==index,{vm.prefs(profile.lang,index)},{Text(title)})
                             }
@@ -652,7 +660,7 @@ fun QuestHold(vm:AccountModel) {
         }
         revoke?.let { device ->
             AlertDialog(onDismissRequest={revoke=null},title={Text(t("Odłączyć urządzenie?","Unlink device?"))},
-                text={Text(device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
+                text={Text(device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i Holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
                     "This device will lose access to your profile and Holds. Linking it again requires another linked device.")+
                     if(profile!=null && profile.devices.size<=2) "\n\n"+t("To urządzenie zostanie jedynym. Jeśli je utracisz lub wyczyścisz dane aplikacji, stracisz profil na zawsze.",
                         "This phone will be your only device. If you lose it or clear the app’s data, your profile is lost for good.") else "")},
@@ -669,11 +677,14 @@ fun QuestHold(vm:AccountModel) {
             val bitmap = remember(avatar) { avatar.bytes64().let { BitmapFactory.decodeByteArray(it,0,it.size) } }
             Image(bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         } else if(name.isBlank()) Icon(Icons.Default.Person,null,Modifier.size((size/2).dp),tint=MaterialTheme.colorScheme.primary)
-        else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=(size*0.42).sp,color=MaterialTheme.colorScheme.primary)
+        else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.42f),color=MaterialTheme.colorScheme.primary)
     }
 }
-@Composable fun Heading(title:String) {
-    Text(title,Modifier.fillMaxWidth().padding(top=4.dp),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.7).sp)
+@Composable fun Heading(title:String,action:@Composable ()->Unit={}) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(title,Modifier.weight(1f),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.5).sp)
+        action()
+    }
 }
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth()) {
