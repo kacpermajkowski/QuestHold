@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -42,6 +44,7 @@ import java.util.Locale
 
 // The card being moved. "at" follows the finger and is null when it was only lifted.
 private class Moving(val id:String) { var at by mutableStateOf<Offset?>(null) }
+private class Goal(val column:BoardColumn)
 
 // The board of a Hold: its quests, rewards and penalties in columns by day, which vm.entryKind can narrow to one kind.
 @Composable
@@ -50,7 +53,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val ctx=LocalContext.current
     val view=LocalView.current
     val lifecycle=(ctx as MainActivity).lifecycle
-    val scope=rememberCoroutineScope()
     val colors=MaterialTheme.colorScheme
     val me=vm.groups.value("me")
     val h=g.value("id")
@@ -90,7 +92,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // Closed entries stay in their column until the column or the filter changes.
     val stay=remember(mode,kind,search){mutableStateMapOf<String,BoardColumn>()}
     LaunchedEffect(pager,stay){snapshotFlow { pager.settledPage }.drop(1).collect { stay.clear() }}
-    fun go(column:BoardColumn){scope.launch { pager.animateScrollToPage(column.ordinal) }}
+    // The columns are not on screen under a form or the search, so the scroll waits for them.
+    var goal by remember { mutableStateOf<Goal?>(null) }
+    fun go(column:BoardColumn){goal=Goal(column)}
     var query by remember(search){mutableStateOf("")}
     var outcome by rememberSaveable(kind){mutableStateOf("")}
     var opened by remember { mutableStateOf("") }
@@ -99,6 +103,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
     var shortening by remember { mutableStateOf<Entry?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var rounds by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<BoardMessage?>(null) }
     var fresh by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<Handover?>(null) }
@@ -106,13 +111,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val targets=remember { DropTargets() }
     val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
+    // People who need longer to read or reach a button get more time.
+    val reading=LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(7000,containsText=true,containsControls=true) ?: 7000
     LaunchedEffect(message) {
-        if(message!=null) { delay(7000);message=null;fresh="" }
+        if(message!=null) { delay(reading);message=null;fresh="" }
     }
+    // The server took the change back, so there is nothing left to undo.
+    LaunchedEffect(vm.refusal) { vm.refusal?.let { if(it.hold==h && it.kind=="game") { message=null;fresh="" } } }
     fun creates(kind:String)=can(when(kind){"quest"->"quest";"reward"->"giveReward";else->"givePenalty"})
     // What a new entry is. The form can still switch to another kind.
     val adds=(if(kind=="")entryKinds else listOf(kind)+entryKinds).firstOrNull(::creates)
     fun columnOf(e:Entry)=if(e.closed)stay[e.id] ?: BoardColumn.DONE else e.column(me,today,zone)
+    // The filters give way to an entry that they would hide.
+    fun reveal(e:Entry) {
+        if(search)closeSearch()
+        if(!e.inView(mode,me))mode="all"
+        if(kind!="" && e.kind!=kind)vm.entryKind=""
+        go(columnOf(e))
+    }
+    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper)
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
         error="";message=null;fresh=""
         if(op in setOf("complete","start","finish") && !item.closed)stay[item.id]=columnOf(item)
@@ -149,10 +166,20 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // Two edits would conflict while the first still waits for its answer.
     fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending }
     fun refuse(problem:MoveProblem){message=BoardMessage(problem.text(pl))}
+    // Says why a quest cannot move now. The server checks "target" on every edit of a quest that has a person.
+    fun stuck(e:Entry,person:String):Boolean {
+        val reason=when {
+            vm.outdated -> t("Najpierw zaktualizuj aplikację","Update the app first")
+            busy(e) -> t("Poprzednia zmiana jeszcze czeka na wysłanie","The last change is still being sent")
+            !can("target") && (person.isNotEmpty() || e.recipient.isNotEmpty()) -> t("Nie możesz wybierać wykonawcy","You cannot choose the questee")
+            else -> return false
+        }
+        message=BoardMessage(reason)
+        return true
+    }
     fun give(quest:Entry,person:String) {
         moving=null
-        if(quest.recipient==person || busy(quest))return
-        if(!can("target"))return run { message=BoardMessage(t("Nie możesz wybierać wykonawcy.","You cannot choose the questee.")) }
+        if(quest.recipient==person || stuck(quest,person))return
         val draft=quest.handedTo(person,me)
         val check=draft.check(quest,me,audience)
         check.moveProblem()?.let { return refuse(it) }
@@ -167,9 +194,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun place(quest:Entry,day:LocalDate?) {
         moving=null
         val before=quest.row.value("deadline").takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
-        if(before==day || busy(quest))return
+        // A quest missed earlier today can still get the rest of the day.
+        if(before==day && !(day==today && scene.late(quest)) || stuck(quest,quest.recipient))return
         val draft=quest.movedTo(day,me,Instant.now(),zone)
-        draft.check(quest,me,audience).moveProblem()?.let { return refuse(it) }
+        // The person stays, so a problem with them is not about this move.
+        draft.check(quest,me,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
         val name=day?.let { dayLabel(it,today,pl) }
         revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,
             when(day) { null -> BoardColumn.UNDATED;today -> BoardColumn.TODAY;today.plusDays(1) -> BoardColumn.TOMORROW;else -> BoardColumn.LATER })
@@ -184,7 +213,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         message=null;fresh="";opened=""
         if(e.giver!=me)message=BoardMessage(t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
-        else if(!busy(e))moving=Moving(e.id)
+        else if(!stuck(e,e.recipient))moving=Moving(e.id)
     }
     fun begin(title:String,person:String,day:LocalDate?) {
         val kind=adds ?: return
@@ -202,13 +231,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
         val quest=draft.key.kind=="quest"
-        val column=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper).find { it.id==id }?.column(me,today,zone) ?: BoardColumn.TODAY
-        if(before==null && mode=="mine" && draft.target.isNotEmpty() && draft.target!=me)mode="all"
+        val item=latest().find { it.id==id }
+        val column=item?.let(::columnOf) ?: BoardColumn.TODAY
         fresh=id
-        val remove=can(if(quest)"deleteOwn" else "removeReward") || draft.key.kind=="penalty"
+        val remove=can(if(quest)"deleteOwn" else if(draft.giver==me)"removeReward" else "removeAnyReward") || draft.key.kind=="penalty"
         message=if(before!=null)changed(before,t("Zapisano: ","Saved in ")+column.label(pl),draft.target!=before.recipient)
             else BoardMessage(t("Dodano: ","Added to ")+column.label(pl),if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
-        go(column)
+        if(item!=null)reveal(item) else go(column)
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -225,16 +254,18 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){unsynced=true}
+                rounds++
                 delay(if(vm.relay)3000 else 12000)
             }
         }
     }
-    LaunchedEffect(draft){onEditing(draft!=null)}
+    // A form that comes back was refused, so its message no longer holds.
+    LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     BackHandler(enabled=draft==null && (moving!=null || search || kind!="" || mode!="all" || pager.currentPage!=BoardColumn.TODAY.ordinal)) {
         when {
             moving!=null -> moving=null
             search -> closeSearch()
-            outcome!="" -> outcome=""
+            outcome!="" && pager.currentPage==BoardColumn.DONE.ordinal -> outcome=""
             kind!="" -> vm.entryKind=""
             pager.currentPage!=BoardColumn.TODAY.ordinal -> go(BoardColumn.TODAY)
             else -> mode="all"
@@ -245,22 +276,34 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val target=vm.entryTarget?.takeIf { it.hold==h }
     LaunchedEffect(target,loaded) {
         if(target==null || !loaded)return@LaunchedEffect
-        if(search)closeSearch()
-        mode="all"
+        moving=null
+        error=""
         outcome=""
-        val selected=entries.find { it.id==target.id }
-        if(selected==null)error=t("Wpis jest niedostępny.","Entry unavailable.")
-        else {
+        var selected=latest().find { it.id==target.id }
+        // The notification can be newer than the list on screen.
+        if(selected==null) {
+            val seen=rounds
+            refresh++
+            snapshotFlow { rounds }.first { it!=seen }
+            selected=latest().find { it.id==target.id }
+        }
+        if(selected==null) {
+            if(search)closeSearch()
+            error=t("Wpis jest niedostępny.","Entry unavailable.")
+        } else {
             opened=selected.id
-            pager.scrollToPage(columnOf(selected).ordinal)
+            reveal(selected)
         }
         if(vm.entryTarget==target)vm.entryTarget=null
     }
-    // Opening the board for one kind shows the first column that has it.
+    // Opening the board for one kind shows Today, or the first column that has it. Returning to the tab keeps the column.
+    var shownKind by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(kind,known || loaded) {
-        if(kind.isEmpty() || !known && !loaded || target!=null)return@LaunchedEffect
+        if(kind==shownKind || kind.isNotEmpty() && !known && !loaded)return@LaunchedEffect
+        shownKind=kind
+        if(kind.isEmpty() || target!=null)return@LaunchedEffect
         val columns=entries.filter { it.kind==kind && !it.closed }.map { it.column(me,today,zone) }.toSet()
-        if(columns.isNotEmpty() && BoardColumn.TODAY !in columns)pager.scrollToPage(columns.min().ordinal)
+        if(columns.isNotEmpty())go(if(BoardColumn.TODAY in columns)BoardColumn.TODAY else columns.min())
     }
     ConfirmDialog(confirm,pl){confirm=null}
     asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
@@ -281,7 +324,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})
     }
     fun settle(e:Entry,action:ObligationAction) {
-        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me)) {
+        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me || keeper)) {
             opened="";act(action.command,e)
         }
     }
@@ -298,7 +341,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(quest && !e.closed) {
                 if(own && readable) {
                     add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit("quest",e) }))
-                    add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { go(columnOf(e));moving=Moving(e.id) }))
+                    add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
                 }
                 if(e.recipient=="" || e.recipient==me) {
                     val on=me in e.row.strings("volunteers")
@@ -363,7 +406,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     onDragEnd={
                         val at=moving?.takeIf { it.id==e.id }?.at
                         if(at!=null) { val quest=entry();if(quest!=null)dropping(quest,targets.at(at)) else moving=null }
-                    },onDragCancel={ if(moving?.at!=null)moving=null }) { change,by ->
+                    },onDragCancel={ if(moving?.let { it.id==e.id && it.at!=null }==true)moving=null }) { change,by ->
                     val card=moving?.takeIf { it.id==e.id } ?: return@detectDragGesturesAfterLongPress
                     change.consume()
                     travelled+=by
@@ -374,7 +417,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             })
             Box(modifier.onGloballyPositioned { place=it }) {
                 BoardCard(scene,e,CardLook(column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
-                    {act("complete",e)},{undo(e)},{settle(e,it)}) {opened=e.id}
+                    // Letting go after a hold on the check must not complete the quest that was just lifted.
+                    {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)}) {opened=e.id}
             }
         }
         val kinds=linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),"penalty" to t("Kary","Penalties"))
@@ -395,13 +439,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         val bar=rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
-            val over by remember { derivedStateOf { moving?.at?.let(targets::at) } }
+            var over by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(moving) {
+                over=null
                 val card=moving ?: return@LaunchedEffect
                 val edge=36*view.resources.displayMetrics.density
                 // More people than fit: holding the card at the edge of the bar scrolls it.
                 while(isActive) {
                     val at=card.at
+                    // Also when the people scroll under a finger that rests.
+                    over=at?.let(targets::at)
                     val width=targets.board?.takeIf { it.isAttached }?.size?.width ?: 0
                     if(at!=null && at.y<3*edge) {
                         if(at.x<edge)bar.scrollTo((bar.value-edge/6).toInt()) else if(at.x>width-edge)bar.scrollTo((bar.value+edge/6).toInt())
@@ -426,6 +473,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
                 val quick=rememberSaveable { mutableStateOf("") }
                 var quickColumn by rememberSaveable { mutableIntStateOf(-1) }
+                LaunchedEffect(goal) {
+                    val next=goal ?: return@LaunchedEffect
+                    try { pager.animateScrollToPage(next.column.ordinal) } finally { if(goal===next)goal=null }
+                }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     // The neighbors always show an edge. On a wide screen every column can still reach the center.
                     val width=min(max(maxWidth-88.dp,260.dp),max(302.dp,maxWidth/2-18.dp))
@@ -472,12 +523,13 @@ private fun BoardTabs(pl:Boolean,mode:String,page:Int,choose:(String)->Unit,go:(
             fontSize=14.sp,lineHeight=20.sp,maxLines=1,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant)
     }
     FlowRow(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,bottom=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-        Row {
+        // With large text each group can take more than one line.
+        FlowRow {
             tab(if(pl)"Wszystko" else "All",mode=="all"){choose("all")}
             tab(if(pl)"Dla mnie" else "For me",mode=="mine"){choose("mine")}
             tab(if(pl)"Ode mnie" else "From me",mode=="given"){choose("given")}
         }
-        Row {
+        FlowRow {
             tab(if(pl)"Dziś" else "Today",page==BoardColumn.TODAY.ordinal){go(BoardColumn.TODAY)}
             tab(if(pl)"Gotowe" else "Done",page==BoardColumn.DONE.ordinal){go(BoardColumn.DONE)}
         }
