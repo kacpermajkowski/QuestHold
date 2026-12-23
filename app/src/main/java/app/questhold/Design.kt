@@ -13,12 +13,46 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 
 internal val sections = listOf("quest","chat","reward","penalty","")
+
+@Composable
+internal fun SearchField(value:String,hint:String,pl:Boolean,modifier:Modifier=Modifier,change:(String)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val focus=remember { FocusRequester() }
+    val manager=LocalFocusManager.current
+    Row(modifier.background(c.surfaceContainer,RoundedCornerShape(14.dp)).padding(start=12.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Glyph("search",18,c.onSurfaceVariant)
+        BasicTextField(value,change,Modifier.weight(1f).heightIn(min=48.dp).focusRequester(focus)
+            .semantics{contentDescription=hint},singleLine=true,cursorBrush=SolidColor(c.primary),
+            textStyle=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface),
+            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+            keyboardActions=KeyboardActions(onSearch={manager.clearFocus()}),
+            decorationBox={field ->
+                Box(Modifier.padding(vertical=8.dp),contentAlignment=Alignment.CenterStart) {
+                    if(value.isEmpty()) Text(hint,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    field()
+                }
+            })
+        if(value.isNotEmpty())IconButton(onClick={change("");focus.requestFocus()},
+            modifier=Modifier.semantics{contentDescription=if(pl)"Wyczyść" else "Clear"}){Glyph("close",18)}
+        else Spacer(Modifier.width(4.dp))
+    }
+    LaunchedEffect(Unit){focus.requestFocus()}
+}
 
 internal fun holdColors(dark:Boolean): ColorScheme {
     val ink = Color(if(dark) 0xFFEFF5F1 else 0xFF172C27)

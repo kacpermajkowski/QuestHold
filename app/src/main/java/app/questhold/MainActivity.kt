@@ -385,8 +385,9 @@ fun QuestHold(vm:AccountModel) {
                                 DropdownMenuItem(text={Text(t("Odśwież","Refresh"))},onClick={switch=false;vm.hold("list")})
                             }
                         }
-                        if(vm.detail=="chat") IconButton(onClick={search=!search}){
-                            Icon(if(search)Icons.Default.Close else Icons.Default.Search,t("Szukaj","Search"))
+                        if(vm.detail.isNotBlank() && !editingEntry) IconButton(onClick={search=!search}){
+                            Icon(if(search)Icons.Default.Close else Icons.Default.Search,
+                                if(search)t("Zamknij wyszukiwanie","Close search") else t("Szukaj","Search"))
                         }
                     } else {
                     if(showBack) IconButton(onClick=vm::back) {
@@ -423,12 +424,14 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
-                    if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){ EntryView(vm,group,pl,vm.detail){editingEntry=it} }
+                    if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
+                        EntryView(vm,group,pl,vm.detail,search,{search=false}){editingEntry=it}
+                    }
                     return@Column
                 }
                 if(ready && vm.home && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
-                    if(group!=null) key(vm.active){ ChatView(vm,group,pl,search) }
+                    if(group!=null) key(vm.active){ ChatView(vm,group,pl,search){search=false} }
                     return@Column
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),

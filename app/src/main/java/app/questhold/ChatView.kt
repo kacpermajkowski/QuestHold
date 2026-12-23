@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalFoundationApi::class,ExperimentalLayoutApi::class)
 @Composable
-fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
+fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
     val lifecycle=(ctx as MainActivity).lifecycle
@@ -173,9 +173,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean) {
             }
             if(filter.active) list.scrollToItem(0)
         }
-        if(search) Row(full,verticalAlignment=Alignment.CenterVertically) {
-            OutlinedTextField(query,{query=it},Modifier.weight(1f),singleLine=true,
-                placeholder={Text(t("Szukaj w rozmowie","Find in chat"))})
+        androidx.activity.compose.BackHandler(enabled=search){closeSearch()}
+        if(search) Row(full.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            SearchField(query,t("Szukaj w rozmowie","Find in chat"),pl,Modifier.weight(1f)){query=it}
             FilterChip(selected=pinsOnly,onClick={pinsOnly=!pinsOnly},
                 label={Text(t("Przypięte","Pinned"))})
         }

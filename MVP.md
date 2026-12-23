@@ -40,7 +40,13 @@ Give each agreed feature a usable path from the initiating user to the intended 
 | 7. Existing feature exceptions | Deadline and dispute boundaries | Deleted roles, departures, recurrence, Android lifecycle | Contention, large Holds, incremental offline sync, encryption hardening, migration and performance tests |
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
-Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
+Before distribution complete the release checks in BACKLOG.md. Keep emulator and ADB checks on hold. Prefer short scripts and concise output.
+
+## Implementation notes for 0.8.21
+
+- Search active and archived quests, rewards and penalties by title, participant, description or filename. A linked obligation searches the current readable quest title. Search never uses a hidden source or the older quest description embedded in a generated obligation.
+- Archives group results by local month with the latest changes first. Filter by outcome within the Hold or personal archive. Opening an entry from another screen clears conflicting filters.
+- Local tests cover Polish text, readable sources, role loss and timestamp ordering across a month boundary. Keyboard behavior and the layout at larger text sizes still need a device check.
 
 ## Implementation notes for 0.8.20
 
