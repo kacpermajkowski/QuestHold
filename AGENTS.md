@@ -2,8 +2,10 @@
 
 Work in English. Run `.\q check` and inspect the relevant diff first. Read [STATUS](STATUS.md) for active work. New user instructions take priority.
 
-- **Speed and UX come before stability.** Follow [WORKFLOW](WORKFLOW.md): write the change, migrate the cloud if needed, commit, and continue with the next task.
-- **Build only when the user asks to deploy to the phone or emulator.** Until then, no Gradle, `.\q ship`, new version, tag, picture, emulator, ADB or upload. One request covers one deployment. Do not offer it after each change. Say that the change is not built.
+- **Speed and UX come before stability.** Follow [WORKFLOW](WORKFLOW.md): write the change, migrate the cloud if needed, commit it as a new version, and continue with the next task.
+- **Build only when the user asks to deploy to the phone or emulator.** Until then, no Gradle, picture, emulator, ADB or upload. One request covers one deployment. Do not offer it after each change. Say that the change is not built.
+- **App data is disposable for now.** There are no actual users, so changes and migrations may delete or rewrite it without asking.
+- **Commit actively.** Every finished change gets its own commit and version with `.\q ship`, which does not build.
 - **Do not archive APKs.** Never add to `checkpoints/`. Mark versions with Git tags and use the APKs in `app/build/outputs/apk/debug/`.
 - Before editing, claim the task and files with `.\q claim`. Preserve others’ changes and stage only your own work. Coordinate versions, builds, tags and migrations. Run one build at a time. Keep credentials and service keys out of Git.
 - Finish usable flows before polish, normal tests and edge cases. Preserve access checks. Defer encryption redesign.

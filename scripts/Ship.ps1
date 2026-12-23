@@ -1,4 +1,4 @@
-# Only to deploy. Puts the staged files and all app commits since the last version into a new version, with a build and a tag.
+# Commits the staged files. If the app changed since the last version, also raises the version and tags it. Never builds.
 param([Parameter(Mandatory)][string]$Message)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
@@ -21,8 +21,6 @@ try {
     if(!$app){ Save-Commit;git log -1 --oneline;return }
     git diff --quiet -- app/build.gradle.kts STATUS.md
     if($LASTEXITCODE){ throw 'app/build.gradle.kts or STATUS.md has unstaged changes. Stage or remove them first.' }
-    $loose=@(git status --porcelain -- app | Where-Object { $_ -match '^(.[^ ]|\?\?)' })
-    if($loose){ throw "The build would include files outside this commit:`n$($loose -join "`n")" }
 
     $was=[IO.File]::ReadAllText($gradle),[IO.File]::ReadAllText($status)
     $version=[regex]::Match($was[0],'versionName = "([\d.]+)"').Groups[1].Value
@@ -37,7 +35,6 @@ try {
             [IO.File]::WriteAllText($gradle,$text,$utf8)
         }
         [IO.File]::WriteAllText($status,([regex]'(?m)^(# QuestHold \S+ v)[\d.]+').Replace($was[1],"`${1}$version",1),$utf8)
-        & .\q.ps1 build
         git add app/build.gradle.kts STATUS.md
         Save-Commit
         $done=$true
@@ -51,5 +48,4 @@ try {
     if($LASTEXITCODE){ throw 'Tag failed' }
     if(Test-Path .tools\look\before){ Remove-Item .tools\look\before\*.png }
     git log -1 --oneline --decorate
-    'Phone APK: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk'
 } finally { Pop-Location }

@@ -16,14 +16,14 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33, which has the latest migration.
-- **Cloud** — Every migration is deployed, the last being `202612230004_lost_keys.sql`. Migrations that only add are deployed with the change that needs them. Others need the user’s approval.
-- **Devices** — v0.8.37 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Do not send messages or change data there without need. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
+- **Cloud** — Every migration is deployed, the last being `202612230004_lost_keys.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Devices** — v0.8.37 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
 
 - Quest, reward, penalty and chat actions show at once through [LocalChange](app/src/main/java/app/questhold/LocalChange.kt), which mirrors the server rules. Change both together. Closing the app right after a tap can lose the action. Hold administration and the profile still wait for the server.
 - Parse server times with `instant()` from `Json.kt`. `Instant.parse` crashes on Android 13 and earlier.
-- Older APKs must keep working. Keep `LegacyFiles`, one-time `Transfer` packets and superseded SQL functions. Migrations only add.
+- Older APKs must keep working. Keep `LegacyFiles`, one-time `Transfer` packets and superseded SQL functions. Migrations may delete or rewrite data while the app has no users. Say so when one breaks the version on the phone.
 - Any saved change rewrites the whole vault. Unchanged polls must save nothing, which `RepositoryJourneyTest` checks. Offline chat keeps the newest 60 messages.
 - Voice messages are files with `voice`, `ms` and `levels` inside the encrypted message. Versions before 0.8.36 show them as attachments.
 - Screen tests have no keyboard, system bars, real media or push. A text field in a dialog settles only at 320 dp. `Review.ps1` and `TestLaunch.ps1` are manual tools.
