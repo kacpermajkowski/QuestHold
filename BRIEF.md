@@ -50,7 +50,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
-| `qh_notify` | Notification events and choices. Triggers `note_*` record events in `notices`, `wants` combines the choices, and `qh_board` returns them with the Holds. |
+| `qh_notify` | Notification events and the Keeper’s choices. Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices, which `qh_board` returns as `silenced` in each Hold. |
 | `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup. Function `deliver` runs them every minute. |
 | `qh_check_app` | Refuses app versions that are too old, before every request |
 

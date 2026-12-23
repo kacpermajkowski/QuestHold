@@ -36,9 +36,9 @@ const short=items=>items.map(i=>`${i.type}/${i.event}`).sort()
 const expect=async(user,...wanted)=>assert.deepEqual(short(await news(user)),wanted.sort(),names[user])
 const quiet=async(...users)=>{ for(const user of users) await news(user) }
 
-// Everything is on for a new Hold and new people.
+// Everything is on for a new Hold.
 const first=await hold(a,'list')
-assert.deepEqual([first.muted,first.mutedHolds,first.holds[0].silenced],[[],{},[]])
+assert.deepEqual([first.muted,first.mutedHolds,first.holds[0].silenced],[undefined,undefined,[]])
 
 // Membership. The keeper learns about requests, the person about the decision.
 const {code}=await hold(a,'invite',{h,uses:-1,review:true})
@@ -148,14 +148,14 @@ const long=await news(b)
 assert.equal(long.filter(i=>i.type==='message').length,30)
 assert.equal(long.filter(i=>i.type==='quest_new').length,1)
 
-// Keeper's choice, profile choice and Hold choice. Any of them turns a type off.
+// Only the Keeper turns a type off, for everyone in that Hold. Nobody chooses for themselves.
 const set=(user,op,type,on,g)=>call(user,'notify',op,{type,on,h:g})
 await assert.rejects(set(b,'send','quest_new',false,h),/denied/)
 await assert.rejects(set(d,'send','quest_new',false,h),/not a member/)
-await assert.rejects(set(d,'receive','quest_new',false,h),/not a member/)
 await assert.rejects(set(a,'send','quest_new',false),/denied/)
 await assert.rejects(set(a,'send','nothing',false,h),/invalid action/)
-await assert.rejects(set(a,'receive','quest_new',null,h),/invalid action/)
+await assert.rejects(set(a,'send','quest_new',null,h),/invalid action/)
+for(const user of [a,b]) for(const g of [h,undefined]) await assert.rejects(set(user,'receive','quest_new',false,g),/invalid action/)
 const {selected:other}=await hold(a,'create',{title:'Beta'})
 const {code:enter}=await hold(a,'invite',{h:other,uses:-1,review:false})
 await hold(b,'join',{code:enter})
@@ -169,30 +169,14 @@ assert.deepEqual(short(await news(b,other)),['quest_new/new'])
 await set(a,'send','quest_new',true,h)
 await expect(b)
 
-await set(b,'receive','quest_new',false,h)
-await both()
-await expect(b);await expect(b2);await expect(c,'quest_new/new')
-assert.deepEqual(short(await news(b,other)),['quest_new/new'])
-
-await set(b2,'receive','quest_new',false)
-await set(b,'receive','quest_new',true,h)
-await both()
-await expect(b)
-assert.deepEqual(await news(b,other),[])
-await expect(c,'quest_new/new')
-await set(b,'receive','reminder',false,other)
-const board=await hold(b2,'list')
-assert.deepEqual([board.muted,board.mutedHolds],[['quest_new'],{[h]:[],[other]:['reminder']}])
-assert.deepEqual((await hold(c,'list')).muted,[])
-await set(b,'receive','quest_new',true)
-await both()
-await expect(b,'quest_new/new')
 // A type turned off before the device asks is not delivered either.
 await both()
-await set(b,'receive','quest_new',false)
-await expect(b)
+await set(a,'send','quest_new',false,h)
+await expect(b);await expect(b2)
+await set(a,'send','quest_new',true,h)
+await quiet(c)
 
-// A new choice wakes the person's other devices, or every member after the Keeper's choice.
+// The Keeper's choice wakes every member.
 const woken=async()=>{
   await db.exec('reset role; set role service_role')
   const batch=(await db.query('select public.qh_dispatch() as r')).rows[0].r
@@ -205,8 +189,6 @@ for(const [device,token] of [[a,'a'],[b,'b'],[b2,'b2'],[c,'c']]) {
   await db.query('select public.qh_register_push($1)',[token])
 }
 await woken()
-await set(b,'receive','pin',false)
-assert.deepEqual(await woken(),['b2'])
 await set(a,'send','pin',false,h)
 assert.deepEqual(await woken(),['b','b2','c'])
 await call(b,'chat','react',{h,id:read,emoji:'😂'})
@@ -223,5 +205,5 @@ await news(a,'')
 await hold(b,'delete',{h})
 assert.deepEqual((await news(a,'')).map(i=>[i.event,i.title]),[['deleted','Alpha']])
 await assert.rejects(db.query('select * from qh_private.notices'),/permission denied/)
-console.log('PASS notification defaults, audiences, Keeper, profile and Hold choices, linked devices and lost Holds')
+console.log('PASS notification defaults, audiences, Keeper choices, linked devices and lost Holds')
 await db.close()

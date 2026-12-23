@@ -262,11 +262,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
         return answer.rows("items")
     }
-    internal fun setNotice(op:String,h:String,type:String,on:Boolean):JSONObject {
+    internal fun setNotice(h:String,type:String,on:Boolean):JSONObject {
         check(!revoked)
-        val args=JSONObject().put("type",type).put("on",on)
-        if(h.isNotBlank()) args.put("h",h)
-        call("notify",op,args)
+        call("notify","send",JSONObject().put("h",h).put("type",type).put("on",on))
         return holds("list",JSONObject())
     }
     fun channel(h:String):Channel {

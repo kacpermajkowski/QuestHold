@@ -37,8 +37,8 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 ## Notifications
 
 - Notify about quests, rewards, penalties, chat, members and the person’s own access, in 16 types. Never notify the person who acted or anyone who cannot see the item.
-- The Keeper chooses which types a Hold sends. Each person chooses which to receive, in the profile for all Holds and separately in each Hold. Everything is on by default. A type arrives only when all three allow it, so a Hold setting narrows the profile and never overrides it.
-- The choices follow the person to every linked device. The server stores the event type and the people, never titles or text.
+- Only the Keeper chooses which types a Hold sends, for every member. Everything is on by default. Members see the choices but cannot change them or turn a type off for themselves.
+- The server stores the event type and the people, never titles or text.
 
 ## Sync and storage
 

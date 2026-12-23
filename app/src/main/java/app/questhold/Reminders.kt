@@ -104,7 +104,7 @@ object Sync {
             }
             val entries=channel.entries(repo.shown[hold]?.entries.orEmpty())
             repo.keepEntries(hold,entries)
-            Reminders.reconcile(c,channel,entries,NoticeChoices(repo.cachedHolds(),hold).arrives(NoticeType.REMINDER.key))
+            Reminders.reconcile(c,channel,entries,holdSends(repo.cachedHolds(),hold,NoticeType.REMINDER))
             repo.cachedHolds().rows("holds").find { it.value("id")==hold }?.let { group ->
                 runCatching { repo.notices(hold) }.onSuccess { Notices.show(c,group,it,entries) }
             }

@@ -44,45 +44,15 @@ private fun NoticeList(pl:Boolean,row:@Composable (NoticeType,String,String)->Un
 private fun Explanation(text:String)=Text(text,Modifier.fillMaxWidth(),fontSize=13.sp,lineHeight=18.sp,
     color=MaterialTheme.colorScheme.onSurfaceVariant)
 
-@Composable
-internal fun ProfileNotices(vm:AccountModel,pl:Boolean) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val choices=NoticeChoices(vm.groups)
-    Heading(t("Powiadomienia","Notifications"))
-    Explanation(t("Dotyczy wszystkich Holdów i Twoich urządzeń. To, co tu wyłączysz, nie przyjdzie z żadnego Holdu.",
-        "Applies to all Holds and your devices. Anything you turn off here won’t arrive from any Hold."))
-    NoticeList(pl) { type,label,about ->
-        NoticeRow(label,about,vm.noticeEdit("receive","",type.key) ?: choices.profile(type.key),!vm.outdated) { vm.setNotice("receive","",type.key,it) }
-    }
-}
-
+// Everyone sees what the Hold sends. Only the Keeper can change it.
 @Composable
 internal fun HoldNotices(vm:AccountModel,pl:Boolean,h:String,boss:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
-    val choices=NoticeChoices(vm.groups,h)
-    var whole by remember(h,boss) { mutableStateOf(false) }
     Heading(t("Powiadomienia","Notifications"))
-    if(boss) FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        FilterChip(!whole,{whole=false},{Text(t("Dla mnie","For me"))})
-        FilterChip(whole,{whole=true},{Text(t("Dla całego Holdu","For the whole Hold"))})
-    }
-    if(whole) {
-        Explanation(t("Wybierz, co wysyła ten Hold. Wyłączonych powiadomień nie dostanie nikt.",
-            "Choose what this Hold sends. Nobody receives what you turn off."))
-        NoticeList(pl) { type,label,about ->
-            NoticeRow(label,about,vm.noticeEdit("send",h,type.key) ?: choices.sent(type.key),!vm.outdated) { vm.setNotice("send",h,type.key,it) }
-        }
-    } else {
-        Explanation(t("Tylko ten Hold. Powiadomienie przychodzi, gdy Hold je wysyła, a Ty masz je włączone tutaj i w profilu.",
-            "This Hold only. A notification arrives when the Hold sends it and you have it on both here and in your profile."))
-        NoticeList(pl) { type,label,about ->
-            val blocked=when {
-                !choices.sent(type.key) -> t("Ten Hold tego nie wysyła","This Hold doesn’t send this")
-                !choices.profile(type.key) -> t("Wyłączone w profilu","Off in your profile")
-                else -> ""
-            }
-            NoticeRow(label,blocked.ifEmpty { about },blocked.isEmpty() && (vm.noticeEdit("receive",h,type.key) ?: choices.here(type.key)),
-                blocked.isEmpty() && !vm.outdated) { vm.setNotice("receive",h,type.key,it) }
-        }
+    Explanation(if(boss)t("Wybierz, co wysyła ten Hold. Dotyczy wszystkich członków, także Ciebie.",
+        "Choose what this Hold sends. This applies to every member, including you.")
+    else t("O tym, co wysyła ten Hold, decyduje Keeper.","The Keeper decides what this Hold sends."))
+    NoticeList(pl) { type,label,about ->
+        NoticeRow(label,about,vm.noticeEdit(h,type.key) ?: holdSends(vm.groups,h,type),boss && !vm.outdated) { vm.setNotice(h,type.key,it) }
     }
 }

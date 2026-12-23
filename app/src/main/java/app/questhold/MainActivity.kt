@@ -313,7 +313,6 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     fun back() {
         error=false; notice=""
         when {
-            !home && profileNotices -> profileNotices=false
             !home -> home=true
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
             detail=="invite" -> detail="invites"
@@ -347,7 +346,6 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             val quest=intent.getStringExtra("quest")
             val page=intent.getStringExtra("page")?.takeIf { page -> page in sections || page in entryKinds || page=="members" }
             val entry=intent.getStringExtra("entry")?.takeIf { id -> id.matches(Regex("[0-9a-f-]{36}")) }
-            profileNotices=false
             if(quest!=null && quest.matches(Regex("[0-9a-f-]{36}"))) openEntry(it,"quest",quest)
             else if(entry!=null && page in entryKinds) openEntry(it,page!!,entry)
             else if(!intent.getBooleanExtra("chat",false) && (page==null || page in entryKinds)) openBoard(it,page.orEmpty())
@@ -443,18 +441,16 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             Sync.start(getApplication())
         }
     }
-    // The notification page of the profile.
-    var profileNotices by mutableStateOf(false)
-    // Choices on their way to the server, so a switch moves at once.
+    // The Keeper’s choices on their way to the server, so a switch moves at once.
     private val noticeEdits=mutableStateMapOf<String,Boolean>()
-    internal fun noticeEdit(op:String,h:String,type:String)=noticeEdits["$op/$h/$type"]
-    internal fun setNotice(op:String,h:String,type:String,on:Boolean) {
-        val key="$op/$h/$type"
+    internal fun noticeEdit(h:String,type:String)=noticeEdits["$h/$type"]
+    internal fun setNotice(h:String,type:String,on:Boolean) {
+        val key="$h/$type"
         noticeEdits[key]=on
         error=false;notice=""
         viewModelScope.launch(NonCancellable) {
             try {
-                groups=io.withLock { withContext(Dispatchers.IO) { repo.setNotice(op,h,type,on) } }
+                groups=io.withLock { withContext(Dispatchers.IO) { repo.setNotice(h,type,on) } }
                 Sync.run(getApplication())
             } catch(e:CancellationException) { throw e }
             catch(e:Exception) { notice=e.reason;error=e !is java.io.IOException }
@@ -539,7 +535,7 @@ fun QuestHold(vm:AccountModel) {
             val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
             val showBack=ready && vm.online && (!vm.home || vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
-            LaunchedEffect(vm.active,vm.detail,vm.home,vm.profileNotices,vm.editing,profile?.name) { scroll.scrollTo(0) }
+            LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
             val chosen=vm.groups.rows("holds").find {it.value("id")==vm.active}
             val root=ready && vm.home && chosen!=null && vm.detail in sections
             var search by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
@@ -603,7 +599,7 @@ fun QuestHold(vm:AccountModel) {
                         if(!root) IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
                             Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
                         }
-                        IconButton(onClick={vm.home=false;vm.profileNotices=false;vm.error=false;vm.notice=""}) {
+                        IconButton(onClick={vm.home=false;vm.error=false;vm.notice=""}) {
                             Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,34)}
                         }
                     }
@@ -656,12 +652,12 @@ fun QuestHold(vm:AccountModel) {
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
-                        else if(profile.name.isNotBlank() && (vm.home || vm.profileNotices)) problemText(vm.notice,pl)
+                        else if(profile.name.isNotBlank() && vm.home) problemText(vm.notice,pl)
                         else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
                             "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
                 }
-                if(vm.home || vm.profileNotices) when(vm.notice) {
+                if(vm.home) when(vm.notice) {
                     "queued" -> Text(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
                         "Saved on this device. The change will be sent when you’re back online."),fontSize=14.sp)
                     "update" -> Text(t("Nie zapisano. Najpierw zaktualizuj aplikację.","Not saved. Update the app first."),
@@ -711,10 +707,6 @@ fun QuestHold(vm:AccountModel) {
                         Holds(vm,pl)
                         return@Column
                     }
-                }
-                if(!new && !vm.editing && vm.online && vm.profileNotices) {
-                    ProfileNotices(vm,pl)
-                    return@Column
                 }
                 if(new || vm.editing) {
                     var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
@@ -773,8 +765,6 @@ fun QuestHold(vm:AccountModel) {
                         if(vm.notice=="approved") Text(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.",
                             "Finish linking on the other device, then refresh."))
                     }
-                    if(vm.online && profile.linked) MenuRow("bell",t("Powiadomienia","Notifications"),
-                        t("Dla wszystkich Holdów","For all Holds")){vm.profileNotices=true;vm.error=false;vm.notice=""}
                     Panel {
                         Text(t("Język","Language"),fontWeight=FontWeight.Bold,fontSize=18.sp)
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {

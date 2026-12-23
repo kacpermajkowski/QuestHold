@@ -16,7 +16,7 @@ internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
 
 // The keys match qh_private.notice_types() on the server.
 internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:String,val en:String,val plNote:String="",val enNote:String="") {
-    ASSIGNED("quest_assigned",NoticeGroup.QUESTS,"Zadania dla mnie","Quests for me"),
+    ASSIGNED("quest_assigned",NoticeGroup.QUESTS,"Przydzielone zadania","Assigned quests","Dla osoby, która je dostała","For the person who got them"),
     NEW("quest_new",NoticeGroup.QUESTS,"Inne nowe zadania","Other new quests"),
     CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany zadań","Quest changes","Edycja, podjęcie i anulowanie","Edited, taken or cancelled"),
     DONE("quest_done",NoticeGroup.QUESTS,"Wykonane zadania","Completed quests"),
@@ -27,21 +27,16 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
     PENALTY("penalty_new",NoticeGroup.OUTCOMES,"Nowe kary","New penalties"),
     PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg kar","Penalty progress","Rozpoczęcie, zmiany i koniec","Start, changes and end"),
     MESSAGE("message",NoticeGroup.CHAT,"Nowe wiadomości","New messages"),
-    REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Na moje wiadomości","To my messages"),
+    REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Dla autora wiadomości","For the message author"),
     PIN("pin",NoticeGroup.CHAT,"Przypięte wiadomości","Pinned messages"),
-    REQUEST("request",NoticeGroup.PEOPLE,"Prośby o dołączenie","Join requests","Które mogę przyjąć","Ones I can approve"),
+    REQUEST("request",NoticeGroup.PEOPLE,"Prośby o dołączenie","Join requests","Dla osób, które mogą je przyjąć","For people who can approve them"),
     MEMBER("member",NoticeGroup.PEOPLE,"Członkowie","Members","Dołączenia, odejścia i nowy Keeper","Joining, leaving and a new Keeper"),
-    ACCESS("access",NoticeGroup.PEOPLE,"Mój dostęp","My access","Członkostwo i role","Membership and roles")
+    ACCESS("access",NoticeGroup.PEOPLE,"Dostęp do Holdu","Hold access","Dla osoby, której zmieniono członkostwo lub role","For the person whose membership or roles changed")
 }
 
-// Reads the Holds list, which carries every choice. All three must allow a type.
-internal class NoticeChoices(private val groups:JSONObject,private val h:String="") {
-    private val hold=groups.rows("holds").find { it.value("id")==h }
-    fun profile(key:String)=key !in groups.strings("muted")
-    fun here(key:String)=key !in (groups.optJSONObject("mutedHolds")?.strings(h) ?: emptySet())
-    fun sent(key:String)=key !in (hold?.strings("silenced") ?: emptySet())
-    fun arrives(key:String)=sent(key) && profile(key) && here(key)
-}
+// Only the Keeper turns types off, for everyone in the Hold.
+internal fun holdSends(groups:JSONObject,h:String,type:NoticeType)=
+    type.key !in groups.rows("holds").find { it.value("id")==h }?.strings("silenced").orEmpty()
 
 internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e

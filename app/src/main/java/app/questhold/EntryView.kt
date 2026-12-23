@@ -131,7 +131,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             while(isActive) {
                 val previous=fetched
                 try {
-                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it,NoticeChoices(vm.groups,h).arrives(NoticeType.REMINDER.key)) }}) { fetched=it }
+                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it,holdSends(vm.groups,h,NoticeType.REMINDER)) }}) { fetched=it }
                     loaded=true
                     unsynced=false
                 }
@@ -312,7 +312,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         alarmPanel,!uploadingAudio){alarmPanel=!alarmPanel}
                     if(alarmPanel) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         NotificationPrompt(pl)
-                        if(!NoticeChoices(vm.groups,h).sent(NoticeType.REMINDER.key)) Text(
+                        if(!holdSends(vm.groups,h,NoticeType.REMINDER)) Text(
                             t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),
                             fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         val types=linkedMapOf<String,String>()

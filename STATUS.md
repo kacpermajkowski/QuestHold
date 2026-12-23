@@ -1,10 +1,17 @@
-# QuestHold · v0.8.49
+# QuestHold · v0.8.50
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: drag roles to reorder them (v0.8.49)
+## Last change: only the Keeper chooses notifications (v0.8.50)
+
+- The Keeper’s choices for a Hold apply to every member. The notification page in the profile and “For me” in the Hold are gone. Members see the Hold’s page with inactive switches.
+- Migration `202612230010` is not deployed yet. Until then the server still applies personal choices made earlier. After it, versions before 0.8.50 still show the personal switches, but the server refuses them. The table `notice_choices` stays, unused.
+- Android’s own notification settings and muting a persistent reminder for 15 minutes still work for each person.
+- Gaps: not compiled, built or seen on a screen.
+
+## Earlier: drag roles to reorder them (v0.8.49)
 
 - Holding a role lifts it, and dragging moves it. The roles that can be moved wiggle slightly, the others make room with a soft spring. The arrows remain and use the same animation.
 - A role stops where the person’s permissions end. The new order shows at once and slides back if the server refuses.
@@ -43,7 +50,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## Earlier: configurable notifications (v0.8.43)
 
 - 16 types cover quests, rewards, penalties, chat, members and own access. Before, only new messages and quest reminders notified.
-- The Keeper chooses what a Hold sends. Each person chooses in the profile and per Hold. All three must allow a type, and everything starts on. A Hold setting cannot override the profile.
+- The Keeper chooses what a Hold sends, and everything starts on. Personal choices existed until v0.8.50.
 - The server records events and applies the choices and access in `qh_notify list`. The app adds decrypted titles. Quest reminders are still local alarms, so the app applies the choices to them. Turning reminders back on can repeat one already shown.
 - Every linked device now notifies about messages. Before, only the first one did. The first sync after the update shows no older events.
 - `deliver` did not change. Changing a choice needs a connection.
@@ -73,8 +80,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`. With `202612230009` only `holds`, `sync` and `polling` ran.
-- **Cloud** — Every migration is deployed, the last being `202612230009_drag_roles.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`. With `202612230010` only `notices`, `holds`, `polling` and `alerts` ran.
+- **Cloud** — The last deployed migration is `202612230009_drag_roles.sql`. `202612230010_keeper_notices.sql` waits. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
