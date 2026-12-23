@@ -1,4 +1,4 @@
-# Commits the staged files. An app change also gets the next version, a build and a tag.
+# Only to deploy. Puts the staged files and all app commits since the last version into a new version, with a build and a tag.
 param([Parameter(Mandatory)][string]$Message)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
@@ -13,10 +13,12 @@ function Save-Commit {
 }
 try {
     $staged=@(git diff --cached --name-only)
-    if(!$staged){ throw 'Nothing is staged. Run git add with your own files first.' }
+    $last=git describe --tags --abbrev=0 --match 'v*'
+    $app=@(git diff --cached --name-only $last -- app/src/main app/build.gradle.kts)
+    if(!$staged -and !$app){ throw "Nothing changed since $last" }
     git diff --cached --check
     if($LASTEXITCODE){ throw 'Whitespace errors' }
-    if(!($staged -match '^app/(src/main/|build\.gradle)')){ Save-Commit;git log -1 --oneline;return }
+    if(!$app){ Save-Commit;git log -1 --oneline;return }
     git diff --quiet -- app/build.gradle.kts STATUS.md
     if($LASTEXITCODE){ throw 'app/build.gradle.kts or STATUS.md has unstaged changes. Stage or remove them first.' }
     $loose=@(git status --porcelain -- app | Where-Object { $_ -match '^(.[^ ]|\?\?)' })

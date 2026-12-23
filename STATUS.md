@@ -16,7 +16,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33, which has the latest migration.
-- **Cloud** — Every migration is deployed, the last being `202612230004_lost_keys.sql`. Each deployment needs the user’s approval.
+- **Cloud** — Every migration is deployed, the last being `202612230004_lost_keys.sql`. Migrations that only add are deployed with the change that needs them. Others need the user’s approval.
 - **Devices** — v0.8.37 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Do not send messages or change data there without need. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
