@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -394,23 +395,64 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
 private const val ENDLESS="∞"
 
 // A slider for a quick choice and a box for an exact number, which may go past the end of the slider.
-// With "endless" the slider has one more place, after the largest number.
+// The last place on the slider, after the largest number, means no limit. "endless" is its spoken name.
 @Composable
-private fun Amount(label:String,value:String,most:Int,digits:Int,endless:String="",change:(String)->Unit) {
-    val last=if(endless.isEmpty())most else most+1
+private fun Amount(label:String,value:String,most:Int,digits:Int,endless:String,change:(String)->Unit) {
     fun text(place:Float)=place.roundToInt().let { if(it>most)ENDLESS else it.toString() }
     var place by remember { mutableFloatStateOf(1f) }
     // The thumb follows the finger, and the box when a number is typed.
     val shown=when(value) {
         text(place) -> place
-        ENDLESS -> last.toFloat()
+        ENDLESS -> most+1f
         else -> (value.toIntOrNull() ?: 1).coerceIn(1,most).toFloat()
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Slider(shown,{place=it;change(text(it))},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless.ifEmpty { value } else value },
-            valueRange=1f..last.toFloat())
+        Slider(shown,{place=it;change(text(it))},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless else value },
+            valueRange=1f..most+1f)
         OutlinedTextField(value,{ change(it.filter(Char::isDigit).take(digits)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
+    }
+}
+
+// The extra role for people who use the link. The menu opens at the row, so the form stays in view.
+@Composable
+private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:String,pl:Boolean,choose:(String)->Unit) {
+    fun t(p:String,e:String)=if(pl)p else e
+    val c=MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    val none=t("Brak","None")
+    fun color(role:JSONObject)=Color(role.optInt("color") or 0xff000000.toInt())
+    @Composable fun dot(role:JSONObject?,size:Int)=Box(Modifier.size(size.dp).then(
+        if(role==null)Modifier.border(2.dp,c.outline,CircleShape) else Modifier.background(color(role),CircleShape)))
+    val current=roles.find { it.value("id")==chosen }
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.DropdownList){open=true},
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.Medium)
+        Box(Modifier.weight(1f,false)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(current==null) Text(none,color=c.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
+                else Row(Modifier.weight(1f,false).background(color(current).copy(alpha=.2f),RoundedCornerShape(14.dp)).padding(horizontal=10.dp,vertical=4.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    dot(current,10)
+                    Text(current.value("title"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                Glyph(if(open)"up" else "down",16,c.primary)
+            }
+            DropdownMenu(open,{open=false},Modifier.background(c.surfaceContainerHighest).width(236.dp).heightIn(max=300.dp)) {
+                (listOf<JSONObject?>(null)+roles).forEach { role ->
+                    val id=role?.value("id").orEmpty()
+                    val on=role===current
+                    DropdownMenuItem(text={Text(role?.value("title") ?: none,fontSize=16.sp,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)},
+                        onClick={choose(id);open=false},
+                        modifier=Modifier.background(if(!on)Color.Transparent else if(role==null)c.surfaceVariant else color(role).copy(alpha=.2f)).semantics { selected=on },
+                        leadingIcon={dot(role,14)},
+                        trailingIcon={
+                            if(on) Glyph("check",19,c.primary,true)
+                            else if(role!=null) Text(people.count { id in it.strings("roles") }.toString(),fontSize=13.sp,color=c.onSurfaceVariant)
+                        })
+                }
+            }
+        }
     }
 }
 
@@ -422,7 +464,6 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     var days by rememberSaveable { mutableStateOf("7") }
     var role by rememberSaveable { mutableStateOf("") }
     var review by rememberSaveable { mutableStateOf(true) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf("") }
     val multi=access.can("multi")
@@ -433,37 +474,16 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     // An empty box must not mean "no limit".
     val complete=form.valid && !(multi && uses.isEmpty()) && days.isNotEmpty()
     Sheet(close) {
-        if(choosing) {
-            SheetTitle(t("Dodatkowa rola","Extra role"))
-            Column {
-                (listOf("" to t("Brak","None"))+given.map { it.value("id") to it.value("title") }).forEach { (id,title) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).selectable(id==form.role,role=Role.RadioButton){role=id;choosing=false},verticalAlignment=Alignment.CenterVertically) {
-                        Text(title,Modifier.weight(1f),fontSize=16.sp,fontWeight=if(id==form.role)FontWeight.SemiBold else FontWeight.Normal)
-                        if(id==form.role) Glyph("check",20,c.primary,true)
-                    }
-                }
-            }
-            return@Sheet
-        }
         SheetTitle(t("Nowy link","New link"))
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(t("Liczba zaproszeń","Invites"),Modifier.weight(1f),fontSize=13.sp,color=c.onSurfaceVariant)
-                Chips(mapOf(ENDLESS to t("Bez limitu","No limit")),uses){uses=if(uses==ENDLESS)"1" else ENDLESS}
-            }
-            Amount(t("Osoby","People"),uses,32,7){uses=it}
+            Text(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "",fontSize=13.sp,color=c.onSurfaceVariant)
+            Amount(t("Osoby","People"),uses,32,7,t("Bez limitu","No limit")){uses=it}
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "",fontSize=13.sp,color=c.onSurfaceVariant)
             Amount(t("Dni","Days"),days,30,4,t("Bez końca","No end")){days=it}
         }
-        if(given.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button){choosing=true},
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.Medium)
-            Text(given.find { it.value("id")==form.role }?.value("title") ?: t("Brak","None"),color=c.primary,fontWeight=FontWeight.SemiBold,
-                maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,false))
-            Glyph("down",16,c.primary)
-        }
+        if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
         if(instant) {
             HorizontalDivider(color=c.outlineVariant)
             Toggle(t("Zatwierdzanie","Approval"),review){review=it}
