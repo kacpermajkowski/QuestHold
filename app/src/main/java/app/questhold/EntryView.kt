@@ -559,7 +559,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                                 else -> Glyph("clockClosed",24,colors.onSurfaceVariant,true)
                             }
                             else if(!quest)KindMark(reward,pl)
-                            else Initials(people[if(self || e.recipient.isBlank())e.giver else e.recipient] ?: "?",34)
+                            else (if(self || e.recipient.isBlank())e.giver else e.recipient).let { Face(it,people[it] ?: "?",34) }
                         }
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {

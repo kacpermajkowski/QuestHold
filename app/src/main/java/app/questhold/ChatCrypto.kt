@@ -101,6 +101,27 @@ class ChatCrypto(internal val device:String,private val identity:IdentityKeyPair
             else unwrap(Transfer(device,identity,privateKeys).receive(msg.getString("origin"),packet,msg.getString("originKey")))
     }
 
+    // A profile picture has one key for everyone who may see it. New people get the same key.
+    private fun faceContext(person:String,id:String,source:String)="qh-face-v1/$person/$id/$source"
+    fun sealFace(person:String,image:String,targets:List<JSONObject>):Pair<JSONObject,ByteArray> {
+        val id=java.util.UUID.randomUUID().toString()
+        val key=randomKey()
+        val binding=faceContext(person,id,device)
+        val body=Box.seal(SecretKeySpec(key,"AES"),image.toByteArray(),binding).b64()
+        val signature=identity.privateKey.calculateSignature("$binding/$body".toByteArray()).b64()
+        return JSONObject().put("id",id).put("body",body).put("signature",signature)
+            .put("packets",wrap(targets,key,signature)) to key
+    }
+    fun openFace(row:JSONObject):Pair<ByteArray,String> {
+        val binding=faceContext(row.getString("person"),row.getString("id"),row.getString("source"))
+        val signed=binding+"/"+row.getString("body")
+        require(ECPublicKey(row.bytes("key")).verifySignature(signed.toByteArray(),row.bytes("signature")))
+        val packet=Transfer(device,identity,privateKeys).receive(row.getString("origin"),row.getString("packet"),row.getString("originKey"))
+        require(packet.getString("signature")==row.getString("signature"))
+        val key=packet.bytes("key")
+        return key to String(Box.open(SecretKeySpec(key,"AES"),row.bytes("body"),binding),Charsets.UTF_8)
+    }
+
     fun open(h:String,msg:JSONObject):Pair<ByteArray,JSONObject> {
         val key=historyKey(h,msg)
         val binding=context(h,msg.value("role"),msg.getString("id"),msg.getString("source"))

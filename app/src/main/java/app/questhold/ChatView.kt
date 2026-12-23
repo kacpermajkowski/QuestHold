@@ -369,7 +369,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         !newDay && java.time.Duration.between(preceding,sent).seconds<300
                     Row(full.padding(top=if(grouped)0.dp else 8.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
                         if(!own && unlocked) {
-                            if(!grouped) Initials(m.raw.value("name")) else Spacer(Modifier.width(30.dp))
+                            if(!grouped) Face(m.author,m.raw.value("name")) else Spacer(Modifier.width(30.dp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Surface(shape=RoundedCornerShape(if(own)14.dp else 4.dp,if(own)4.dp else 14.dp,14.dp,14.dp),

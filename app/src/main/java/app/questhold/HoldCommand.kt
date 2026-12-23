@@ -19,7 +19,7 @@ internal class HoldCommand(val op:String,args:JSONObject,private val from:Place,
             "settings","transfer" -> Place(from.hold,"")
             "deleteRole" -> Place(from.hold,"roles")
             "createRole" -> Place(from.hold,(roles(result)-roles(groups).toSet()).firstOrNull()?.let { "role:$it" } ?: "roles")
-            "invite" -> Place(target,"invites")
+            "invite" -> Place(target,"invites") // Closes the form.
             else -> null
         }
     }

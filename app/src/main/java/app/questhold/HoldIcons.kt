@@ -121,7 +121,7 @@ private fun Context.iconPhoto(uri:Uri):Bitmap =
         decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
     }
 
-private fun croppedIcon(photo:Bitmap,crop:Crop):String {
+internal fun squarePicture(photo:Bitmap,crop:Crop):String {
     val edge=crop.edge(photo.width,photo.height)
     val side=edge.toInt().coerceIn(1,minOf(photo.width,photo.height))
     val left=(crop.x-edge/2).toInt().coerceIn(0,photo.width-side)
@@ -134,7 +134,7 @@ private fun croppedIcon(photo:Bitmap,crop:Crop):String {
         val output=ByteArrayOutputStream()
         @Suppress("DEPRECATION") // WEBP_LOSSY needs Android 11.
         check(image.compress(Bitmap.CompressFormat.WEBP,quality,output))
-        if(output.size()<=PICTURE_BYTES) return PICTURE+output.toByteArray().b64()
+        if(output.size()<=PICTURE_BYTES) return output.toByteArray().b64()
     }
     error("size")
 }
@@ -200,7 +200,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
                     }
                     if(image!=null) TextButton(enabled=!working,onClick={
                         val chosen=crop
-                        work { choose(withContext(Dispatchers.Default) { croppedIcon(image,chosen) }) }
+                        work { choose(withContext(Dispatchers.Default) { PICTURE+squarePicture(image,chosen) }) }
                     }) { Text(t("Użyj","Use")) }
                 }
             }

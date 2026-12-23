@@ -1,10 +1,18 @@
-# QuestHold · v0.8.50
+# QuestHold · v0.8.51
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: only the Keeper chooses notifications (v0.8.50)
+## Last change: Invitations with tabs and profile pictures (v0.8.51)
+
+- Invitations has the tabs Requests and Links. A link is a card with its creator, the number of invites left and Share, Copy and QR. Words and Revoke are behind the dots. A sheet creates a new link.
+- Everyone in a Hold sees the profile pictures of its members, also in chat, on the board and in the member list. Someone who waits is seen only by those who can review requests. The server stores ciphertext and one key packet for each device.
+- A picture reaches a new member or device when a device of its owner next syncs. Until then initials show. A person whose devices all run an older version also shows initials.
+- When the inviter can no longer give the requested role, only the Keeper can accept or decline. The server refuses others, also from older versions.
+- Gaps: the migration is not deployed. Not compiled, built or seen on a screen. Notifications still show an initial. No app test covers picture sharing, only the SQL suite `faces`.
+
+## Earlier: only the Keeper chooses notifications (v0.8.50)
 
 - The Keeper’s choices for a Hold apply to every member. The notification page in the profile and “For me” in the Hold are gone. Members see the Hold’s page with inactive switches.
 - The server ignores personal choices made earlier. Versions before 0.8.50 still show the personal switches, but the server refuses them. The table `notice_choices` stays, unused.
@@ -80,8 +88,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`. With `202612230010` only `notices`, `holds`, `polling` and `alerts` ran.
-- **Cloud** — Every migration is deployed, the last being `202612230010_keeper_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. With `202612230011` only `faces`, `holds`, `notices`, `polling`, `devices`, `rules` and `sync` ran.
+- **Cloud** — **`202612230011_faces.sql` is not deployed yet.** All earlier migrations are, the last being `202612230010_keeper_notices.sql`. Until it is, the app works but shows initials, and others can still decline Keeper-only requests on the server. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing

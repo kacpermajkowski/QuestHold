@@ -15,7 +15,7 @@ Tylko Keeper przekazuje własność, usuwa Hold, zmienia Default decyduje o pono
 - **Tak** — tworzenie jednorazowego zaproszenia z akceptacją, bez dodatkowej roli; cofnięcie własnego zaproszenia.
 - **Nie** — ustawienie wielu użyć lub braku limitu; pominięcie akceptacji; nadanie dodatkowej roli przez zaproszenie; przeglądanie i cofanie cudzych zaproszeń; przyjmowanie i odrzucanie wniosków.
 
-Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga też prawa zarządzania jej członkostwem. Termin ważności jest dostępny zawsze.
+Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga też prawa zarządzania jej członkostwem. Termin ważności jest dostępny zawsze. Gdy zapraszający stracił prawo do nadania roli z prośby, przyjąć lub odrzucić ją może tylko Keeper.
 
 ## Zadania i przypomnienia
 

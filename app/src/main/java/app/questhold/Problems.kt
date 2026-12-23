@@ -14,8 +14,8 @@ internal fun problemText(code:String,pl:Boolean):String {
         "unavailable" -> t("Nie możesz dołączyć ponownie.","You cannot join again.")
         "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
         "invite no longer authorized" -> t("Zaproszenie straciło ważność. Poproś o nowe.","This invite is no longer valid. Ask for a new one.")
-        "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć Keeper.",
-            "The inviter can no longer grant this role. The Keeper can approve the request.")
+        "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć lub odrzucić tylko Keeper.",
+            "The inviter can no longer grant this role. Only the Keeper can accept or decline the request.")
         "changed","quest changed","stale" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i spróbuj ponownie.",
             "Someone changed this in the meantime. Check the current state, then try again.")
         "audience changed" -> t("Zmienił się skład odbiorców. Wyślij ponownie.","The audience changed. Send it again.")

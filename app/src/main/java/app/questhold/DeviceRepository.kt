@@ -5,7 +5,10 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import org.signal.libsignal.protocol.IdentityKeyPair
 import java.net.URL
@@ -107,6 +110,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         local.remove("pairing")
         require(name.trim().length in 1..40)
         identity
+        if(avatar!=local.optString("avatar")) local.put("faceDirty",true)
         local.put("name",name.trim()).put("avatar",avatar).put("profileDirty",true)
         if (!local.has("profileKey")) local.put("profileKey",randomKey().b64())
         save()
@@ -188,10 +192,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","noticed","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","noticed","signal","profileKey","faces","face","faceDirty")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 shown.clear()
+                faces=emptyMap()
                 lists.clear()
                 save()
                 vault.invalidateFiles(true)
@@ -512,6 +517,67 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             keepChat(h,letters,read { saved.timeline(EventFeed(shown[h]?.entries.orEmpty())) } ?: EventFeed())
         }
     }
+    // Pictures of the people in the shared Holds, by person. The server has only their ciphertext.
+    internal var faces by mutableStateOf(savedFaces())
+        private set
+    private fun savedFaces():Map<String,String> {
+        val saved=local.optJSONObject("faces") ?: return emptyMap()
+        return saved.keys().asSequence().associateWith { saved.getJSONObject(it).value("image") }.filterValues { it.isNotEmpty() }
+    }
+    private var faceRetry=0L
+    // Pictures never block the Holds. A failed attempt waits a minute.
+    private fun syncFaces(board:JSONObject) {
+        val current=board.optJSONObject("faces") ?: return
+        val now=System.currentTimeMillis()
+        if(now<faceRetry) return
+        val me=board.value("me")
+        try {
+            receiveFaces(current,me)
+            shareFace(me,current.value(me),board.optInt("faceWaiting"))
+        } catch(_:Exception) { faceRetry=now+60000 }
+    }
+    private fun receiveFaces(current:JSONObject,me:String) {
+        val saved=local.optJSONObject("faces") ?: JSONObject()
+        val people=current.keys().asSequence().filter { it!=me }.toList()
+        val gone=saved.keys().asSequence().filter { it !in people }.toList()
+        val missing=people.filter { saved.optJSONObject(it)?.value("id")!=current.getString(it) }
+        if(gone.isEmpty() && missing.isEmpty()) return
+        gone.forEach { saved.remove(it) }
+        for(batch in missing.chunked(20)) for(row in faceRows(batch)) {
+            // One that does not open is remembered without a picture, so it is not downloaded again.
+            val image=try { chat.openFace(row).second } catch(_:Exception) { "" }
+            saved.put(row.getString("person"),JSONObject().put("id",row.getString("id")).put("image",image))
+        }
+        local.put("faces",saved)
+        save()
+        faces=savedFaces()
+    }
+    private fun faceRows(people:List<String>)=call("faces","get",JSONObject().put("people",JSONArray(people))).rows("items")
+    private fun shareFace(me:String,current:String,waiting:Int) {
+        if(!local.optBoolean("faceDirty") && current.isEmpty() && local.optString("avatar").isNotEmpty()) syncProfile()
+        val avatar=local.optString("avatar")
+        val dirty=local.optBoolean("faceDirty")
+        if(avatar.isEmpty()) {
+            if(!dirty) return
+            call("faces","clear",JSONObject())
+            local.remove("faceDirty")
+            local.remove("face")
+            save()
+        } else if(dirty || current.isEmpty()) {
+            val (face,key)=chat.sealFace(me,sharedFace(avatar),call("faces","targets",JSONObject().put("all",true)).rows("devices"))
+            call("faces","put",face)
+            local.put("face",JSONObject().put("id",face.getString("id")).put("signature",face.getString("signature")).put("key",key.b64()))
+                .remove("faceDirty")
+            save()
+        } else if(waiting>0) {
+            val known=local.optJSONObject("face")?.takeIf { it.value("id")==current } ?: faceRows(listOf(me)).single().let { row ->
+                JSONObject().put("id",row.getString("id")).put("signature",row.getString("signature")).put("key",chat.openFace(row).first.b64())
+            }
+            val targets=call("faces","targets",JSONObject()).rows("devices")
+            call("faces","share",JSONObject().put("id",known.getString("id"))
+                .put("packets",chat.wrap(targets,known.bytes("key"),known.getString("signature"))))
+        }
+    }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     // A preview has no membership snapshot. Never pass it through the cache and outbox reconciliation below.
     fun previewInvite(code:String):JSONObject {
@@ -560,6 +626,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(op=="list") args.put("tag",previous.value("tag"))
         val answer=post("/rest/v1/rpc/qh_board",JSONObject().put("op",op).put("args",args),local.getString("access"))
         val response=if(answer.optBoolean("unchanged")) previous else answer
+        syncFaces(response)
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
         val lost=Outbox(local).retain(permitted)
         val discarded=dropDrafts { h,_ -> h !in permitted }

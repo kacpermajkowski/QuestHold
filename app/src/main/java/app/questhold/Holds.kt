@@ -1,6 +1,5 @@
 package app.questhold
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -21,36 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.zxing.BarcodeFormat
-import com.journeyapps.barcodescanner.BarcodeEncoder
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
-
-@Composable
-private fun RequestRow(vm:AccountModel,pl:Boolean,hold:String,member:JSONObject) {
-    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Initials(member.value("nickname"),34)}
-        Column(Modifier.weight(1f)) {
-            Text(member.value("nickname"),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-            val role=member.value("requestedTitle")
-            val label=when {
-                member.optBoolean("keeperReview") -> if(pl)"Wymaga zgody Keepera" else "Keeper approval required"
-                role.isNotBlank() -> if(pl)"Prosi o rolę" else "Requested role"
-                else -> if(pl)"Chce dołączyć" else "Wants to join"
-            }
-            Text(listOf(label,role).filter { it.isNotBlank() }.joinToString(" · "),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        fun review(op:String)=vm.hold(op,JSONObject().put("person",member.value("person")).put("h",hold))
-        IconButton(onClick={review("reject")},enabled=!vm.busy) {Icon(Icons.Default.Close,if(pl)"Odrzuć" else "Reject")}
-        Action(if(pl)"Przyjmij" else "Approve",enabled=!vm.busy && !member.optBoolean("keeperReview"),weight=Weight.TONE){review("approve")}
-    }
-}
 
 @Composable
 fun Holds(vm:AccountModel, pl:Boolean) {
@@ -63,7 +38,6 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val h=vm.active
     fun send(op:String,args:JSONObject=JSONObject())=vm.hold(op,args,h)
     val full=Modifier.fillMaxWidth()
-    val context=LocalContext.current
     fun page(value:String) { vm.detail=value; vm.error=false; vm.notice="" }
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
     ConfirmDialog(confirm,pl){confirm=null}
@@ -195,7 +169,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         IconButton(onClick={open("chat")},modifier=Modifier.semantics{contentDescription=t("Czat","Chat")}){Glyph("chat",tint=MaterialTheme.colorScheme.primary)}
                         IconButton(onClick={open("")},modifier=Modifier.semantics{contentDescription="Hold"}){Glyph("people")}
                     }
-                    waiting.forEach { RequestRow(vm,pl,id,it) }
+                    if(waiting.isNotEmpty()) Requests(vm,pl,id,waiting)
                 }
             }
         }
@@ -210,11 +184,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             SectionLabel(t("Ludzie i dostęp","People and access"))
             MenuRow("people",t("Członkowie","Members"),"${active.size} / ${g.optInt("capacity")}"){page("members")}
             MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")}
-            if(can("invite") || can("manageInvites") || can("cancelInvite"))
+            if(can("invite") || can("manageInvites") || can("cancelInvite") || can("review"))
                 MenuRow("mail",t("Zaproszenia","Invitations"),g.rows("invites").size.toString()){page("invites")}
             if(access.waiting.isNotEmpty()){
                 SectionLabel(t("Prośby o dołączenie","Join requests"))
-                access.waiting.forEach {RequestRow(vm,pl,h,it)}
+                Requests(vm,pl,h,access.waiting)
             }
             SectionLabel(t("Ustawienia","Settings"))
             MenuRow("bell",t("Powiadomienia","Notifications")){page("notices")}
@@ -277,7 +251,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         if(access.waiting.isNotEmpty()) Column(full) {
             SectionLabel(t("Prośby o dołączenie","Join requests"))
-            access.waiting.forEach {RequestRow(vm,pl,h,it)}
+            Requests(vm,pl,h,access.waiting)
         }
         var query by remember { mutableStateOf("") }
         if(access.members.size>8 || query.isNotEmpty()) Field(t("Szukaj osoby","Search members"),query){query=it}
@@ -297,7 +271,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
                 Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Initials(m.value("nickname"),34)}
+                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),34)}
                     Spacer(Modifier.width(4.dp))
                     Column(Modifier.weight(1f)) {
                         Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -328,68 +302,6 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             if(results.size>limit)TextButton(onClick={limit+=24}){Text(t("Pokaż więcej","Show more")+" · "+(results.size-limit))}
         }
-    }
-    if(screen=="invites") {
-        Heading(t("Zaproszenia","Invitations"))
-        val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
-        if(can("invite")) FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Action(t("Jednorazowe z akceptacją","One-time with approval"),"plus",!vm.busy){send("invite",JSONObject().put("uses",1).put("review",true))}
-            Action(t("Inne…","Custom…"),weight=Weight.TONE){page("invite")}
-        }
-        g.rows("invites").sortedByDescending {it.value("code")==vm.lastInvite}.forEach { inv ->
-            val code=inv.value("code")
-            val link=InvitePhrase.link(code)
-            var expanded by remember(code){mutableStateOf(code==vm.lastInvite)}
-            Panel {
-                val valid=inv.optBoolean("authorized",true)
-                if(!valid) Text(t("Uprawnienia wygasły","Permissions lost"),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-                Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.SemiBold)
-                val roleName=roles.find { it.value("id")==inv.value("role_id") }?.value("title") ?: t("Domyślna","Default")
-                Text(listOfNotNull(t("Rola: ","Role: ")+roleName,t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.optInt("remaining"),
-                    if(inv.value("expires").isNotBlank())t("Wygasa ","Expires ")+localTime(inv.value("expires"),pl) else null).joinToString(" · "),
-                    fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(expanded && valid) {
-                val image=remember(code){BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,480,480)}
-                Image(image.asImageBitmap(),"QR",Modifier.size(148.dp).align(Alignment.CenterHorizontally))
-                androidx.compose.foundation.text.selection.SelectionContainer {Text(code.chunked(4).joinToString("-"))}
-                val phrase=remember(code){InvitePhrase.encode(code)}
-                Text(phrase,Modifier.clickable(onClickLabel=t("Kopiuj frazę","Copy phrase")) {clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",phrase))}.padding(vertical=6.dp),
-                    color=MaterialTheme.colorScheme.primary,fontSize=14.sp,lineHeight=19.sp)
-                }
-                FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Action(t("Udostępnij","Share"),enabled=valid,weight=Weight.TONE) {
-                        val share=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link)
-                        context.startActivity(Intent.createChooser(share,null))
-                    }
-                    Action(t("Kopiuj link","Copy link"),enabled=valid,weight=Weight.TONE){clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",link))}
-                    Action("QR",enabled=valid,weight=Weight.TONE){expanded=!expanded}
-                    if(access.canRevoke(inv))
-                        Action(t("Cofnij","Revoke"),enabled=!vm.busy,weight=Weight.PLAIN,danger=true) {
-                            confirm=Confirmation(t("Cofnąć zaproszenie?","Revoke this invite?"),t("Link, QR i fraza przestaną działać. Wysłane już prośby pozostaną.",
-                                "The link, QR code and phrase stop working. Requests already sent remain.")) {
-                                send("cancel",JSONObject().put("code",code))
-                            }
-                        }
-                }
-            }
-        }
-    }
-    if(screen=="invite") {
-        var uses by remember { mutableStateOf("1") }
-        var days by remember { mutableStateOf("") }
-        var review by remember { mutableStateOf(true) }
-        var role by remember { mutableStateOf("") }
-        Heading(t("Nowe zaproszenie","New invitation"))
-        if(can("multi")) Field(t("Liczba użyć","Uses"),uses,t("Puste oznacza brak limitu.","Leave blank for no limit."),true){uses=it.filter(Char::isDigit).take(7)}
-        Field(t("Ważność w dniach","Days until expiry"),days,t("Puste oznacza brak terminu.","Leave blank for no expiry."),true){days=it.filter(Char::isDigit).take(4)}
-        if(can("instant")) Toggle(t("Wymagaj zatwierdzenia","Require approval"),review){review=it}
-        else Text(t("Wymagane zatwierdzenie członkostwa","Approval required"))
-        if(access.inviteRoles.isNotEmpty()) SectionLabel(t("Dodatkowa rola po dołączeniu (opcjonalna)","Extra role after joining (optional)"))
-        FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) { access.inviteRoles.forEach { r ->
-            FilterChip(role==r.value("id"),{ role=if(role==r.value("id"))"" else r.value("id") },{Text(r.value("title"))})
-        } }
-        val form=InviteForm(uses,days,review,role)
-        WideButton(t("Utwórz zaproszenie","Create invitation"),!vm.busy && form.valid){send("invite",form.args())}
     }
     if(screen=="roles") {
         Heading(t("Role","Roles")) {

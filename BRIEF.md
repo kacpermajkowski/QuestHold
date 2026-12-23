@@ -33,7 +33,9 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
 | Board: the list of quests, rewards and penalties | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
 | Quest, reward and penalty form | `EntryDraft`, `EntryForm`, `EntryPicker`, `Description`, `SavedEdits` |
-| Holds, members, roles, invites | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `InvitePhrase`, `Scanner` |
+| Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `Scanner` |
+| Invitations: requests, links, form for a new link | `Invites` (`Requests` is also used on the Hold and member screens), `InvitePhrase` |
+| Profile pictures of other people | `Faces` (`Face` draws one by person ID), `syncFaces` in `DeviceRepository`, `sealFace` in `ChatCrypto` |
 | Hold icon: emoji picker, photo crop | `HoldIcons` (an emoji, or `img:` and base64 in the same `icon` field) |
 | Role color: palette and custom color | `ColorPicker` |
 | Dragging roles to reorder them | `RoleOrder` (`HoldAccess.reach` limits the places) |
@@ -46,6 +48,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 |---|---|
 | `qh_device`, `qh_cancel_pairing`, `qh_profile` | Devices, linking, encrypted profile |
 | `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
+| `qh_faces` | Encrypted profile pictures. `qh_board` returns `faces` and `faceWaiting`, so the app knows when to fetch or share. |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
 | `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes. |
 | `qh_sync` | Queued writes, each accepted once |

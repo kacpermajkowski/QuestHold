@@ -4,9 +4,9 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 
 ## Identity and Holds
 
-- No registration or passwords. Global nickname, optional avatar and separate anonymous device sessions. Any linked device can approve another by one-time QR and matching code. Show device count, allow owners to inspect and revoke devices. Phone verification comes before Google Play.
+- No registration or passwords. Global nickname, optional avatar that members of the shared Holds see, and separate anonymous device sessions. Any linked device can approve another by one-time QR and matching code. Show device count, allow owners to inspect and revoke devices. Phone verification comes before Google Play.
 - Create or join unlimited Holds. Each starts with 8 seats and can grow to 1,024 including the Keeper. Members can leave and return with existing assignments unless banned. The Keeper can transfer ownership or delete the Hold.
-- Up to 256 active invites per Hold. Link, QR and phrase share a token. Support expiry, revocation, one, limited or unlimited uses, optional role and approval. Submitting a request spends a use even if rejected. Recheck capacity on admission. Default can issue single-use, approval-required invites without a custom role.
+- Up to 256 active invites per Hold. Link, QR and phrase share a token. Support expiry, revocation, one, limited or unlimited uses, optional role and approval. Submitting a request spends a use even if rejected. When the inviter can no longer grant the requested role, only the Keeper can accept or decline. Recheck capacity on admission. Default can issue single-use, approval-required invites without a custom role.
 
 ## Access
 

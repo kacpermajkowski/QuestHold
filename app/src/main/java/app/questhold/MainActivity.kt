@@ -2,7 +2,6 @@ package app.questhold
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,6 +145,8 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).job},
             {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
     }
+    // The person's own picture changes at once, before the server has it.
+    internal val faces get()=if(::repo.isInitialized) repo.faces+(groups.value("me") to state?.avatar.orEmpty())-"" else emptyMap()
     internal val changes=mutableStateListOf<LocalChange>()
     // Grows when everything sent so far has an answer, so open lists refresh once.
     var answered by mutableIntStateOf(0)
@@ -315,7 +315,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         when {
             !home -> home=true
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
-            detail=="invite" -> detail="invites"
+            detail=="invite" -> detail="invites" // Closes the form for a new link.
             detail in sections -> {active="";detail="";entryKind=""}
             detail.isNotEmpty() -> detail=""
             else -> active=""
@@ -529,7 +529,7 @@ fun QuestHold(vm:AccountModel) {
         if(invitation!=null) vm.cancelLink()
         vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
     }
-    MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
+    CompositionLocalProvider(LocalFaces provides vm.faces) { MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
             val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
@@ -646,6 +646,10 @@ fun QuestHold(vm:AccountModel) {
                 if(ready && vm.home && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) key(vm.active){ ChatView(vm,group,pl,search){search=false} }
+                    return@Column
+                }
+                if(ready && vm.home && vm.online && vm.detail in setOf("invites","invite")) {
+                    if(chosen!=null) Invites(vm,chosen,pl)
                     return@Column
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),
@@ -810,19 +814,9 @@ fun QuestHold(vm:AccountModel) {
                 confirmButton={TextButton(onClick={vm.remove(device);revoke=null}) {Text(t("Odłącz","Unlink"))}},
                 dismissButton={TextButton(onClick={revoke=null}) { Text(t("Anuluj","Cancel")) }})
         }
-    }
+    } }
 }
 
-@Composable private fun Avatar(name:String,avatar:String,size:Int) {
-    Box(Modifier.size(size.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment=Alignment.Center) {
-        if(avatar.isNotEmpty()) {
-            val bitmap = remember(avatar) { avatar.bytes64().let { BitmapFactory.decodeByteArray(it,0,it.size) } }
-            Image(bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        } else if(name.isBlank()) Icon(Icons.Default.Person,null,Modifier.size((size/2).dp),tint=MaterialTheme.colorScheme.primary)
-        else Text(name.trim().take(1).uppercase(),fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.42f),color=MaterialTheme.colorScheme.primary)
-    }
-}
 @Composable fun Heading(title:String,action:@Composable ()->Unit={}) {
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.5).sp)
