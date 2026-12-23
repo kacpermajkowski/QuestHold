@@ -55,6 +55,25 @@ class LocalChangeTest {
         assertEquals(listOf("active","redeemed"),listOf(done[0],reward("redeemed")).with(listOf(change("undo")),"k",true).map { it.state })
     }
 
+    @Test fun handingOverTakesThePenaltyBackAndUndoingReturnsIt() {
+        fun edit(person:String,restore:Boolean=false,former:Entry?=null)=LocalChange("h","game","edit","q",JSONObject().put("giver","a")
+            .put("recipient",person).put("restore",restore),JSONObject().put("title","Cats"),at=now,former=former)
+        val penalty=Entry(JSONObject().put("id","p").put("kind","penalty").put("state","running").put("parent","q").put("recipient","b")
+            .put("config",JSONObject()),null,null)
+        val list=listOf(quest("recipient" to "b","overdue" to true),penalty)
+        fun List<Entry>.ids(vararg changes:LocalChange)=with(changes.toList(),"a",false).map { it.id }
+        assertEquals(listOf("q"),list.ids(edit("c")))
+        assertEquals(listOf("q","p"),list.ids(edit("b")))
+        assertEquals(listOf("q","p"),list.ids(edit("c"),edit("b",true)))
+        assertEquals(listOf("q"),list.ids(edit("c"),edit("b")))
+        assertEquals(listOf("q"),list.ids(edit("c"),edit("d"),edit("c",true)))
+        val handed=list.with(listOf(edit("c")),"a",false)
+        assertEquals(listOf("q","p"),handed.ids(edit("b",true,penalty)))
+        assertEquals(listOf("q"),handed.ids(edit("d",true,penalty)))
+        // Only the giver edits, so the Keeper's edit changes nothing.
+        assertEquals("b",list.with(listOf(edit("c")),"k",true).first().recipient)
+    }
+
     @Test fun messagesAppearOnTopAndReactionsReplaceEachOther() {
         val old=Letter(JSONObject().put("id","m").put("author","a").put("sent","2026-12-23T12:05:00+00:00")
             .put("receipts",JSONArray().put(JSONObject().put("id","b").put("emoji","👍").put("seen",true))),JSONObject().put("text","Hi"),null)

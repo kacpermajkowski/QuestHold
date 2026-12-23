@@ -142,17 +142,26 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         draft.failure=null
         val id=draft.entryId.ifBlank { java.util.UUID.randomUUID().toString() }
         // The form closes at once. It returns with the reason if the server refuses.
-        change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear),
+        change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear,former=former(draft.key.hold,id,command.args)),
             {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).also { signatures[id]=it.signature }.job},
             {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
         return id
     }
     // Versions sent from here that no list includes yet. The next edit of the same entry builds on them.
     private val signatures=java.util.concurrent.ConcurrentHashMap<String,String>()
+    // Penalties taken back from here, so undoing shows them again before the server answers.
+    private val withdrawn=mutableMapOf<String,Entry>()
+    private fun former(h:String,quest:String,args:JSONObject):Entry? {
+        val target=args.value("recipient")
+        if(withdrawn[quest]?.recipient==target) return withdrawn.remove(quest).takeIf { args.optBoolean("restore") }
+        shown(h)?.entries?.find { it.kind=="penalty" && it.row.value("parent")==quest && it.recipient!=target }?.let { withdrawn[quest]=it }
+        return null
+    }
     // Changes a quest without its form. "restore" also returns the penalty taken back a moment ago.
     internal fun revise(item:Entry,command:EntryCommand,restore:Boolean=false) {
         if(restore) command.args.put("restore",true)
-        change(LocalChange(item.row.value("h").ifBlank { active },"game","edit",item.id,command.args,command.clear,item.title),{
+        val h=item.row.value("h").ifBlank { active }
+        change(LocalChange(h,"game","edit",item.id,command.args,command.clear,item.title,former=former(h,item.id,command.args)),{
             val base=signatures[item.id] ?: item.row.optJSONObject("data")?.value("signature")?.ifEmpty { null }
             storeEntry(command.args,command.clear,item.id,base).also { signatures[item.id]=it.signature }.job
         })
@@ -231,7 +240,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
         apply(result)
         changes.removeAll(included)
-        signatures.keys.retainAll(changes.map { it.id }.toSet())
+        signatures.keys.retainAll(changes.filter { it.command in setOf("new","edit") }.map { it.id }.toSet())
     }
     // What a screen can show before the server answers. Reading it never waits for the lock.
     internal fun shown(h:String)=if(::repo.isInitialized) repo.shown[h] else null
