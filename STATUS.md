@@ -8,7 +8,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - Creating a role works again. The app sent an empty role ID, which the server refused as an invalid UUID, so every attempt showed “Not saved”. Seen on the Galaxy S21.
 - The palette has 23 colors instead of 6. The rainbow circle opens the full range with a color field, a hue slider and a hex code.
-- Gaps: not compiled, built or seen on a screen. The phone still has v0.8.47.
+- Checked on the Galaxy S21 in the dark theme: the palette, the custom color and creating a role in the cloud Hold. Gaps: not seen in the light theme, in English, at 320 dp or with large text.
 
 ## Earlier: custom notification layout (v0.8.46)
 
@@ -66,9 +66,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.47 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
+- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
 - **Cloud** — Every migration is deployed, the last being `202612230008_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.47 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
+- **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
 
