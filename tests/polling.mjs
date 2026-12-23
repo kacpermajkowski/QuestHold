@@ -73,6 +73,26 @@ await call(b,'game','complete',{h,id:open})
 const changed=await poll(b,{tag:first.tag,liveTag:first.live.tag})
 assert.ok(changed.unchanged && changed.live.entries.length===2)
 
+// Queued administration applies once, with current access, and never over a newer change.
+const commit=(user,command,data,job=randomUUID())=>call(user,'sync','commit',{job,kind:'hold',h,command,data:{h,nick:'x',...data}})
+const helper=(await call(a,'hold','createRole',{h,title:'Helper',color:2,nick:'a'})).holds[0].roles.find(r=>r.title==='Helper').id
+const rule=async()=>(await call(a,'hold','list',{nick:'a'})).holds[0].roles.find(r=>r.id===helper).rules.pin
+const job=randomUUID()
+await commit(a,'rules',{role:helper,key:'pin',value:'yes',was:{value:'unset'}},job)
+assert.equal(await rule(),true)
+await call(a,'hold','rules',{h,role:helper,key:'pin',value:'no',nick:'a'})
+assert.equal((await commit(a,'rules',{role:helper,key:'pin',value:'yes',was:{value:'unset'}},job)).replayed,true)
+await assert.rejects(commit(a,'rules',{role:helper,key:'pin',value:'yes',was:{value:'unset'}}),/changed/)
+assert.equal(await rule(),false)
+await assert.rejects(commit(b,'rules',{role:helper,key:'pin',value:'yes'}),/rank/)
+await assert.rejects(commit(a,'delete',{}),/invalid action/)
+const was={title:'Helper',color:2,automatic:false,outside:false}
+await commit(a,'editRole',{role:helper,...was,title:'Aide',was})
+await assert.rejects(commit(a,'editRole',{role:helper,...was,was}),/changed/)
+const settings={title:'Alpha',icon:'🏠',description:'',capacity:8,retry:true}
+await commit(a,'settings',{...settings,capacity:12,was:settings})
+await assert.rejects(commit(a,'settings',{...settings,was:settings}),/changed/)
+
 // Losing the role hides content on every page but keeps opaque placeholders, exactly once.
 await assign(false)
 const outside=await pages(b)
@@ -106,7 +126,7 @@ assert.deepEqual(await check(a),{visible:[file],recover:[file]})
 await call(b,'hold','leave',{h,nick:'b'})
 await assert.rejects(check(b),/membership/)
 await assert.rejects(poll(b),/not a member/)
-for(const name of ['game','board','events','files'])
+for(const name of ['game','board','events','files','sync'])
   await assert.rejects(db.query(`select qh_private.qh_${name}('list','{}')`),/permission denied/)
-console.log('PASS unchanged polls, paged events, role loss, revision sharing and cached file checks')
+console.log('PASS unchanged polls, paged events, role loss, revision sharing, cached file checks and queued administration')
 await db.close()

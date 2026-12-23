@@ -58,6 +58,18 @@ class ChatComposerTest {
         assertEquals("",composer.draft+composer.edit)
     }
 
+    @Test fun storedMessageKeepsItsAudience() {
+        val composer=ChatComposer("other")
+        assertNull(composer.store("h"))
+        composer.draft="Hi"
+        composer.replyTo(letter("m","team"))
+        val resumed=ChatComposer("").apply { restore(JSONObject(composer.store("h").toString())) }
+        assertEquals("team",resumed.now(listOf(letter("m","team"))).message!!.role)
+        assertNull(resumed.now(listOf(letter("m","team")),access(member=false)).message)
+        composer.edit(letter("m","team"))
+        assertNull(composer.store("h"))
+    }
+
     @Test fun attachmentsNeedPermission() {
         val composer=ChatComposer("").apply { attach(JSONObject().put("id","f")) }
         assertNotNull(composer.now().message)

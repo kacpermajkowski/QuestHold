@@ -130,6 +130,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var info by remember { mutableStateOf(g?.value("description").orEmpty()) }
         var limit by remember { mutableStateOf((g?.optInt("capacity") ?: 8).toString()) }
         var retry by remember { mutableStateOf(g?.optBoolean("retry") ?: true) }
+        var opened by remember { mutableStateOf(g) }
+        // After a conflict, saving again replaces the latest values.
+        LaunchedEffect(vm.notice,g) { if(vm.notice=="changed") opened=g }
         Heading(if(create)t("Nowy hold","New hold") else t("Ustawienia","Settings"))
         if(create || can("edit")) {
             Field(t("Nazwa","Name"),title){title=it.take(60)}
@@ -139,7 +142,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || can("limit")) Field(t("Limit osób (8–1024)","Capacity (8–1024)"),limit){limit=it.filter(Char::isDigit).take(4)}
         if(boss) Toggle(t("Ponawianie zgłoszeń po sprzeciwie","Allow resubmission after objection"),retry){retry=it}
         val form=HoldForm(title,icon,info,limit,retry)
-        if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && form.valid,onClick={send(screen,form.args())}) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
+        if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && form.valid,onClick={
+            send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity","retry")))
+        }) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
         if(!create) leave()
         return
     }
@@ -419,6 +424,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var color by remember(id){mutableIntStateOf(r.optInt("color",0x00796b))}
         var query by remember(id){mutableStateOf("")}
         var config by remember(id){ mutableStateOf(create) }
+        var opened by remember(id){ mutableStateOf(r) }
+        LaunchedEffect(vm.notice,r) { if(vm.notice=="changed") opened=r }
         Row(full,verticalAlignment=Alignment.CenterVertically) {
             Text(if(create)t("Nowa rola","New role") else r.value("title"),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp)
             if(!create && access.canEdit(r))
@@ -439,7 +446,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 Toggle(t("Wiadomości spoza roli","Messages from non-members"),outside){outside=it}
             }
             Button(onClick={send(if(create)"createRole" else "editRole",data().put("title",title).put("color",color)
-                .put("automatic",automatic).put("outside",outside))},enabled=title.isNotBlank()&&!vm.busy,modifier=full) {
+                .put("automatic",automatic).put("outside",outside)
+                .put("was",if(create)null else opened.pick("title","color","automatic","outside")))},enabled=title.isNotBlank()&&!vm.busy,modifier=full) {
                 Text(if(create)t("Utwórz","Create") else t("Zapisz ustawienia","Save settings"))
             }
         }
@@ -500,7 +508,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         Box(Modifier.size(48.dp).selectable(selected=isOn,
                             enabled=!vm.busy && access.canSetRule(r,key),
                             role=androidx.compose.ui.semantics.Role.RadioButton) {
-                                if(!isOn) send("rules",data().put("key",key).put("value",option))
+                                if(!isOn) send("rules",data().put("key",key).put("value",option)
+                                    .put("was",JSONObject().put("value",choice)))
                             },contentAlignment=Alignment.Center) {
                             Box(Modifier.size(32.dp).background(if(isOn)shade else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
                                 val tint=if(isOn) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant

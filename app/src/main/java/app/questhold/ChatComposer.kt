@@ -48,6 +48,20 @@ internal class ChatComposer(audience:String) {
     // Edited text is existing private content, so it does not stay on screen in the background.
     fun pause() { if(edit.isNotEmpty()) clear() }
 
+    // Null when there is nothing to keep.
+    fun store(h:String):JSONObject? {
+        if(edit.isNotEmpty() || draft.isBlank() && file==null && sticker==null) return null
+        return JSONObject().put("h",h).put("kind","chat").put("audience",audience).put("text",draft).put("file",file)
+            .put("sticker",sticker?.code).put("reply",reply?.id).put("replyRole",reply?.role)
+    }
+    fun restore(item:JSONObject) {
+        audience=item.value("audience")
+        draft=item.value("text")
+        file=item.optJSONObject("file")
+        sticker=Sticker.find(item.value("sticker"))
+        reply=item.value("reply").takeIf { it.isNotEmpty() }?.let { ReplyTarget(it,item.value("replyRole")) }
+    }
+
     fun state(letters:List<Letter>,access:ChatAccess,opened:Set<String>)=ComposerState(this,letters,access,opened)
 }
 

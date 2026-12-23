@@ -69,6 +69,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onStop() {
+        super.onStop()
+        vm.storeDrafts()
+    }
     override fun onNewIntent(intent:android.content.Intent) {
         super.onNewIntent(intent)
         vm.link(intent)
@@ -92,10 +96,35 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     val relay get() = repo.relay
     var home by mutableStateOf(true)
     internal val drafts=EntryDrafts()
+    private val composers=mutableMapOf<String,ChatComposer>()
+    internal fun composer(h:String,create:()->ChatComposer)=composers.getOrPut(h,create)
+    internal fun closeDraft(draft:EntryDraft) {
+        drafts.close(draft)
+        storeDrafts()
+    }
+    // Drafts contain private text, so they go only into the encrypted vault.
+    internal fun storeDrafts() {
+        if(!::repo.isInitialized) return
+        val items=drafts.unsaved()+composers.mapNotNull { (h,composer) -> composer.store(h) }
+        viewModelScope.launch(NonCancellable) {
+            try { io.withLock { withContext(Dispatchers.IO) { repo.saveDrafts(items) } } }
+            catch(e:CancellationException) { throw e }
+            catch(_:Exception) { /* The draft is still in memory. */ }
+        }
+    }
+    private fun restoreDrafts() {
+        val items=repo.drafts
+        drafts.restore(items,repo.savedEdits)
+        items.filter { it.value("kind")=="chat" }.forEach { item -> composer(item.value("h")) { ChatComposer("").apply { restore(item) } } }
+    }
     private var currentGroups by mutableStateOf(JSONObject())
     var groups:JSONObject
         get()=currentGroups
-        private set(value){currentGroups=value;drafts.retain(value)}
+        private set(value){
+            currentGroups=value
+            drafts.retain(value)
+            composers.keys.retainAll(value.rows("holds").map { it.value("id") }.toSet())
+        }
     internal fun saveDraft(draft:EntryDraft,command:EntryCommand) {
         if(drafts[draft.key]!==draft || draft.submitting)return
         draft.submitting=true
@@ -103,7 +132,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 channel(draft.key.hold){storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job)}
-                drafts.close(draft)
+                closeDraft(draft)
                 Sync.run(getApplication())
             } catch(e:CancellationException){throw e}
             catch(_:Exception){draft.failed=true}
@@ -214,9 +243,23 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun hold(op:String,args:JSONObject=JSONObject(),h:String=active) {
         val command=HoldCommand(op,args,Place(h,detail),groups)
         task {
-            val result=repo.holds(op,command.args)
-            groups=result
-            offline=false
+            val result=try { repo.holds(op,command.args) }
+                catch(e:java.io.IOException) {
+                    // Nothing was saved. A failed refresh is already shown as offline.
+                    if(op!="list") notice="offline"
+                    throw e
+                }
+                catch(e:IllegalStateException) {
+                    if(e.message=="changed") groups=repo.holds("list",JSONObject())
+                    throw e
+                }
+            if(result.optBoolean("queued")) {
+                notice="queued"
+                offline=true
+            } else {
+                groups=result
+                offline=false
+            }
             if(op=="invite") lastInvite=result.getString("code")
             if(op=="join" && InvitePhrase.decode(incoming)==command.args.value("code")) incoming=""
             command.destination(result,Place(active,detail))?.let { active=it.hold;detail=it.detail }
@@ -227,6 +270,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun load() = task {
         repo = Sync.repository(getApplication())
         counts()
+        restoreDrafts()
         groups = repo.cachedHolds()
         state = repo.snapshot()
         qr=repo.resumePairing()
@@ -439,14 +483,26 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.error && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
                         else if(profile.name.isNotBlank() && vm.home) when(vm.notice) {
+                            "changed" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i zapisz ponownie.",
+                                "Someone changed this in the meantime. Check the current values, then save again.")
+                            "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć Keeper.",
+                                "The inviter can no longer grant this role. The Keeper can approve the request.")
+                            "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
                             "full" -> t("Brak wolnych miejsc.","Hold is full.")
                             "unavailable" -> t("Nie możesz dołączyć ponownie.","Cannot join again.")
+                            "protected denial","protected order","protected assignment","invite denied","self assignment",
                             "rank","denied","self role","self order","rule" -> t("Brak uprawnień do tej zmiany.","Insufficient permissions.")
                             else -> t("Nie udało się zapisać lub odświeżyć danych. Sprawdź połączenie i uprawnienia.","Could not save or refresh. Check connectivity and permissions.")
                         }
                         else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
                             "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
+                }
+                if(vm.home) when(vm.notice) {
+                    "queued" -> Text(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
+                        "Saved on this device. The change will be sent when you’re back online."),fontSize=14.sp)
+                    "offline" -> Text(t("Nie zapisano. Ta zmiana wymaga połączenia.","Not saved. This change needs a connection."),
+                        color=colors.error,fontSize=14.sp)
                 }
                 if(profile == null) return@Column
                 if(profile.name.isNotBlank() && android.os.Build.VERSION.SDK_INT>=33 &&

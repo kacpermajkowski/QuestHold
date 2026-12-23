@@ -36,6 +36,33 @@ class EntryDraftTest {
         assertNull(drafts[key])
     }
 
+    @Test fun storedDraftReturnsAfterRestart() {
+        val drafts=EntryDrafts()
+        drafts.open(EntryDraft(key.copy(kind="reward"),null,true))
+        val source=quest()
+        val draft=EntryDraft(key,source,true)
+        drafts.open(draft)
+        assertTrue(drafts.unsaved().isEmpty())
+        draft.title="Long walk"
+        draft.prize="Cake"
+        draft.unit="week"
+        draft.fail=true
+        draft.alarms=listOf(JSONObject().put("id","r").put("type","cycle"))
+        draft.messages=JSONObject().put("r","Shoes")
+        draft.soundsByRule.put("r",JSONObject().put("id","f"))
+        draft.description.items.add(Bubble("Park"))
+        draft.description.items.add(Bubble(file=JSONObject().put("id","file")))
+        draft.description.draft="Unfinished"
+        val stored=drafts.unsaved().map { JSONObject(it.toString()) }
+        val resumed=EntryDrafts().apply { restore(stored,emptyList()) }[key]!!
+        assertTrue(resumed.dirty())
+        assertEquals(draft.command(false,"UTC").args.toString(),resumed.command(false,"UTC").args.toString())
+        assertEquals(draft.command(false,"UTC").clear.toString(),resumed.command(false,"UTC").clear.toString())
+        assertFalse(resumed.stale(source))
+        assertTrue(resumed.stale(quest("newer")))
+        assertFalse(resumed.readable(quest(giver="bob"),"alice",false))
+    }
+
     @Test fun verifyAccessAndOriginalVersionBeforeShowingAnEdit() {
         val source=quest()
         val edit=EntryDraft(key,source,true)

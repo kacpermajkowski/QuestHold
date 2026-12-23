@@ -152,7 +152,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             fun leaveEditor() {
                 error=""
                 if(reload && current!=null && !current.closed && draft.readable(current,me,keeper))edit(current)
-                else vm.drafts.close(draft)
+                else vm.closeDraft(draft)
             }
             fun requestExit(latest:Boolean) {
                 if(saving)return
@@ -178,7 +178,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 return@Column
             }
             if(!draft.readable(current,me,keeper)) {
-                LaunchedEffect(draft){vm.drafts.close(draft);error=t("Brak dostępu do edycji.","Editing access lost.")}
+                LaunchedEffect(draft){vm.closeDraft(draft);error=t("Brak dostępu do edycji.","Editing access lost.")}
                 return@Column
             }
             with(draft) {

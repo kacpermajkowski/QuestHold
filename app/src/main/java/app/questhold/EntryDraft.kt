@@ -11,6 +11,13 @@ internal class EntryDrafts {
     operator fun get(key:DraftKey)=drafts[key]
     fun open(draft:EntryDraft){drafts[draft.key]=draft}
     fun close(draft:EntryDraft){if(drafts[draft.key]===draft)drafts.remove(draft.key)}
+    fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }
+    fun restore(items:List<JSONObject>,edits:List<SavedEdit>) {
+        for(item in items) if(item.value("kind")!="chat") {
+            val key=DraftKey(item.value("person"),item.value("h"),item.value("kind"))
+            if(key !in drafts) open(EntryDraft(key,null,true,edits.find { it.job==item.value("job") },item))
+        }
+    }
     fun retain(groups:JSONObject) {
         val me=groups.value("me")
         val ids=groups.rows("holds").map { it.value("id") }.toSet()
@@ -21,15 +28,16 @@ internal class EntryDrafts {
 // Survives configuration changes in the account ViewModel. No payloads, file keys
 // or draft text go into the saved activity bundle or unprotected preferences.
 // A saved edit supplies the content, while the current entry supplies the revision it will replace.
-internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val saved:SavedEdit?=null) {
+// A stored draft returns after the system closed the app. The form still checks access and the revision.
+internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val saved:SavedEdit?=null,stored:JSONObject?=null) {
     private val args=saved?.let { JSONObject(it.args) }
-    val entryId=saved?.entry ?: current?.id.orEmpty()
-    val original=current?.row?.optJSONObject("data")?.value("signature")
+    val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
+    val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
     var submitting by mutableStateOf(false)
     var failed by mutableStateOf(false)
-    var focusTitle=current==null && saved==null
-    val cfg=args?.optJSONObject("config") ?: current?.cfg ?: JSONObject()
-    val old=saved?.let { JSONObject(it.clear) } ?: current?.clear ?: JSONObject()
+    var focusTitle=current==null && saved==null && stored==null
+    val cfg=stored?.optJSONObject("cfg") ?: args?.optJSONObject("config") ?: current?.cfg ?: JSONObject()
+    val old=stored?.optJSONObject("old") ?: saved?.let { JSONObject(it.clear) } ?: current?.clear ?: JSONObject()
     var alarms by mutableStateOf(cfg.rows("alarms"))
     var messages by mutableStateOf(JSONObject(old.optJSONObject("reminderText")?.toString() ?: "{}"))
     var reminderText by mutableStateOf("")
@@ -63,6 +71,34 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
     private val initial=snapshot()
+    private val texts get()=mapOf("title" to ::title,"desc" to ::desc,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
+        "role" to ::role,"deadline" to ::deadline,"prize" to ::prize,"penalty" to ::penalty,"duration" to ::duration,
+        "validity" to ::validity,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
+        "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
+    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"more" to ::more,"alarmPanel" to ::alarmPanel)
+    init {
+        if(stored!=null) {
+            texts.forEach { (name,field) -> field.set(stored.value(name)) }
+            flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
+            alarms=stored.rows("alarms")
+            messages=stored.getJSONObject("messages")
+            audio=stored.optJSONObject("audio")
+            val sounds=stored.getJSONObject("sounds")
+            soundsByRule.keys().asSequence().toList().forEach { soundsByRule.remove(it) }
+            sounds.keys().forEach { soundsByRule.put(it,sounds.get(it)) }
+            description.items.clear()
+            description.items.addAll(stored.getJSONObject("description").description())
+        }
+    }
+    fun store():JSONObject {
+        val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind",key.kind).put("entry",entryId)
+            .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms))
+            .put("messages",messages).put("audio",audio).put("sounds",soundsByRule)
+            .put("description",JSONObject().apply { putDescription(description.snapshot()) })
+        texts.forEach { (name,field) -> result.put(name,field.get()) }
+        flags.forEach { (name,field) -> result.put(name,field.get()) }
+        return JSONObject(result.toString())
+    }
     fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT

@@ -171,7 +171,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","drafts","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 decrypted.clear()
@@ -388,9 +388,25 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val me=local.getString("owner")
         val editable=data.rows("entries").filter { it.value("giver")==me || group.value("keeper")==me }.map { it.value("id") }.toSet()
         val lost=Outbox(local).retainEditable(h,editable)
-        if(lost==0) return
+        val discarded=dropDrafts { hold,entry -> hold==h && entry.isNotBlank() && entry !in editable }
+        if(lost==0 && !discarded) return
         reportRejected(lost)
         save()
+    }
+    // Unfinished forms and messages, so they survive the system closing the app.
+    internal val drafts get()=local.rows("drafts")
+    internal fun saveDrafts(items:List<JSONObject>) {
+        if(revoked) return
+        val next=JSONArray(items)
+        if(next.toString()==(local.optJSONArray("drafts") ?: JSONArray()).toString()) return
+        local.put("drafts",next)
+        save()
+    }
+    private fun dropDrafts(match:(String,String)->Boolean):Boolean {
+        val kept=drafts.filterNot { match(it.value("h"),it.value("entry")) }
+        if(kept.size==drafts.size) return false
+        local.put("drafts",JSONArray(kept))
+        return true
     }
     // Entries decrypted by background sync, kept only in memory and only while access is unchanged.
     internal val decrypted=mutableMapOf<String,List<Entry>>()
@@ -404,9 +420,25 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         return post("/rest/v1/rpc/qh_board",JSONObject().put("op","preview")
             .put("args",JSONObject().put("code",code)),local.getString("access"))
     }
+    // These changes can wait for a connection. The server rechecks access and the replaced values.
+    private val deferrable=setOf("settings","leave","kick","ban","unban","cancel","approve","reject","rules","editRole","deleteRole","assign")
     fun holds(op:String,args:JSONObject):JSONObject {
         require(op!="preview")
         check(!revoked){"Device revoked"}
+        if(op !in deferrable) return requestHolds(op,args)
+        val item=JSONObject().put("job",UUID.randomUUID().toString()).put("kind","hold").put("h",args.getString("h"))
+            .put("command",op).put("data",args.put("nick",local.getString("name")))
+        try {
+            flush()
+            call("sync","commit",item)
+        } catch(_:IOException) {
+            enqueue(item)
+            return JSONObject().put("queued",true)
+        }
+        // The change is saved even if the refresh fails.
+        return try { requestHolds("list",JSONObject()) } catch(_:IOException) { cachedHolds() }
+    }
+    private fun requestHolds(op:String,args:JSONObject):JSONObject {
         if(!local.has("owner")) sync()
         publish()
         authenticate()
@@ -419,6 +451,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val response=if(answer.optBoolean("unchanged")) previous else answer
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
         val lost=Outbox(local).retain(permitted)
+        val discarded=dropDrafts { h,_ -> h !in permitted }
         reportRejected(lost)
         previous.rows("holds").forEach { old->
             val h=old.value("id")
@@ -440,7 +473,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 vault.invalidateFiles(false)
             }
         }
-        if(op=="list" && lost==0 && (previous===response || previous.toString()==response.toString())) return previous
+        if(op=="list" && lost==0 && !discarded && (previous===response || previous.toString()==response.toString())) return previous
         local.put("holds",response)
         save()
         return response

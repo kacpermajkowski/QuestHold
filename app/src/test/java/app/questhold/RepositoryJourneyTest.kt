@@ -329,6 +329,45 @@ class RepositoryJourneyTest {
         }
     }
 
+    @Test fun offlineAdministrationIsSentOnceAndNeverOverwritesNewerChanges() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        var online=true
+        val store=State()
+        fun phone()=DeviceRepository(store,"Phone","ranchu"){online}
+        val keeper=phone().apply {profile("Keeper","");sync()}
+        val member=user("Member")
+        val h=keeper.holds("create",JSONObject().put("title","Admin")).value("selected")
+        try {
+            val token=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")
+            val person=member.holds("join",JSONObject().put("code",token)).value("me")
+            val roles=keeper.holds("createRole",JSONObject().put("h",h).put("title","Team").put("color",1)).rows("holds").single().rows("roles")
+            val role=roles.first { it.value("title")=="Team" }.value("id")
+            fun args()=JSONObject().put("h",h).put("role",role)
+            keeper.saveDrafts(listOf(JSONObject().put("h",h).put("kind","chat").put("text","Later")))
+            online=false
+            assertTrue(keeper.holds("assign",args().put("person",person).put("enabled",true)).getBoolean("queued"))
+            assertTrue(keeper.holds("rules",args().put("key","pin").put("value","yes").put("was",JSONObject().put("value","unset"))).getBoolean("queued"))
+            assertThrows(java.io.IOException::class.java) { keeper.holds("transfer",JSONObject().put("h",h).put("person",person)) }
+            assertEquals(2,phone().queued)
+            online=true
+            // The first command reached the server, but the connection dropped before the answer.
+            val resumed=phone()
+            resumed.call("sync","commit",JSONObject(store.data).rows("pendingOps").first())
+            resumed.call("hold","rules",args().put("key","pin").put("value","no").put("nick","Keeper"))
+            val group=resumed.holds("list",JSONObject()).rows("holds").single()
+            assertEquals(0,resumed.queued)
+            assertEquals(1,resumed.rejected)
+            assertTrue(role in group.rows("members").single { it.value("person")==person }.strings("roles"))
+            assertFalse(group.rows("roles").single { it.value("id")==role }.getJSONObject("rules").getBoolean("pin"))
+            assertEquals("Later",resumed.drafts.single().value("text"))
+            resumed.holds("delete",JSONObject().put("h",h))
+            assertTrue(phone().drafts.isEmpty())
+        } finally {
+            online=true
+            runCatching { phone().holds("delete",JSONObject().put("h",h)) }
+        }
+    }
+
     @Test fun roleLossRemovesFilesAndOlderEvents() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val keeper=user("Keeper")

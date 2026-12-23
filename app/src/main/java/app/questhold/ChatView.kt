@@ -41,7 +41,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val defaultRole=access.defaultRole
     val eligible=access.eligible
     fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
-    val composer=remember { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) }
+    val composer=remember { vm.composer(h) { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) } }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
     var events by remember { mutableStateOf(EventFeed()) }
@@ -492,7 +492,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val ready=message!=null && !working && !uploading
             IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
                 if(message!=null) act({send(message)}) {
-                    composer.clear();query="";pinsOnly=false
+                    composer.clear();vm.storeDrafts();query="";pinsOnly=false
                     if(window!=null) changeWindow(null)
                     scope.launch{list.scrollToItem(0)}
                 }

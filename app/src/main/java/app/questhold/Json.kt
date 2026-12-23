@@ -12,3 +12,4 @@ internal fun JSONObject.rows(key:String):List<JSONObject> {
     val items=optJSONArray(key) ?: return emptyList()
     return List(items.length()) { items.getJSONObject(it) }
 }
+internal fun JSONObject.pick(vararg keys:String)=JSONObject().also { copy -> keys.forEach { copy.put(it,get(it)) } }
