@@ -28,20 +28,11 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.*
 import org.json.JSONObject
 
-fun JSONObject.rows(key:String): List<JSONObject> {
-    val items = optJSONArray(key) ?: return emptyList()
-    return List(items.length()) { items.getJSONObject(it) }
-}
-private fun JSONObject.str(key:String) = optString(key,"")
-private fun JSONObject.hasRole(id:String) = optJSONArray("roles")?.let { a ->
-    (0 until a.length()).any { a.optString(it)==id }
-} ?: false
-
 @Composable
 private fun RequestRow(vm:AccountModel,pl:Boolean,hold:String,member:JSONObject) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(member.str("nickname"),fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(member.value("nickname"),fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
             val role=member.value("requestedTitle")
             val label=when {
                 member.optBoolean("keeperReview") -> if(pl)"Wymaga zgody Keepera" else "Keeper approval required"
@@ -50,7 +41,7 @@ private fun RequestRow(vm:AccountModel,pl:Boolean,hold:String,member:JSONObject)
             }
             Text(listOf(label,role).filter { it.isNotBlank() }.joinToString(" · "),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        fun review(op:String)=vm.hold(op,JSONObject().put("person",member.str("person")).put("h",hold))
+        fun review(op:String)=vm.hold(op,JSONObject().put("person",member.value("person")).put("h",hold))
         IconButton(onClick={review("reject")},enabled=!vm.busy) {Icon(Icons.Default.Close,if(pl)"Odrzuć" else "Reject")}
         FilledTonalButton(onClick={review("approve")},enabled=!vm.busy && !member.optBoolean("keeperReview"),contentPadding=PaddingValues(horizontal=12.dp)){
             Text(if(pl)"Przyjmij" else "Approve")
@@ -62,8 +53,8 @@ private fun RequestRow(vm:AccountModel,pl:Boolean,hold:String,member:JSONObject)
 fun Holds(vm:AccountModel, pl:Boolean) {
     fun t(a:String,b:String)=if(pl) a else b
     val groups=vm.groups.rows("holds")
-    val me=vm.groups.str("me")
-    val g=groups.find { it.str("id")==vm.active }
+    val me=vm.groups.value("me")
+    val g=groups.find { it.value("id")==vm.active }
     val screen=vm.detail
     // Dialogs outlive a Hold switch. Send each command to the Hold it was opened for.
     val h=vm.active
@@ -71,33 +62,17 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val full=Modifier.fillMaxWidth()
     val context=LocalContext.current
     fun page(value:String) { vm.detail=value; vm.error=false; vm.notice="" }
-    var confirm by remember { mutableStateOf<Pair<String,()->Unit>?>(null) }
-    confirm?.let { action ->
-        AlertDialog(onDismissRequest={confirm=null}, title={Text(action.first)},
-            confirmButton={TextButton(onClick={confirm=null; action.second()}){Text(t("Potwierdź","Confirm"))}},
-            dismissButton={TextButton(onClick={confirm=null}){Text(t("Anuluj","Cancel"))}})
-    }
-    val rights=g?.optJSONObject("rights") ?: JSONObject()
-    val boss=g!=null && g.str("keeper")==me
-    fun level(key:String)=rights.optInt(key,-1)
-    fun can(key:String)=level(key)>=0
-    val members=g?.rows("members").orEmpty()
-    val active=members.filter { it.str("status")=="active" }
-    val roles=g?.rows("roles").orEmpty()
-    val mine=active.find {it.str("person")==me}
-    fun canAssign(r:JSONObject,person:String)=r.optInt("priority") in 1 until level("assign") &&
-        (boss || (person!=me && person!=g?.str("keeper") && mine?.hasRole(r.str("id"))!=true))
-    fun permitted(role:JSONObject,grant:Boolean?=null):Boolean {
-        if(boss) return true
-        val rules=role.optJSONObject("rules") ?: return true
-        return rules.keys().asSequence().all { key ->
-            (grant!=null && rules.optBoolean(key)!=grant) || can(key)
-        }
-    }
-    val name=if(g==null) "" else g.str("icon")+"  "+g.str("title")
+    var confirm by remember { mutableStateOf<Confirmation?>(null) }
+    ConfirmDialog(confirm,pl){confirm=null}
+    val access=remember(g,me) { HoldAccess(g,me) }
+    val boss=access.boss
+    fun can(key:String)=access.can(key)
+    val active=access.active
+    val roles=access.roles
+    val name=if(g==null) "" else g.value("icon")+"  "+g.value("title")
     @Composable fun leave() {
         val action=if(boss)t("Usuń hold","Delete hold") else t("Opuść hold","Leave hold")
-        TextButton(onClick={confirm=("$action · $name?") to { send(if(boss)"delete" else "leave") }}) {
+        TextButton(onClick={confirm=Confirmation("$action · $name?") { send(if(boss)"delete" else "leave") }}) {
             Text(action,color=MaterialTheme.colorScheme.error)
         }
     }
@@ -122,13 +97,13 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             when {
                 failed -> TextButton(onClick={attempt++}){Text(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"))}
                 info==null -> LinearProgressIndicator(full)
-                info.str("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje holdy i prośby.",
+                info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje holdy i prośby.",
                     "Invite unavailable. Check your Holds and pending requests."),color=MaterialTheme.colorScheme.error)
                 else -> {
                     val review=info.optBoolean("review")
                     val available=!info.optBoolean("full") || review
                     Panel {
-                        Text(info.str("icon")+" "+info.str("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Text(info.value("icon")+" "+info.value("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
                         Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
                         if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires")))
                         if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
@@ -150,9 +125,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="create" || (screen=="settings" && g!=null)) {
         val create=screen=="create"
-        var title by remember { mutableStateOf(g?.str("title").orEmpty()) }
-        var icon by remember { mutableStateOf(g?.str("icon") ?: "🏠") }
-        var info by remember { mutableStateOf(g?.str("description").orEmpty()) }
+        var title by remember { mutableStateOf(g?.value("title").orEmpty()) }
+        var icon by remember { mutableStateOf(g?.value("icon") ?: "🏠") }
+        var info by remember { mutableStateOf(g?.value("description").orEmpty()) }
         var limit by remember { mutableStateOf((g?.optInt("capacity") ?: 8).toString()) }
         var retry by remember { mutableStateOf(g?.optBoolean("retry") ?: true) }
         Heading(if(create)t("Nowy hold","New hold") else t("Ustawienia","Settings"))
@@ -163,9 +138,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         if(create || can("limit")) Field(t("Limit osób (8–1024)","Capacity (8–1024)"),limit){limit=it.filter(Char::isDigit).take(4)}
         if(boss) Toggle(t("Ponawianie zgłoszeń po sprzeciwie","Allow resubmission after objection"),retry){retry=it}
-        if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && title.isNotBlank() && (limit.toIntOrNull() ?: 0) in 8..1024,onClick={
-            send(screen,JSONObject().put("title",title).put("icon",icon).put("description",info).put("capacity",limit.toInt()).put("retry",retry))
-        }) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
+        val form=HoldForm(title,icon,info,limit,retry)
+        if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && form.valid,onClick={send(screen,form.args())}) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
         if(!create) leave()
         return
     }
@@ -188,10 +162,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             Text(t("Utwórz hold lub dołącz przez zaproszenie.","Create a hold or use an invitation."))
         }
         groups.forEach { row ->
-            val id=row.str("id")
+            val id=row.value("id")
             val people=row.rows("members")
-            val waiting=people.filter {it.str("status")=="pending"}
-            val count=people.count {it.str("status")=="active"}
+            val waiting=people.filter {it.value("status")=="pending"}
+            val count=people.count {it.value("status")=="active"}
             fun open(where:String){vm.active=id;page(where)}
             Column(full) {
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
@@ -199,10 +173,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clickable {open("quest")}.padding(vertical=9.dp,horizontal=4.dp),
                             verticalAlignment=Alignment.CenterVertically) {
-                            Text(row.str("icon"),fontSize=23.sp,maxLines=1,modifier=Modifier.width(38.dp))
+                            Text(row.value("icon"),fontSize=23.sp,maxLines=1,modifier=Modifier.width(38.dp))
                             Column {
-                                Text(row.str("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Text((if(row.str("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"),
+                                Text(row.value("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"),
                                     fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -221,16 +195,15 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 Text("Hold",Modifier.weight(1f),fontSize=25.sp,fontWeight=FontWeight.Bold)
                 if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
             }
-            if(g.str("description").isNotBlank()) Text(g.str("description"),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(g.value("description").isNotBlank()) Text(g.value("description"),color=MaterialTheme.colorScheme.onSurfaceVariant)
             SectionLabel(t("Ludzie i dostęp","People and access"))
             MenuRow("people",t("Członkowie","Members"),"${active.size} / ${g.optInt("capacity")}"){page("members")}
             MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")}
             if(can("invite") || can("manageInvites") || can("cancelInvite"))
                 MenuRow("mail",t("Zaproszenia","Invitations"),g.rows("invites").size.toString()){page("invites")}
-            val waiting=members.filter{it.str("status")=="pending"}
-            if(waiting.isNotEmpty()){
+            if(access.waiting.isNotEmpty()){
                 SectionLabel(t("Prośby o dołączenie","Join requests"))
-                waiting.forEach {RequestRow(vm,pl,vm.active,it)}
+                access.waiting.forEach {RequestRow(vm,pl,h,it)}
             }
             SectionLabel(t("Ustawienia","Settings"))
             MenuRow("filter",t("Ustawienia Holdu","Hold settings")){page("settings")}
@@ -239,11 +212,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="members") {
         var selected by remember(vm.active){ mutableStateOf("") }
-        active.find {it.str("person")==selected}?.let { member ->
-            val access=MemberAccess(roles,member,selected==g.str("keeper"))
+        active.find {it.value("person")==selected}?.let { member ->
+            val effective=MemberAccess(roles,member,selected==g.value("keeper"))
             var search by remember(selected){mutableStateOf("")}
             var preview by remember(selected){mutableStateOf(false)}
-            AlertDialog(onDismissRequest={selected=""},title={Text(member.str("nickname"))},text={
+            AlertDialog(onDismissRequest={selected=""},title={Text(member.value("nickname"))},text={
                 Column {
                     if(active.size>1) Text(t("Urządzenia","Devices")+" · "+(vm.groups.optJSONObject("deviceCounts")?.optInt(selected) ?: 0))
                     TextButton(onClick={preview=!preview;search=""}) {
@@ -258,7 +231,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                 groups.forEach { (group,rules) ->
                                     item { SectionLabel(t(group.pl,group.en)) }
                                     items(rules,key={it.key}) { perm ->
-                                        val source=access.resolve(perm.key)
+                                        val source=effective.resolve(perm.key)
                                         Column(Modifier.padding(vertical=6.dp)) {
                                             Text(t(perm.pl,perm.en),fontWeight=FontWeight.Medium)
                                             Text((if(source.allowed)t("Tak","Yes") else t("Nie","No"))+" · "+source.name,
@@ -267,13 +240,13 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                     }
                                 }
                             } else {
-                                if(selected==g.str("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
-                                val filtered=roles.filter { it.str("title").contains(search.trim(),true) }
+                                if(selected==g.value("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
+                                val filtered=roles.filter { it.value("title").contains(search.trim(),true) }
                                 if(filtered.isEmpty())item { Text(t("Brak wyników","No matches")) }
-                                items(filtered,key={it.str("id")}) { role ->
-                                    val id=role.str("id")
-                                    val included=member.hasRole(id)
-                                    Toggle(role.str("title"),included,!vm.busy && canAssign(role,selected) && permitted(role,!included)) {
+                                items(filtered,key={it.value("id")}) { role ->
+                                    val id=role.value("id")
+                                    val included=(id in member.strings("roles"))
+                                    Toggle(role.value("title"),included,!vm.busy && access.canAssign(role,selected,!included)) {
                                         send("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
                                     }
                                 }
@@ -288,37 +261,35 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 fontSize=17.sp,fontWeight=FontWeight.Bold)
             if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
         }
-        if(g.str("description").isNotBlank()) Text(g.str("description"),full,fontSize=14.sp)
-        val waiting=members.filter { it.str("status")=="pending" }
-        if(waiting.isNotEmpty()) Panel {waiting.forEach {RequestRow(vm,pl,vm.active,it)}}
+        if(g.value("description").isNotBlank()) Text(g.value("description"),full,fontSize=14.sp)
+        if(access.waiting.isNotEmpty()) Panel {access.waiting.forEach {RequestRow(vm,pl,h,it)}}
         var query by remember { mutableStateOf("") }
-        if(members.size>8 || query.isNotEmpty()) Field(t("Szukaj osoby","Search members"),query){query=it}
-        val results=members.filter { it.str("status")!="pending" && it.matchesMember(query) }
+        if(access.members.size>8 || query.isNotEmpty()) Field(t("Szukaj osoby","Search members"),query){query=it}
+        val results=access.members.filter { it.value("status")!="pending" && it.matchesMember(query) }
         var limit by remember(query) { mutableIntStateOf(24) }
         Panel {
             if(results.isEmpty()) Text(t("Brak wyników","No matches"))
             results.take(limit).forEachIndexed { index,m ->
                 if(index>0) HorizontalDivider(color=MaterialTheme.colorScheme.surfaceVariant)
-                val person=m.str("person")
-                val banned=m.str("status")=="banned"
-                val role=roles.firstOrNull {m.hasRole(it.str("id")) && it.optInt("priority")>0}
-                val actions=if(banned) mapOf("unban" to t("Odblokuj","Unban"))
-                    else if(person==me || person==g.str("keeper")) emptyMap() else
-                        mapOf("kick" to t("Usuń","Remove"),"ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż hold","Transfer hold"))
-                            .filterKeys { if(it=="transfer") boss else can(it) }
+                val person=m.value("person")
+                val banned=m.value("status")=="banned"
+                val role=roles.firstOrNull {(it.value("id") in m.strings("roles")) && it.optInt("priority")>0}
+                val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
+                    "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż hold","Transfer hold"))
+                val actions=access.actions(m)
                 Row(full.heightIn(min=48.dp).clickable(enabled=!banned,onClickLabel=t("Role i uprawnienia","Roles and permissions")){selected=person},verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.surfaceVariant,CircleShape),contentAlignment=Alignment.Center) {
-                        Text(m.str("nickname").take(1).uppercase(),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                        Text(m.value("nickname").take(1).uppercase(),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(m.str("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             if(role!=null) Box(Modifier.padding(end=5.dp).size(8.dp).background(Color(role.optInt("color") or 0xff000000.toInt()),CircleShape))
                             Text(when {
                                 banned -> t("Zablokowany","Banned")
-                                person==g.str("keeper") -> "Keeper · "+roles.filter {m.hasRole(it.str("id"))}.joinToString {it.str("title")}
-                                else -> roles.filter {m.hasRole(it.str("id"))}.joinToString {it.str("title")}
+                                person==g.value("keeper") -> "Keeper · "+roles.filter {(it.value("id") in m.strings("roles"))}.joinToString {it.value("title")}
+                                else -> roles.filter {(it.value("id") in m.strings("roles"))}.joinToString {it.value("title")}
                             } + if(!banned) t(" · urządzenia: "," · devices: ")+(vm.groups.optJSONObject("deviceCounts")?.optInt(person) ?: 0) else "",fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -327,10 +298,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         var show by remember(person){mutableStateOf(false)}
                         IconButton(onClick={show=true}) {Icon(Icons.Default.MoreVert,t("Akcje","Actions"))}
                         DropdownMenu(expanded=show,onDismissRequest={show=false}) {
-                            actions.forEach { (op,label) ->
+                            actions.forEach { op ->
+                                val label=names.getValue(op)
                                 DropdownMenuItem(text={Text(label)},onClick={
                                     show=false
-                                    confirm=("$label · "+m.str("nickname")+"?") to { send(op,JSONObject().put("person",person)) }
+                                    confirm=Confirmation("$label · "+m.value("nickname")+"?") { send(op,JSONObject().put("person",person)) }
                                 })
                             }
                         }
@@ -350,8 +322,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             TextButton(onClick={page("invite")}) {Text(t("Inne","Custom"))}
         }
-        g.rows("invites").sortedByDescending {it.str("code")==vm.lastInvite}.forEach { inv ->
-            val code=inv.str("code")
+        g.rows("invites").sortedByDescending {it.value("code")==vm.lastInvite}.forEach { inv ->
+            val code=inv.value("code")
             val link=InvitePhrase.link(code)
             var expanded by remember(code){mutableStateOf(code==vm.lastInvite)}
             Panel {
@@ -360,8 +332,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val valid=inv.optBoolean("authorized",true)
                 if(!valid) Text(t("Uprawnienia wygasły","Permissions lost"),color=MaterialTheme.colorScheme.error)
                 Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.Bold)
-                val roleName=roles.find { it.str("id")==inv.value("role_id") }?.str("title") ?: t("Domyślna","Default")
-                Text(roleName+" · "+t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.str("remaining"),fontSize=13.sp)
+                val roleName=roles.find { it.value("id")==inv.value("role_id") }?.value("title") ?: t("Domyślna","Default")
+                Text(roleName+" · "+t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.optInt("remaining"),fontSize=13.sp)
                 if(inv.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(inv.value("expires")),fontSize=13.sp)
                 }
                 TextButton(enabled=inv.optBoolean("authorized",true),onClick={expanded=!expanded}) { Text("QR") }
@@ -382,10 +354,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         val share=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link)
                         context.startActivity(Intent.createChooser(share,null))
                     }) {Text(t("Udostępnij","Share"))}
-                    if(can("manageInvites") || can("cancelInvite") && inv.str("creator")==me)
+                    if(access.canRevoke(inv))
                         TextButton(enabled=!vm.busy,onClick={
-                            confirm=t("Cofnąć zaproszenie? Link, QR i fraza przestaną działać.",
-                                "Revoke this invite? The link, QR code and phrase will stop working.") to {
+                            confirm=Confirmation(t("Cofnąć zaproszenie? Link, QR i fraza przestaną działać.",
+                                "Revoke this invite? The link, QR code and phrase will stop working.")) {
                                 send("cancel",JSONObject().put("code",code))
                             }
                         }) {Text(t("Cofnij","Revoke"))}
@@ -403,13 +375,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         Field(t("Ważność w dniach (opcjonalna)","Days until expiry (optional)"),days){days=it.filter(Char::isDigit).take(4)}
         if(can("instant")) Toggle(t("Wymagaj zatwierdzenia","Require approval"),review){review=it}
         else Text(t("Wymagane zatwierdzenie członkostwa","Approval required"))
-        if(can("inviteRole")) roles.filter {it.optInt("priority") in 1 until level("assign") && permitted(it,true)}.forEach { r ->
-            FilterChip(role==r.str("id"),{ role=if(role==r.str("id"))"" else r.str("id") },{Text(r.str("title"))})
+        access.inviteRoles.forEach { r ->
+            FilterChip(role==r.value("id"),{ role=if(role==r.value("id"))"" else r.value("id") },{Text(r.value("title"))})
         }
-        Button(onClick={
-            send("invite",JSONObject().put("uses",uses.toIntOrNull() ?: -1).put("days",days.toIntOrNull())
-                .put("review",review).put("role",role.ifEmpty { null }))
-        },enabled=!vm.busy && uses.toIntOrNull()!=0 && days.toIntOrNull()!=0,modifier=full){Text(t("Generuj","Generate"))}
+        val form=InviteForm(uses,days,review,role)
+        Button(onClick={send("invite",form.args())},enabled=!vm.busy && form.valid,modifier=full){Text(t("Generuj","Generate"))}
     }
     if(screen=="roles") {
         Row(full,verticalAlignment=Alignment.CenterVertically) {
@@ -421,21 +391,20 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             roles.forEachIndexed { index,r->
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))
-                    TextButton(modifier=Modifier.weight(1f),onClick={page("role:"+r.str("id"))}) {
-                        Text(r.str("title"),modifier=Modifier.fillMaxWidth())
+                    TextButton(modifier=Modifier.weight(1f),onClick={page("role:"+r.value("id"))}) {
+                        Text(r.value("title"),modifier=Modifier.fillMaxWidth())
                     }
                     val prev=roles.getOrNull(index-1)
-                    if(prev!=null && r.optInt("priority")>0 && prev.optInt("priority")<level("reorder") &&
-                        permitted(prev) && permitted(r) && (boss || mine?.hasRole(r.str("id"))!=true && mine?.hasRole(prev.str("id"))!=true))
-                        TextButton(onClick={send("reorder",JSONObject().put("role",r.str("id")).put("other",prev.str("id")))}){Text("↑",fontSize=22.sp)}
+                    if(prev!=null && access.canMoveUp(r,prev))
+                        TextButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))}){Text("↑",fontSize=22.sp)}
                 }
             }
         }
     }
     if(screen=="createRole" || screen.startsWith("role:")) {
         val create=screen=="createRole"
-        val r=roles.find {it.str("id")==screen.substringAfter(':')} ?: JSONObject()
-        val id=r.str("id")
+        val r=roles.find {it.value("id")==screen.substringAfter(':')} ?: JSONObject()
+        val id=r.value("id")
         if(!create && id.isEmpty()) {
             Text(t("Ta rola już nie istnieje.","This role no longer exists."))
             TextButton(onClick={page("roles")}) { Text(t("Wróć do ról","Back to roles")) }
@@ -443,21 +412,20 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         val priority=r.optInt("priority")
         val default=!create && priority==0
-        val mutable=boss || (!default && mine?.hasRole(id)!=true)
         fun data()=JSONObject().put("role",id)
-        var title by remember(id){mutableStateOf(r.str("title"))}
+        var title by remember(id){mutableStateOf(r.value("title"))}
         var automatic by remember(id){mutableStateOf(r.optBoolean("automatic"))}
         var outside by remember(id){mutableStateOf(r.optBoolean("outside"))}
         var color by remember(id){mutableIntStateOf(r.optInt("color",0x00796b))}
         var query by remember(id){mutableStateOf("")}
         var config by remember(id){ mutableStateOf(create) }
         Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Text(if(create)t("Nowa rola","New role") else r.str("title"),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp)
-            if(!create && !default && mutable && level("editRole")>priority)
+            Text(if(create)t("Nowa rola","New role") else r.value("title"),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp)
+            if(!create && access.canEdit(r))
                 TextButton(onClick={config=!config}) {Text(t("Edytuj","Edit"))}
         }
         if(config) {
-        if(create || (!default && mutable && level("editRole")>priority)) {
+        if(create || (access.canEdit(r))) {
             Field(t("Nazwa roli","Role name"),title){title=it.take(40)}
             Row(full,horizontalArrangement=Arrangement.SpaceEvenly){
                 for(c in listOf(0x00796b,0x3371b7,0x865ac0,0xb74464,0xbe6423,0x65727c)) {
@@ -480,11 +448,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(!default) {
             var showMembers by remember(id){mutableStateOf(false)}
             val label=t("Członkowie roli","Role members")
-            MenuRow("people",label,active.count{it.hasRole(id)}.toString()){showMembers=true}
+            MenuRow("people",label,active.count{(id in it.strings("roles"))}.toString()){showMembers=true}
             if(showMembers) {
                 var search by remember { mutableStateOf("") }
                 val automaticRole=r.optBoolean("automatic")
-                AlertDialog(onDismissRequest={showMembers=false},title={Text(r.str("title"))},text={
+                AlertDialog(onDismissRequest={showMembers=false},title={Text(r.value("title"))},text={
                     Column {
                         Text(if(automaticRole)t("Wszyscy poza wyłączonymi osobami","Everyone except excluded members")
                             else t("Tylko wybrane osoby","Selected members only"),Modifier.padding(bottom=8.dp))
@@ -493,10 +461,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         if(filtered.isEmpty()) Text(t("Brak wyników","No matches"))
                         key(search) {
                             LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-                                items(filtered,key={it.str("person")}) { m ->
-                                    val person=m.str("person")
-                                    val included=m.hasRole(id)
-                                    Toggle(m.str("nickname"),included,!vm.busy && canAssign(r,person) && permitted(r,!included)) {
+                                items(filtered,key={it.value("person")}) { m ->
+                                    val person=m.value("person")
+                                    val included=(id in m.strings("roles"))
+                                    Toggle(m.value("nickname"),included,!vm.busy && access.canAssign(r,person,!included)) {
                                         send("assign",data().put("person",person).put("enabled",it))
                                     }
                                 }
@@ -530,7 +498,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         val isOn=choice==option
                         val shade=when(option){"yes"->MaterialTheme.colorScheme.primary;"no"->MaterialTheme.colorScheme.error;else->MaterialTheme.colorScheme.onSurfaceVariant}
                         Box(Modifier.size(48.dp).selectable(selected=isOn,
-                            enabled=!vm.busy && mutable && level("rules")>priority && (boss||can(key)),
+                            enabled=!vm.busy && access.canSetRule(r,key),
                             role=androidx.compose.ui.semantics.Role.RadioButton) {
                                 if(!isOn) send("rules",data().put("key",key).put("value",option))
                             },contentAlignment=Alignment.Center) {
@@ -545,8 +513,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
           }
         }
-        if(!default && mutable && level("deleteRole")>priority && permitted(r,false)) TextButton(onClick={
-            confirm=t("Usunąć rolę?","Delete role?") to {send("deleteRole",data())}
+        if(access.canDelete(r)) TextButton(onClick={
+            confirm=Confirmation(t("Usunąć rolę?","Delete role?")) {send("deleteRole",data())}
         }) {Text(t("Usuń rolę","Delete role"),color=MaterialTheme.colorScheme.error)}
     }
 }

@@ -1,8 +1,8 @@
 # QuestHold · before the next feature
 
-The redundant-work cuts and step 1 are done. Complete the remaining numbered changes in order, one reviewable change at a time. Start each with a regression test. Keep the existing Android module, encrypted storage format, Signal integration and server-side authorization. Use additive migrations for API changes. Older APKs must keep working.
+All steps are done. None of the screens has been checked on a device. Keep the existing Android module, encrypted storage format, Signal integration and server-side authorization. Use additive migrations for API changes. Older APKs must keep working.
 
-Reviewed v0.8.25. Findings are based on source, local tests and the probe described below. Timing and device-specific failures have not been reproduced on Android. Kotlin paths below start in [app/questhold](app/src/main/java/app/questhold/).
+Reviewed v0.8.25. Findings are based on source, local tests and the probe described below. Timing and device-specific failures have not been reproduced on Android. Kotlin files are in [app/questhold](app/src/main/java/app/questhold/).
 
 ## Done: redundant work
 
@@ -17,7 +17,7 @@ Before the first three fixes, a temporary probe counted `StateStore.save` calls 
 | Hold, quest and event lists | 0 of 5 each |
 
 - [x] **Stop chat polls rewriting the vault.** `Channel.inbox` annotated the rows that `offlineCall` had cached by reference, so an unchanged response never matched. It now annotates copies.
-- [x] **Keep the full offline chat.** Background sync cached 25 rows over the chat’s 60, so offline chat showed 25 of 30 messages. Both now use `CHAT_WINDOW`. Background sync therefore downloads up to 60 rows per Hold until step 4 reduces polling.
+- [x] **Keep the full offline chat.** Background sync cached 25 rows over the chat’s 60, so offline chat showed 25 of 30 messages. Both now use `CHAT_WINDOW`.
 - [x] **Stop device checks rewriting the vault.** `DeviceRepository.sync` now saves only when the owner or a device field other than the last-seen time changes. Pairing and revocation still always save.
 - [x] **Delete `RoleKeys`**, a prototype used only by a test. `ChatCrypto.senderKey` does this job in production. `TransferTest.envelopeCannotBeReceivedTwice` keeps the replay check.
 - [x] **Delete the `visible` parameter of `Channel.inbox`** and its unused read-marking branch.
@@ -40,32 +40,33 @@ Five `RepositoryJourneyTest` cases cover restart, competing revisions, a lost re
 
 ## 2. Bind actions to the intended Hold and audience
 
-`AccountModel.hold` reads the active Hold inside a deferred task after taking the shared lock. Some callers omit the Hold ID, including leave and delete in `Holds.kt:97`. In `ChatView.kt:105–154`, the typing loop captures the target and validity but an audience change at line 426 does not restart it.
-
-- [ ] Capture immutable command arguments at confirmation. Discard obsolete navigation results. Use the latest validated audience for each typing update, including replies and edits.
-- **Pass when** switching from A to B while a command waits cannot redirect it or navigate away from B. Switching roles or losing permission never sends typing to a previous or wider audience.
+- [x] `HoldCommand` fixes the Hold and arguments at confirmation. Its result changes the screen only while the person is still where the command began. Each typing update uses the latest valid audience, including replies and edits.
 
 ## 3. Give sync one owner
 
-`MainActivity.kt:140–178` and `Reminders.kt:54–95` both list Holds and restore files. The same mutex guards interactive work and the entire background Hold loop. A failed list or timeline request can skip later Holds. Background sync also decrypts every visible entry on each run because `Reminders.kt:71–74` discards the previous entries. With 60 quests on a desktop JVM and the local relay, a refresh took 66–81 ms this way and about 25 ms when they were reused.
-
-- [ ] Extract a sync coordinator from reminders. Merge overlapping triggers, isolate failures per Hold and yield between batches. Keep session, outbox and vault mutations serialized. Recheck access before applying delayed responses. Reuse decrypted entries between runs, dropping them on role loss or revocation.
-- **Pass when** concurrent refresh and push share one in-flight refresh per Hold, a failing Hold cannot block the next, and a user action can run between batches. Verify with a delayed fake transport and call counts.
+- [x] `SyncCoordinator` runs all background work. Overlapping triggers share one refresh per Hold, a failing Hold does not stop the next, and the lock is free between Holds. Access is rechecked before each step. Decrypted entries are reused until access changes. Tests use a delayed fake transport and call counts.
 
 ## 4. Bound history and cache growth
 
-Cloud chat polls every six seconds. [qh_events](supabase/migrations/202612140012_timeline.sql) includes live entries and all visible revisions. `Vault.save` rewrites the full snapshot, so any real change still costs a full write after the cuts above. `Media.kt:46–102` stores encrypted blobs without an eviction path.
+- [x] **Unchanged lists.** [The polling migration](supabase/migrations/202612230001_polling.sql) adds a tag to Hold, chat, quest and event lists. An unchanged list returns only its tag and saves nothing. Requests without a tag behave as before for older APKs.
+- [x] **Event pages.** Retired revisions arrive in pages with a stable cursor. The first page always carries the complete live list. Every page checks historical and current access. A role, member or device change refreshes all loaded pages. Chat loads the pages next to the visible messages.
+- [x] **Files.** `BlobCache` keeps encrypted copies per Hold. The server reports which ones are still visible or may be requested from this sender. Others are deleted after an access change and hourly. Replaceable copies are capped at 200 MB.
 
-- [ ] Measure response bytes, vault writes and cache size with 100 and 1,000 revisions. Page historical events with a stable cursor. Keep live reminders complete and apply historical and current visibility checks on every page. Index blobs by account, Hold and parent. Cap the replaceable cache. Evict inaccessible copies and protect eligible sender recovery copies.
-- **Pass when** unchanged polls stop retransmitting the archive, every event appears exactly once across pages, and role loss removes inaccessible files after reconciliation. Test edits, deletions and shared references.
+| Event response | 100 revisions | 1,000 revisions |
+|---|---|---|
+| Before, every poll | 215 KB | 2.1 MB |
+| First page | 67 KB | 67 KB |
+| Unchanged poll | 126 bytes | 126 bytes |
+
+A real change still rewrites the whole vault. Offline chat keeps the newest 60 messages.
 
 ## 5. Separate screen state from transport
 
-`EntryView`, `ChatView`, `Holds` and `MainActivity` contain 2,491 of 5,858 production Kotlin lines. Start with `EntryView.kt:185–242`, where Compose validates business rules and builds JSON.
+- [x] `EntryForm.kt` validates forms and builds commands. `ChatComposer.kt` decides audience, reply, edit and typing. `HoldAccess.kt` decides which administration controls to offer. All run in JVM tests without Compose.
+- [x] JSON helpers live in `Json.kt`. `Holds` and `EntryView` share `ConfirmDialog`.
 
-- [ ] Extract pure entry validation and command mapping. Give chat and Hold administration their own state and action handlers. Apply the same pattern to the entry editor. Keep navigation in the app shell. Move shared JSON helpers out of `Holds.kt` and replace its private `str` and `hasRole` with `value` and `strings`. On Android, `str` turns a JSON null into the text "null". Share the identical confirmation dialog in `Holds` and `EntryView`. Use typed inputs and outcomes at these boundaries.
-- **Pass when** entry validation, targeting and retry decisions run in JVM tests without Compose. Screens render state and emit actions. Existing bilingual labels and permission checks remain intact.
+Loading and polling still live in the screens.
 
 ## Resume feature work
 
-Run `.\q integration`, `.\q sql all`, `.\q build` and `.\q check` sequentially. Include the new regressions. Use all migrations for new SQL coverage. The standalone [sync](tests/sync.mjs) and [blobs](tests/blobs.mjs) fixtures use older subsets. Record results and outstanding device checks in [STATUS](STATUS.md), then return to the [backlog](BACKLOG.md). Defer broader storage, framework and module changes until measurements justify them.
+Use all migrations for new SQL coverage. The [sync](tests/sync.mjs) and [blobs](tests/blobs.mjs) fixtures use older subsets. Results and outstanding device checks are in [STATUS](STATUS.md), further work in the [backlog](BACKLOG.md). Defer broader storage, framework and module changes until measurements justify them.

@@ -1,0 +1,72 @@
+package app.questhold
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class HoldAccessTest {
+    private fun role(id:String,priority:Int,vararg rules:Pair<String,Boolean>)=JSONObject().put("id",id).put("priority",priority)
+        .put("rules",JSONObject().apply { rules.forEach { (key,value) -> put(key,value) } })
+    private val admin=role("admin",3)
+    private val helper=role("helper",2,"kick" to true,"pin" to false)
+    private val guest=role("guest",1,"ban" to true)
+    private val default=role("default",0)
+    private fun person(id:String,status:String,vararg roles:String)=
+        JSONObject().put("person",id).put("status",status).put("roles",JSONArray(roles.toList()))
+    private fun access(me:String,vararg rights:Pair<String,Int>)=HoldAccess(JSONObject().put("keeper","boss")
+        .put("rights",JSONObject().apply { rights.forEach { (key,level) -> put(key,level) } })
+        .put("roles",JSONArray(listOf(admin,helper,guest,default)))
+        .put("members",JSONArray(listOf(person("boss","active"),person("me","active","admin"),person("ann","active"),
+            person("new","pending"),person("bad","banned")))),me)
+
+    @Test fun delegationStaysBelowTheGrantingRole() {
+        val me=access("me","assign" to 3,"kick" to 3,"editRole" to 2,"rules" to 3,"deleteRole" to 3)
+        assertTrue(me.canAssign(helper,"ann",true))
+        assertFalse(me.canAssign(admin,"ann",true))
+        assertFalse(me.canAssign(default,"ann",true))
+        assertFalse(me.canAssign(helper,"me",true))
+        assertFalse(me.canAssign(helper,"boss",true))
+        assertFalse(me.canAssign(guest,"ann",true))
+        assertTrue(me.canAssign(guest,"ann",false))
+        assertFalse(me.canEdit(helper))
+        assertTrue(me.canEdit(guest))
+        assertTrue(me.canSetRule(helper,"kick"))
+        assertFalse(me.canSetRule(helper,"ban"))
+        assertFalse(me.canSetRule(default,"kick"))
+        assertFalse("removing its No would grant pins",me.canDelete(helper))
+        assertTrue(me.canDelete(guest))
+    }
+
+    @Test fun reorderRequiresBothRolesBelow() {
+        val me=access("me","reorder" to 3,"kick" to 3,"pin" to 3,"ban" to 3)
+        assertTrue(me.canMoveUp(guest,helper))
+        assertFalse(me.canMoveUp(helper,admin))
+        assertFalse(me.canMoveUp(default,guest))
+        assertFalse(access("me","reorder" to 3).canMoveUp(guest,helper))
+    }
+
+    @Test fun memberActionsFollowPermissions() {
+        val me=access("me","kick" to 3,"unban" to 3)
+        assertEquals(listOf("kick"),me.actions(person("ann","active")))
+        assertEquals(emptyList<String>(),me.actions(person("boss","active")))
+        assertEquals(emptyList<String>(),me.actions(person("me","active")))
+        assertEquals(listOf("unban"),me.actions(person("bad","banned")))
+        val rights=arrayOf("kick" to 9,"ban" to 9,"unban" to 9)
+        assertEquals(listOf("kick","ban","transfer"),access("boss",*rights).actions(person("ann","active")))
+        assertEquals(listOf("new"),me.waiting.map { it.value("person") })
+        assertFalse(me.canRevoke(JSONObject().put("creator","me")))
+        assertTrue(access("me","cancelInvite" to 0).canRevoke(JSONObject().put("creator","me")))
+        assertFalse(access("me","cancelInvite" to 0).canRevoke(JSONObject().put("creator","ann")))
+    }
+
+    @Test fun formsBuildCommands() {
+        assertFalse(HoldForm("Home","","","7",true).valid)
+        assertFalse(HoldForm(" ","","","8",true).valid)
+        assertEquals("Home",HoldForm(" Home ","","","1024",true).args().value("title"))
+        assertFalse(InviteForm("0","",true,"").valid)
+        val unlimited=InviteForm("","",true,"").args()
+        assertEquals(-1,unlimited.getInt("uses"))
+        assertFalse(unlimited.has("days") || unlimited.has("role"))
+    }
+}

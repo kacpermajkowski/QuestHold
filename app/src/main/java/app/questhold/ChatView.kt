@@ -34,14 +34,14 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val prefs=ctx.getSharedPreferences("routing",0)
     val h=g.getString("id")
     val me=vm.groups.value("me")
-    val keeper=me==g.value("keeper")
-    fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
-    val roles=g.rows("roles")
-    val mine=g.rows("members").find {it.value("person")==me}?.strings("roles").orEmpty()
-    val defaultRole=roles.find { it.optInt("priority")==0 }?.value("id")
-    val eligible=roles.filter {it.optInt("priority")>0 && can("sendRole") && (keeper || it.optBoolean("outside") || it.value("id") in mine)}
+    val access=remember(g,me) { ChatAccess(g,me) }
+    val keeper=access.keeper
+    fun can(key:String)=access.can(key)
+    val roles=access.roles
+    val defaultRole=access.defaultRole
+    val eligible=access.eligible
     fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
-    var audience by remember { mutableStateOf(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) }
+    val composer=remember { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) }
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
     var events by remember { mutableStateOf(EventFeed()) }
@@ -53,20 +53,14 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf("") }
-    var file by remember { mutableStateOf<JSONObject?>(null) }
-    var sticker by remember { mutableStateOf<Sticker?>(null) }
     var pickingSticker by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     if(pickingSticker && can("attach") && can("send")) {
         StickerPicker(pl,{pickingSticker=false}) {
-            sticker=it
-            file=null
+            composer.pick(it)
             pickingSticker=false
         }
     }
-    var edit by remember { mutableStateOf("") }
-    var reply by remember { mutableStateOf<ReplyTarget?>(null) }
     var selected by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -105,13 +99,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val colors=MaterialTheme.colorScheme
     val full=Modifier.fillMaxWidth()
     val current=letters.find {it.id==selected && it.payload!=null}
-    val editing=letters.find {it.id==edit}
-    val quoted=reply?.source(letters,keeper,opened)
-    val target=editing?.raw?.value("role") ?: reply?.role ?: audience
-    val valid=(target.isBlank() || target==defaultRole || eligible.any {it.value("id")==target}) &&
-        (edit.isEmpty() || editing?.payload!=null) && (reply==null || quoted!=null)
-    // The polling loop outlives audience changes. Null means nothing may be announced.
-    val typingTarget by rememberUpdatedState(target.takeIf { valid && can("send") && draft.isNotBlank() })
+    val writing=composer.state(letters,access,opened)
+    val target=writing.target
+    // The polling loop outlives audience changes.
+    val typingTarget by rememberUpdatedState(writing.typingTarget)
     fun act(block:Channel.()->Unit,success:()->Unit={}) {
         if(working) return
         working=true
@@ -138,7 +129,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
                 opened=emptySet(); selected="";letters=emptyList();events=EventFeed();removedEvent=""
-                if(edit!=""){draft="";file=null;sticker=null;edit=""}
+                composer.pause()
             }
         }
         lifecycle.addObserver(observer)
@@ -148,12 +139,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=letters
-                val access=opened+listOfNotNull(defaultRole)
+                val readable=opened+listOfNotNull(defaultRole)
                 var complete=true
                 try {
                     val priorEvents=events
                     val result=vm.channel(h){
-                        val mail=inbox(previous,limit,access,window)
+                        val mail=inbox(previous,limit,readable,window)
                         val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
                         typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
@@ -197,7 +188,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
             events.letters(me,defaultRole,names,pl,limit)
         }
-        system.firstOrNull { it.id==removedEvent && (!keeper || it.role.isBlank() || it.role in opened) }?.let { record ->
+        system.firstOrNull { it.id==removedEvent && access.shows(it.role,opened) }?.let { record ->
             AlertDialog(onDismissRequest={removedEvent=""},
                 title={Text(t("Wpis został usunięty","Entry deleted"))},
                 text={Text(localTime(record.raw.value("sent"))+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
@@ -220,7 +211,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
         }
         val pins=shown.withIndex().filter { (_,m) ->
-            m.raw.optBoolean("pin") && m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
+            m.raw.optBoolean("pin") && m.payload!=null && access.shows(m.role,opened)
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
         val rendered by rememberUpdatedState(shown)
@@ -285,7 +276,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             LazyColumn(state=list,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
                     val own=m.author==me
-                    val unlocked=m.payload!=null && (!keeper || m.role.isBlank() || m.role in opened)
+                    val unlocked=m.payload!=null && access.shows(m.role,opened)
                     val older=shown.getOrNull(index+1)
                     val sent=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(zone)
                     val preceding=older?.let { OffsetDateTime.parse(it.raw.getString("sent")).atZoneSameInstant(zone) }
@@ -422,8 +413,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         if(can("send")) {
             HorizontalDivider(color=colors.outlineVariant)
             Row(full,verticalAlignment=Alignment.CenterVertically) {
-                val fixed=edit.isNotEmpty() || reply!=null
-                val ink=if(valid) colors.primary else colors.error
+                val fixed=composer.edit.isNotEmpty() || composer.reply!=null
+                val ink=if(writing.valid) colors.primary else colors.error
                 Box(Modifier.weight(1f,fill=false)) {
                     Row(Modifier.heightIn(min=48.dp).clickable(enabled=!fixed && !working,role=Role.Button,
                         onClickLabel=t("Zmień odbiorców","Change audience")){menu=true}.padding(horizontal=6.dp),
@@ -434,9 +425,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         if(!fixed)Glyph("down",16,ink)
                     }
                     DropdownMenu(expanded=menu && !fixed,onDismissRequest={menu=false}) {
-                        (listOf("")+eligible.map {it.getString("id")}).forEach { id ->
+                        (listOf("")+eligible).forEach { id ->
                             DropdownMenuItem(text={Text(label(id))},trailingIcon={if(target==id)Glyph("check",18,colors.primary)},
-                                onClick={audience=id;prefs.edit().putString(h,id).apply();menu=false})
+                                onClick={composer.audience=id;prefs.edit().putString(h,id).apply();menu=false})
                         }
                     }
                 }
@@ -444,79 +435,71 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
             }
         }
-        if(edit.isNotEmpty() || reply!=null) Row(full.background(colors.surfaceContainer,RoundedCornerShape(12.dp)),
+        if(composer.edit.isNotEmpty() || composer.reply!=null) Row(full.background(colors.surfaceContainer,RoundedCornerShape(12.dp)),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start=12.dp,top=6.dp,bottom=6.dp)) {
-                Text(if(edit.isNotEmpty())t("Edycja","Editing") else quoted?.raw?.value("name") ?: t("Odpowiedź","Reply"),
+                Text(if(composer.edit.isNotEmpty())t("Edycja","Editing") else writing.quoted?.raw?.value("name") ?: t("Odpowiedź","Reply"),
                     fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=colors.primary,
                     maxLines=1,overflow=TextOverflow.Ellipsis)
-                if(reply!=null)Text(quoted?.summary(pl) ?: t("Wiadomość niedostępna","Message unavailable"),
+                if(composer.reply!=null)Text(writing.quoted?.summary(pl) ?: t("Wiadomość niedostępna","Message unavailable"),
                     maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,lineHeight=18.sp)
             }
-            IconButton(enabled=!working,onClick={
-                if(edit.isNotEmpty()){edit="";draft="";file=null;sticker=null}
-                reply=null
-            }) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
+            IconButton(enabled=!working,onClick={composer.cancelContext()}) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
         }
-        if(!valid && can("send") && !loading) Text(
-            if(reply!=null || edit.isNotEmpty()) t("Nie można wysłać do tej grupy.","Cannot send to this audience.")
+        if(!writing.valid && can("send") && !loading) Text(
+            if(composer.reply!=null || composer.edit.isNotEmpty()) t("Nie można wysłać do tej grupy.","Cannot send to this audience.")
             else t("Wybierz dostępnych odbiorców.","Select an available audience."),
             fontSize=13.sp,lineHeight=17.sp,color=colors.error)
-        sticker?.let { art ->
+        composer.sticker?.let { art ->
             Row(verticalAlignment=Alignment.CenterVertically) {
                 art.Art(pl,Modifier.size(64.dp))
                 Text(art.label(pl),fontSize=13.sp)
-                IconButton(onClick={sticker=null},enabled=!working) {
+                IconButton(onClick={composer.pick(null)},enabled=!working) {
                     Icon(Icons.Default.Close,t("Usuń naklejkę","Remove sticker"))
                 }
             }
         }
-        file?.let { f ->
+        composer.file?.let { f ->
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 Text("📎 "+f.value("name"),Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                IconButton(enabled=!working,onClick={file=null}){Icon(Icons.Default.Close,t("Usuń załącznik","Remove attachment"))}
+                IconButton(enabled=!working,onClick={composer.attach(null)}){Icon(Icons.Default.Close,t("Usuń załącznik","Remove attachment"))}
             }
         }
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.Bottom) {
-            if(can("attach") && edit.isBlank() && !working)
-                AddFile(vm,h,pl,voice=true,onUploading={uploading=it}){file=it;sticker=null}
+            if(can("attach") && composer.edit.isBlank() && !working)
+                AddFile(vm,h,pl,voice=true,onUploading={uploading=it}){composer.attach(it)}
             val placeholder=t("Wiadomość","Message")
             Row(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(22.dp)),
                 verticalAlignment=Alignment.Bottom) {
-                BasicTextField(draft,{if(it.length<=4000) {draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},
+                BasicTextField(composer.draft,{if(it.length<=4000) {composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},
                     Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription=placeholder},
                     maxLines=5,enabled=!working,cursorBrush=SolidColor(colors.primary),
                     textStyle=MaterialTheme.typography.bodyLarge.copy(color=colors.onSurface,fontSize=16.sp,lineHeight=22.sp),
                     decorationBox={field ->
                         Box(Modifier.padding(start=14.dp,end=6.dp,top=10.dp,bottom=10.dp),contentAlignment=Alignment.CenterStart) {
-                            if(draft.isEmpty())Text(placeholder,color=colors.onSurfaceVariant,maxLines=1,
+                            if(composer.draft.isEmpty())Text(placeholder,color=colors.onSurfaceVariant,maxLines=1,
                                 overflow=TextOverflow.Ellipsis,fontSize=16.sp,lineHeight=22.sp)
                             field()
                         }
                     })
-                if(can("attach") && !working && !uploading && edit.isBlank())
+                if(can("attach") && !working && !uploading && composer.edit.isBlank())
                     IconButton(onClick={pickingSticker=true},modifier=Modifier.semantics { contentDescription=t("Naklejki","Stickers") }) {
                         Glyph("smile",22,colors.onSurfaceVariant)
                     }
             }
-            val media=file!=null || sticker!=null
-            val ready=valid && (draft.isNotBlank() || media) && (!media || can("attach")) && !working && !uploading
-            IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
-                val body=draft.trim()
-                val parent=editing?.payload?.value("reply") ?: reply?.id.orEmpty()
-                val change=edit
-                val attachment=file
-                val art=sticker?.code
-                act({send(target,body,parent,change,attachment,art)}) {
-                    draft="";file=null;sticker=null;reply=null;edit="";query="";pinsOnly=false
+            val message=writing.message
+            val ready=message!=null && !working && !uploading
+            IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
+                if(message!=null) act({send(message)}) {
+                    composer.clear();query="";pinsOnly=false
                     if(window!=null) changeWindow(null)
                     scope.launch{list.scrollToItem(0)}
                 }
             }) {
                 Box(Modifier.size(38.dp).background(if(ready)colors.primary else colors.surfaceContainer,
                     androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){
-                    Glyph(if(edit.isEmpty())"send" else "check",20,if(ready)colors.onPrimary else colors.onSurfaceVariant,true)
+                    Glyph(if(composer.edit.isEmpty())"send" else "check",20,if(ready)colors.onPrimary else colors.onSurfaceVariant,true)
                 }
             }
         }
@@ -594,11 +577,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                     }
                     FlowRow(full,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if(can("send") && (current.role.isBlank() || eligible.any { it.value("id")==current.role }))
-                        TextButton(onClick={reply=ReplyTarget(id,current.role);edit="";selected=""}){Text(t("Odpowiedz","Reply"))}
-                    if(own && can("send") && can("editMessage")) TextButton(onClick={
-                        edit=id;reply=null;draft=current.caption;sticker=current.sticker;file=current.payload?.optJSONObject("file");selected=""
-                    }){Text(t("Edytuj","Edit"))}
+                    if(can("send") && access.canSendTo(current.role))
+                        TextButton(onClick={composer.replyTo(current);selected=""}){Text(t("Odpowiedz","Reply"))}
+                    if(own && can("send") && can("editMessage")) TextButton(onClick={composer.edit(current);selected=""}){Text(t("Edytuj","Edit"))}
                     if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
                     if(can(if(own)"removeMessage" else "moderate")) {
                         var sure by remember { mutableStateOf(false) }

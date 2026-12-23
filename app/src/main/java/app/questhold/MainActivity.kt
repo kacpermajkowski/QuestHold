@@ -96,13 +96,13 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var groups:JSONObject
         get()=currentGroups
         private set(value){currentGroups=value;drafts.retain(value)}
-    internal fun saveDraft(draft:EntryDraft,args:JSONObject,payload:JSONObject) {
+    internal fun saveDraft(draft:EntryDraft,command:EntryCommand) {
         if(drafts[draft.key]!==draft || draft.submitting)return
         draft.submitting=true
         draft.failed=false
         viewModelScope.launch {
             try {
-                channel(draft.key.hold){storeEntry(args,payload,draft.entryId,draft.original,draft.saved?.job)}
+                channel(draft.key.hold){storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job)}
                 drafts.close(draft)
                 Sync.run(getApplication())
             } catch(e:CancellationException){throw e}

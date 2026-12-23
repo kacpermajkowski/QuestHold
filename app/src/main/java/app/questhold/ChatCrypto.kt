@@ -5,12 +5,6 @@ import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.ecc.ECPublicKey
 import javax.crypto.spec.SecretKeySpec
 
-internal fun JSONObject.value(key:String)=if(isNull(key)) "" else getString(key)
-internal fun JSONObject.strings(key:String):Set<String> {
-    val array=optJSONArray(key) ?: return emptySet()
-    return (0 until array.length()).map { array.getString(it) }.toSet()
-}
-
 // A new content key for every message revision. Signal pre-key messages carry only
 // the key and its binding to the signed ciphertext, never chat text.
 class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,private val privateKeys:JSONObject,save:()->Unit={}) {
