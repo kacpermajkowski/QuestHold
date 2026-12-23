@@ -391,36 +391,24 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
     }
 }
 
-// One choice from a few. Longer labels get more room, and large text wraps into chips.
-@Composable
-private fun Segments(options:Map<String,String>,selected:String,choose:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
-    if(largeText()) {
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { Chips(options,selected,choose=choose) }
-        return
-    }
-    Row(Modifier.fillMaxWidth().background(c.surfaceContainerHighest,RoundedCornerShape(12.dp)).padding(3.dp)) {
-        options.forEach { (key,label) ->
-            val on=key==selected
-            Box(Modifier.weight(label.length.coerceAtLeast(4).toFloat()).heightIn(min=48.dp).clip(RoundedCornerShape(10.dp))
-                .background(if(on)c.primary else Color.Transparent).selectable(on,role=Role.RadioButton){choose(key)},contentAlignment=Alignment.Center) {
-                Text(label,color=if(on)c.onPrimary else c.onSurface,fontWeight=FontWeight.SemiBold,fontSize=13.sp,maxLines=1)
-            }
-        }
-    }
-}
+private const val ENDLESS="∞"
 
 // A slider for a quick choice and a box for an exact number, which may go past the end of the slider.
+// With "endless" the slider has one more place, after the largest number.
 @Composable
-private fun Amount(label:String,value:String,most:Int,digits:Int,change:(String)->Unit) {
-    // Squared, so small numbers get more room than large ones.
-    fun count(place:Float)=1+((most-1)*place*place).roundToInt()
-    val number=value.toIntOrNull() ?: 1
-    var place by remember { mutableFloatStateOf(0f) }
+private fun Amount(label:String,value:String,most:Int,digits:Int,endless:String="",change:(String)->Unit) {
+    val last=if(endless.isEmpty())most else most+1
+    fun text(place:Float)=place.roundToInt().let { if(it>most)ENDLESS else it.toString() }
+    var place by remember { mutableFloatStateOf(1f) }
     // The thumb follows the finger, and the box when a number is typed.
-    val shown=if(count(place)==number)place else sqrt((number.coerceIn(1,most)-1f)/(most-1))
+    val shown=when(value) {
+        text(place) -> place
+        ENDLESS -> last.toFloat()
+        else -> (value.toIntOrNull() ?: 1).coerceIn(1,most).toFloat()
+    }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Slider(shown,{place=it;change(count(it).toString())},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=value })
+        Slider(shown,{place=it;change(text(it))},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless.ifEmpty { value } else value },
+            valueRange=1f..last.toFloat())
         OutlinedTextField(value,{ change(it.filter(Char::isDigit).take(digits)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
     }
@@ -431,9 +419,7 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
     var uses by rememberSaveable { mutableStateOf("1") }
-    var otherUses by rememberSaveable { mutableStateOf("20") }
-    var days by rememberSaveable { mutableStateOf("") }
-    var otherDays by rememberSaveable { mutableStateOf("14") }
+    var days by rememberSaveable { mutableStateOf("7") }
     var role by rememberSaveable { mutableStateOf("") }
     var review by rememberSaveable { mutableStateOf(true) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -442,10 +428,10 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     val multi=access.can("multi")
     val instant=access.can("instant")
     val given=access.inviteRoles
-    val form=InviteForm(if(!multi)"1" else if(uses=="other")otherUses else uses,if(days=="other")otherDays else days,review || !instant,
+    val form=InviteForm(if(multi)uses.removePrefix(ENDLESS) else "1",days.removePrefix(ENDLESS),review || !instant,
         role.takeIf { id -> given.any { it.value("id")==id } }.orEmpty())
-    // "Other" without a number must not mean "no limit".
-    val complete=form.valid && !(multi && uses=="other" && otherUses.isEmpty()) && !(days=="other" && otherDays.isEmpty())
+    // An empty box must not mean "no limit".
+    val complete=form.valid && !(multi && uses.isEmpty()) && days.isNotEmpty()
     Sheet(close) {
         if(choosing) {
             SheetTitle(t("Dodatkowa rola","Extra role"))
@@ -461,15 +447,15 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
         }
         SheetTitle(t("Nowy link","New link"))
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(t("Liczba zaproszeń","Invites"),fontSize=13.sp,color=c.onSurfaceVariant)
-            Segments(linkedMapOf("1" to "1","5" to "5","10" to "10","" to t("Bez limitu","No limit"),"other" to t("Inna","Other")),uses){uses=it}
-            if(uses=="other") Amount(t("Osoby","People"),otherUses,100,7){otherUses=it}
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(t("Liczba zaproszeń","Invites"),Modifier.weight(1f),fontSize=13.sp,color=c.onSurfaceVariant)
+                Chips(mapOf(ENDLESS to t("Bez limitu","No limit")),uses){uses=if(uses==ENDLESS)"1" else ENDLESS}
+            }
+            Amount(t("Osoby","People"),uses,32,7){uses=it}
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(t("Działa przez","Works for"),fontSize=13.sp,color=c.onSurfaceVariant)
-            Segments(linkedMapOf("" to t("Bez końca","No end"),"1" to t("1 dzień","1 day"),"7" to t("7 dni","7 days"),"30" to t("30 dni","30 days"),
-                "other" to t("Inny","Other")),days){days=it}
-            if(days=="other") Amount(t("Dni","Days"),otherDays,365,4){otherDays=it}
+            Text(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "",fontSize=13.sp,color=c.onSurfaceVariant)
+            Amount(t("Dni","Days"),days,30,4,t("Bez końca","No end")){days=it}
         }
         if(given.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button){choosing=true},
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {

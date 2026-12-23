@@ -1,13 +1,13 @@
-# QuestHold · v0.8.54
+# QuestHold · v0.8.55
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: sliders for a custom link (v0.8.54)
+## Last change: sliders in the New link form (v0.8.55)
 
-- “Other” in the New link form has a slider and a small number box, for 1 to 100 people and 1 to 365 days. The box also takes larger numbers. It starts at 20 people and 14 days.
-- Small numbers get more room on the slider than large ones.
+- Sliders replace the preset buttons, each with a small number box. Invites go from 1 to 32 and start at 1. The duration goes from 1 to 30 days, then no end (∞), and starts at 7 days.
+- The boxes also take larger numbers. “No limit” for invites is a chip, because [SPEC](SPEC.md) asks for unlimited links. An empty box blocks creating.
 - Gaps: not compiled, built or seen on a screen.
 
 ## Earlier: clearer links, no words, no dead links (v0.8.52)
