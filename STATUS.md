@@ -1,10 +1,17 @@
-# QuestHold · v0.8.48
+# QuestHold · v0.8.49
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: role creation and any role color (v0.8.48)
+## Last change: drag roles to reorder them (v0.8.49)
+
+- Holding a role lifts it, and dragging moves it. The roles that can be moved wiggle slightly, the others make room with a soft spring. The arrows remain and use the same animation.
+- A role stops where the person’s permissions end. The new order shows at once and slides back if the server refuses.
+- `qh_hold reorder` accepts `others`, the passed roles nearest first. All swaps succeed or none, and each is checked as before. Older versions still send `other`.
+- Gaps: not compiled, built or seen on a screen. The list does not scroll by itself during a drag.
+
+## Earlier: role creation and any role color (v0.8.48)
 
 - Creating a role works again. The app sent an empty role ID, which the server refused as an invalid UUID, so every attempt showed “Not saved”. Seen on the Galaxy S21.
 - The palette has 23 colors instead of 6. The rainbow circle opens the full range with a color field, a hue slider and a hex code.
@@ -66,8 +73,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
-- **Cloud** — Every migration is deployed, the last being `202612230008_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`. With `202612230009` only `holds`, `sync` and `polling` ran.
+- **Cloud** — Every migration is deployed, the last being `202612230009_drag_roles.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing

@@ -36,6 +36,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Holds, members, roles, invites | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `InvitePhrase`, `Scanner` |
 | Hold icon: emoji picker, photo crop | `HoldIcons` (an emoji, or `img:` and base64 in the same `icon` field) |
 | Role color: palette and custom color | `ColorPicker` |
+| Dragging roles to reorder them | `RoleOrder` (`HoldAccess.reach` limits the places) |
 | Encryption and linking | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Shared look, error texts, dates, JSON | `Design`, `ConfirmDialog`, `Problems`, `Json` |
 

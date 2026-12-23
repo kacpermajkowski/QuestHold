@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
+import kotlinx.coroutines.flow.first
+import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
@@ -394,9 +396,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             if(can("createRole"))Action(t("Dodaj","Add"),"plus"){page("createRole")}
         }
         val quiet=MaterialTheme.colorScheme.onSurfaceVariant
-        Text(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides."),full,fontSize=13.sp,color=quiet)
-        @Composable fun row(title:String,meta:String,mark:@Composable ()->Unit,modifier:Modifier=Modifier,end:@Composable ()->Unit={}) {
-            Row(full.heightIn(min=56.dp).then(modifier),verticalAlignment=Alignment.CenterVertically) {
+        val drag=can("reorder") && roles.indices.any { access.reach(roles,it).run { first<last } }
+        Text(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides.")+
+            if(drag)t(" Przytrzymaj rolę, aby ją przesunąć."," Hold a role to move it.") else "",full,fontSize=13.sp,color=quiet)
+        @Composable fun row(title:String,meta:String,mark:@Composable ()->Unit,end:@Composable ()->Unit={}) {
+            Row(full.heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){mark()}
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
@@ -408,16 +412,17 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         Column(full) {
             row("Keeper",t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.primary,true)})
-            roles.forEachIndexed { index,r->
-                HorizontalDivider(Modifier.padding(start=52.dp),color=MaterialTheme.colorScheme.outlineVariant)
+            RoleList(h,roles,access,can("reorder"),{page("role:"+it)},{ id,passed ->
+                // Another request may hold the queue. Wait for it, then for the answer.
+                snapshotFlow{vm.busy}.first{!it}
+                send("reorder",JSONObject().put("role",id).put("others",JSONArray(passed)))
+                snapshotFlow{vm.busy}.first{!it}
+            }) { r,up ->
                 val count=active.count {r.value("id") in it.strings("roles")}
                 row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy w Holdzie","Everyone in the Hold") else t("Osoby: ","People: ")+count,
-                    {Box(Modifier.size(16.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))},
-                    Modifier.clickable(role=androidx.compose.ui.semantics.Role.Button){page("role:"+r.value("id"))}) {
-                    val prev=roles.getOrNull(index-1)
-                    if(prev!=null && access.canMoveUp(r,prev))
-                        IconButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))},
-                            modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") }){Glyph("up",20,MaterialTheme.colorScheme.primary)}
+                    {Box(Modifier.size(16.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))}) {
+                    if(up!=null) IconButton(onClick=up,
+                        modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") }){Glyph("up",20,MaterialTheme.colorScheme.primary)}
                     Glyph("right",16,quiet)
                 }
             }

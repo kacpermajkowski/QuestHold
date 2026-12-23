@@ -28,6 +28,14 @@ internal class HoldAccess(private val g:JSONObject?,val me:String) {
         (boss || person!=me && person!=keeper && role.value("id") !in mine)
     fun canMoveUp(role:JSONObject,above:JSONObject)=role.optInt("priority")>0 && above.optInt("priority")<level("reorder") &&
         permitted(above) && permitted(role) && (boss || role.value("id") !in mine && above.value("id") !in mine)
+    // The places a role can take, passing one neighbor at a time.
+    fun reach(list:List<JSONObject>,at:Int):IntRange {
+        var first=at
+        var last=at
+        while(first>0 && canMoveUp(list[at],list[first-1])) first--
+        while(last<list.lastIndex && canMoveUp(list[last+1],list[at])) last++
+        return first..last
+    }
     fun canChange(role:JSONObject)=boss || role.optInt("priority")>0 && role.value("id") !in mine
     fun canEdit(role:JSONObject)=outranks("editRole",role) && canChange(role)
     fun canDelete(role:JSONObject)=outranks("deleteRole",role) && canChange(role) && permitted(role,false)
