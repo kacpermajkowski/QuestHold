@@ -27,7 +27,7 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 
 ## Chat, media and reminders
 
-- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Holding Send chooses the audience. Remember it per Hold and keep a limited one visible while writing. No arbitrary recipient list. Hidden messages show the role requirement. Keeper inspection takes three taps.
+- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Holding Send chooses the audience. Remember it per Hold and keep a limited one visible while writing. No arbitrary recipient list. Hidden messages show the role requirement. The Keeper reads every role’s messages at once, like a member.
 - Credit delivery once per person after a device receives the message. Count reads only for visible decrypted content. Indicate Keeper reads. Tap for readers, hold for full read and delivery details.
 - Support replies, reactions, edits, deletion, pins, search, typing, voice, pictures, videos, files, GIFs and stickers. Preserve audience restrictions on previews, history and quotes. Show creation, completion, cancellation, failure, lost rewards, penalties and custom reminders in chat.
 - A voice recording is sent as its own message, not as an attachment. Dictation writes words into the message field during speech.

@@ -45,7 +45,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val eligible=access.eligible
     fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
     val composer=remember { vm.composer(h) { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) } }
-    var opened by remember { mutableStateOf(emptySet<String>()) }
     val start=remember { vm.shown(h) }
     var fetched by remember { mutableStateOf(start?.letters.orEmpty().take(composer.depth)) }
     var window by remember { mutableStateOf<ChatCursor?>(null) }
@@ -92,7 +91,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val audiences=remember(g,me,pl) {
         eligible.map { id ->
             val people=g.rows("members").filter { id in it.strings("roles") }.map { if(it.value("person")==me)t("Ty","You") else it.value("nickname") }
-            // The Keeper can open messages for roles they are not in.
+            // The Keeper reads messages for roles they are not in.
             val reader=if(keeper || g.rows("members").any { it.value("person")==g.value("keeper") && id in it.strings("roles") }) "" else "Keeper"
             Audience(id,label(id),listOf(people.joinToString(),reader).filter { it.isNotEmpty() }.joinToString(" + ").ifEmpty { t("Na razie nikt","No one yet") },
                 androidx.compose.ui.graphics.Color(roles.first { it.value("id")==id }.optInt("color") or 0xff000000.toInt()))
@@ -114,7 +113,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         val top=list.layoutInfo.visibleItemsInfo.firstOrNull()
         composer.leaveAt(if(window!=null || HistoryFilter(query,pinsOnly,pl).active || list.firstVisibleItemIndex==0) "" else top?.key?.toString().orEmpty(),limit)
     }
-    val history=rememberHistorySearch(vm,h,lifecycle,filter,fetched,limit,keeper,opened,refresh+vm.answered)
+    val history=rememberHistorySearch(vm,h,lifecycle,filter,fetched,limit,refresh+vm.answered)
     LaunchedEffect(history) {
         if(!filter.active) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -142,7 +141,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val colors=MaterialTheme.colorScheme
     val full=Modifier.fillMaxWidth()
     val current=letters.find {it.id==selected && it.payload!=null}
-    val writing=composer.state(letters,access,opened)
+    val writing=composer.state(letters,access)
     val target=writing.target
     // The polling loop outlives audience changes.
     val typingTarget by rememberUpdatedState(writing.typingTarget)
@@ -165,7 +164,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 voice.pause();dictation.release();vm.voices.pause()
                 keepPlace()
                 loading=true
-                opened=emptySet(); selected="";fetched=fetched.locked(keeper);removedEvent=""
+                selected="";removedEvent=""
                 composer.pause()
             }
         }
@@ -176,17 +175,16 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         val saved=vm.shown(h) { it.takeIf { shown -> shown.letters!=null } }
         if(loading && !known && window==null) { fetched=saved.letters.orEmpty().take(limit);events=saved.events;known=true }
     }
-    LaunchedEffect(refresh,vm.answered,limit,opened,window,eventPages,filter.active) {
+    LaunchedEffect(refresh,vm.answered,limit,window,eventPages,filter.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=fetched
                 val cursor=window
-                val readable=opened+listOfNotNull(defaultRole)
                 var complete=true
                 try {
                     val priorEvents=events
                     vm.fetch(h,"chat",{
-                        val mail=inbox(previous,limit,readable,cursor)
+                        val mail=inbox(previous,limit,cursor)
                         val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
                         typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
@@ -234,7 +232,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
             events.letters(me,defaultRole,names,pl,limit)
         }
-        system.firstOrNull { it.id==removedEvent && access.shows(it.role,opened) }?.let { record ->
+        system.firstOrNull { it.id==removedEvent }?.let { record ->
             AlertDialog(onDismissRequest={removedEvent=""},
                 title={Text(t("Wpis został usunięty","Entry deleted"))},
                 text={Text(localTime(record.raw.value("sent"),pl)+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
@@ -245,7 +243,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         val horizon=if(filter.active) null else listOfNotNull(
             fetched.lastOrNull()?.takeIf { fetched.size>=limit }?.sentAt,events.horizon).maxOrNull()
         val shown=(letters+system.filter { horizon==null || it.sentAt>horizon }).filter {
-            filter.accepts(it,keeper,opened) && (cutoff==null || it.sentAt<=cutoff)
+            filter.accepts(it) && (cutoff==null || it.sentAt<=cutoff)
         }
             .sortedByDescending { it.sentAt }
         // Saved content can already contain the message. Only the server can tell that it is gone.
@@ -269,12 +267,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             if(sending || before.isNotEmpty() && list.layoutInfo.visibleItemsInfo.firstOrNull()?.key==before) list.scrollToItem(0)
         }
         val pins=shown.withIndex().filter { (_,m) ->
-            m.raw.optBoolean("pin") && m.payload!=null && access.shows(m.role,opened)
+            m.raw.optBoolean("pin") && m.payload!=null
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
         val rendered by rememberUpdatedState(shown)
         val obscured by rememberUpdatedState(showPins || pickingSticker || removedEvent.isNotBlank())
-        LaunchedEffect(h,me,keeper,lifecycle) {
+        LaunchedEffect(h,me,lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 val sent=mutableMapOf<String,String>()
                 fun displayed():Map<String,String> = buildMap {
@@ -282,7 +280,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     for(item in list.layoutInfo.visibleItemsInfo) {
                         val letter=rendered.getOrNull(item.index) ?: continue
                         if(item.key!=letter.id || (selected.isNotEmpty() && selected!=letter.id))continue
-                        val signature=letter.readVersion(me,keeper,opened) ?: continue
+                        val signature=letter.readVersion(me) ?: continue
                         put(letter.id,signature)
                     }
                 }
@@ -334,7 +332,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
                     val own=m.author==me
-                    val unlocked=m.payload!=null && access.shows(m.role,opened)
+                    val unlocked=m.payload!=null
                     val older=shown.getOrNull(index+1)
                     val sent=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(zone)
                     val preceding=older?.let { OffsetDateTime.parse(it.raw.getString("sent")).atZoneSameInstant(zone) }
@@ -362,8 +360,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         return@itemsIndexed
                     }
-                    var taps by remember { mutableIntStateOf(0) }
-                    var last by remember { mutableLongStateOf(0L) }
                     val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
                         older.role==m.role && !older.raw.optBoolean("system") &&
                         !newDay && java.time.Duration.between(preceding,sent).seconds<300
@@ -374,19 +370,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                         Surface(shape=RoundedCornerShape(if(own)14.dp else 4.dp,if(own)4.dp else 14.dp,14.dp,14.dp),
                             color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
-                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).semantics {
-                                // Screen readers cannot tap three times. The action names the role, so it is never accidental.
-                                if(!unlocked && keeper && m.role.isNotBlank() && m.role !in opened) customActions=listOf(
-                                    CustomAccessibilityAction(t("Odsłoń wiadomości roli ","Show messages for ")+label(m.role)) {opened=opened+m.role;true})
-                            }.combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
+                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
                                 onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
                                 if(unlocked){selected=m.id;actions=false}
-                                else if(keeper && m.role.isNotBlank()) {
-                                    val now=android.os.SystemClock.elapsedRealtime()
-                                    taps=if(now-last<650)taps+1 else 1
-                                    last=now
-                                    if(taps>=3){opened=opened+m.role;taps=0}
-                                }
                             },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
                             Column(Modifier.padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.Center) {
                                 if(!unlocked) {
@@ -394,7 +380,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                     Glyph("lock",16,colors.onSurfaceVariant)
                                     Text(when {
                                         !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
-                                        keeper && m.role.isNotBlank() && m.role !in opened -> label(m.role)+t(" · stuknij 3 razy"," · tap 3 times")
                                         else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
                                             "Waiting for a key. A device with access will send it when it comes online.")
                                     },fontSize=13.sp,color=colors.onSurfaceVariant)
@@ -665,7 +650,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                 for(emoji in quick.take(if(expanded) choices.size else 4)) {
                                     val active=mine==emoji
                                     IconButton(onClick={
-                                        val read=current.readVersion(me,keeper,opened)
+                                        val read=current.readVersion(me)
                                         act("react",current,JSONObject().put("emoji",if(active) "" else emoji)) {
                                             if(read!=null) sendReceipts("read",mapOf(id to read))
                                         }

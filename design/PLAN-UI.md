@@ -44,7 +44,7 @@ Wstecz zamyka kolejno klawiaturę, panel i szczegóły, a na Tablicy potem wyszu
 
 Dotknięcie mikrofonu od razu rozwija go w górę i w dół. Przeciągnięcie w dół nagrywa, w górę dyktuje. Stuknięcie zostawia oba wybory otwarte. Nagrywanie zastępuje pole paskiem z poziomem głosu, czasem, usunięciem, pauzą i wysłaniem. Nagranie to osobna wiadomość z odtwarzaniem w dymku, nie załącznik. Dyktowanie zostawia pole i pokazuje tylko „Zakończ”. Słowa pojawiają się w polu w trakcie mówienia. Powiedz, gdy mowę rozpoznaje usługa telefonu poza urządzeniem.
 
-Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Trzy stuknięcia Keepera odsłaniają rolę na sesję. Zmiana Holdu lub utrata dostępu czyści podglądy. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
+Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Keeper widzi treść wszystkich ról od razu. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
 
 **Nagrody i kary** — W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania według wagi. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
 
@@ -58,4 +58,4 @@ Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pe
 
 - Przy standardowym tekście jedno stuknięcie wystarcza do zmiany zakładki, wykonania zadania, sprawdzenia odczytu lub otwarcia ról z Holdu. Dwa do dodania prostego zadania, deklaracji lub zmiany odbiorców, bez wpisywania tekstu.
 - Sprawdź 320, 360 i 412 dp przy 100%, 130% i 200%, oba języki i motywy, długie nazwy, klawiaturę, brak sieci i uprawnień, ładowanie, puste wyniki, błąd i ponowienie. Na 360 × 800 dp przy 100% zmieść pięć pełnych typowych zadań. Bez przewijania podstawowych akcji w bok. Przy powiększeniu zachowaj treść i akcje.
-- Sprawdź TalkBack, etykiety, fokus po zamknięciu, przytrzymanie i dostępny gest Keepera bez przypadkowego odblokowania.
+- Sprawdź TalkBack, etykiety, fokus po zamknięciu i przytrzymanie.

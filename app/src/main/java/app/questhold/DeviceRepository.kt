@@ -498,8 +498,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     internal val accessChanged=mutableSetOf<String>()
     internal fun keepEntries(h:String,entries:List<Entry>) { shown[h]=(shown[h] ?: Shown()).copy(entries=entries) }
     internal fun keepChat(h:String,letters:List<Letter>,events:EventFeed) {
-        val keeper=cachedHolds().rows("holds").find { it.value("id")==h }?.value("keeper")==local.value("owner")
-        shown[h]=(shown[h] ?: Shown()).copy(letters=letters.locked(keeper),events=events)
+        shown[h]=(shown[h] ?: Shown()).copy(letters=letters,events=events)
     }
     // Decrypts the lists saved on this device after a restart. Sends nothing.
     internal fun openSaved(h:String) {
@@ -513,7 +512,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
         fun <T> read(block:()->T):T?=try { block() } catch(_:Exception) { null }
         if(shown[h]?.entries==null) read { saved.entries(emptyList()) }?.let { keepEntries(h,it) }
-        if(shown[h]?.letters==null) read { saved.inbox(emptyList(),CHAT_WINDOW,emptySet()) }?.let { letters ->
+        if(shown[h]?.letters==null) read { saved.inbox(emptyList(),CHAT_WINDOW) }?.let { letters ->
             keepChat(h,letters,read { saved.timeline(EventFeed(shown[h]?.entries.orEmpty())) } ?: EventFeed())
         }
     }

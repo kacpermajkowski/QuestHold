@@ -14,8 +14,6 @@ internal class ChatAccess(g:JSONObject,val me:String) {
     val eligible=roles.filter { it.optInt("priority")>0 && can("sendRole") &&
         (keeper || it.optBoolean("outside") || it.value("id") in mine) }.map { it.value("id") }
     fun canSendTo(role:String)=role.isBlank() || role==defaultRole || role in eligible
-    // The Keeper opens restricted messages with three taps.
-    fun shows(role:String,opened:Set<String>)=!keeper || role.isBlank() || role in opened
 }
 
 internal class ChatMessage(val role:String,val text:String,val reply:String,val edit:String,val file:JSONObject?,val sticker:String?)
@@ -73,12 +71,12 @@ internal class ChatComposer(audience:String) {
         reply=item.value("reply").takeIf { it.isNotEmpty() }?.let { ReplyTarget(it,item.value("replyRole")) }
     }
 
-    fun state(letters:List<Letter>,access:ChatAccess,opened:Set<String>)=ComposerState(this,letters,access,opened)
+    fun state(letters:List<Letter>,access:ChatAccess)=ComposerState(this,letters,access)
 }
 
-internal class ComposerState(composer:ChatComposer,letters:List<Letter>,access:ChatAccess,opened:Set<String>) {
+internal class ComposerState(composer:ChatComposer,letters:List<Letter>,access:ChatAccess) {
     val editing=letters.find { it.id==composer.edit }
-    val quoted=composer.reply?.source(letters,access.keeper,opened)
+    val quoted=composer.reply?.source(letters)
     val target=editing?.raw?.value("role") ?: composer.reply?.role ?: composer.audience
     val valid=access.canSendTo(target) && (composer.edit.isEmpty() || editing?.payload!=null) &&
         (composer.reply==null || quoted!=null)

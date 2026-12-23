@@ -71,13 +71,13 @@ class RepositoryJourneyTest {
         try {
             val chat=current.channel(h)
             chat.send("","Saved message","","")
-            chat.inbox(emptyList(),60,emptySet())
+            chat.inbox(emptyList(),60)
             // The server accepts 0 and later, so this version counts as too old.
             val old=DeviceRepository(store,"Phone","ranchu",version=-1)
             assertFalse(old.outdated)
             assertThrows(UpdateRequired::class.java) { old.sync() }
             assertTrue(old.outdated)
-            assertEquals("Saved message",old.channel(h).inbox(emptyList(),60,emptySet()).single().text)
+            assertEquals("Saved message",old.channel(h).inbox(emptyList(),60).single().text)
             assertThrows(UpdateRequired::class.java) { old.channel(h).send("","Too old","","") }
             assertThrows(UpdateRequired::class.java) { old.holds("settings",JSONObject().put("h",h)) }
             assertEquals(0,old.queued)
@@ -90,7 +90,7 @@ class RepositoryJourneyTest {
             assertFalse(updated.outdated)
             updated.sync()
             updated.channel(h).send("","Updated","","")
-            assertEquals(2,updated.channel(h).inbox(emptyList(),60,emptySet()).size)
+            assertEquals(2,updated.channel(h).inbox(emptyList(),60).size)
         } finally { DeviceRepository(store,"Phone","ranchu").holds("delete",JSONObject().put("h",h)) }
     }
 
@@ -111,7 +111,7 @@ class RepositoryJourneyTest {
             a.storeEntry(JSONObject().put("giver",a.me).put("kind","quest").put("visibility","all")
                 .put("config",JSONObject().put("reward",true)),JSONObject().put("title","Do it").put("reward","Prize"),"")
             val id=b.entries(emptyList()).single().id
-            b.inbox(emptyList(),60,emptySet())
+            b.inbox(emptyList(),60)
             online=false
             val disconnected=client()
             assertEquals("Do it",disconnected.channel(h).entries(emptyList()).single().title)
@@ -134,7 +134,7 @@ class RepositoryJourneyTest {
             assertEquals("closed",resumed.rejections.single().reason)
             assertTrue(resumed.outgoing.isEmpty() && resumed.waitingEntries.isEmpty())
             assertFalse(store.data.contains("Pending message"))
-            assertEquals("Pending message",a.inbox(emptyList(),60,emptySet()).single().text)
+            assertEquals("Pending message",a.inbox(emptyList(),60).single().text)
             assertEquals(0,a.entries(emptyList()).count {it.kind=="reward"})
         } finally {owner.holds("delete",JSONObject().put("h",h))}
     }
@@ -243,7 +243,7 @@ class RepositoryJourneyTest {
             val third=linked(second,"Third")
             assertFalse(HistoryTransfer().step(relay,relay.directory()))
             val reader=third.channel(h)
-            val shared=reader.inbox(emptyList(),10,emptySet()).single()
+            val shared=reader.inbox(emptyList(),10).single()
             assertEquals("Before pairing",shared.text)
             reader.sendReceipts("read",mapOf(shared.id to shared.raw.value("signature")))
             relay.action("receipts",args=JSONObject()
@@ -268,7 +268,7 @@ class RepositoryJourneyTest {
             val chat=owner.channel(h)
             chat.send("","first","","")
             var letters=emptyList<Letter>()
-            fun poll(){letters=chat.inbox(letters,60,emptySet())}
+            fun poll(){letters=chat.inbox(letters,60)}
             fun savesDuring(action:()->Unit):Int {
                 val before=store.saves
                 repeat(3){action()}
@@ -305,10 +305,10 @@ class RepositoryJourneyTest {
         try {
             val chat=owner.channel(h)
             repeat(30){chat.send("","message $it","","")}
-            chat.inbox(emptyList(),60,emptySet())
+            chat.inbox(emptyList(),60)
             chat.recent()
             online=false
-            val offline=phone().channel(h).inbox(emptyList(),60,emptySet())
+            val offline=phone().channel(h).inbox(emptyList(),60)
             assertEquals((29 downTo 0).map { "message $it" },offline.map { it.text })
         } finally {
             online=true
@@ -337,13 +337,12 @@ class RepositoryJourneyTest {
             author.send(role,"team","","")
             author.save("Open quest")
             author.save("Team quest",args=JSONObject().put("visibility","role").put("role",role))
-            fun DeviceRepository.read(opened:Set<String>)=channel(h).run { keepChat(h,inbox(emptyList(),60,opened),timeline(EventFeed())) }
+            fun DeviceRepository.read()=channel(h).run { keepChat(h,inbox(emptyList(),60),timeline(EventFeed())) }
             fun DeviceRepository.texts()=shown[h]?.letters?.map { it.text }
-            member.read(emptySet())
-            // The role the Keeper opened is locked again in the copy.
-            keeper.read(setOf(role))
-            assertEquals(listOf("","everyone"),keeper.texts())
-            assertTrue(keeper.shown.getValue(h).letters!!.first().payload==null)
+            member.read()
+            // The Keeper is not in the role, but reads its messages at once.
+            keeper.read()
+            assertEquals(listOf("team","everyone"),keeper.texts())
 
             val saves=first.saves+second.saves
             requests=0
@@ -356,7 +355,7 @@ class RepositoryJourneyTest {
                 assertEquals(setOf("Open quest","Team quest"),repo.shown.getValue(h).events.entries.map { it.title }.toSet())
             }
             assertEquals(listOf("team","everyone"),restarted.texts())
-            assertEquals(listOf("","everyone"),boss.texts())
+            assertEquals(listOf("team","everyone"),boss.texts())
             assertEquals(0,requests)
             assertEquals(saves,first.saves+second.saves)
             // Nothing changed on the server, so the opened copy stays valid.
@@ -369,7 +368,7 @@ class RepositoryJourneyTest {
             assertTrue(h in restarted.accessChanged)
             restarted.openSaved(h)
             assertNull(restarted.shown[h])
-            restarted.read(emptySet())
+            restarted.read()
             assertFalse("team" in restarted.texts()!!)
             keeper.holds("kick",JSONObject().put("h",h).put("person",person))
             restarted.holds("list",JSONObject())
@@ -502,7 +501,7 @@ class RepositoryJourneyTest {
             fun BlobCache.kept()=listOf(shared,edited,deleted).filter { read(h,it)!=null }
             sweep()
             assertEquals(listOf(shared,edited,deleted),copy.kept())
-            fun message(text:String)=author.inbox(emptyList(),20,setOf(role)).first { it.text==text }.id
+            fun message(text:String)=author.inbox(emptyList(),20).first { it.text==text }.id
             // Two messages share this file. Deleting one keeps it.
             author.action("delete",message("short"))
             author.send("","no file","",message("everyone"))
@@ -630,7 +629,7 @@ class RepositoryJourneyTest {
 
     // The phone goes back to an older copy of its data, as after restoring a snapshot.
     @Test fun messageRecoversAfterThePhoneLosesItsSession()=withQuest {
-        fun Channel.texts()=inbox(emptyList(),20,emptySet()).map { it.text }
+        fun Channel.texts()=inbox(emptyList(),20).map { it.text }
         val before=store.data
         phone().channel(h).send("","from the phone","","")
         assertTrue("from the phone" in keeper.channel(h).texts())
@@ -653,7 +652,7 @@ class RepositoryJourneyTest {
         assertEquals("read only",failed.reason)
         restarted.resolveSend(failed.job,true)
         assertTrue(restarted.outgoing.isEmpty())
-        assertEquals(1,keeper.channel(h).inbox(emptyList(),60,emptySet()).count { it.text=="Refused once" })
+        assertEquals(1,keeper.channel(h).inbox(emptyList(),60).count { it.text=="Refused once" })
     }
 
     @Test fun queuedChangesShowTheirResultAfterRestart()=withQuest {

@@ -114,7 +114,7 @@ class ScreenTest {
         home.recent()
         ola.channel(h).send("",t("Kto dziś gotuje?","Who’s cooking tonight?"),"","")
         marek.channel(h).send("",t("Mogę zrobić makaron. Będę około 18:30, tylko muszę jeszcze odebrać paczkę.","I can make pasta. I’ll be home around 6:30, I just need to collect a parcel first."),"","")
-        val letters=home.inbox(emptyList(),60,setOf(home.directory().value("defaultRole")))
+        val letters=home.inbox(emptyList(),60)
         val first=letters.last().id
         home.send("",t("Super, kupię parmezan","Great, I’ll get parmesan"),first,"")
         home.send("",t("I coś na deser 🍰","And something for dessert 🍰"),"","")
@@ -122,7 +122,7 @@ class ScreenTest {
         for(repo in members) {
             val channel=repo.channel(h)
             channel.recent()
-            val seen=channel.inbox(emptyList(),60,setOf(channel.directory().value("defaultRole")))
+            val seen=channel.inbox(emptyList(),60)
             channel.sendReceipts("read",seen.mapNotNull { m -> m.raw.value("signature").takeIf { m.payload!=null }?.let { m.id to it } }.toMap())
         }
         mine.hold("invite","h" to h,"uses" to 1,"review" to true,"days" to 7)
@@ -262,18 +262,15 @@ class ScreenTest {
         for((tab,_) in tabs) { open(tab);settle(1500) }
         slowly { check("tabs") }
 
-        // The Keeper opens a role message. It is locked again after leaving the app, while the rest stays.
+        // The Keeper reads a role message at once, also after returning to the app.
         open("chat");settle(1500)
-        val locked="Parents · tap 3 times"
         val secret="Ola’s present is hidden in the wardrobe"
-        repeat(3) { compose.onNodeWithText(locked,useUnmergedTree=true).performClick() }
-        settle(2500)
         assertTrue(visible(secret))
         slowly {
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
             scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
             settle()
-            assertTrue(visible("Who’s cooking tonight?") && visible(locked) && !visible(secret))
+            assertTrue(visible("Who’s cooking tonight?") && visible(secret))
             assertEquals(0,bars())
             shot("saved-return")
         }
@@ -313,7 +310,7 @@ class ScreenTest {
         settle(1500)
         val composer=vm.composer(h) { error("missing") }
         fun send()=compose.onNodeWithContentDescription("Send")
-        fun latest()=members[1].channel(h).inbox(emptyList(),5,emptySet()).first()
+        fun latest()=members[1].channel(h).inbox(emptyList(),5).first()
         fun hold() { send().performTouchInput { down(center) };compose.mainClock.advanceTimeBy(600);settle(300) }
         compose.onNodeWithContentDescription("Message").performTextInput("Shall we buy the bike?")
         settle(300)
@@ -386,7 +383,7 @@ class ScreenTest {
             shot("voice-4-sending")
         }
         settle(3000)
-        val sent=members.first().channel(h).inbox(emptyList(),5,emptySet()).first()
+        val sent=members.first().channel(h).inbox(emptyList(),5).first()
         val file=sent.payload!!.getJSONObject("file")
         assertTrue(file.isVoice() && file.getString("levels").length>20 && sent.text.isEmpty())
         assertEquals(900,members.first().channel(h).download(app,file).size)

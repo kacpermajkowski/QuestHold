@@ -14,7 +14,7 @@ class HistorySearchTest {
     @Test fun scansAcrossNonmatchingPageAndKeepsSourceCursor()=kotlinx.coroutines.runBlocking {
         val search=HistorySearch()
         val cursors=mutableListOf<String>()
-        search.scan(ChatCursor(letter(0).raw),HistoryFilter("coffee",false,false),false,emptySet()) {
+        search.scan(ChatCursor(letter(0).raw),HistoryFilter("coffee",false,false)) {
             cursors.add(it.id)
             if(it.id=="m0") (1..HISTORY_PAGE).map { i->letter(i) }
             else listOf(letter(101,text="Coffee!"),letter(102))
@@ -29,10 +29,9 @@ class HistorySearchTest {
     @Test fun hiddenAndUnpinnedAreExcluded() {
         val filter=HistoryFilter("",true,false)
         val private=letter(1,"team",pin=true)
-        assertFalse(filter.accepts(private,true,emptySet()))
-        assertTrue(filter.accepts(private,true,setOf("team")))
-        assertFalse(filter.accepts(private.copy(payload=null),false,emptySet()))
-        assertFalse(filter.accepts(letter(2),false,emptySet()))
+        assertTrue(filter.accepts(private))
+        assertFalse(filter.accepts(private.copy(payload=null)))
+        assertFalse(filter.accepts(letter(2)))
     }
 
     @Test fun previewShowsMatchedTextOrAttachmentName() {
@@ -41,7 +40,7 @@ class HistorySearchTest {
         assertTrue(filter.preview(long).contains("Coffee"))
         val attachment=letter(2,text="Receipt")
         attachment.payload!!.put("file",JSONObject().put("name","coffee.jpg"))
-        assertTrue(filter.accepts(attachment,false,emptySet()))
+        assertTrue(filter.accepts(attachment))
         assertEquals("coffee.jpg",filter.preview(attachment))
     }
 
@@ -49,12 +48,12 @@ class HistorySearchTest {
         val search=HistorySearch()
         val start=ChatCursor(letter(0).raw)
         val filter=HistoryFilter("match",false,false)
-        search.scan(start,filter,false,emptySet()) {
+        search.scan(start,filter) {
             if(it!=start) throw java.io.IOException()
             (1..HISTORY_PAGE).map { i->letter(i,text=if(i==1)"match" else "other") }
         }
         assertTrue(search.failed)
-        search.scan(start,filter,false,emptySet()) {
+        search.scan(start,filter) {
             assertEquals("m100",it.id)
             listOf(letter(101,text="match"))
         }

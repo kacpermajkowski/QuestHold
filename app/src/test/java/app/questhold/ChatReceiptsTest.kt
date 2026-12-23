@@ -23,22 +23,20 @@ class ChatReceiptsTest {
 
     @Test fun onlyUnreadVisibleRevisionsCanBeAcknowledged() {
         val message=letter()
-        assertNull(message.readVersion("b",false,emptySet()))
-        assertEquals("revision",message.readVersion("a",false,emptySet()))
-        assertNull(message.copy(payload=null).readVersion("a",false,emptySet()))
+        assertNull(message.readVersion("b"))
+        assertEquals("revision",message.readVersion("a"))
+        assertNull(message.copy(payload=null).readVersion("a"))
         message.raw.put("access",false)
-        assertNull(message.readVersion("a",false,emptySet()))
+        assertNull(message.readVersion("a"))
     }
 
     @Test fun replyRequiresAnAccessibleOriginalInTheSameAudience() {
         val original=letter()
         val scoped=original.copy(raw=original.raw.put("role","Team"))
         val reply=ReplyTarget(scoped.id,scoped.role)
-        assertNull(reply.source(emptyList(),false,emptySet()))
-        assertNull(reply.source(listOf(letter()),false,emptySet()))
-        assertNull(reply.source(listOf(scoped.copy(payload=null)),false,emptySet()))
-        assertNull(reply.source(listOf(scoped),true,emptySet()))
-        assertSame(scoped,reply.source(listOf(scoped),true,setOf("Team")))
-        assertSame(scoped,reply.source(listOf(scoped),false,emptySet()))
+        assertNull(reply.source(emptyList()))
+        assertNull(reply.source(listOf(letter())))
+        assertNull(reply.source(listOf(scoped.copy(payload=null))))
+        assertSame(scoped,reply.source(listOf(scoped)))
     }
 }

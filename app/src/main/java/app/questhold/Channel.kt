@@ -46,8 +46,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
         if(file!=null) data.put("fileId",file.getString("id"))
         return data
     }
-    fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,
-              before:ChatCursor?=null,expectedEpoch:String?=null):List<Letter> {
+    fun inbox(previous:List<Letter>,limit:Int,before:ChatCursor?=null,expectedEpoch:String?=null):List<Letter> {
         val data=if(before==null) directory(limit) else olderPage(before,limit)
         if(expectedEpoch!=null) check(data.value("epoch")==expectedEpoch) { "History changed" }
         val old=previous.associateBy { it.id }
@@ -73,9 +72,8 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             val allowed=row.optBoolean("access") && row.value("packet").isNotBlank()
             val defaultAudience=role.isNotEmpty() && role==data.value("defaultRole")
             if(defaultAudience) row.put("defaultAudience",true)
-            val hidden=role.isNotEmpty() && !defaultAudience && data.value("keeper")==me && role !in opened
             if(allowed && row.rows("receipts").none { it.value("id")==me }) delivered[id]=row.getString("signature")
-            if(!allowed || hidden) return@map Letter(row,null,null)
+            if(!allowed) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
                 prior.key to prior.payload else runCatching { crypto.open(h,row) }.onFailure { reportLost(row,it) }.getOrNull() ?: return@map Letter(row,null,null)
             if(row.value("author")==me && (prior?.raw?.value("signature")!=row.value("signature") ||

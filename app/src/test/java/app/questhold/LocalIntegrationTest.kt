@@ -46,28 +46,24 @@ class LocalIntegrationTest {
             val viewer=keeper.channel(h)
             val author=member.channel(h)
             author.send(role,"initial","","")
-            val locked=viewer.inbox(emptyList(),10,emptySet()).single()
-            assertNull(locked.payload)
-            assertNull(locked.readVersion(keeper.owner,true,emptySet()))
+            // The Keeper is not in the role, but reads its messages at once.
+            val viewed=viewer.inbox(emptyList(),10).single()
+            assertEquals("initial",viewed.text)
             fun receipt()=author.directory().rows("items").single().rows("receipts").single { it.value("id")==keeper.owner }
             assertFalse(receipt().getBoolean("seen"))
             assertFalse(receipt().getBoolean("keeper"))
-            val open=setOf(role)
-            val viewed=viewer.inbox(listOf(locked),10,open).single()
-            assertFalse(receipt().getBoolean("seen"))
-            assertNull(viewed.readVersion(keeper.owner,true,emptySet()))
-            val original=viewed.readVersion(keeper.owner,true,open)!!
+            val original=viewed.readVersion(keeper.owner)!!
             viewer.sendReceipts("read",mapOf(viewed.id to original))
             viewer.action("react",viewed.id,JSONObject().put("emoji","👍"))
             assertTrue(receipt().getBoolean("keeper"))
             assertEquals("👍",receipt().value("emoji"))
             author.send(role,"revision","",viewed.id)
-            val updated=viewer.inbox(listOf(viewed),10,open).single()
+            val updated=viewer.inbox(listOf(viewed),10).single()
             assertEquals("revision",updated.text)
             viewer.sendReceipts("read",mapOf(viewed.id to original))
             assertFalse(receipt().getBoolean("seen"))
             assertFalse(receipt().getBoolean("keeper"))
-            viewer.sendReceipts("read",mapOf(updated.id to updated.readVersion(keeper.owner,true,open)!!))
+            viewer.sendReceipts("read",mapOf(updated.id to updated.readVersion(keeper.owner)!!))
             assertTrue(receipt().getBoolean("seen"))
             assertTrue(receipt().getBoolean("keeper"))
         } finally { keeper.hold("delete",JSONObject().put("h",h)) }
@@ -96,7 +92,7 @@ class LocalIntegrationTest {
             assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
             sender.send("","File","","",chatFile)
             assertEquals(cipher,recipient.read(chatFile))
-            val sent=recipient.inbox(emptyList(),10,emptySet()).single()
+            val sent=recipient.inbox(emptyList(),10).single()
             sender.send("","Removed file","",sent.id)
             assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
             val old=upload()
@@ -105,7 +101,7 @@ class LocalIntegrationTest {
                 a.crypto.recipients(directory,""),old,directory.value("epoch"))
             sender.action("send",args=oldMessage)
             assertThrows(IllegalStateException::class.java){recipient.read(old)}
-            sender.inbox(emptyList(),10,emptySet())
+            sender.inbox(emptyList(),10)
             assertEquals(cipher,recipient.read(old))
 
             val photo=upload()
@@ -157,13 +153,13 @@ class LocalIntegrationTest {
             assertTrue(transfer.due(granted))
             assertTrue(transfer.step(author,granted))
             assertFalse(transfer.step(author,granted))
-            val received=viewer.inbox(emptyList(),20,emptySet())
+            val received=viewer.inbox(emptyList(),20)
             assertEquals((0..12).map { "Earlier $it" }.toSet(),received.map { it.text }.toSet())
             assertTrue(author.directory(20).rows("items").all { msg ->
                 msg.rows("receipts").none { it.optBoolean("seen") }
             })
             assign(false)
-            assertTrue(viewer.inbox(received,20,emptySet()).all { it.payload==null })
+            assertTrue(viewer.inbox(received,20).all { it.payload==null })
             assertThrows(IllegalStateException::class.java) {
                 author.rpc("history","pending",JSONObject().put("epoch",granted.value("epoch")))
             }
@@ -213,24 +209,24 @@ class LocalIntegrationTest {
             val first=a.channel(h)
             val second=b.channel(h)
             first.send("","secret 🔒","","")
-            assertEquals("secret 🔒",second.inbox(emptyList(),10,emptySet()).single().text)
+            assertEquals("secret 🔒",second.inbox(emptyList(),10).single().text)
             first.send("","newer","","")
-            val newest=second.inbox(emptyList(),1,emptySet()).single()
+            val newest=second.inbox(emptyList(),1).single()
             val cursor=ChatCursor(newest.raw)
             val epoch=newest.raw.getString("epoch")
-            val older=second.inbox(emptyList(),1,emptySet(),cursor,epoch).single()
+            val older=second.inbox(emptyList(),1,cursor,epoch).single()
             assertEquals("secret 🔒",older.text)
             assertFalse(older.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
             first.action("pin",older.id)
             kotlinx.coroutines.runBlocking {
                 val search=HistorySearch()
-                search.scan(cursor,HistoryFilter("secret",true,false),false,emptySet()) { before ->
-                    second.inbox(emptyList(),HISTORY_PAGE,emptySet(),before,epoch)
+                search.scan(cursor,HistoryFilter("secret",true,false)) { before ->
+                    second.inbox(emptyList(),HISTORY_PAGE,before,epoch)
                 }
                 assertEquals(older.id,search.hits.single().id)
                 search.markVisible(second,setOf(older.id))
             }
-            val read=first.inbox(emptyList(),5,emptySet()).first { it.id==older.id }
+            val read=first.inbox(emptyList(),5).first { it.id==older.id }
             assertTrue(read.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
             first.storeEntry(JSONObject().put("giver",a.owner).put("kind","quest").put("visibility","all")
                 .put("config",JSONObject().put("reward",true)),JSONObject().put("title","task").put("reward","prize"),"")

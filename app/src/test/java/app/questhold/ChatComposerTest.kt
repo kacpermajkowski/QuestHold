@@ -13,7 +13,7 @@ class ChatComposerTest {
     private fun role(id:String,priority:Int)=JSONObject().put("id",id).put("title",id).put("priority",priority)
     private fun letter(id:String,role:String="",text:String?="hello",reply:String="")=Letter(JSONObject().put("id",id).put("role",role)
         .put("author","me").put("sent","2026-01-01T00:00:00Z"),text?.let { JSONObject().put("text",it).put("reply",reply) },null)
-    private fun ChatComposer.now(letters:List<Letter> = emptyList(),access:ChatAccess=access(),opened:Set<String> = emptySet())=state(letters,access,opened)
+    private fun ChatComposer.now(letters:List<Letter> = emptyList(),access:ChatAccess=access())=state(letters,access)
 
     @Test fun typingFollowsTheCurrentAudience() {
         val composer=ChatComposer("team")
@@ -40,8 +40,7 @@ class ChatComposerTest {
         assertNull(composer.now().message)
         assertNull(composer.now(listOf(letter("m","team",null))).message)
         assertNull(composer.now(listOf(source),access(member=false)).message)
-        assertNull(composer.now(listOf(source),access(me="boss")).message)
-        assertNotNull(composer.now(listOf(source),access(me="boss"),setOf("team")).message)
+        assertNotNull(composer.now(listOf(source),access(me="boss")).message)
         composer.cancelContext()
         assertEquals("Hi",composer.draft)
         assertEquals("",composer.now().message!!.role)

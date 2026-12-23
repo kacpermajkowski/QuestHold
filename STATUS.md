@@ -1,10 +1,17 @@
-# QuestHold · v0.8.59
+# QuestHold · v0.8.60
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: revoking a link without a question (v0.8.59)
+## Last change: the Keeper reads role messages at once (v0.8.60)
+
+- The Keeper no longer taps three times. Messages for every role show like the rest, also in search, pinned messages and saved content.
+- A role message now counts as read by the Keeper, with the shield, as soon as it is on the Keeper’s screen. Before, that needed the three taps.
+- Only the app changed. The server already gave the Keeper access.
+- Gaps: not compiled, built or seen on a screen. The changed tests have not run.
+
+## Earlier: revoking a link without a question (v0.8.59)
 
 - The bin on a link card revokes the link at once and shows “Link revoked”. It cannot be undone.
 - Gaps: not compiled, built or seen on a screen.
