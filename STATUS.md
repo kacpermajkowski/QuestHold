@@ -9,7 +9,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - A link disappears for good when its creator loses any permission it needs, also when a role or the Keeper changes. Triggers call `prune_invites`. Getting the permission back does not restore it. Requests already sent stay.
 - The 16 words are gone, also for joining. `InviteLink` reads a link, a QR code or the bare code. Without the words the card has a Revoke button instead of the dots.
 - In the light theme link cards have an outline and darker lines, because the fill alone was too faint on white.
-- Gaps: not compiled, built or seen on a screen. The migration is not deployed.
+- Gaps: not compiled, built or seen on a screen.
 
 ## Earlier: Invitations with tabs and profile pictures (v0.8.51)
 
@@ -17,7 +17,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - Everyone in a Hold sees the profile pictures of its members, also in chat, on the board and in the member list. Someone who waits is seen only by those who can review requests. The server stores ciphertext and one key packet for each device.
 - A picture reaches a new member or device when a device of its owner next syncs. Until then initials show. A person whose devices all run an older version also shows initials.
 - When the inviter can no longer give the requested role, only the Keeper can accept or decline. The server refuses others, also from older versions.
-- Gaps: the migration is not deployed. Not compiled, built or seen on a screen. Notifications still show an initial. No app test covers picture sharing, only the SQL suite `faces`.
+- Gaps: not compiled, built or seen on a screen. Notifications still show an initial. No app test covers picture sharing, only the SQL suite `faces`.
 
 ## Earlier: only the Keeper chooses notifications (v0.8.50)
 
@@ -95,8 +95,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. With `202612230011` all but `alerts`, `storage`, `blobs`, `devices` and `sync` ran in its final form.
-- **Cloud** — **`202612230011_faces.sql` is not deployed yet.** All earlier migrations are, the last being `202612230010_keeper_notices.sql`. Until it is, the app works but shows initials, and others can still decline Keeper-only requests on the server, and links that stopped working are only hidden in the app. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
+- **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
