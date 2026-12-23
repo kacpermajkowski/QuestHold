@@ -331,7 +331,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val today=java.time.LocalDate.now(zone)
             val dateStyle=remember(pl){DateTimeFormatter.ofPattern("d MMM yyyy",if(pl)java.util.Locale.forLanguageTag("pl") else java.util.Locale.ENGLISH)}
             val clockStyle=remember{DateTimeFormatter.ofPattern("HH:mm")}
-            LazyColumn(state=list,reverseLayout=true,verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize()) {
+            LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
                     val own=m.author==me
                     val unlocked=m.payload!=null && access.shows(m.role,opened)
