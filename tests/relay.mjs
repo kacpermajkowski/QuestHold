@@ -38,11 +38,13 @@ const server=createServer(async(req,res)=>{
     if(!rpc) throw Error('unknown RPC')
     const data=await db.transaction(async tx=>{
       await tx.query("select set_config('qh.user',$1,true)",[user.id])
+      await tx.query("select set_config('request.headers',$1,true)",[JSON.stringify(req.headers)])
       await tx.exec('set local role authenticated')
+      await tx.query('select public.qh_check_app()')
       return (await tx.query('select public.'+rpc+'($1,$2) as r',[body.op,JSON.stringify(body.args)])).rows[0].r
     })
     res.end(JSON.stringify(data))
-  } catch(e) {res.statusCode=e.status??400;res.end(JSON.stringify({message:e.message}))}
+  } catch(e) {res.statusCode=e.status??(e.code==='PT426'?426:400);res.end(JSON.stringify({message:e.message}))}
 })
 server.listen(temporary?0:17841,'127.0.0.1',()=>{
     console.log(temporary ? server.address().port : 'QuestHold local relay ready')

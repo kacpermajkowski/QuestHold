@@ -39,7 +39,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val me=vm.groups.value("me")
     val access=remember(g,me) { ChatAccess(g,me) }
     val keeper=access.keeper
-    fun can(key:String)=access.can(key)
+    fun can(key:String)=!vm.outdated && access.can(key)
     val roles=access.roles
     val defaultRole=access.defaultRole
     val eligible=access.eligible
@@ -554,7 +554,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         if(choosable && eligible.isNotEmpty() && !audienceKnown && !limited && composer.draft.isNotBlank() && !dictation.active)
             Text(t("Przytrzymaj „Wyślij”, aby wybrać odbiorców.","Hold Send to choose who sees it."),Modifier.align(Alignment.End).alpha(if(picker.open)0f else 1f).padding(horizontal=6.dp,vertical=3.dp),
                 fontSize=12.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
-        if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
+        if(!can("send")) Text(if(vm.outdated)t("Zaktualizuj aplikację, aby pisać.","Update the app to send messages.") else t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else if(recording) {
             tag()
             RecordingBar(voice,pl) {

@@ -1,4 +1,4 @@
-# QuestHold · v0.8.39
+# QuestHold · v0.8.40
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
@@ -16,14 +16,15 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33, which has the latest migration.
-- **Cloud** — Every migration is deployed, the last being `202612230004_lost_keys.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Cloud** — Every migration is deployed, the last being `202612230005_minimum_app.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.37 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
 
 - Quest, reward, penalty and chat actions show at once through [LocalChange](app/src/main/java/app/questhold/LocalChange.kt), which mirrors the server rules. Change both together. Closing the app right after a tap can lose the action. Hold administration and the profile still wait for the server.
 - Parse server times with `instant()` from `Json.kt`. `Instant.parse` crashes on Android 13 and earlier.
-- Older APKs must keep working. Keep `LegacyFiles`, one-time `Transfer` packets and superseded SQL functions. Migrations may delete or rewrite data while the app has no users. Say so when one breaks the version on the phone.
+- Every request carries the version code in `X-QuestHold-Version`, and `qh_check_app` checks it before PostgREST runs the request. A version below `qh_private.minimum_app()` gets HTTP 426. The app then stops all traffic, keeps saved content readable, refuses new changes and asks for an update. Already queued work waits. Versions before 0.8.40 count as 0 and only show errors.
+- **A migration or function change that breaks older versions must redefine `minimum_app()`** with the version code that `.\q ship` will give the new app. The minimum is 0 now, so every version works. Compatible changes leave it alone.
 - Any saved change rewrites the whole vault. Unchanged polls must save nothing, which `RepositoryJourneyTest` checks. Offline chat keeps the newest 60 messages.
 - Voice messages are files with `voice`, `ms` and `levels` inside the encrypted message. Versions before 0.8.36 show them as attachments.
 - Screen tests have no keyboard, system bars, real media or push. A text field in a dialog settles only at 320 dp. `Review.ps1` and `TestLaunch.ps1` are manual tools.

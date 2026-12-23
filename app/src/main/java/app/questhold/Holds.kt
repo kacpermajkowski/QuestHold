@@ -67,7 +67,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     ConfirmDialog(confirm,pl){confirm=null}
     val access=remember(g,me) { HoldAccess(g,me) }
     val boss=access.boss
-    fun can(key:String)=access.can(key)
+    fun can(key:String)=!vm.outdated && access.can(key)
     val active=access.active
     val roles=access.roles
     val name=if(g==null) "" else g.value("icon")+"  "+g.value("title")

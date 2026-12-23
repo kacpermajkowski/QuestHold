@@ -64,6 +64,37 @@ class RepositoryJourneyTest {
         }
     }
 
+    @Test fun outdatedVersionKeepsSavedContentAndSendsNothing() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val store=State()
+        val current=DeviceRepository(store,"Phone","ranchu").apply { profile("Keeper","");sync() }
+        val h=current.holds("create",JSONObject().put("title","Old app")).value("selected")
+        try {
+            val chat=current.channel(h)
+            chat.send("","Saved message","","")
+            chat.inbox(emptyList(),60,emptySet())
+            // The server accepts 0 and later, so this version counts as too old.
+            val old=DeviceRepository(store,"Phone","ranchu",version=-1)
+            assertFalse(old.outdated)
+            assertThrows(UpdateRequired::class.java) { old.sync() }
+            assertTrue(old.outdated)
+            assertEquals("Saved message",old.channel(h).inbox(emptyList(),60,emptySet()).single().text)
+            assertThrows(UpdateRequired::class.java) { old.channel(h).send("","Too old","","") }
+            assertThrows(UpdateRequired::class.java) { old.holds("settings",JSONObject().put("h",h)) }
+            assertEquals(0,old.queued)
+            // Remembered after a restart without a connection.
+            val offline=DeviceRepository(store,"Phone","ranchu",-1){false}
+            assertTrue(offline.outdated)
+            assertThrows(UpdateRequired::class.java) { offline.channel(h).send("","Too old","","") }
+            // The updated app continues at once.
+            val updated=DeviceRepository(store,"Phone","ranchu")
+            assertFalse(updated.outdated)
+            updated.sync()
+            updated.channel(h).send("","Updated","","")
+            assertEquals(2,updated.channel(h).inbox(emptyList(),60,emptySet()).size)
+        } finally { DeviceRepository(store,"Phone","ranchu").holds("delete",JSONObject().put("h",h)) }
+    }
+
     @Test fun replayAfterRestartAndConflict() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         var online=true

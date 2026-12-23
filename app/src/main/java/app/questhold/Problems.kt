@@ -31,6 +31,7 @@ internal fun problemText(code:String,pl:Boolean):String {
         "rank","denied","self role","self order","self assignment","rule","edit","remove","delete","create","giver","scope",
         "protected denial","protected order","protected assignment","invite denied","role denied" ->
             t("Nie masz uprawnień do tej zmiany.","You don’t have permission for this change.")
+        "update" -> t("Najpierw zaktualizuj aplikację.","Update the app first.")
         "offline" -> t("Brak połączenia. Spróbuj ponownie.","No connection. Try again.")
         "Session expired" -> t("Sesja wygasła. Spróbuj ponownie.","The session expired. Try again.")
         else -> when {
@@ -41,7 +42,7 @@ internal fun problemText(code:String,pl:Boolean):String {
     }
 }
 
-internal val Exception.reason get()=if(this is IOException)"offline" else message.orEmpty()
+internal val Exception.reason get()=if(this is UpdateRequired)"update" else if(this is IOException)"offline" else message.orEmpty()
 internal fun problemText(e:Exception,pl:Boolean)=problemText(e.reason,pl)
 
 internal fun commandLabel(kind:String,command:String,pl:Boolean):String {

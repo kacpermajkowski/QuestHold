@@ -251,7 +251,12 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     internal var rejections by mutableStateOf(emptyList<Rejection>())
     internal var waitingEntries by mutableStateOf(emptyMap<String,String>())
     var revoked by mutableStateOf(false)
+    // The server requires a newer app. Saved content stays readable.
+    var outdated by mutableStateOf(false)
+        private set
     private fun counts() {
+        outdated=repo.outdated
+        if(outdated) offline=true
         pendingCount=repo.queued;rejected=repo.rejected
         outgoing=repo.outgoing
         savedEdits=repo.savedEdits
@@ -352,7 +357,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             val result=try { repo.holds(op,command.args) }
                 catch(e:java.io.IOException) {
                     // Nothing was saved. A failed refresh is already shown as offline.
-                    if(op!="list") notice="offline"
+                    if(op!="list") notice=e.reason
                     throw e
                 }
                 catch(e:IllegalStateException) {
@@ -574,7 +579,14 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else HorizontalDivider(color=colors.outlineVariant)
-                val connection=listOfNotNull(if(vm.offline)t("Offline · ostatnie zapisane dane","Offline · cached data") else null,
+                if(vm.outdated) Column(Modifier.fillMaxWidth().background(colors.primaryContainer)
+                    .padding(horizontal=16.dp,vertical=10.dp).semantics { liveRegion=LiveRegionMode.Polite }) {
+                    Text(t("Zaktualizuj QuestHold","Update QuestHold"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.onPrimaryContainer)
+                    Text(t("Ta wersja jest za stara, więc wysyłanie i odświeżanie wstrzymano. Możesz przeglądać zapisane dane.",
+                        "This version is too old, so sending and refreshing are paused. You can still browse saved content."),
+                        fontSize=13.sp,lineHeight=18.sp,color=colors.onPrimaryContainer)
+                }
+                val connection=listOfNotNull(if(vm.offline && !vm.outdated)t("Offline · ostatnie zapisane dane","Offline · cached data") else null,
                     if(vm.pendingCount>0)t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount else null)
                 if(connection.isNotEmpty()) Text(connection.joinToString(" · "),Modifier.fillMaxWidth().background(colors.surfaceContainer)
                     .padding(horizontal=16.dp,vertical=6.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
@@ -621,6 +633,8 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.home) when(vm.notice) {
                     "queued" -> Text(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
                         "Saved on this device. The change will be sent when you’re back online."),fontSize=14.sp)
+                    "update" -> Text(t("Nie zapisano. Najpierw zaktualizuj aplikację.","Not saved. Update the app first."),
+                        color=colors.error,fontSize=14.sp)
                     "offline" -> Text(t("Nie zapisano. Ta zmiana wymaga połączenia.","Not saved. This change needs a connection."),
                         color=colors.error,fontSize=14.sp)
                 }
@@ -748,6 +762,11 @@ fun QuestHold(vm:AccountModel) {
               if(root && !editingEntry && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
             }
         }
+        var prompted by rememberSaveable { mutableStateOf(false) }
+        if(vm.outdated && !prompted) AlertDialog(onDismissRequest={prompted=true},title={Text(t("Zaktualizuj QuestHold","Update QuestHold"))},
+            text={Text(t("Serwer wymaga nowszej wersji aplikacji. Do czasu aktualizacji możesz przeglądać zapisane dane, ale nic nie zostanie wysłane ani odświeżone.",
+                "The server needs a newer version of the app. Until you update, you can browse saved content, but nothing is sent or refreshed."))},
+            confirmButton={TextButton(onClick={prompted=true}) { Text("OK") }})
         vm.confirm?.let { data ->
             AlertDialog(onDismissRequest={vm.confirm=null},title={Text(data.label)},
                 text={Text(t("Potwierdź tylko wtedy, gdy oba urządzenia pokazują ten sam kod.",

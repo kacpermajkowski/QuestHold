@@ -57,7 +57,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val me=vm.groups.value("me")
     val h=g.value("id")
     val keeper=me==g.value("keeper")
-    fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
+    fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
     val roles=audience.roles

@@ -17,7 +17,7 @@ Then start the next task. Do not run `compile`, `one`, `look`, `before`, `test`,
 
 **Use version control actively.** Commit every finished change on its own, and larger work in steps that make sense alone. Commit parts with plain `git commit` and finish with `.\q ship`. Do not leave finished work uncommitted. Undo with `git revert`, not by rewriting history.
 
-**App data is disposable for now.** The app has no actual users (user’s decision, 2026-12-23). Migrations and changes may delete or rewrite any app data, in the cloud and on devices, without asking. Choose the simpler design over preserving old data, and mention in the report what was lost. This ends when the user says the app has users.
+**App data is disposable for now.** The app has no actual users (user’s decision, 2026-12-23). Migrations and changes may delete or rewrite any app data, in the cloud and on devices, without asking. Choose the simpler design over preserving old data, and mention in the report what was lost. If older versions stop working, the same migration raises `qh_private.minimum_app()`, so they pause and ask for an update. This ends when the user says the app has users.
 
 ## Only when the user asks to deploy
 

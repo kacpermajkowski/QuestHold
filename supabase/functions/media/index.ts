@@ -21,9 +21,11 @@ Deno.serve(async req=>{
       return new Response(null,{status:413})
     async function check(command:string){
       const response=await fetch(base+"/rest/v1/rpc/qh_media",{
-        method:"POST",headers:{apikey:Deno.env.get("SUPABASE_ANON_KEY")!,Authorization:auth!,"Content-Type":"application/json"},
+        method:"POST",headers:{apikey:Deno.env.get("SUPABASE_ANON_KEY")!,Authorization:auth!,"Content-Type":"application/json",
+          "x-questhold-version":req.headers.get("x-questhold-version")??""},
         body:JSON.stringify({op:command,args:{h,id}})
       })
+      if(response.status===426) throw new Error("update")
       if(!response.ok) throw new Error("access")
       return await response.json()
     }
@@ -44,7 +46,7 @@ Deno.serve(async req=>{
     if(file.status!==404 && String(error.statusCode)!=="404") return new Response(null,{status:502})
     await check("request")
     return Response.json(result)
-  } catch {
-    return new Response(null,{status:403})
+  } catch(e) {
+    return new Response(null,{status:(e as Error).message==="update"?426:403})
   }
 })
