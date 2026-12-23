@@ -223,7 +223,6 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     LaunchedEffect(vm.lastInvite) { if(vm.lastInvite.isNotEmpty()) list.scrollToItem(0) }
     var toast by remember(h) { mutableStateOf<Toast?>(null) }
     var code by remember(h) { mutableStateOf("") }
-    var confirm by remember(h) { mutableStateOf<Confirmation?>(null) }
     LaunchedEffect(toast) { if(toast!=null) { delay(3000);toast=null } }
     DisposableEffect(h) { onDispose { vm.lastInvite="" } }
     fun problem(reason:String)=when(reason) {
@@ -244,20 +243,16 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     fun share(link:String)=context.startActivity(Intent.createChooser(
         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),null))
     fun revoke(token:String) {
-        confirm=Confirmation(t("Cofnąć ten link?","Revoke this link?"),t("Link i kod QR przestaną działać. Wysłane już prośby pozostaną.",
-            "The link and QR code stop working. Requests already sent stay."),t("Cofnij","Revoke"),t("Zostaw","Keep it")) {
-            scope.launch {
-                val reason=vm.settled("cancel",JSONObject().put("code",token),h)
-                vm.error=false
-                vm.notice=""
-                toast=if(reason.isEmpty())Toast(t("Link cofnięty","Link revoked")) else Toast(problem(reason),reason!="queued")
-            }
+        scope.launch {
+            val reason=vm.settled("cancel",JSONObject().put("code",token),h)
+            vm.error=false
+            vm.notice=""
+            toast=if(reason.isEmpty())Toast(t("Link cofnięty","Link revoked")) else Toast(problem(reason),reason!="queued")
         }
     }
     fun meta(invite:JSONObject)=listOfNotNull(
         if(!invite.optBoolean("review"))t("Wejście od razu","Enters at once") else if(reviews)t("Ty zatwierdzasz","You approve") else t("Wymaga zgody","Needs approval"),
         access.roles.find { it.value("id")==invite.value("role_id") }?.value("title"),inviteEnd(invite.value("expires"),pl)).joinToString(" · ")
-    ConfirmDialog(confirm,pl){confirm=null}
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.padding(horizontal=16.dp,vertical=8.dp)) { Heading(t("Zaproszenia","Invitations")) }

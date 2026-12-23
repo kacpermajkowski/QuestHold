@@ -1,10 +1,15 @@
-# QuestHold · v0.8.58
+# QuestHold · v0.8.59
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: startup crash in profile pictures (v0.8.58)
+## Last change: revoking a link without a question (v0.8.59)
+
+- The bin on a link card revokes the link at once and shows “Link revoked”. It cannot be undone.
+- Gaps: not compiled, built or seen on a screen.
+
+## Earlier: startup crash in profile pictures (v0.8.58)
 
 - The first frame could read the picture list while the repository was still being created in the background. The app then closed at startup. It was in every version since v0.8.51 and was seen once, on the emulator. The fixed version started 15 times in a row there.
 
