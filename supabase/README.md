@@ -1,7 +1,19 @@
-# Supabase
+# QuestHold cloud setup
 
-This directory holds the local configuration for your Supabase project, along with the migrations, functions, and seed data you add over time. Commit it to version control, but leave out local CLI state such as `.temp/` and any file with secrets, like `functions/.env`.
+Enable Anonymous Sign-Ins and Storage. Apply [migrations](migrations/) in filename order. For the linked project, `.\scripts\Database.ps1 <migration_name>` previews one pending migration without the `.sql` suffix. Only `-Apply` deploys it.
 
-Run `supabase --help` to see what the CLI can do, or read the [local development guide](https://supabase.com/docs/guides/local-development).
+Register `app.questhold` in Firebase. The cloud build requires all six client values in the repository’s ignored `local.properties`.
 
-[Supabase](https://supabase.com) is an open source Postgres development platform.
+```properties
+SUPABASE_URL=https://PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+FIREBASE_APP_ID=...
+FIREBASE_PROJECT_ID=...
+FIREBASE_SENDER_ID=...
+FIREBASE_API_KEY=...
+```
+
+- Deploy [media](functions/media/index.ts) for attachments. The [storage migration](migrations/202612130009_storage.sql) creates the private `questhold-private` bucket when Storage is available.
+- Deploy [deliver](functions/deliver/index.ts) with `FCM_SERVICE_ACCOUNT` (service account JSON) and `QUESTHOLD_CRON_SECRET` (at least 32 characters). Schedule `questhold-deliver` every minute via Supabase Cron. POST with the Vault secret in `x-questhold-cron`. The function sends sync signals without message content and handles scheduled cleanup.
+
+Keep server credentials, service role keys and local CLI state out of Git and the APK.

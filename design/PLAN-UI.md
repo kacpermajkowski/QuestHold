@@ -1,132 +1,53 @@
-# QuestHold · plan nowego interfejsu Androida
+# QuestHold · interfejs Androida
 
-Punktem wyjścia jest wersja 0.6.4. To propozycja zmiany części wizualnej [planu aplikacji](../PLAN.md). Reguły zadań, uprawnień, szyfrowania i synchronizacji pozostają w mocy.
+[Makieta HTML](preview.html) · [Podgląd](ekrany.png) · [Reguły produktu](../SPEC.md) · [Uprawnienia](../UPRAWNIENIA.md)
 
-**[Otwórz klikalną makietę](preview.html)** w przeglądarce. Wypróbuj dodanie zadania, zmianę filtra, wykonanie, wybór roli w czacie i wysyłkę. Przełącznik motywu znajduje się obok telefonu, a na małym ekranie pod nim. Dane są fikcyjne i znikają po odświeżeniu. Ustawienia, szczegóły rozliczeń, odczyty i opcje zaawansowane pokazują przykładowy układ. Makieta nie łączy się z serwerem.
+Makieta używa przykładowych danych. Testy w przeglądarce obejmują wyłącznie makietę. W aplikacji zachowaj wspólne komponenty Compose, polski i angielski oraz oba motywy.
 
-![Zadania w jasnym motywie i czat w ciemnym](ekrany.png)
+## Układ i wygląd
 
-## 1. Co zmieniamy i dlaczego
+- Odstępy w dp — 4 między powiązanymi liniami lub dymkami, 8 między ikoną i opisem, 12 wewnątrz dymka i za awatarem, 16 przy krawędzi i nad grupą, 24 między sekcjami formularza, 32 na starcie lub w pustym widoku.
+- Wiersz odpowiada za odstępy. Bez cieni i osobnych kart. Ikona 20–22 dp w kolumnie 48 dp. Tekst i separator od 52 dp. Typowy wiersz dwuliniowy 64 dp, po 10 dp w pionie. Ustawienia od 56 dp. Treść może zwiększyć wysokość.
+- Systemowy krój z polskimi znakami. Rozmiar i interlinia w sp — ekran 25/32, panel 19/25, wiersz 16/22, wiadomość 15/21, opis 13/18, nawigacja 12/16. Wyróżnij tytuł i wybór. Promienie w dp — pola i przyciski 10, dymki 14, góra panelu 22.
+- Morski akcent oznacza wybór lub działanie. Zaległość oznacz też tekstem i zegarem. Kontrast tekstu minimum 4,5∶1. Niezachodzące pola dotyku od 48 × 48 dp.
 
-Analiza kodu ekranów w [katalogu aplikacji](../app/src/main/java/app/questhold/) wskazuje, gdzie użytkownik musi szukać funkcji i skąd biorą się duże różnice w odstępach.
-
-| Miejsce w wersji 0.6.4 | Problem | Decyzja |
-|---|---|---|
-| `MainActivity.kt` i `Holds.kt / HoldTabs` | Nagłówek i dwa piętra zakładek w administracji zajmują łącznie około 146 dp u góry. | U góry tylko kontekst Holdu i profil. Pięć sekcji na dole. W administracji jedna pionowa lista. |
-| `MainActivity.kt / Panel` i `EntryView.kt` | Wewnętrzne marginesy kart, odstępy listy i wysokości kontrolek sumują się. | Za odstęp między wierszami odpowiada wiersz. Lista nie dodaje kolejnej przerwy. |
-| `EntryView.kt` | Akcje i filtry przewijają się w bok. Skracanie kary konkuruje z decyzją o jej rozpoczęciu. | W wierszu tylko najczęstsza dozwolona czynność. Pozostałe polecenia w szczegółach w pionie. |
-| `ChatView.kt` | Wybór roli jest daleko od miejsca wysyłki. | Nazwa odbiorców tuż nad tekstem. Widoczna także przy otwartej klawiaturze. |
-| `Holds.kt / QuickInvite` | Ikona udostępniania może od razu tworzyć zaproszenie. | „Zaproś” otwiera wybór aktywnego zaproszenia lub formularz nowego. Dopiero „Utwórz zaproszenie” zmienia stan. |
-
-### Technologia
-
-**Rekomenduję Kotlin i Jetpack Compose z własnymi komponentami zbudowanymi na Compose UI i Foundation.** Obecna aplikacja używa biblioteki AndroidX Material 3. [Dokumentacja Androida o własnych systemach wizualnych](https://developer.android.com/develop/ui/compose/designsystems/custom) pokazuje, jak zastąpić również całą tę warstwę. Zachowujemy istniejące modele, nawigację systemową, integracje Androida i obsługę danych.
-
-| Rozwiązanie | Zastosowanie i koszt |
-|---|---|
-| [Compose Foundation](https://developer.android.com/jetpack/androidx/releases/compose-foundation) | Podstawa dla list, tekstu, pól, gestów i układu. Sami odpowiadamy za stany, fokus, obszary dotyku i semantykę. |
-| [Compose Unstyled](https://composeunstyled.com/docs/components/) | Kandydat do panelu od dołu i rozwijanego menu. Oddzielne moduły pozwalają wybrać tylko używane kontrolki i nadać im własny wygląd. Trzeba sprawdzić zgodność z projektem. |
-| Zmiana samego motywu Material 3 | Pozwala zmienić barwy, kształty i typografię. Pozostawia dzisiejszą hierarchię ekranów i wymagałaby dodatkowej przebudowy wszystkich wierszy. |
-
-Najpierw wykonać próbę panelu i menu z Kotlinem 2.2.10, Compose BOM 2025.05.01 oraz minSdk 28. Warunki przyjęcia biblioteki to poprawny powrót systemowy, fokus po zamknięciu, TalkBack, klawiatura i brak kolizji zależności. Jeśli próba się nie powiedzie, użyć Compose UI `Dialog` i `Popup` z własnym układem. Aplikacja korzysta z jednego zestawu komponentów niezależnie od wyniku próby. Biblioteka nie została dodana do projektu.
-
-### Wzorce z istniejących aplikacji
-
-- [Linear na Androida i iOS](https://linear.app/changelog/2025-10-16-mobile-app-redesign) przenosi główne ścieżki na dół i eksponuje tworzenie u góry. W QuestHold „Dodaj” pojawia się przy nazwie listy. Na czacie tę rolę przejmuje pole pisania.
-- [Slack na telefonie](https://slack.com/blog/productivity/simpler-more-organized-slack-mobile-app) rozdziela stałe miejsca docelowe i poruszanie się wewnątrz sekcji. U nas zmiana Holdu zachowuje otwartą zakładkę, a każda lista pamięta pozycję osobno dla danego Holdu.
-- [Szybkie dodawanie w Todoist](https://www.todoist.com/help/todoist/features/use-task-quick-add-in-todoist-va4Lhpzz) pokazuje, jak zacząć od samego tytułu i dodać szczegóły na żądanie. W QuestHold widoczność pozostaje jawna przed zapisem.
-- [Stream Chat dla Compose](https://getstream.io/chat/docs/sdk/android/v6/compose/message-components/messages-screen/) pokazuje grupowanie kolejnych wiadomości. W QuestHold zmiana odbiorców zawsze rozpoczyna nową grupę, nawet gdy pisze ta sama osoba.
-
-## 2. Wymiary i wygląd
-
-Przyjmujemy jedną skalę odstępów, zgodnie z zasadą opisaną w [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview). Konkretne liczby poniżej są propozycją dla QuestHold.
-
-| Odstęp | Jedno przeznaczenie |
-|---|---|
-| 4 dp | Tytuł i informacja pod nim lub dwa dymki w grupie |
-| 8 dp | Ikona z podpisem, elementy jednej kontrolki |
-| 12 dp | Odstęp między awatarem a tekstem, wnętrze dymka |
-| 16 dp | Boczne marginesy ekranu i przerwa nad kolejną grupą listy |
-| 24 dp | Rozdzielenie niezależnych sekcji formularza |
-| 32 dp | Wyłącznie większe przerwy na ekranie startowym i pustych widokach |
-
-- **Geometria listy.** Ikona 20–22 dp w kolumnie dotyku 48 dp. Tytuły zadań i separatory zaczynają się 52 dp od lewej krawędzi. Wiersz z dwiema liniami ma zwykle 64 dp, w tym 10 dp nad i pod tekstem. Pojedynczy wiersz ustawień ma minimum 56 dp. Treść wielowierszowa zwiększa wysokość. Bez cieni i osobnej karty na każdy wpis.
-- **Typografia.** Systemowy krój Androida z polskimi znakami. Tytuł ekranu 25/32 sp, panelu 19/25 sp, wiersza 16/22 sp, treści czatu 15/21 sp, informacji pomocniczych 13/18 sp, podpisu nawigacji 12/16 sp. Pierwsza liczba oznacza rozmiar, druga interlinię. Pogrubienie wyróżnia tytuł i bieżący wybór.
-- **Kolor.** Jeden morski akcent oznacza działanie lub wybór. Zaległość ma także tekst i ikonę zegara. Cienkie linie oddzielają wiersze. Zaokrąglenia 10 dp dla przycisków i pól, 14 dp dla dymków, 22 dp tylko dla górnej krawędzi panelu.
-
-| Zastosowanie | Jasny | Ciemny |
+| Kolor | Jasny | Ciemny |
 |---|---|---|
 | Tło | `#FFFFFF` | `#151E1C` |
 | Tekst | `#172C27` | `#EFF5F1` |
-| Informacja pomocnicza | `#54665F` | `#B0C2BA` |
+| Opis | `#54665F` | `#B0C2BA` |
 | Akcja | `#106453` | `#8DDCC1` |
-| Tło własnej wiadomości | `#E3F2EB` | `#204339` |
-| Błąd lub zaległość | `#A23629` | `#FFAB9D` |
+| Własny dymek | `#E3F2EB` | `#204339` |
+| Błąd | `#A23629` | `#FFAB9D` |
 
-Dla tekstu, informacji pomocniczej, akcji i błędu na głównym tle najniższy obliczony kontrast wynosi 6,10∶1 w jasnym motywie i 9,13∶1 w ciemnym. Dla pozostałych par tekstu i tła sprawdzać co najmniej 4,5∶1 według [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Interaktywne elementy otrzymują niezachodzące na siebie pola minimum 48 × 48 dp zgodnie z [zaleceniami Androida](https://developer.android.com/develop/ui/compose/accessibility/api-defaults).
+## Nawigacja
 
-## 3. Mapa ekranów i zachowanie
+Nagłówek 56 dp zawiera wybór Holdu, profil i na czacie wyszukiwanie. Odświeżanie gestem lub z menu Holdu. Zmiana Holdu zachowuje zakładkę i osobne pozycje list. Brak sieci sygnalizuj tylko podczas problemu.
 
-### Wspólna rama
+Dolny pasek około 60 dp plus gesty systemowe. Kolejno Zadania, Czat, Nagrody, Kary, Hold. Wybór oznacz ikoną, podpisem i kreską. Gdy zmierzone etykiety się nie mieszczą, zastąp ostatnie trzy pozycje przyciskiem „Więcej”. Nazwij aktywną sekcję w nagłówku i TalkBack.
 
-Nagłówek 56 dp zawiera nazwę Holdu z rozwinięciem po lewej i globalny profil po prawej. Na czacie obok profilu jest wyszukiwarka. Odświeżanie gestem oraz poleceniem w menu Holdu. Komunikat o braku sieci pojawia się tylko podczas problemu.
+Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłówek z powrotem i zapisem. Ostrzegaj przed utratą zmian. Link lub powiadomienie otwiera właściwy Hold i obiekt po sprawdzeniu dostępu.
 
-Dolny pasek ma około 60 dp plus systemowy obszar gestów. Kolejność jest stała — Zadania, Czat, Nagrody, Kary, Hold. Ikona, podpis i krótka kreska wskazują wybór. Przy dużej czcionce pasek może rosnąć. Jeśli etykiety się nie mieszczą, zastępujemy dwie ostatnie pozycje i Nagrody przyciskiem „Więcej” z pełną listą trzech miejsc. Zapewnić etykietę aktywnej sekcji w nagłówku i TalkBack. Decyduje pomiar tekstu w danym języku.
+## Ekrany
 
-Systemowe Wstecz zamyka kolejno klawiaturę, panel, szczegóły. Lista zachowuje pozycję. Pełny edytor ma własny nagłówek z powrotem i zapisem. Formularz ostrzega przed utratą wprowadzonych zmian. Link i powiadomienie prowadzą do właściwego Holdu i konkretnego obiektu po sprawdzeniu dostępu.
+**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Podczas wysyłki zablokuj akcję i zatrzymaj wiersz w miejscu. Pokaż wynik serwera przy konflikcie. Potwierdzaj anulowanie.
 
-### Zadania
+**Dodawanie** — Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
 
-1. Lista grupuje zadania według terminu. Zaległe są pierwsze, następnie dzisiejsze, jutrzejsze, dalsze daty i bezterminowe. Puste grupy znikają. Filtr przy tytule daje widoki aktywnych, dla mnie, zleconych i archiwalnych. Wybrany filtr jest widoczny.
-2. Lewa kolumna pozwala zgłosić wykonanie, jeśli masz do tego prawo. W pozostałych wierszach pokazuje przypisaną osobę. Stuknięcie tytułu otwiera szczegóły. Przy braku wykonawcy można zadeklarować „Podejmuję się”. Deklaracja nie blokuje innych. Po terminie pokaż utratę nagrody i naliczoną karę, jeśli dotyczą zadania.
-3. Po zgłoszeniu wykonania wiersz pozostaje chwilowo na miejscu z zablokowaną akcją i statusem wysyłki. Chroni to kolejne zadanie przed podwójnym stuknięciem. Po przyjęciu przez serwer zadanie trafia do archiwum. Przy konflikcie pokazujemy wynik serwera. Anulowanie wymaga potwierdzenia skutku.
-4. „Dodaj” ustawia kursor w tytule. Widoczne są zleceniodawca, wykonawca, termin i zakres widoczności. Zleceniodawca domyślnie „Ty”. Jeśli uprawnienia pozwalają i ustawienia są prawidłowe, można od razu zapisać z klawiatury. Nie rozszerzać samoczynnie widoczności po zmianie osoby.
-5. „Więcej opcji” otwiera pełny edytor z zachowaniem szkicu. Osobne sekcje na opis i pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze bez terminu lub wykonawcy wskazujemy oba brakujące pola. Pętla dźwięku domyślnie bez uprawnienia. W powiadomieniu wyciszenie na 15 minut. Otwarte zaległe zadanie zachowuje przypomnienia.
+**Czat** — Zapamiętaj odbiorców w Holdzie i pokaż ich nad polem pisania także przy otwartej klawiaturze. Ukryj wtedy pasek zakładek. Po utracie prawa wysyłki wymagaj jawnego wyboru. Pole rośnie do pięciu linii. Załączniki po lewej, wysyłka lub nagrywanie po prawej. Pokaż podgląd cytatu i pliku. Zmiana odbiorców, daty lub zdarzenie przerywa grupę.
 
-### Czat
+Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Trzy stuknięcia Keepera odsłaniają rolę na sesję. Zmiana Holdu lub utrata dostępu czyści podglądy. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
 
-- Nad polem pisania stale widoczny przycisk „Cały Hold” lub nazwa roli. Pamięta wybór osobno dla każdego Holdu. Utrata prawa blokuje wysyłkę do chwili jawnego wyboru. Przy otwartej klawiaturze znika pasek zakładek. Pole rośnie do pięciu linii, potem przewija własny tekst.
-- Po lewej załączniki, po prawej wysyłanie lub nagrywanie. Cytat i załącznik pokazują podgląd przed wysłaniem. Odmowa przy próbie cytowania do szerszej grupy. Grupowanie wiadomości przerywa też zmiana daty lub zdarzenie systemowe.
-- Stuknięcie odsłania listę odczytów, przytrzymanie daje reakcje, odpowiedź, pełne informacje o dostarczeniu i odczycie oraz uprawnione działania. Tarcza z opisem dla czytnika oznacza odczyt Keepera. Zasłonięty dymek ujawnia tylko wymaganą rolę. Potrójne stuknięcie Keepera odsłania rolę na sesję. Nie rejestrować odczytu niewidocznej treści.
-- Dla niedostępnego załącznika pokazać „Poproś o plik”, „Oczekiwanie na nadawcę” albo „Brak kopii”. Oczekiwanie na klucze to osobny stan. Zmiana Holdu lub utrata dostępu usuwa prywatną treść ze wszystkich podglądów.
+**Nagrody i kary** — Najpierw decyzje. W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania w pionie. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
 
-### Nagrody i kary
+**Hold i profil** — Jedna lista administracji z licznikami, wyszukiwaniem osób i uprawnieniami według priorytetu. Pokaż wynik dziedziczenia. „Zaproś” otwiera wybór lub formularz. Dopiero utworzenie zapisuje zaproszenie. Usuwanie Holdu na końcu ustawień z nazwą i skutkami. W profilu pseudonim, zdjęcie, język, motyw i ostatnia aktywność urządzeń. Innym pokaż tylko liczbę urządzeń.
 
-Najpierw pozycje wymagające decyzji użytkownika. Wiersz zawiera nazwę, drugą stronę, stan i czas właściwy dla danego stanu. „12 dni na sprzeciw” i „Pozostały 2 dni kary” muszą być rozróżnialne. W szczegółach podać także konkretną datę i godzinę.
+**Pierwszy start** — Język, pseudonim, opcjonalne zdjęcie lub „Połącz urządzenie”. Przy QR porównaj kody. Wyjaśnij utratę ostatniego urządzenia przed odłączeniem. Bez Holdu pokaż „Utwórz” i „Dołącz” przez link, QR lub frazę. Uprzedź o zużyciu zaproszenia i pokaż stan wniosku.
 
-| Sytuacja | Akcja i informacja przed zatwierdzeniem |
-|---|---|
-| Odbiorca nagrody | „Odebrano” zamyka nagrodę. „Poproś o realizację” wysyła prośbę. |
-| Dawca nagrody | „Zgłoś realizację” rozpoczyna 14 dni na sprzeciw odbiorcy. |
-| Odbiorca kary | „Zgłoś rozpoczęcie” otwiera 14 dni na sprzeciw. Licznik wykonania jeszcze stoi. |
-| Dawca kary | „Rozpocznij teraz” natychmiast rozpoczyna karę lub kończy jednorazową. Skrócenie i anulowanie dostępne w szczegółach. |
-| Zgłoszenie w toku | Uprawniona strona od razu widzi sprzeciw i czas na decyzję. Po sprzeciwie poprzedni stan. Ponowienie zgodnie z ustawieniem Holdu. |
+## Odbiór
 
-### Hold, profil i pierwsze uruchomienie
+- Przy standardowym tekście jedno stuknięcie wystarcza do zmiany zakładki, wykonania zadania, sprawdzenia odczytu lub otwarcia ról z Holdu. Dwa do dodania prostego zadania, deklaracji lub zmiany odbiorców, bez wpisywania tekstu.
+- Sprawdź 320, 360 i 412 dp przy 100%, 130% i 200%, oba języki i motywy, długie nazwy, klawiaturę, brak sieci i uprawnień, ładowanie, puste wyniki, błąd i ponowienie. Na 360 × 800 dp przy 100% zmieść pięć pełnych typowych zadań. Bez przewijania podstawowych akcji w bok. Przy powiększeniu zachowaj treść i akcje.
+- Sprawdź TalkBack, etykiety, fokus po zamknięciu, przytrzymanie i dostępny gest Keepera bez przypadkowego odblokowania. Przed zmianą biblioteki sprawdź panel i menu na jednym formularzu, powrót systemowy i zależności. Usuń Material 3 dopiero po migracji i weryfikacji wszystkich ekranów.
 
-- **Hold** prowadzi do osób, ról, zaproszeń, wniosków i ustawień według uprawnień. Liczniki pokazują oczekujące sprawy. Przy dużym składzie dostępne wyszukiwanie po pseudonimie. Usunięcie Holdu tylko na końcu ustawień, ze wskazaniem nazwy i skutków.
-- **Role** mają kolejność priorytetów i wyszukiwarkę uprawnień w grupach tematycznych. Domyślna rola ma „Tak / Nie”. Dodatkowe mają także „Dziedzicz” z podglądem wyniku. Osoba z delegacją edytuje wyłącznie niższe priorytety. Szczegóły w [macierzy](../UPRAWNIENIA.md).
-- **Profil** zawiera pseudonim, zdjęcie, język, motyw i urządzenia z ostatnią aktywnością. Innym pokazujemy samą liczbę urządzeń. Łączenie przez QR wymaga porównania kodu. Przed odłączeniem wyjaśnić konsekwencje utraty ostatniego urządzenia.
-- **Pierwszy start** daje wybór języka, pseudonim, opcjonalne zdjęcie i osobną ścieżkę „Połącz urządzenie”. Bez Holdu pokazujemy „Utwórz” oraz „Dołącz” przez link, QR lub frazę. Przed wnioskiem informujemy o zużyciu użycia zaproszenia. Oczekujący wniosek ma widoczny stan.
-
-## 4. Kolejność wdrażania i odbiór
-
-1. Wydzielić kolory, typografię, odstępy i stany. Zbudować przycisk, wiersz, pole, menu i panel. Sprawdzić Compose Unstyled na jednym formularzu. Zrobić porównawcze zrzuty starego i nowego widoku z tymi samymi danymi.
-2. Wprowadzić wspólną nawigację, listę zadań i szybkie dodawanie. Dopiero po sprawdzeniu ścieżek z tabeli niżej przenieść pełny edytor.
-3. Przebudować czat, przetestować klawiaturę, zmiany ról, dostarczenia, odczyty i ukrywanie treści z dwoma użytkownikami.
-4. Przenieść nagrody i kary, sprawdzić każdą stronę sporu i różne stany czasu. Następnie Hold, role, zaproszenia, profil i parowanie urządzeń.
-5. Sprawdzić wszystkie ekrany w obu motywach i językach, usunąć pozostałe komponenty Material 3 i dopiero po weryfikacji zależności usunąć bibliotekę. Zachowywać checkpointy w Git. Instalację na emulatorach użytkownika zostawić na gotową aplikację.
-
-| Czynność od otwartej sekcji | Docelowa liczba stuknięć bez wpisywania tekstu |
-|---|---|
-| Zmiana głównej zakładki przy standardowym rozmiarze tekstu | 1 |
-| Zgłoszenie wykonania dostępnego zadania | 1 |
-| Nowe proste zadanie z poprawnymi wartościami domyślnymi | 2 — Dodaj, Zapisz |
-| Deklaracja podjęcia zadania bez wykonawcy | 2 — szczegóły, Podejmuję się |
-| Zmiana odbiorców czatu | 2 — odbiorcy, rola |
-| Sprawdzenie odczytu wiadomości | 1 |
-| Otwarcie listy ról z zakładki Hold | 1 |
-
-**Warunki odbioru Androida.** Sprawdzić 320, 360 i 412 dp, czcionki 100%, 130% i 200%, polski i angielski, długie nazwy, tryb offline, brak uprawnień, ładowanie, puste wyniki, błąd zapisu i ponowienie. Na ekranie 360 × 800 dp przy 100% powinno mieścić się przynajmniej pięć pełnych typowych zadań. Żadna podstawowa akcja nie wymaga poziomego przewijania. Przy powiększeniu pierwszeństwo ma pełna treść i dostęp do akcji. Przejść ścieżki z TalkBack, sprawdzić nazwy elementów, kolejność fokusu, obsługę przytrzymania i dostępność gestu Keepera bez przypadkowego odblokowania.
-
-**Zakres obecnej weryfikacji.** W przeglądarce Edge przetestowano pięć widoków przy szerokościach 320, 360 i 412 px oraz na planszy komputerowej. Sprawdzono szerokość treści, dodawanie i zamykanie zadania, filtrowanie, zmianę roli, wysyłkę i przełączanie motywu. Są to próby makiety HTML. Pomiary w dp, działanie klawiatury Androida, skalowanie tekstu, TalkBack, zgodność bibliotek i liczby stuknięć w docelowej aplikacji wymagają osobnego sprawdzenia po implementacji.
+Źródła i uzasadnienie zachowano w historii Git pod `git show v0.8.25:design/PLAN-UI.md`.
