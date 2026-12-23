@@ -7,7 +7,7 @@ internal enum class PermissionGroup(val pl:String,val en:String) {
     ROLES("Role","Roles"),
     INVITES("Zaproszenia","Invitations"),
     QUESTS("Zadania","Quests"),
-    ALERTS("Powiadomienia","Notifications"),
+    ALERTS("Przypomnienia","Reminders"),
     OUTCOMES("Nagrody i kary","Rewards and penalties"),
     CHAT("Czat","Chat")
 }

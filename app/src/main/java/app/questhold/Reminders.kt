@@ -72,7 +72,9 @@ object Sync {
                 repo.sync()
                 nextDeviceCheck=now+30000
             }
-            return repo.holds("list",JSONObject()).rows("holds").map { it.value("id") }
+            val holds=repo.holds("list",JSONObject()).rows("holds").map { it.value("id") }
+            runCatching { repo.notices() }.onSuccess { Notices.lost(c,it) }
+            return holds
         }
         override suspend fun retain(holds:Set<String>) {
             transfers.keys.retainAll(holds)
@@ -91,7 +93,7 @@ object Sync {
             val channel=channel(hold) ?: return false
             val repo=repository(c)
             val latest=channel.recent()
-            if(openChat!=hold) notifyChat(c,channel,repo.snapshot().lang,latest)
+            if(openChat!=hold) confirmDelivery(channel,latest)
             val transfer=transfers.getOrPut(hold){ HistoryTransfer() }
             val sharing=transfer.due(latest)
             val now=android.os.SystemClock.elapsedRealtime()
@@ -102,7 +104,10 @@ object Sync {
             }
             val entries=channel.entries(repo.shown[hold]?.entries.orEmpty())
             repo.keepEntries(hold,entries)
-            Reminders.reconcile(c,channel,entries)
+            Reminders.reconcile(c,channel,entries,NoticeChoices(repo.cachedHolds(),hold).arrives(NoticeType.REMINDER.key))
+            repo.cachedHolds().rows("holds").find { it.value("id")==hold }?.let { group ->
+                runCatching { repo.notices(hold) }.onSuccess { Notices.show(c,group,it,entries) }
+            }
             // A missing attachment must not repeat the whole Hold.
             runCatching { channel.restoreFiles(c) }
             return sharing
@@ -113,23 +118,12 @@ object Sync {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun notifyChat(ctx:Context,ch:Channel,language:String,latest:JSONObject) {
-        val nm=ctx.getSystemService(NotificationManager::class.java)
+    private fun confirmDelivery(ch:Channel,latest:JSONObject) {
         val pending=latest.rows("items").filter { msg ->
             msg.value("packet").isNotBlank() && msg.value("author")!=ch.me &&
                 msg.rows("receipts").none {it.value("id")==ch.me}
         }
-        if(pending.isEmpty())return
-        ch.sendReceipts("delivered",pending.associate { it.value("id") to it.getString("signature") })
-        if(!nm.areNotificationsEnabled() || openChat==ch.h)return
-        val pl=language.ifBlank{java.util.Locale.getDefault().language}=="pl"
-        nm.createNotificationChannel(NotificationChannel("chat",if(pl)"Czat" else "Chat",NotificationManager.IMPORTANCE_DEFAULT))
-        val intent=Intent(ctx,MainActivity::class.java).putExtra("hold",ch.h).putExtra("chat",true)
-        val tap=PendingIntent.getActivity(ctx,ch.h.hashCode(),intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(ch.h,24,Notification.Builder(ctx,"chat").setSmallIcon(R.drawable.mark)
-            .setContentTitle("QuestHold").setContentText(if(pl)"Nowa wiadomość" else "New message")
-            .setAutoCancel(true).setContentIntent(tap).build())
+        if(pending.isNotEmpty()) ch.sendReceipts("delivered",pending.associate { it.value("id") to it.getString("signature") })
     }
 }
 class RefreshJob:JobService(){
@@ -210,13 +204,14 @@ object Reminders {
         if(invalid.isNotEmpty())vault.save(all)
         pruneSounds(ctx,all)
     }
-    @Synchronized fun reconcile(ctx:Context,ch:Channel,entries:List<Entry>){
+    @Synchronized fun reconcile(ctx:Context,ch:Channel,entries:List<Entry>,wanted:Boolean){
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
         val before=all.toString()
         val enabled=ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         val stale=all.keys().asSequence().filter{all.getJSONObject(it).value("h")==ch.h}.toMutableSet()
-        for(e in entries.filter{it.kind=="quest" && !it.closed && it.clear!=null}) {
+        // Reminders that are turned off count as stale and are cancelled below.
+        for(e in entries.filter{wanted && it.kind=="quest" && !it.closed && it.clear!=null}) {
             for((index,rule) in e.cfg.rows("alarms").withIndex()) {
                 if(rule.optBoolean("only") && ch.me!=e.recipient)continue
                 val key=e.reminderKey(rule,index)

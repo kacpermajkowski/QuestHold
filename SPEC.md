@@ -34,6 +34,12 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 - Use Signal-based device communication and role access controls. New members gain readable history. Revoke access and rotate keys on removal. Eligible recipients may request missing attachments from sender devices. Show waiting or unavailable states.
 - Allow multiple immediate recurring, before-deadline and persistent notifications for the visible audience or assignee only. Silent, system or custom sound. Looping requires explicit permission, off by default. Mute for 15 minutes. Keep reminders for actionable overdue quests. Clear closed or inaccessible items.
 
+## Notifications
+
+- Notify about quests, rewards, penalties, chat, members and the person’s own access, in 16 types. Never notify the person who acted or anyone who cannot see the item.
+- The Keeper chooses which types a Hold sends. Each person chooses which to receive, in the profile for all Holds and separately in each Hold. Everything is on by default. A type arrives only when all three allow it, so a Hold setting narrows the profile and never overrides it.
+- The choices follow the person to every linked device. The server stores the event type and the people, never titles or text.
+
 ## Sync and storage
 
 - Open chat, quests, rewards and penalties with the last saved content and refresh in the background. Show the result of an action at once.

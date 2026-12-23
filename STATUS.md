@@ -1,10 +1,19 @@
-# QuestHold · v0.8.42
+# QuestHold · v0.8.43
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: completed quests stay and can be undone (v0.8.42)
+## Last change: configurable notifications (v0.8.43)
+
+- 16 types cover quests, rewards, penalties, chat, members and own access. Before, only new messages and quest reminders notified.
+- The Keeper chooses what a Hold sends. Each person chooses in the profile and per Hold. All three must allow a type, and everything starts on. A Hold setting cannot override the profile.
+- The server records events and applies the choices and access in `qh_notify list`. The app adds decrypted titles. Quest reminders are still local alarms, so the app applies the choices to them. Turning reminders back on can repeat one already shown.
+- Every linked device now notifies about messages. Before, only the first one did. The first sync after the update shows no older events.
+- `deliver` did not change. Changing a choice needs a connection.
+- Gaps: not compiled, built or seen on a screen. The changed JVM test has not run. Deleting a role, changing its permissions and editing Hold settings do not notify.
+
+## Earlier: completed quests stay and can be undone (v0.8.42)
 
 - A completed quest keeps its place until the person changes the view, tab or Hold. For an hour it is then below the unfinished quests of its section, later in the archive. The hour is only in the app, in `Entry.justCompleted`.
 - `undo` works for 24 hours for the person who marked the quest (`done_by`) or its `creator`. The server checks both. `completed_by` is still the questee, also when the Keeper marks the quest.
@@ -28,8 +37,8 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All ten SQL suites passed on v0.8.33. `game`, `sync`, `rules`, `polling`, `chat`, `alerts` and `holds` also passed with migration `202612230007`.
-- **Cloud** — Every migration is deployed, the last being `202612230007_undo_completion.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
+- **Cloud** — Every migration is deployed, the last being `202612230008_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.40 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing

@@ -117,7 +117,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             while(isActive) {
                 val previous=fetched
                 try {
-                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it) }}) { fetched=it }
+                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it,NoticeChoices(vm.groups,h).arrives(NoticeType.REMINDER.key)) }}) { fetched=it }
                     loaded=true
                     unsynced=false
                 }
@@ -287,6 +287,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         alarmPanel,!uploadingAudio){alarmPanel=!alarmPanel}
                     if(alarmPanel) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         NotificationPrompt(pl)
+                        if(!NoticeChoices(vm.groups,h).sent(NoticeType.REMINDER.key)) Text(
+                            t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),
+                            fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         val types=linkedMapOf<String,String>()
                         if(can("notify")) {
                             types["cycle"]=t("Cykliczne","Recurring")

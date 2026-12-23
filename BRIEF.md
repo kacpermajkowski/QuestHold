@@ -26,6 +26,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Calls for one Hold | `Channel` for chat, `Entries` for quests, rewards, penalties and timeline |
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, notifications | `Reminders` (also holds `Sync`), `SyncCoordinator`, `ReminderSchedule`, `NotificationPrompt` |
+| Notification types, texts, settings screens | `Notices`, `NoticeSettings` |
 | Chat screen and composer | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
@@ -46,6 +47,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
+| `qh_notify` | Notification events and choices. Triggers `note_*` record events in `notices`, `wants` combines the choices, and `qh_board` returns them with the Holds. |
 | `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup. Function `deliver` runs them every minute. |
 | `qh_check_app` | Refuses app versions that are too old, before every request |
 
@@ -64,6 +66,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 - **New action on an entry or message** — SQL in a new migration, a branch in `LocalChange`, the button in the view, `commandLabel` and `problemText` for refusals.
 - **New field in an entry** — Private text goes into the encrypted `payload` (`clear` in the app). Anything the server must act on goes into `config` or a column.
 - **New permission** — `Permissions.kt`, the group in `RoleAccess.kt`, the check in SQL and [UPRAWNIENIA](UPRAWNIENIA.md).
+- **New notification** — A `qh_private.note` call in a trigger and a text in `noticeText`. A new type also goes into `notice_types()` and `NoticeType`.
 - **New RPC** — The migration with its grant, `DeviceRepository`, and the list in `tests/relay.mjs`.
 - **Migration** — A new file with the next number, never an edit of a deployed one. Test, deploy and version rules are in [WORKFLOW](WORKFLOW.md).
 

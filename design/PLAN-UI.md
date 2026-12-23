@@ -48,6 +48,8 @@ Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pe
 
 **Hold i profil** — Jedna lista administracji z licznikami, wyszukiwaniem osób i uprawnieniami według priorytetu. Pokaż wynik dziedziczenia. „Zaproś” otwiera wybór lub formularz. Dopiero utworzenie zapisuje zaproszenie. Usuwanie Holdu na końcu ustawień z nazwą i skutkami. W profilu pseudonim, zdjęcie, język, motyw i ostatnia aktywność urządzeń. Innym pokaż tylko liczbę urządzeń.
 
+**Powiadomienia** — Osobna strona w profilu i w Holdzie, z przełącznikami w czterech grupach. W Holdzie Keeper przełącza „Dla mnie” i „Dla całego Holdu”. Gdy Hold czegoś nie wysyła albo jest to wyłączone w profilu, przełącznik jest nieaktywny i podaje powód.
+
 **Pierwszy start** — Język, pseudonim, opcjonalne zdjęcie lub „Połącz urządzenie”. Przy QR porównaj kody. Wyjaśnij utratę ostatniego urządzenia przed odłączeniem. Bez Holdu pokaż „Utwórz” i „Dołącz” przez link, QR lub frazę. Uprzedź o zużyciu zaproszenia i pokaż stan wniosku.
 
 ## Odbiór

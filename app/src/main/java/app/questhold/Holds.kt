@@ -215,8 +215,13 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 access.waiting.forEach {RequestRow(vm,pl,h,it)}
             }
             SectionLabel(t("Ustawienia","Settings"))
+            MenuRow("bell",t("Powiadomienia","Notifications")){page("notices")}
             MenuRow("filter",t("Ustawienia Holdu","Hold settings")){page("settings")}
         }
+        return
+    }
+    if(screen=="notices") {
+        HoldNotices(vm,pl,h,boss)
         return
     }
     if(screen=="members") {

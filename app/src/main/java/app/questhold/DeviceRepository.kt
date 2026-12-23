@@ -188,7 +188,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","noticed","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 shown.clear()
@@ -247,6 +247,27 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun registerPush(token:String) {
         authenticate()
         post("/rest/v1/rpc/qh_register_push",JSONObject().put("token",token),local.getString("access"))
+    }
+    // Events since the last call. Without a Hold, news about Holds this person lost. The place is saved first,
+    // so an event is shown at most once on each device.
+    internal fun notices(h:String=""):List<JSONObject> {
+        val places=local.optJSONObject("noticed") ?: JSONObject()
+        val args=JSONObject()
+        if(h.isNotBlank()) args.put("h",h)
+        if(places.has(h)) args.put("after",places.getLong(h))
+        val answer=call("notify","list",args)
+        if(!places.has(h) || places.getLong(h)!=answer.getLong("latest")) {
+            local.put("noticed",places.put(h,answer.getLong("latest")))
+            save()
+        }
+        return answer.rows("items")
+    }
+    internal fun setNotice(op:String,h:String,type:String,on:Boolean):JSONObject {
+        check(!revoked)
+        val args=JSONObject().put("type",type).put("on",on)
+        if(h.isNotBlank()) args.put("h",h)
+        call("notify",op,args)
+        return holds("list",JSONObject())
     }
     fun channel(h:String):Channel {
         check(!revoked){"Device revoked"}
@@ -548,6 +569,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         previous.rows("holds").forEach { old->
             val h=old.value("id")
             val updated=response.rows("holds").find{it.value("id")==h}
+            // After rejoining, notifications start again without the events in between.
+            if(h !in permitted) local.optJSONObject("noticed")?.remove(h)
             if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 chat.forgetHold(h)

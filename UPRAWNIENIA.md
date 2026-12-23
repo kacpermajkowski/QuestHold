@@ -8,7 +8,7 @@ Listy pokazują początkowe ustawienia Default, zgodne z [Permissions.kt](app/sr
 
 Delegowanie sięga tylko ról poniżej tej, która przyznała dane uprawnienie. Nie można zmieniać własnych przypisań, nadawać praw, których samemu się nie ma, ani obchodzić ograniczeń kolejnością, wyjątkami, zaproszeniem czy usunięciem roli. Moderacja dotyczy tylko osób o niższej najwyższej roli. Rola obejmuje wybrane osoby albo wszystkich poza wykluczonymi.
 
-Tylko Keeper przekazuje własność, usuwa Hold, zmienia Default i decyduje o ponowieniu zgłoszeń po sprzeciwie. Wyjście z Holdu i własne urządzenia nie zależą od ról.
+Tylko Keeper przekazuje własność, usuwa Hold, zmienia Default decyduje o ponowieniu zgłoszeń po sprzeciwie i wybiera, jakie powiadomienia wysyła Hold. Wyjście z Holdu i własne urządzenia nie zależą od ról.
 
 ## Zaproszenia
 
@@ -19,8 +19,8 @@ Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga też prawa zarz
 
 ## Zadania i przypomnienia
 
-- **Tak** — tworzenie zadań ze sobą jako zleceniodawcą; przypisanie wykonawcy; ograniczenie widoczności; dodanie nagrody; dodanie kary; ustawienie odnawiania; ustawienie zwykłych powiadomień; ustawienie trwałych powiadomień; użycie własnego dźwięku; oznaczenie własnego zadania jako nieudanego.
-- **Nie** — wskazanie innego zleceniodawcy; zapętlenie dźwięku trwałego powiadomienia; oznaczenie cudzego widocznego zadania jako nieudanego; usuwanie własnych zadań; usuwanie cudzych widocznych zadań.
+- **Tak** — tworzenie zadań ze sobą jako zleceniodawcą; przypisanie wykonawcy; ograniczenie widoczności; dodanie nagrody; dodanie kary; ustawienie odnawiania; ustawienie zwykłych przypomnień; ustawienie trwałych przypomnień; użycie własnego dźwięku; oznaczenie własnego zadania jako nieudanego.
+- **Nie** — wskazanie innego zleceniodawcy; zapętlenie dźwięku trwałego przypomnienia; oznaczenie cudzego widocznego zadania jako nieudanego; usuwanie własnych zadań; usuwanie cudzych widocznych zadań.
 
 Edytują zleceniodawca i Keeper, z tymi samymi ograniczeniami co przy tworzeniu. Anuluje tylko zleceniodawca. Wykonanie zależy od przypisania i widoczności. Przez 24 godziny może je cofnąć tylko osoba, która je oznaczyła, albo twórca zadania. Keeper i zleceniodawca nie mają tu dodatkowego prawa. Deklaracja zamiaru niczego nie rezerwuje. „Własne” przy oznaczaniu porażki i usuwaniu znaczy utworzone przez tę osobę. Zadanie dla siebie nie daje nagrody ani kary.
 
