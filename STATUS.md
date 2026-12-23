@@ -10,7 +10,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - The views Active, For me, From me and Archive exist once. The extra views behind the filter icon are gone, because the sections show the same. “My archive” is “Only for me” in the archive, now also for quests.
 - “Add” opens a quest, or the filtered kind. A new entry can change its kind in the form. The name and person move along, and the other fields return when switching back.
 - Taps on notifications and chat events open the board. The app remembers one filter for all Holds, but the view and position for each.
-- Gaps: not compiled, built or seen on a screen. The changed JVM and screen tests have not run. At 320 dp the English filters may take two lines.
+- Gaps: no screen of it has been checked, and the changed screen tests have not run. At 320 dp the English filters may take two lines.
 
 ## Earlier: configurable notifications (v0.8.43)
 
@@ -19,20 +19,20 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - The server records events and applies the choices and access in `qh_notify list`. The app adds decrypted titles. Quest reminders are still local alarms, so the app applies the choices to them. Turning reminders back on can repeat one already shown.
 - Every linked device now notifies about messages. Before, only the first one did. The first sync after the update shows no older events.
 - `deliver` did not change. Changing a choice needs a connection.
-- Gaps: not compiled, built or seen on a screen. The changed JVM test has not run. Deleting a role, changing its permissions and editing Hold settings do not notify.
+- Gaps: no screen of it has been checked. Deleting a role, changing its permissions and editing Hold settings do not notify.
 
 ## Earlier: completed quests stay and can be undone (v0.8.42)
 
 - A completed quest keeps its place until the person changes the view, tab or Hold. For an hour it is then below the unfinished quests of its section, later in the archive. The hour is only in the app, in `Entry.justCompleted`.
 - `undo` works for 24 hours for the person who marked the quest (`done_by`) or its `creator`. The server checks both. `completed_by` is still the questee, also when the Keeper marks the quest.
 - Undoing deletes the reward unless it was redeemed. Penalties stay. After a missed deadline the quest returns overdue or fails at once, and the app asks first. A repetition that already appeared stays. The completion event disappears from chat.
-- Gaps: not compiled, built or seen on a screen. The changed JVM and screen tests have not run. For assigned quests completed before the migration only the creator can undo.
+- Gaps: no screen of it has been checked, and the changed screen tests have not run. For assigned quests completed before the migration only the creator can undo.
 
 ## Earlier: Hold icon from any emoji or a cropped photo (v0.8.41)
 
 - Create and Settings open the AndroidX emoji picker, or a photo with a square crop. A photo becomes a 192 px WebP of at most 15 kB inside the `icon` field.
 - The server can read the picture, like the Hold name, because invites show it before joining.
-- Gaps: not compiled, built or seen on a screen. The picker has no search. Versions before 0.8.41 show a picture as text.
+- Gaps: no screen of it has been checked. The picker has no search. Versions before 0.8.41 show a picture as text.
 
 ## Earlier: saved content without a loading bar (v0.8.38)
 
@@ -45,9 +45,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.38 passes 135 JVM tests including integration, all English screens with the tour, and the build. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
+- **Tests** — v0.8.44 passes the build, 114 quick JVM tests and all 24 of `RepositoryJourneyTest`. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`.
 - **Cloud** — Every migration is deployed, the last being `202612230008_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.40 is on the user’s Galaxy S21 (Android 15) and one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
+- **Devices** — v0.8.44 is on the user’s Galaxy S21 (Android 15) and v0.8.40 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
 
