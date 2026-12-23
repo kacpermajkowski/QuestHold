@@ -1,12 +1,14 @@
-# QuestHold · v0.8.34
+# QuestHold · v0.8.35
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql`, deployed
 
 **Current work** — None claimed.
 
+**Notification button in v0.8.35** — “Enable notifications” disappears as soon as they are allowed, in the profile and in the quest form. Before, it stayed until the screen was opened again. If Android no longer shows the permission dialog, the button opens the notification settings. Allowing was checked with the real dialog on emulator A. The settings path was not checked.
+
 **QR scanner in v0.8.34** — Joining a Hold and adding a device open [our own scanner](app/src/main/java/app/questhold/Scanner.kt), upright and in the app’s style. It has a flashlight button, ignores codes of the wrong kind with a message, and explains missing camera access. The library’s sideways screen is gone. Checked with a live camera picture on emulator A and in `.\q screens`. Reading a real QR code was not checked.
 
-**Phone install** — v0.8.33 was installed fresh, later updated to v0.8.34, and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
+**Phone install** — v0.8.33 was installed fresh, later updated to v0.8.35, and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
 
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 

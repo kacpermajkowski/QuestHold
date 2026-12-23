@@ -87,12 +87,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     var shortening by remember { mutableStateOf<Entry?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val quest=kind=="quest"
-    val notifications=ctx.getSystemService(android.app.NotificationManager::class.java)
-    var enabled by remember { mutableStateOf(notifications.areNotificationsEnabled()) }
-    val permit=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){
-        enabled=it
-        if(it)Sync.run(ctx.applicationContext)
-    }
     val reward=kind=="reward"
     val create=can(if(quest)"quest" else if(reward)"giveReward" else "givePenalty")
     val statuses=mapOf("active" to t("Aktywne","Active"),"done" to t("Wykonano","Done"),"late" to t("Po terminie","Late"),
@@ -282,9 +276,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     Expander("bell",t("Przypomnienia","Reminders"),if(alarmPanel)"" else alarms.joinToString { it.reminderLabel(pl) }.ifEmpty { t("Brak","None") },
                         alarmPanel,!uploadingAudio){alarmPanel=!alarmPanel}
                     if(alarmPanel) Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        if(!enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
-                            permit.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                        }){Text(t("Włącz powiadomienia","Enable notifications"))}
+                        NotificationPrompt(pl)
                         val types=linkedMapOf<String,String>()
                         if(can("notify")) {
                             types["cycle"]=t("Cykliczne","Recurring")

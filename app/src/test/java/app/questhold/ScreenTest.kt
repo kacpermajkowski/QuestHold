@@ -237,6 +237,21 @@ class ScreenTest {
         scenario.close()
     }
 
+    @Test fun notificationPromptLeavesOnceAllowed() {
+        seed("en")
+        val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
+        system.setNotificationsEnabled(false)
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        open("",home=false)
+        compose.onNodeWithText("Enable notifications").assertExists()
+        // The permission dialog covers the app, which then returns to the same screen.
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        system.setNotificationsEnabled(true)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        settle()
+        compose.onNodeWithText("Enable notifications").assertDoesNotExist()
+    }
+
     @Test fun scannerAcceptsOnlyMatchingCodes() {
         for((lang,font) in listOf("en" to 1f,"pl" to 2f)) {
             val pl=lang=="pl"

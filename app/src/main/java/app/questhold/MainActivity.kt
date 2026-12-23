@@ -447,7 +447,6 @@ fun QuestHold(vm:AccountModel) {
     val colors = holdColors(dark)
     val scan = rememberLauncherForActivityResult(ScanCode(pl)) { it?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ if(it)Sync.run(view.context.applicationContext) }
     var revoke by remember { mutableStateOf<Device?>(null) }
     val invitation = vm.qr
     BackHandler(enabled = (invitation != null || vm.editing) && !vm.busy) {
@@ -582,12 +581,7 @@ fun QuestHold(vm:AccountModel) {
                         color=colors.error,fontSize=14.sp)
                 }
                 if(profile == null) return@Column
-                if(profile.name.isNotBlank() && android.os.Build.VERSION.SDK_INT>=33 &&
-                    (vm.detail=="quest" || !vm.home) && !view.context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
-                    TextButton(onClick={permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)}) {
-                        Text(t("Włącz powiadomienia","Enable notifications"))
-                    }
-                }
+                if(profile.name.isNotBlank() && (vm.detail=="quest" || !vm.home)) NotificationPrompt(pl)
                 if(vm.finishingLink) {
                     Heading(t("Kończenie łączenia","Finishing device link"))
                     Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",
