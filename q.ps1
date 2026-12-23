@@ -1,6 +1,7 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql')]
+    [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql',
+        'compile','one','look','before','claim','ship','waiting','approve','install','stop')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -31,10 +32,23 @@ function Show-QuestResults {
         $failures+=([int]$suite.failures + [int]$suite.errors)
         foreach ($case in $suite.SelectNodes('testcase[failure or error]')) {
             Write-Output "FAIL $($suite.name).$($case.name)"
+            $problem=$case.SelectSingleNode('failure | error').InnerText -split "\r?\n"
+            $problem | Select-Object -First 1
+            $problem | Where-Object { $_ -match 'app\.questhold\.' } | Select-Object -First 3
         }
     }
     Write-Output "JVM $($total-$skipped-$failures) passed, $skipped skipped, $failures failed"
     if ($failures) { throw 'JVM failures in latest reports' }
+}
+
+function Show-Waiting {
+    $since=if(git tag --list approved) { 'approved..HEAD' } else { 'HEAD' }
+    $versions=@(git log $since --format='%D|%s' --decorate-refs='refs/tags/v*' | Where-Object { $_ -match '^tag: ' } |
+        ForEach-Object { $_ -replace '^tag: ([^|,]+)[^|]*\|','  $1  ' })
+    if (!$versions) { 'Every version is approved.'; return }
+    if ($since -eq 'HEAD') { 'No version is marked as approved yet.' }
+    "Waiting for approval: $($versions.Count)"
+    $versions | Select-Object -First 8
 }
 
 Push-Location $PSScriptRoot
@@ -42,6 +56,10 @@ try {
     switch ($Task) {
         help {
             '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
+            '.\q compile | one <Class or Class.test> | stop'
+            '.\q before|look "chat; quest > Add" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
+            '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
+            '.\q install   Only the user, or on their request'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
@@ -53,6 +71,42 @@ try {
         check {
             git log -1 --oneline --decorate
             & .\scripts\Dev.ps1 check
+            Show-Waiting
+        }
+        waiting { Show-Waiting }
+        approve {
+            $version=if ($Value) { $Value } else { git describe --tags --abbrev=0 --match 'v*' }
+            git rev-parse --verify --quiet "refs/tags/$version" | Out-Null
+            if ($LASTEXITCODE) { throw "Unknown version $version" }
+            git tag -f approved "$version^{commit}" | Out-Null
+            "Approved up to $version"
+            Show-Waiting
+        }
+        claim {
+            $path="$PWD\STATUS.md"
+            $text=[IO.File]::ReadAllText($path)
+            $line=[regex]'(?m)^(\*\*Current work\*\* \S+ )[^\r\n]*'
+            if (!$line.IsMatch($text)) { throw 'STATUS.md has no Current work line' }
+            $note=if ($Value) { "Claimed $(Get-Date -Format yyyy-MM-dd): $Value" } else { 'None claimed.' }
+            $text=$line.Replace($text,[Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Groups[1].Value+$note },1)
+            [IO.File]::WriteAllText($path,$text,(New-Object Text.UTF8Encoding $false))
+            $note
+        }
+        ship { & .\scripts\Ship.ps1 $Value }
+        install {
+            . .\scripts\Launch.ps1
+            Install-QuestHoldPhone .\.tools\sdk\platform-tools\adb.exe (Get-QuestHoldBuild -Abi arm64-v8a)
+        }
+        stop {
+            # Only test workers and temporary relays of this folder.
+            $found=@(Get-CimInstance Win32_Process -Filter "Name='java.exe' or Name='node.exe'" | Where-Object {
+                ($_.Name -eq 'java.exe' -and $_.CommandLine -like '*GradleWorkerMain*' -and $_.CommandLine -like "*$PWD*") -or
+                ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'relay-([0-9a-f]{32})\.mjs' -and (Test-Path ".tools\relay-$($Matches[1]).mjs"))
+            })
+            foreach ($item in $found) { Stop-Process -Id $item.ProcessId -Force -ErrorAction SilentlyContinue;"Stopped $($item.Name) $($item.ProcessId)" }
+            if ($found) { Start-Sleep 1 }
+            Get-ChildItem .tools -File | Where-Object { $_.Name -match '^relay-[0-9a-f]{32}\.(mjs|port|err)$' } | Remove-Item
+            if (!$found) { 'Nothing was running' }
         }
         read {
             $path=Resolve-QuestSource $Value
@@ -88,22 +142,38 @@ try {
             elseif ($Value) { & .\scripts\Sql.ps1 $Value }
             else { & .\scripts\Sql.ps1 }
         }
-        { $_ -in 'test','build','integration','screens' } {
+        { $_ -in 'test','build','integration','screens','compile','one','look','before' } {
             $log=".tools/$Task.log"
+            $began=Get-Date
             New-Item -ItemType Directory -Force .tools | Out-Null
             try {
                 if ($Task -eq 'integration') { & .\scripts\Integration.ps1 *> $log }
                 elseif ($Task -eq 'screens') { & .\scripts\Integration.ps1 -Screens $(if ($Value) { $Value } else { 'all' }) *> $log }
+                elseif ($Task -eq 'one') {
+                    if (!$Value) { throw 'Supply a test class or Class.test' }
+                    & .\scripts\Integration.ps1 -Tests "*$Value" -Screens $(if ($Value -like 'ScreenTest*') { 'en' }) *> $log
+                }
+                elseif ($Task -in 'look','before') {
+                    $choice=@{Before=$Task -eq 'before'}
+                    if ($Value) { $choice.Screens=$Value }
+                    if ($From) { $choice.Variants=$From }
+                    & .\scripts\Look.ps1 @choice *> $log
+                }
                 else { & .\scripts\Dev.ps1 $Task *> $log }
             }
             catch {
-                Select-String -Path $log -Pattern '^e:|FAILED|^\* What went wrong:|^> .*failed' |
+                Select-String -Path $log -Pattern '(^|: )e: |FAILED|^> .*failed' |
                     Select-Object -First 10 -ExpandProperty Line
-                Get-Content $log -Tail 8
+                Select-String -Path $log -Pattern '^\* What went wrong:' -Context 0,2 | ForEach-Object { $_.Context.PostContext }
+                $fresh=Get-ChildItem app/build/test-results/testDebugUnitTest -Filter 'TEST-*.xml' -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.LastWriteTime -gt $began }
+                if ($fresh) { try { Show-QuestResults } catch { } } else { Get-Content $log -Tail 8 }
                 throw
             }
             $cached=Select-String -Path $log -Pattern ':app:testDebugUnitTest (UP-TO-DATE|FROM-CACHE)' -Quiet
-            "Completed $Task. Log: $log"
+            "Completed $Task in $([int]((Get-Date)-$began).TotalSeconds) s. Log: $log"
+            if ($Task -eq 'compile') { return }
+            if ($Task -eq 'look') { 'Picture: .tools/look/sheet.png' }
             if ($cached) { 'Gradle reused JVM results.' }
             Show-QuestResults
         }

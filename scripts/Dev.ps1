@@ -1,7 +1,8 @@
 param(
-    [ValidateSet('test','build','check')][string]$Task='test',
+    [ValidateSet('test','build','check','compile')][string]$Task='test',
     [int]$TestPort=0,
-    [string]$Screens
+    [string]$Screens,
+    [string]$Tests
 )
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
@@ -20,14 +21,19 @@ try {
     if(Test-Path .tools\gradle){ $env:GRADLE_USER_HOME="$PWD\.tools\gradle" }
     $gradle=Get-ChildItem "$HOME\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat -ErrorAction SilentlyContinue | Select-Object -First 1
     $runner=if($gradle){$gradle.FullName}else{'.\gradlew.bat'}
-    $tasks=@(':app:testDebugUnitTest')
+    $tasks=@(if($Task -eq 'compile'){':app:compileDebugUnitTestKotlin'}else{':app:testDebugUnitTest'})
+    if($Tests){ $tasks+='--tests',$Tests }
+    elseif($Screens){ $tasks+='-PtestMinutes=4' }
     if($TestPort){
         if($Task -ne 'test'){throw 'Only JVM tests may use the temporary relay'}
         $tasks+='-PquestHoldLocal=true','-PlocalIntegration=1',"-PrelayPort=$TestPort"
         if($Screens){ $tasks+="-Pscreens=$Screens" }
     }
     if($Task -eq 'build'){ $tasks+=':app:assembleDebug' }
-    & $runner --offline --console=plain --max-workers=1 @tasks
+    # Error lines must not end the script before Gradle has explained the problem.
+    $ErrorActionPreference='Continue'
+    & $runner --offline --console=plain --max-workers=1 @tasks 2>&1 | ForEach-Object { if($_ -is [Management.Automation.ErrorRecord]){$_.Exception.Message}else{$_} }
+    $ErrorActionPreference='Stop'
     if($LASTEXITCODE){throw "Gradle failed ($LASTEXITCODE)"}
 } finally {
     $env:JAVA_HOME,$env:ANDROID_HOME,$env:GRADLE_USER_HOME=$old

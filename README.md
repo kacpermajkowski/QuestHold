@@ -2,7 +2,7 @@
 
 Aplikacja na Androida 9+ do wspólnych zadań, nagród, kar i rozmów w grupach (Holdach). Wersja testowa debug. Używaj danych przykładowych. [Licencja AGPL-3.0](LICENSE).
 
-[Stan prac](STATUS.md) · [Wymagania](SPEC.md) · [Kolejka prac](BACKLOG.md) · [Interfejs](design/PLAN-UI.md) · [Instrukcje dla agentów](AGENTS.md)
+[Stan prac](STATUS.md) · [Wymagania](SPEC.md) · [Kolejka prac](BACKLOG.md) · [Interfejs](design/PLAN-UI.md) · [Proces zmian](WORKFLOW.md) · [Instrukcje dla agentów](AGENTS.md)
 
 ## Budowanie
 
@@ -25,6 +25,8 @@ Do testów SQL i integracyjnych potrzebny jest Node.js. Zainstaluj PGlite polece
 | `.\q sql all` | devices, holds, game, chat, alerts, storage, sync, blobs, polling, rules |
 | `.\q sql concurrency` | Równoczesne działania w prawdziwym Postgresie. Wymaga uruchomionego Dockera i obrazu `postgres:17` |
 | `.\q sql <nazwa>` | Jeden zestaw, na przykład `.\q sql polling` |
+| `.\q one <klasa lub klasa.test>` | Jedna klasa lub jeden test z tymczasową bazą |
+| `.\q look "chat; quest" [en,pl-dark]` | Wybrane ekrany na jednym obrazku `.tools/look/sheet.png`. Szczegóły w [procesie zmian](WORKFLOW.md) |
 | `.\q results` | Ostatni raport JVM bez kompilacji |
 
 ## Test ręczny na tym komputerze

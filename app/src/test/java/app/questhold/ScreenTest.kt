@@ -38,7 +38,7 @@ class ScreenTest {
     // Only the phone under test. A request waits while its connection is stalled, and fails while it is offline.
     @Volatile private var stalled=false
     @Volatile private var offline=false
-    private val store=State()
+    private var store=State()
     private fun phone(store:State)=DeviceRepository(store,"Pixel 8","ranchu") {
         val own=store===this.store
         val end=System.currentTimeMillis()+60000
@@ -141,7 +141,7 @@ class ScreenTest {
             compose.waitForIdle()
         }
     }
-    private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario) {
+    private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario,folder:File=out) {
         settle(300)
         // Dialogs and menus are separate windows above the activity.
         val global=Class.forName("android.view.WindowManagerGlobal")
@@ -164,7 +164,7 @@ class ScreenTest {
                 canvas.restore()
             }
         }
-        File(out,"$name.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG,100,it) }
+        File(folder,"$name.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG,100,it) }
         println("SHOT $name ${result.width}x${result.height}")
     }
     private fun open(detail:String,home:Boolean=true) {
@@ -458,6 +458,44 @@ class ScreenTest {
             page.onActivity { it.found(link);assertTrue(it.isFinishing) }
             assertEquals(link,ScanCode(pl).parseResult(page.result.resultCode,page.result.resultData))
             page.close()
+        }
+    }
+
+    // Draws only the screens named in QH_LOOK, each followed by the labels to tap: "chat; quest > Add|Dodaj".
+    @Test fun look() {
+        val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
+        Assume.assumeTrue(paths.isNotEmpty())
+        val folder=File(System.getenv("QH_LOOK_OUT"))
+        for(variant in wanted.split('_').filter { it.isNotEmpty() }) {
+            val options=variant.split('-')
+            val lang=if("pl" in options) "pl" else "en"
+            store=State()
+            seed(lang)
+            launch(lang,if("dark" in options) 2 else 1,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
+            paths.forEachIndexed { index,path ->
+                when(val name=path[0]) {
+                    "holds" -> { scenario.onActivity { vm.active="" };open("",home=false);scenario.onActivity { vm.home=true };settle() }
+                    "profile" -> open("",home=false)
+                    "hold" -> open("")
+                    "role" -> open("role:"+vm.groups.rows("holds").first { it.value("id")==h }.rows("roles").first { it.optInt("priority")>0 }.value("id"))
+                    else -> open(name)
+                }
+                if(path[0]=="chat") settle(1500)
+                for(label in path.drop(1)) {
+                    val found=listOf(false,true).flatMap { part -> label.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
+                        .firstOrNull { compose.onAllNodes(it and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+                    val node=compose.onAllNodes(checkNotNull(found) { "Nothing to tap: $label in $variant" } and hasClickAction()).onFirst()
+                    runCatching { node.performScrollTo() }
+                    node.performClick()
+                    settle(600)
+                }
+                val file="$variant-${index+1}-"+path.joinToString("-").replace(Regex("[^\\p{L}\\d]+"),"-").take(40)
+                shot(file,folder=folder)
+                // Leaves forms and menus, so the next path starts from a clean screen.
+                scenario.onActivity { vm.drafts.retain(JSONObject());vm.active="";vm.detail="" }
+                settle(300)
+            }
+            scenario.close()
         }
     }
 

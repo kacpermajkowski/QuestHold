@@ -1,9 +1,12 @@
+import java.time.Duration
 import java.util.Properties
 plugins {
     id("com.android.application") version "9.0.1"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 tasks.withType<Test>().configureEach {
+    // A stuck run ends by itself. If normal runs get close to the limit, make them faster instead of raising it.
+    timeout = Duration.ofMinutes(providers.gradleProperty("testMinutes").orElse("2").get().toLong())
     val integration = providers.gradleProperty("localIntegration").orElse("0").get()
     inputs.property("localIntegration",integration)
     environment("QH_INTEGRATION",integration)
