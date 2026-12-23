@@ -2,7 +2,7 @@
 
 Released versions are on `main`, finished features on `dev`, and each request has its own `feature/` branch. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
-**Current work** — None claimed.
+**Current work** — Claimed 2026-12-24: quest board X1: columns, people bar, dragging, new form, reward and penalty start modes (EntryView, EntryForm, EntryDraft, LocalChange, migration 202612240001)
 
 ## Last change: role chips and a new role menu (v0.8.62)
 

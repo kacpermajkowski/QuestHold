@@ -304,5 +304,103 @@ await game(b,'undo',{id:after})
 await game(b,'complete',{id:after})
 await age(after,'61 minutes')
 assert.equal((await occurrences(after)).length,2)
-console.log('PASS completion, undo, reward, objection, timed penalty, late finish, visibility, recurrence bounds, DST and reminder renewal')
+
+// Only the giver edits, not even the Keeper.
+const change=(user,id,opts={})=>game(user,'edit',{id,kind:'quest',visibility:'all',config:{},payload:{source:user,key:user,ref:id,packets:{}},...opts})
+await assert.rejects(change(a,made),/edit/)
+await change(c,made,{recipient:person})
+await assert.rejects(change(b,made),/edit/)
+
+// Someone else gets an overdue quest: the penalty goes away, the reward stays lost and no second penalty comes.
+const other=(await hold(a,'list')).holds[0].members.find(m=>![owner,person].includes(m.person)).person
+const penalties=async id=>(await list()).filter(x=>x.parent===id && x.kind==='penalty')
+const stakes={reward:true,penalty:true,rewardStart:'them',penaltyStart:'now',minutes:1440,validDays:7}
+const moved=await create(stakes,{recipient:person,deadline:'2020-01-01'})
+const [given]=await penalties(moved)
+assert.deepEqual([given.state,Date.parse(given.finish)-Date.parse(given.created)],['running',86400000])
+await change(a,moved,{recipient:person,deadline:'2020-01-01',config:stakes})
+assert.equal((await penalties(moved)).length,1)
+await change(a,moved,{recipient:other,deadline:'2020-01-01',config:stakes})
+assert.equal((await penalties(moved)).length,0)
+// An immediate undo returns the same penalty, with the time it had left.
+await change(a,moved,{recipient:person,deadline:'2020-01-01',config:stakes,restore:true})
+assert.deepEqual((await penalties(moved)).map(x=>[x.id,x.recipient,x.state,x.finish]),[[given.id,person,'running',given.finish]])
+await change(a,moved,{recipient:other,deadline:'2020-01-01',config:stakes})
+await db.exec('reset role')
+await db.query("update qh_private.withdrawn set at=now()-interval '11 minutes'")
+await db.exec('set role authenticated')
+await change(a,moved,{recipient:person,deadline:'2030-01-01',config:stakes,restore:true})
+assert.equal((await penalties(moved)).length,0)
+await change(a,moved,{recipient:null,config:{reward:true}})
+assert.equal((await entry(moved)).overdue,true)
+await game(c,'complete',{id:moved})
+assert.equal((await rewards(moved)).length,0)
+await assert.rejects(create(stakes,{deadline:'2030-01-01'}),/penalty/)
+
+// Who starts a reward or penalty, and how long it runs.
+const day=86400000
+const grant=(kind,mode,config={})=>create({[kind+'Start']:mode,...config},{kind,recipient:person})
+for(const kind of ['reward','penalty']) {
+  const days=kind==='reward'?{validDays:3}:{minutes:3*1440}
+  const now=await entry(await grant(kind,'now',days))
+  assert.deepEqual([now.state,now.deadline,Date.parse(now.finish)-Date.parse(now.created)],['running',null,3*day])
+  const endless=await grant(kind,'now')
+  assert.deepEqual([(await entry(endless)).state,(await entry(endless)).finish],['running',null])
+  await assert.rejects(game(c,'finish',{id:endless}))
+  await game(a,'finish',{id:endless})
+  assert.equal((await entry(endless)).state,kind==='reward'?'redeemed':'executed')
+  await advancePastFinish(now.id)
+  assert.equal((await entry(now.id)).state,kind==='reward'?'redeemed':'executed')
+  // The giver starts it. The recipient can only ask, and nothing expires before.
+  const mine=await grant(kind,'me',days)
+  assert.deepEqual([(await entry(mine)).state,(await entry(mine)).deadline],['active',null])
+  await assert.rejects(game(b,'start',{id:mine}),/start/)
+  await game(b,'request',{id:mine})
+  assert.equal((await entry(mine)).requested,true)
+  await game(a,'start',{id:mine})
+  const started=await entry(mine)
+  assert.deepEqual([started.state,Date.parse(started.finish)-Date.parse(started.changed)],['running',3*day])
+  await assert.rejects(game(a,'start',{id:mine}))
+}
+// The recipient of a running reward can end it, the one of a running penalty cannot.
+const strict=await grant('penalty','now')
+await assert.rejects(game(b,'finish',{id:strict}))
+const enjoyed=await grant('reward','now')
+await game(b,'finish',{id:enjoyed})
+assert.equal((await entry(enjoyed)).state,'redeemed')
+// The Keeper starts what someone else gave, unless it is theirs.
+const lend=async (config,kind,recipient)=>{
+  const id=randomUUID()
+  await game(c,'new',{kind,visibility:'all',config,recipient,id,payload:{source:c,key:c,ref:id,packets:{}}})
+  return id
+}
+const theirs=await lend({penaltyStart:'me'},'penalty',person)
+await game(a,'start',{id:theirs})
+assert.equal((await entry(theirs)).state,'running')
+for(const kind of ['penalty','reward']) {
+  const own=await lend({[kind+'Start']:'me'},kind,owner)
+  await assert.rejects(game(a,'start',{id:own}),/start/)
+}
+// The recipient decides, at once and without a review.
+const free=await grant('penalty','them',{minutes:1440})
+await assert.rejects(game(a,'start',{id:free}),/start/)
+await assert.rejects(game(a,'request',{id:free}))
+await game(b,'start',{id:free})
+assert.equal((await entry(free)).state,'running')
+const waiting=await entry(await grant('reward','them',{validDays:2}))
+assert.deepEqual([waiting.state,Date.parse(waiting.deadline)-Date.parse(waiting.created)],['active',2*day])
+await game(b,'start',{id:waiting.id})
+assert.equal((await entry(waiting.id)).state,'redeemed')
+// The same choices for the reward of a quest. Undoing takes back a running one.
+for(const [mode,state] of [['now','running'],['them','active'],['me','active']]) {
+  const id=await create({reward:true,rewardStart:mode,validDays:2})
+  await game(b,'complete',{id})
+  const [prize]=await rewards(id)
+  assert.deepEqual([prize.state,!!prize.deadline,!!prize.finish],[state,mode==='them',mode==='now'])
+  await game(b,'undo',{id})
+  assert.equal((await rewards(id)).length,0)
+}
+for(const config of [{rewardStart:'later'},{penaltyStart:null},{penaltyStart:'now',minutes:0},{penaltyStart:'now',minutes:99999999},{rewardStart:'now',validDays:0},{rewardStart:'now',validDays:99999}])
+  await assert.rejects(create(config),/start mode|duration/)
+console.log('PASS completion, undo, reward, objection, timed penalty, late finish, visibility, start choices, reassigning, recurrence bounds, DST and reminder renewal')
 await db.close()
