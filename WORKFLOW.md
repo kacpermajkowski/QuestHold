@@ -18,6 +18,8 @@ Speed and UX come first. Show a picture early, ship small versions, and fix forw
 
 **Do not wait for approval.** Ship, show, and start the next independent task. `.\q waiting` lists what the user has not approved. One “ok” approves everything up to the version shown.
 
+**No emulator or phone unless asked.** The loop ends with a shipped build and a picture. Run the emulator or upload to the phone only when the user asks for it, once per request. A finished feature, a new version or an “ok” is not a request.
+
 **Choose, do not ask.** Pick the simplest option that feels good and name it when you show the picture. Ask first only when the choice is expensive to undo. If two designs are close, show both pictures.
 
 ## What needs a yes first
@@ -27,7 +29,7 @@ Speed and UX come first. Show a picture early, ship small versions, and fix forw
 | Look, texts, layout, new screens, app logic | Ship, then show |
 | Rules in [SPEC](SPEC.md) or [permissions](UPRAWNIENIA.md) | Describe in one sentence and wait |
 | Database migration, cloud deployment, push to a remote | Wait for a yes every time |
-| Emulators, ADB, installing on a phone | Only the user, or on their request |
+| Running an emulator, ADB, uploading to the phone | Only when the user asks, every time |
 | Deleting data, keys or saved changes | Wait for a yes every time |
 
 ## How much to test
@@ -54,7 +56,7 @@ Access checks, messages and keys must still survive every change.
 | `.\q ship "message"` | Next version, tests, build, commit and tag. Without app changes, only a commit. | 40 s |
 | `.\q waiting`, `.\q approve [v0.8.39]` | Versions the user has not approved, and marking them approved | instant |
 | `.\q claim ["text"]` | Set or clear the current work in STATUS | instant |
-| `.\q install` | Put the last build on the connected phone, keeping its data | not timed |
+| `.\q install` | Only when the user asks: put the last build on the connected phone, keeping its data | not timed |
 | `.\q stop` | End a stuck test and its temporary server. Tests also end by themselves after 2 minutes, full screens after 4. | instant |
 
 - **Screens for `look`** — `holds`, `hold`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.

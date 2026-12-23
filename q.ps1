@@ -59,7 +59,7 @@ try {
             '.\q compile | one <Class or Class.test> | stop'
             '.\q before|look "chat; quest > Add" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
-            '.\q install   Only the user, or on their request'
+            '.\q install   Only when the user asks, every time'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
         }
