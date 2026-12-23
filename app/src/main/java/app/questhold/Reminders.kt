@@ -226,7 +226,7 @@ object Reminders {
                 val note=e.clear?.optJSONObject("reminderText")?.value(rule.value("id")).orEmpty()
                 val title=if(note.isBlank()) e.title else e.title+" · "+note
                 val state=JSONObject(rule.toString()).put("h",ch.h).put("quest",e.id).put("title",title).put("when",at)
-                    .put("end",if(e.cfg.optBoolean("autoFail"))deadline else null)
+                    .put("end",if(e.cfg.optBoolean("autoFail"))deadline else null).put("due",deadline)
                 val file=if(rule.value("sound")=="custom")
                     e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
                     else null
@@ -234,7 +234,10 @@ object Reminders {
                 if(previous!=null && all.has(key) && previous.value("title")==title && previous.cutoff()==state.cutoff()
                     && previous.has("quest") && previous.value("sound")==rule.value("sound")
                     && previous.optBoolean("loop")==rule.optBoolean("loop")
+                    // A persistent one is on screen, so a new deadline replaces it silently.
+                    && (rule.value("type")!="lasting" || previous.optLong("due")==state.optLong("due"))
                     && (rule.value("sound")!="custom" || previous.has("uri") && previous.value("soundId")==soundId)) {
+                    previous.put("due",deadline)
                     if(previous.reminderAction(now,enabled)==ReminderAction.SHOW) fire(ctx,key,previous)
                     continue
                 }
@@ -332,9 +335,9 @@ object Reminders {
             .setData(Uri.parse("qh-local://quest/$key"))
             .putExtra("hold",state.value("h")).putExtra("quest",state.value("quest")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val builder=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.notice_reminder).setColor(NOTICE_COLOR)
-            .setContentTitle(if(pl)"Przypomnienie o zadaniu" else "Quest reminder").setContentText(state.value("title"))
-            .setStyle(Notification.BigTextStyle().bigText(state.value("title"))).setCategory(Notification.CATEGORY_REMINDER).setShowWhen(!lasting)
+        val builder=Notification.Builder(ctx,channel).look(ctx,NoticeLook(R.drawable.notice_reminder,NoticeTone.PLAIN,
+            if(pl)"Przypomnienie o zadaniu" else "Quest reminder",state.value("title"),due=state.optLong("due")))
+            .setCategory(Notification.CATEGORY_REMINDER).setShowWhen(!lasting)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(update).setContentIntent(open).setOngoing(lasting).setAutoCancel(!lasting)
         if(lasting) builder.setDeleteIntent(pending(ctx,key,"dismissed")).addAction(Notification.Action.Builder(null,

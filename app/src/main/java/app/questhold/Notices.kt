@@ -90,16 +90,13 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
     }
 }
 
-// The app's accent, for the icon next to the text.
-internal const val NOTICE_COLOR=0xFF106453.toInt()
-
 internal object Notices {
     // News about Holds this person lost. Their content is already gone, so only the name is shown.
     fun lost(ctx:Context,items:List<JSONObject>) {
         val pl=ctx.usesPolish()
         items.forEach { item ->
-            Poster(ctx,item.value("h"),item.value("title"),"").show("lost",NoticeGroup.PEOPLE,R.drawable.notice_people,
-                noticeLabel(item.value("type"),item.value("event"),pl),"",Intent(ctx,MainActivity::class.java))
+            Poster(ctx,item.value("h"),item.value("title"),"").show("lost",NoticeGroup.PEOPLE,R.drawable.notice_people,NoticeTone.PLAIN,
+                noticeLabel(item.value("type"),item.value("event"),pl),"","",Intent(ctx,MainActivity::class.java))
         }
     }
 
@@ -110,9 +107,9 @@ internal object Notices {
         val h=hold.value("id")
         val poster=Poster(ctx,h,hold.value("title"),hold.value("icon"))
         val messages=items.filter { it.value("type")=="message" }
-        if(messages.isNotEmpty() && Sync.openChat!=h) poster.show("",NoticeGroup.CHAT,R.drawable.notice_chat,
+        if(messages.isNotEmpty() && Sync.openChat!=h) poster.show("",NoticeGroup.CHAT,R.drawable.notice_chat,NoticeTone.PLAIN,
             if(messages.size==1)noticeLabel("message","new",pl) else if(pl)"Nowe wiadomości: ${messages.size}" else "${messages.size} new messages",
-            messages.map { it.value("actor") }.filter { it.isNotBlank() }.distinct().joinToString(", "),open(ctx,h).putExtra("chat",true))
+            messages.map { it.value("actor") }.filter { it.isNotBlank() }.distinct().joinToString(", "),"",open(ctx,h).putExtra("chat",true))
         for(item in items) {
             val type=NoticeType.entries.find { it.key==item.value("type") } ?: continue
             if(type==NoticeType.MESSAGE || type.group==NoticeGroup.CHAT && Sync.openChat==h) continue
@@ -136,9 +133,14 @@ internal object Notices {
                 type==NoticeType.PENALTY || type==NoticeType.PENALTY_PROGRESS -> R.drawable.notice_penalty
                 else -> R.drawable.notice_quest
             }
+            val tone=when(symbol) {
+                R.drawable.notice_reward -> NoticeTone.REWARD
+                R.drawable.notice_penalty -> NoticeTone.PENALTY
+                else -> if(type==NoticeType.MISSED)NoticeTone.PENALTY else NoticeTone.PLAIN
+            }
             // A newer event about the same item replaces the older one.
-            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,noticeLabel(type.key,item.value("event"),pl),
-                listOf(entry?.title.orEmpty().ifBlank { role },person).filter { it.isNotBlank() }.joinToString(" · "),target)
+            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl),
+                entry?.title.orEmpty().ifBlank { role },person,target)
         }
     }
     private fun open(ctx:Context,h:String)=Intent(ctx,MainActivity::class.java).putExtra("hold",h)
@@ -148,7 +150,7 @@ internal object Notices {
         private val badge by lazy { holdBadge(icon) }
 
         @SuppressLint("MissingPermission")
-        fun show(item:String,group:NoticeGroup,symbol:Int,title:String,text:String,target:Intent) {
+        fun show(item:String,group:NoticeGroup,symbol:Int,tone:NoticeTone,label:String,text:String,person:String,target:Intent) {
             val nm=ctx.getSystemService(NotificationManager::class.java)
             if(!nm.areNotificationsEnabled()) return
             val channel=if(group==NoticeGroup.CHAT)"chat" else "notice-"+group.name.lowercase()
@@ -157,16 +159,16 @@ internal object Notices {
             // The address only keeps the intents of different notifications apart.
             target.setData(Uri.parse("qh-local://notice/$tag"))
             val tap=PendingIntent.getActivity(ctx,24,target,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            fun builder()=Notification.Builder(ctx,channel).setSmallIcon(symbol).setColor(NOTICE_COLOR).setGroup("hold/$h")
+            fun builder()=Notification.Builder(ctx,channel).setGroup("hold/$h")
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
-            // The Hold's name is in the header, or below the title when there is nothing else to say.
-            val body=text.ifBlank { name }
-            val news=builder().setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
-                .setSubText(name.takeIf { text.isNotBlank() && it.isNotBlank() }).setLargeIcon(badge).setShowWhen(true).setContentIntent(tap)
+            // The Hold's name is in the header, or in the text when there is nothing else to say.
+            val body=text.ifBlank { person.ifBlank { name } }
+            val news=builder().look(ctx,NoticeLook(symbol,tone,label,body,person.takeIf { text.isNotBlank() }.orEmpty(),badge))
+                .setSubText(name.takeIf { it.isNotBlank() && it!=body }).setShowWhen(true).setContentIntent(tap)
             if(group==NoticeGroup.CHAT) news.setCategory(Notification.CATEGORY_MESSAGE)
             nm.notify(tag,24,news.build())
             // Android needs a silent summary to fold the group. It disappears with the last notification.
-            nm.notify(h,25,builder().setSubText(name.takeIf { it.isNotBlank() }).setGroupSummary(true)
+            nm.notify(h,25,builder().setSmallIcon(symbol).setColor(ctx.getColor(NoticeTone.PLAIN.ink)).setSubText(name.takeIf { it.isNotBlank() }).setGroupSummary(true)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN).build())
         }
     }

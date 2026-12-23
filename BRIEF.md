@@ -27,6 +27,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, notifications | `Reminders` (also holds `Sync`), `SyncCoordinator`, `ReminderSchedule`, `NotificationPrompt` |
 | Notification types, texts, settings screens | `Notices`, `NoticeSettings` |
+| How notifications look on the phone | `NoticeLook`, `res/layout/notice_*`, `res/values*/notices.xml` |
 | Chat screen and composer | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |

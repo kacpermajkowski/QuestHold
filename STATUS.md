@@ -1,10 +1,17 @@
-# QuestHold · v0.8.45
+# QuestHold · v0.8.46
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: clearer notifications (v0.8.45)
+## Last change: custom notification layout (v0.8.46)
+
+- Notifications use own layouts inside the system frame: a colored label, the item in larger text and the Hold icon. Unfolded, they also show the person with an initial. Rewards are gold, penalties and missed quests red.
+- Reminders count down to the deadline when less than 24 hours remain. Alarms now store it as `due`. A persistent reminder is replaced silently when the deadline changes.
+- `minSdk` stays 28, because nothing here needs a newer Android.
+- Gaps: not compiled, built or seen on a phone. Check the folded height with large text on Samsung. A countdown left on screen goes below zero after the deadline.
+
+## Earlier: clearer notifications (v0.8.45)
 
 - The title says what happened, the text names the item and the person, and the header names the Hold. The Hold icon is the large picture. Each kind has its own white outline as the small icon, because Android drew the full logo as a white block.
 - Notifications of one Hold fold into a group. Reminders use the same look, without the Hold name and picture.
