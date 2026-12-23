@@ -19,6 +19,8 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 
 **Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. Without both new migrations, as in the cloud now, 112 of the 115 JVM tests pass. The other three test what the migrations add. The app then loads full lists, keeps cached files and sends administration directly. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
 
+**Simultaneous actions** — Reviewed in code only. Joins, approvals, administration, quest actions and settlement lock the Hold before reading its state, so the last seat, a limited invite and the first completion are decided one at a time. `qh_dispatch` can deadlock with an action because it locks several Holds in one transaction. PostgREST reports a deadlock as HTTP 500, which keeps a queued action for retry, and its job ID prevents applying it twice.
+
 **Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device, the cloud or separate database sessions.
 
 **Not deployed** — `202612230001_polling.sql` and `202612230002_offline_admin.sql` are not in the cloud. Until then the cloud server sends full lists, and conflicting offline administration is not detected.

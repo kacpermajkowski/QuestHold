@@ -39,6 +39,7 @@ Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behav
 
 - Preserve send order and deduplicate retries after reconnect. Test restart, stale access, conflicts and prolonged disconnection. Implement encrypted Room storage, incremental sync, active-view Realtime and durable WorkManager retries.
 - Review key rotation after membership, ban and device changes, obsolete keys, legacy formats and custom encryption. Review backend permissions, unattended schedules, FCM refresh, stale tokens and outages.
+- Stop `qh_dispatch` from waiting on Holds while it holds push queue rows. A deadlock delays an action but does not lose it.
 - Measure contention, indexes, free-tier usage, traffic, battery, database growth and load.
 - Before release, run JVM integration and current SQL suites. Review security, backups, logs, debug paths, licenses, dependencies and APK size. Verify release signing, upgrades and migrations.
 - Resolve [open decisions](AMBIGUITIES.md) together after independent work. Phone verification precedes the later Google Play release.
