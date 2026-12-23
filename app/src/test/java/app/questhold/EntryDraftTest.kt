@@ -51,6 +51,22 @@ class EntryDraftTest {
         assertEquals("Shoes",source.clear!!.getJSONObject("reminderText").getString("alarm"))
     }
 
+    @Test fun protectChangesBeforeTheEntryReloadsAndDuringSubmission() {
+        val edit=EntryDraft(key,quest(),true)
+        assertEquals(DraftExit.LEAVE,edit.exitAction())
+        edit.mins="30"
+        assertFalse(edit.readable(null,"alice",true))
+        assertEquals(DraftExit.CONFIRM,edit.exitAction())
+        edit.submitting=true
+        assertEquals(DraftExit.WAIT,edit.exitAction())
+        edit.submitting=false
+        edit.mins="15"
+        edit.description.uploading=true
+        assertEquals(DraftExit.CONFIRM,edit.exitAction())
+        edit.description.uploading=false
+        assertEquals(DraftExit.LEAVE,edit.exitAction())
+    }
+
     @Test fun revokeOnlyRemovedHoldsAndIgnoreStaleSaveCallbacks() {
         val drafts=EntryDrafts()
         val old=EntryDraft(key,null,true)

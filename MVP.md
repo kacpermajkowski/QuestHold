@@ -42,6 +42,11 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. Keep emulator and ADB checks on hold. Prefer short scripts and concise output.
 
+## Implementation notes for 0.8.25
+
+- Back and Close use the same draft protection while waiting to recheck access and when editing. A changed reminder control or pending upload also triggers the warning. An active submission keeps the editor locked until the request resolves.
+- If another device changes a quest, Reload offers the latest readable revision and asks before replacing local edits. Archived quests explain why saving is disabled. A user who loses edit access cannot reopen the contents.
+
 ## Implementation notes for 0.8.24
 
 - Entry drafts live in the account ViewModel, separated by person, Hold and item type. Reopening an existing edit waits for the entry list, checks the giver or Keeper and compares the original revision. Losing the Hold or account removes its drafts.

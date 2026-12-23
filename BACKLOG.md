@@ -49,7 +49,8 @@ Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution 
 ## Design and language
 - [x] Add searchable large member and role pickers, a single editing header, draft discard protection and quick deadlines for entry creation.
 - [x] Retain in-memory entry drafts in the account ViewModel and unit test scope and revision checks.
-- [ ] Check rotation, upload interruptions and keyboard focus on Android. Evaluate protected recovery after process death. Verify discard protection while a saved edit is waiting for access checks.
+- [x] Apply and unit test discard protection while an edit is waiting for access checks. Add an explicit action to reload a conflicting revision.
+- [ ] Check rotation, upload interruptions, conflict dialogs and keyboard focus on Android. Evaluate protected recovery after process death.
 - [ ] Apply [design plan](design/PLAN-UI.md) to Hold switcher, feed, quick and advanced creation, calendar, obligations, archives, chat, previews, reminders, roles, permissions, members, invites and devices.
 - [ ] Replace generic styling, unify spacing, type, icons and menus, reduce scrolling, taps and redundant labels. Refine hierarchy, feedback, transitions, empty, loading and error states.
 - [ ] Complete English and Polish UI, errors, dates, time units, plurals, notifications and events. Check long strings.

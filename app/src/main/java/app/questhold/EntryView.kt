@@ -151,12 +151,34 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
         if(draft!=null) {
             val current=entries.find {it.id==draft.entryId}
+            var discard by remember(draft) { mutableStateOf(false) }
+            var reload by remember(draft) { mutableStateOf(false) }
+            fun leaveEditor() {
+                error=""
+                if(reload && current!=null && !current.closed && draft.readable(current,me,keeper))edit(current)
+                else vm.drafts.close(draft)
+            }
+            fun requestExit(latest:Boolean) {
+                if(saving)return
+                reload=latest
+                when(draft.exitAction()) {
+                    DraftExit.WAIT -> return
+                    DraftExit.CONFIRM -> discard=true
+                    DraftExit.LEAVE -> leaveEditor()
+                }
+            }
+            fun closeForm()=requestExit(false)
+            BackHandler { closeForm() }
+            if(discard)AlertDialog(onDismissRequest={discard=false},
+                title={Text(if(reload)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?")
+                    else t("Odrzucić zmiany?","Discard changes?"))},
+                confirmButton={TextButton(onClick={discard=false;leaveEditor()}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
+                dismissButton={TextButton(onClick={discard=false}){Text(t("Zachowaj szkic","Keep draft"))}})
             if(draft.submitting || draft.entryId.isNotBlank() && !loaded) {
-                BackHandler { if(!draft.submitting)vm.drafts.close(draft) }
                 LinearProgressIndicator(full)
                 Text(if(draft.submitting)t("Zapisywanie…","Saving…") else t("Sprawdzanie dostępu…","Checking access…"),
                     Modifier.padding(vertical=12.dp),fontSize=14.sp)
-                if(!draft.submitting) TextButton(onClick={vm.drafts.close(draft)}){Text(t("Zamknij","Close"))}
+                if(!draft.submitting)TextButton(onClick=::closeForm){Text(t("Zamknij","Close"))}
                 return@Column
             }
             if(!draft.readable(current,me,keeper)) {
@@ -190,17 +212,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             val ok=!pendingNote && !uploadingAudio && !description.uploading && !changed && title.isNotBlank() && giver in people &&
                 !missingPerson && !missingRole && !invalidTarget && !missingPenalty && !invalidReminder && !invalidPeriod &&
                 !invalidValidity && (quest || reward || desc.isNotBlank())
-            var discard by remember { mutableStateOf(false) }
-            fun closeForm(){
-                if(saving)return
-                if(dirty()) discard=true
-                else { vm.drafts.close(draft);error="" }
-            }
-            BackHandler { closeForm() }
-            if(discard)AlertDialog(onDismissRequest={discard=false},
-                title={Text(t("Odrzucić zmiany?","Discard changes?"))},
-                confirmButton={TextButton(onClick={discard=false;vm.drafts.close(draft);error=""}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
-                dismissButton={TextButton(onClick={discard=false}){Text(t("Edytuj dalej","Keep editing"))}})
             fun saveEntry() {
                     if(!ok || busy)return
                     val options=JSONObject().put("autoFail",fail && deadline.isNotBlank()).put("reward",!personal && prize.isNotBlank()).put("penalty",!personal && penalty.isNotBlank())
@@ -236,11 +247,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     reward -> t("Nowa nagroda","New reward")
                     else -> t("Nowa kara","New penalty")
                 },Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Action(t("Zapisz","Save"),enabled=ok && !busy){saveEntry()}
+                if(changed && current!=null && !current.closed)
+                    Action(t("Wczytaj","Reload"),enabled=!busy){requestExit(true)}
+                else Action(t("Zapisz","Save"),enabled=ok && !busy){saveEntry()}
             }
-            if(changed) Text(t("Zadanie zmieniono na innym urządzeniu. Otwórz je ponownie.",
-                "This quest changed on another device. Reopen it to edit the latest version."),
-                color=MaterialTheme.colorScheme.error)
+            if(changed)FieldProblem(if(current?.closed==true)
+                t("Zadanie jest już w archiwum. Nie można zapisać zmian.","This quest is archived. Changes can no longer be saved.")
+                else t("Zadanie zmieniono na innym urządzeniu. Wczytaj najnowszą wersję, aby je edytować.",
+                    "This quest changed on another device. Reload to edit the latest version."))
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(draft) { if(focusTitle){focus.requestFocus();focusTitle=false} }
@@ -292,7 +306,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     if(!personal && can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara","Penalty"))})
                     if(can("repeat")) Choice(t("Powtarzaj","Repeat"),unit,units){unit=it;every="1"}
                     if(unit!=""){
-                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Co ","Every ")+" (1–"+max[unit]+")")})
+                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Co","Every")+" (1–"+max[unit]+")")})
                         if(invalidPeriod)FieldProblem(t("Wpisz liczbę od 1 do ","Enter a number from 1 to ")+max[unit])
                         Choice(t("Tryb","Mode"),schedule,mapOf("fixed" to t("Stały","Fixed"),"after" to t("Po zamknięciu","After closing"))){schedule=it}
                     }

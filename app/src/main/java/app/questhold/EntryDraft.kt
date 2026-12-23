@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import org.json.JSONObject
 
 internal data class DraftKey(val person:String,val hold:String,val kind:String)
+internal enum class DraftExit { WAIT, CONFIRM, LEAVE }
 
 internal class EntryDrafts {
     private val drafts=mutableStateMapOf<DraftKey,EntryDraft>()
@@ -58,9 +59,14 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean) {
     var more by mutableStateOf(current!=null)
 
     private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,
-        unit,every,schedule,description.snapshot(),alarms,reminderText,audio)
+        unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
     private val initial=snapshot()
     fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
+    fun exitAction()=when {
+        submitting -> DraftExit.WAIT
+        dirty() -> DraftExit.CONFIRM
+        else -> DraftExit.LEAVE
+    }
     fun readable(entry:Entry?,me:String,keeper:Boolean):Boolean =
         me==key.person && (entryId.isBlank() || entry!=null && entry.id==entryId && entry.clear!=null && (keeper || entry.giver==me))
     fun stale(entry:Entry?):Boolean = entryId.isNotBlank() && (entry==null || entry.id!=entryId ||
