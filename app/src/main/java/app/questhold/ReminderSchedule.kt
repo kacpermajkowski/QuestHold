@@ -48,10 +48,10 @@ internal fun JSONObject.afterDelivery(now:Long,enabled:Boolean) {
 }
 
 internal fun JSONObject.reminderLabel(pl:Boolean):String {
-    val minutes=optLong("min")
+    val time=durationLabel(optLong("min"))
     return when(value("type")) {
-        "cycle" -> if(pl)"Co $minutes min" else "Every $minutes min"
-        "before" -> if(pl)"$minutes min przed terminem" else "$minutes min before due"
+        "cycle" -> if(pl)"Co $time" else "Every $time"
+        "before" -> if(pl)"$time przed terminem" else "$time before due"
         else -> if(pl)"Trwałe" else "Persistent"
     }
 }

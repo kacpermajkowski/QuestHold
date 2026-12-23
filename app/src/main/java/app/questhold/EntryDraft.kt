@@ -34,7 +34,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
     val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
     var submitting by mutableStateOf(false)
-    var failed by mutableStateOf(false)
+    var failure by mutableStateOf<Exception?>(null)
     var focusTitle=current==null && saved==null && stored==null
     val cfg=stored?.optJSONObject("cfg") ?: args?.optJSONObject("config") ?: current?.cfg ?: JSONObject()
     val old=stored?.optJSONObject("old") ?: saved?.let { JSONObject(it.clear) } ?: current?.clear ?: JSONObject()
@@ -43,7 +43,8 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var reminderText by mutableStateOf("")
     var audio by mutableStateOf(old.optJSONObject("audio"))
     val soundsByRule=JSONObject(old.optJSONObject("sounds")?.toString() ?: "{}")
-    var uploadingAudio by mutableStateOf(false)
+    val audioUpload=UploadSlot()
+    var uploadingAudio by audioUpload::busy
     var alarmPanel by mutableStateOf(false)
     var typ by mutableStateOf(if(canNotify)"cycle" else "lasting")
     var mins by mutableStateOf("15")

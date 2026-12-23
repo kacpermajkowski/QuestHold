@@ -26,6 +26,7 @@ internal class ChatComposer(audience:String) {
         private set
     var reply by mutableStateOf<ReplyTarget?>(null)
         private set
+    val upload=UploadSlot()
     var draft by mutableStateOf("")
     var file by mutableStateOf<JSONObject?>(null)
         private set

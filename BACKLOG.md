@@ -2,11 +2,14 @@
 
 Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behavior. Within a priority, start with small changes unless a dependency blocks a complete user journey. Remove finished items. Record any remaining checks separately.
 
-## Complete the main flows
+## Check v0.8.26 on devices
 
-- Evaluate protected draft recovery after process death. Improve multimedia editing and apply the [UI rules](design/PLAN-UI.md) to member and invite forms.
-- Make queued sends, failed uploads, pending keys and missing files understandable in both languages. Offer retry or recovery where possible. Handle unavailable sender devices and permanent loss.
-- Review quick creation, calendar, archives, chat, administration, devices and notifications for missing actions. Complete localized errors, dates, plurals, time units and accessibility labels.
+- Close the app from the system while a quest form and a chat draft are open. Check both return, and that a lost role or Hold removes them.
+- Send messages, complete quests and change roles offline. Change the audience from another device before reconnecting. Check the queue, rejection reasons and returning a message to the composer.
+- Interrupt uploads, exceed 8 MB and deny the microphone. Leave the chat during an upload. Check retry and the record button.
+- Swipe away persistent reminders on Android 14 and later. Check they return silently, and that muting and closing the quest still remove them.
+- Review the new confirmations and labels in both languages at 320–412 dp and 200% text. Check the Keeper action and role colors with TalkBack.
+- Decide whether chat should reopen at its last position. Quests, rewards and penalties do. Chat opens at the newest message.
 
 ## Verify existing behavior
 
@@ -34,8 +37,8 @@ Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behav
 
 ## Recovery and release
 
-- Preserve send order and deduplicate retries after reconnect. Test restart, stale access, conflicts and prolonged disconnection. Expand the offline queue and implement encrypted Room storage, incremental sync, active-view Realtime and durable WorkManager retries.
+- Preserve send order and deduplicate retries after reconnect. Test restart, stale access, conflicts and prolonged disconnection. Implement encrypted Room storage, incremental sync, active-view Realtime and durable WorkManager retries.
 - Review key rotation after membership, ban and device changes, obsolete keys, legacy formats and custom encryption. Review backend permissions, unattended schedules, FCM refresh, stale tokens and outages.
-- Measure contention, indexes, free-tier usage, traffic, battery, database growth and load. Clean expired and orphaned data.
-- Before release, run JVM integration and current SQL suites. Review security, backups, logs, debug paths, licenses, dependencies and APK size. Verify release signing, upgrades and migrations. Document installation and recovery.
+- Measure contention, indexes, free-tier usage, traffic, battery, database growth and load.
+- Before release, run JVM integration and current SQL suites. Review security, backups, logs, debug paths, licenses, dependencies and APK size. Verify release signing, upgrades and migrations.
 - Resolve [open decisions](AMBIGUITIES.md) together after independent work. Phone verification precedes the later Google Play release.

@@ -20,7 +20,7 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
 internal const val CHAT_WINDOW=60
 
 class Channel(val h:String,val crypto:ChatCrypto,val me:String,
-              internal val submit:(String,JSONObject,JSONObject)->JSONObject,val rpc:(String,String,JSONObject)->JSONObject) {
+              internal val submit:(String,String,JSONObject,JSONObject)->JSONObject,val rpc:(String,String,JSONObject)->JSONObject) {
     fun action(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject {
         if(id.isNotBlank()) args.put("id",id)
         return rpc("chat",op,args)
@@ -29,13 +29,20 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
     // Chat and background sync share one cached page. A smaller read would shorten offline history.
     fun recent()=directory(CHAT_WINDOW)
     fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null) {
+        val note=JSONObject().put("role",scope).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker)
+        submit("chat",if(edit.isBlank())"send" else "edit",compose(edit.ifEmpty{UUID.randomUUID().toString()},note),note)
+    }
+    // Encrypts for the current audience. A queued message repeats this if the audience changed while it waited.
+    internal fun compose(id:String,note:JSONObject):JSONObject {
+        val scope=note.value("role")
+        val file=note.optJSONObject("file")
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
         val routed=file?.let { JSONObject(it.toString()).put("routed",true) }
-        val data=crypto.encrypt(h,scope,edit.ifEmpty{UUID.randomUUID().toString()},text,reply,targets,routed,
-            directory.value("epoch"),sticker)
+        val data=crypto.encrypt(h,scope,id,note.value("text"),note.value("reply"),targets,routed,
+            directory.value("epoch"),note.value("sticker").ifEmpty { null })
         if(file!=null) data.put("fileId",file.getString("id"))
-        action(if(edit.isBlank()) "send" else "edit",args=data)
+        return data
     }
     fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,
               before:ChatCursor?=null,expectedEpoch:String?=null):List<Letter> {

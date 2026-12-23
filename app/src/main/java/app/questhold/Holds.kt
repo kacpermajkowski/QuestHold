@@ -72,7 +72,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val name=if(g==null) "" else g.value("icon")+"  "+g.value("title")
     @Composable fun leave() {
         val action=if(boss)t("Usuń hold","Delete hold") else t("Opuść hold","Leave hold")
-        TextButton(onClick={confirm=Confirmation("$action · $name?") { send(if(boss)"delete" else "leave") }}) {
+        TextButton(onClick={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl)) { send(if(boss)"delete" else "leave") }}) {
             Text(action,color=MaterialTheme.colorScheme.error)
         }
     }
@@ -105,7 +105,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     Panel {
                         Text(info.value("icon")+" "+info.value("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
                         Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
-                        if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires")))
+                        if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires"),pl))
                         if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
                         if(review) Text(if(info.optInt("remaining")>0)
                             t("Wysłanie prośby zużyje jedno użycie, nawet jeśli prośba zostanie odrzucona.",
@@ -307,7 +307,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                 val label=names.getValue(op)
                                 DropdownMenuItem(text={Text(label)},onClick={
                                     show=false
-                                    confirm=Confirmation("$label · "+m.value("nickname")+"?") { send(op,JSONObject().put("person",person)) }
+                                    confirm=Confirmation("$label · "+m.value("nickname")+"?",memberEffect(op,pl)) { send(op,JSONObject().put("person",person)) }
                                 })
                             }
                         }
@@ -339,7 +339,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 Text(if(inv.optBoolean("review"))t("Wymaga zgody","Approval required") else t("Wejście bez zgody","Instant admission"),fontWeight=FontWeight.Bold)
                 val roleName=roles.find { it.value("id")==inv.value("role_id") }?.value("title") ?: t("Domyślna","Default")
                 Text(roleName+" · "+t("Użycia: ","Uses left: ")+if(inv.optInt("remaining")==-1)"∞" else inv.optInt("remaining"),fontSize=13.sp)
-                if(inv.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(inv.value("expires")),fontSize=13.sp)
+                if(inv.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(inv.value("expires"),pl),fontSize=13.sp)
                 }
                 TextButton(enabled=inv.optBoolean("authorized",true),onClick={expanded=!expanded}) { Text("QR") }
                 TextButton(enabled=inv.optBoolean("authorized",true),onClick={clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",link))}) {
@@ -351,7 +351,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 Image(image.asImageBitmap(),"QR",Modifier.size(148.dp).align(Alignment.CenterHorizontally))
                 androidx.compose.foundation.text.selection.SelectionContainer {Text(code.chunked(4).joinToString("-"))}
                 val phrase=remember(code){InvitePhrase.encode(code)}
-                Text(phrase,Modifier.clickable {clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",phrase))}.padding(vertical=6.dp),
+                Text(phrase,Modifier.clickable(onClickLabel=t("Kopiuj frazę","Copy phrase")) {clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QuestHold",phrase))}.padding(vertical=6.dp),
                     color=MaterialTheme.colorScheme.primary,fontSize=14.sp,lineHeight=19.sp)
                 }
                 Row {
@@ -361,8 +361,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     }) {Text(t("Udostępnij","Share"))}
                     if(access.canRevoke(inv))
                         TextButton(enabled=!vm.busy,onClick={
-                            confirm=Confirmation(t("Cofnąć zaproszenie? Link, QR i fraza przestaną działać.",
-                                "Revoke this invite? The link, QR code and phrase will stop working.")) {
+                            confirm=Confirmation(t("Cofnąć zaproszenie?","Revoke this invite?"),t("Link, QR i fraza przestaną działać. Wysłane już prośby pozostaną.",
+                                "The link, QR code and phrase stop working. Requests already sent remain.")) {
                                 send("cancel",JSONObject().put("code",code))
                             }
                         }) {Text(t("Cofnij","Revoke"))}
@@ -380,6 +380,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         Field(t("Ważność w dniach (opcjonalna)","Days until expiry (optional)"),days){days=it.filter(Char::isDigit).take(4)}
         if(can("instant")) Toggle(t("Wymagaj zatwierdzenia","Require approval"),review){review=it}
         else Text(t("Wymagane zatwierdzenie członkostwa","Approval required"))
+        if(access.inviteRoles.isNotEmpty()) SectionLabel(t("Dodatkowa rola po dołączeniu (opcjonalna)","Extra role after joining (optional)"))
         access.inviteRoles.forEach { r ->
             FilterChip(role==r.value("id"),{ role=if(role==r.value("id"))"" else r.value("id") },{Text(r.value("title"))})
         }
@@ -401,7 +402,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     }
                     val prev=roles.getOrNull(index-1)
                     if(prev!=null && access.canMoveUp(r,prev))
-                        TextButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))}){Text("↑",fontSize=22.sp)}
+                        TextButton(onClick={send("reorder",JSONObject().put("role",r.value("id")).put("other",prev.value("id")))}){
+                            Text("↑",fontSize=22.sp,modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") })
+                        }
                 }
             }
         }
@@ -435,9 +438,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || (access.canEdit(r))) {
             Field(t("Nazwa roli","Role name"),title){title=it.take(40)}
             Row(full,horizontalArrangement=Arrangement.SpaceEvenly){
-                for(c in listOf(0x00796b,0x3371b7,0x865ac0,0xb74464,0xbe6423,0x65727c)) {
-                    Box(Modifier.size(38.dp).background(Color(c or 0xff000000.toInt()),CircleShape).clickable{ color=c },contentAlignment=Alignment.Center){
-                        if(c==color) Text("✓",color=Color.White)
+                val shades=listOf(0x00796b to t("Morski","Teal"),0x3371b7 to t("Niebieski","Blue"),0x865ac0 to t("Fioletowy","Purple"),
+                    0xb74464 to t("Różowy","Pink"),0xbe6423 to t("Pomarańczowy","Orange"),0x65727c to t("Szary","Gray"))
+                for((c,shade) in shades) {
+                    Box(Modifier.size(48.dp).selectable(selected=c==color,role=androidx.compose.ui.semantics.Role.RadioButton){color=c}
+                        .semantics { contentDescription=t("Kolor · ","Color · ")+shade },contentAlignment=Alignment.Center){
+                        Box(Modifier.size(38.dp).background(Color(c or 0xff000000.toInt()),CircleShape),contentAlignment=Alignment.Center) {
+                            if(c==color) Icon(Icons.Default.Check,null,tint=Color.White)
+                        }
                     }
                 }
             }
@@ -523,7 +531,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
           }
         }
         if(access.canDelete(r)) TextButton(onClick={
-            confirm=Confirmation(t("Usunąć rolę?","Delete role?")) {send("deleteRole",data())}
+            confirm=Confirmation(t("Usunąć rolę · ","Delete role · ")+r.value("title")+"?",
+                t("Jej członkowie stracą uprawnienia i dostęp z tej roli. Wiadomości i zadania widoczne tylko dla niej zobaczą już tylko uczestnicy i Keeper.",
+                    "Its members lose the permissions and access it gave. Messages and quests visible only to it remain available only to participants and the Keeper.")) {send("deleteRole",data())}
         }) {Text(t("Usuń rolę","Delete role"),color=MaterialTheme.colorScheme.error)}
     }
 }

@@ -1,0 +1,90 @@
+package app.questhold
+
+import java.io.IOException
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+// Turns a server answer into something the person can act on. Unknown codes stay generic.
+internal fun problemText(code:String,pl:Boolean):String {
+    fun t(p:String,e:String)=if(pl)p else e
+    return when(code) {
+        "full" -> t("Brak wolnych miejsc w Holdzie.","The Hold is full.")
+        "unavailable" -> t("Nie możesz dołączyć ponownie.","You cannot join again.")
+        "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
+        "invite no longer authorized" -> t("Zaproszenie straciło ważność. Poproś o nowe.","This invite is no longer valid. Ask for a new one.")
+        "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć Keeper.",
+            "The inviter can no longer grant this role. The Keeper can approve the request.")
+        "changed","quest changed","stale" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i spróbuj ponownie.",
+            "Someone changed this in the meantime. Check the current state, then try again.")
+        "audience changed" -> t("Zmienił się skład odbiorców. Wyślij ponownie.","The audience changed. Send it again.")
+        "closed","quest action","invalid action","start" -> t("Stan zmienił się wcześniej. Ta czynność nie jest już możliwa.",
+            "The state changed first. This action is no longer possible.")
+        "read only" -> t("Możesz tylko czytać ten czat.","You can only read this chat.")
+        "role","audience" -> t("Nie masz już dostępu do wybranej roli.","You no longer have access to the selected role.")
+        "membership","not member","not a member" -> t("Nie należysz już do tego Holdu.","You are no longer in this Hold.")
+        "member","recipient","target","invalid target","invalid recipient" -> t("Wybrana osoba nie może tego otrzymać. Sprawdź członkostwo i rolę.",
+            "The selected person cannot receive this. Check their membership and role.")
+        "attachment denied","attachment owner","attachment unavailable" -> t("Załącznik jest niedostępny. Dodaj go ponownie.","The attachment is unavailable. Add it again.")
+        "duration","period","schedule","timezone","alarm","penalty" -> t("Sprawdź termin, powtarzanie i przypomnienia.","Check the deadline, repetition and reminders.")
+        "rank","denied","self role","self order","self assignment","rule","edit","remove","delete","create","giver","scope",
+        "protected denial","protected order","protected assignment","invite denied","role denied" ->
+            t("Nie masz uprawnień do tej zmiany.","You don’t have permission for this change.")
+        "Session expired" -> t("Sesja wygasła. Spróbuj ponownie.","The session expired. Try again.")
+        else -> when {
+            code.startsWith("permission") -> t("Nie masz uprawnień do użytej opcji.","You don’t have permission for one of the options used.")
+            code.contains("no rows") -> t("Ten element już nie istnieje lub nie masz do niego dostępu.","This item no longer exists, or you can’t access it.")
+            else -> t("Nie zapisano. Sprawdź uprawnienia i aktualny stan.","Not saved. Check your permissions and the current state.")
+        }
+    }
+}
+
+internal fun problemText(e:Exception,pl:Boolean)=
+    if(e is IOException) (if(pl)"Brak połączenia. Spróbuj ponownie." else "No connection. Try again.")
+    else problemText(e.message.orEmpty(),pl)
+
+internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
+    fun t(p:String,e:String)=if(pl)p else e
+    return when("$kind/$command") {
+        "game/take" -> t("Deklaracja wykonania","Taking a quest")
+        "game/complete" -> t("Wykonanie zadania","Completing a quest")
+        "game/start" -> t("Realizacja","Redeeming or starting")
+        "game/contest" -> t("Sprzeciw","Objection")
+        "game/request" -> t("Prośba o realizację","Redemption request")
+        "game/cancel" -> t("Anulowanie","Cancelling")
+        "game/shorten" -> t("Skrócenie kary","Shortening a penalty")
+        "game/finish" -> t("Zakończenie kary","Ending a penalty")
+        "game/fail" -> t("Oznaczenie porażki","Marking as failed")
+        "game/remove","chat/delete" -> t("Usunięcie","Deleting")
+        "chat/react" -> t("Reakcja","Reaction")
+        "chat/pin" -> t("Przypięcie","Pinning")
+        "hold/settings" -> t("Ustawienia Holdu","Hold settings")
+        "hold/leave" -> t("Opuszczenie Holdu","Leaving the Hold")
+        "hold/kick","hold/ban","hold/unban" -> t("Zmiana członkostwa","Membership change")
+        "hold/cancel" -> t("Cofnięcie zaproszenia","Revoking an invite")
+        "hold/approve","hold/reject" -> t("Decyzja o prośbie","Join request decision")
+        "hold/rules","hold/editRole","hold/deleteRole" -> t("Zmiana roli","Role change")
+        "hold/assign" -> t("Przypisanie roli","Role assignment")
+        else -> t("Zmiana","Change")
+    }
+}
+
+internal fun localTime(s:String,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):String=if(s.isBlank())"" else
+    OffsetDateTime.parse(s).atZoneSameInstant(zone).format(if(pl)DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+        else DateTimeFormatter.ofPattern("d MMM yyyy HH:mm",Locale.ENGLISH))
+
+// The section heading already names today and tomorrow, so only the time remains there.
+internal fun questDueLabel(due:String,section:Int,year:Int,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):String {
+    if(due.isBlank()) return ""
+    val date=OffsetDateTime.parse(due).atZoneSameInstant(zone)
+    return when {
+        section==1 || section==2 -> date.format(DateTimeFormatter.ofPattern("HH:mm"))
+        date.year!=year -> localTime(due,pl,zone)
+        pl -> date.format(DateTimeFormatter.ofPattern("dd.MM · HH:mm"))
+        else -> date.format(DateTimeFormatter.ofPattern("d MMM · HH:mm",Locale.ENGLISH))
+    }
+}
+
+internal fun durationLabel(minutes:Long):String=listOf(minutes/1440 to "d",minutes/60%24 to "h",minutes%60 to "min")
+    .filter { it.first>0 }.joinToString(" ") { "${it.first} ${it.second}" }.ifEmpty { "0 min" }

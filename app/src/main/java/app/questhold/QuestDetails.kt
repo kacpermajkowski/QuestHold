@@ -67,7 +67,7 @@ internal fun QuestDetails(e:Entry,links:EntryLinks,people:Map<String,String>,rol
     }
     DetailLine(if(e.row.value("visibility")=="private")"lock" else "people",audience)
     if(e.closed && e.row.value("deadline").isNotEmpty())
-        DetailLine("clock",t("Termin","Deadline")+" · "+localTime(e.row.value("deadline")))
+        DetailLine("clock",t("Termin","Deadline")+" · "+localTime(e.row.value("deadline"),pl))
     val repeat=e.cfg.repeatLabel(pl)
     if(repeat.isNotBlank())DetailLine("repeat",repeat)
     if(!e.closed && e.cfg.optBoolean("autoFail") && e.row.value("deadline").isNotEmpty())

@@ -3,7 +3,13 @@ package app.questhold
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class Outgoing(val job:String,val hold:String,val role:String,val edit:Boolean,val failed:Boolean)
+internal data class Outgoing(val job:String,val hold:String,val role:String,val edit:Boolean,val failed:Boolean,
+                             val reason:String="",val note:String="") {
+    val content get()=if(note.isEmpty()) null else JSONObject(note)
+}
+
+// A queued change the server did not accept.
+internal data class Rejection(val hold:String,val kind:String,val command:String,val reason:String,val title:String)
 
 // Content of a queued or rejected quest, reward or penalty. It stays in the encrypted vault, apart
 // from the queued command, so plaintext never reaches the server.
@@ -19,7 +25,7 @@ internal class Outbox(private val store:JSONObject) {
     fun items()=listOf("failedChat","pendingOps").flatMap { key ->
         store.rows(key).filter { it.message() }.map {
             Outgoing(it.getString("job"),it.getString("h"),it.getJSONObject("data").value("role"),
-                it.value("command")=="edit",key=="failedChat")
+                it.value("command")=="edit",key=="failedChat",it.value("reason"),note(it.getString("job"))?.toString().orEmpty())
         }
     }
 
@@ -28,12 +34,35 @@ internal class Outbox(private val store:JSONObject) {
             it.getJSONObject("args").toString(),it.getJSONObject("clear").toString(),it.optBoolean("failed"),it.value("reason"))
     }
 
+    // Readable copies of queued messages and entry titles. Like edits, they stay apart from the command.
+    fun note(job:String)=store.optJSONObject("notes")?.optJSONObject(job)
+
+    fun waitingEntries()=store.rows("pendingOps").filter { it.value("kind")=="game" && it.value("command")!="new" }
+        .associate { it.getJSONObject("data").value("id") to it.value("command") }
+
+    fun rejections()=store.rows("rejections").map {
+        Rejection(it.value("h"),it.value("kind"),it.value("command"),it.value("reason"),it.value("title"))
+    }
+
+    fun report(h:String,kind:String,command:String,reason:String,title:String="") {
+        val all=store.rows("rejections")+JSONObject().put("h",h).put("kind",kind).put("command",command).put("reason",reason).put("title",title)
+        store.put("rejections",JSONArray(all.takeLast(50)))
+    }
+
     fun keep(item:JSONObject,copy:JSONObject) {
+        if(!copy.has("clear")) {
+            val notes=store.optJSONObject("notes") ?: JSONObject().also { store.put("notes",it) }
+            notes.put(item.getString("job"),JSONObject(copy.toString()).put("h",item.getString("h")))
+            return
+        }
         val saved=JSONObject(copy.toString()).put("job",item.getString("job")).put("h",item.getString("h"))
         store.put("edits",(store.optJSONArray("edits") ?: JSONArray()).put(saved))
     }
 
-    fun forget(job:String)=dropEdits { it.value("job")==job }>0
+    fun forget(job:String):Boolean {
+        val noted=store.optJSONObject("notes")?.remove(job)!=null
+        return dropEdits { it.value("job")==job }>0 || noted
+    }
 
     private fun dropEdits(match:(JSONObject)->Boolean):Int {
         val saved=store.optJSONArray("edits") ?: return 0
@@ -56,15 +85,17 @@ internal class Outbox(private val store:JSONObject) {
             saved.put("failed",true).put("reason",reason)
             return true
         }
-        store.put("failedChat",(store.optJSONArray("failedChat") ?: JSONArray()).put(item))
+        store.put("failedChat",(store.optJSONArray("failedChat") ?: JSONArray()).put(item.put("reason",reason)))
         return true
     }
 
     fun resolve(job:String,retry:Boolean) {
         val failures=store.optJSONArray("failedChat") ?: return
         val index=(0 until failures.length()).firstOrNull { failures.getJSONObject(it).value("job")==job } ?: return
-        val item=failures.remove(index)
-        if(retry) store.put("pendingOps",(store.optJSONArray("pendingOps") ?: JSONArray()).put(item))
+        val item=failures.remove(index) as JSONObject
+        item.remove("reason")
+        if(!retry) forget(job)
+        else store.put("pendingOps",(store.optJSONArray("pendingOps") ?: JSONArray()).put(item))
     }
 
     fun retain(holds:Set<String>):Int {
@@ -72,6 +103,10 @@ internal class Outbox(private val store:JSONObject) {
             for(i in failures.length()-1 downTo 0)
                 if(failures.getJSONObject(i).value("h") !in holds) failures.remove(i)
         }
+        store.optJSONObject("notes")?.let { notes ->
+            notes.keys().asSequence().filter { notes.getJSONObject(it).value("h") !in holds }.toList().forEach { notes.remove(it) }
+        }
+        store.rows("rejections").filter { it.value("h") !in holds }.forEach { it.remove("title") }
         return dropEdits { it.optBoolean("failed") && it.value("h") !in holds }
     }
 }

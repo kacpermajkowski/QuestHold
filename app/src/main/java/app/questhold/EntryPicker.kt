@@ -118,7 +118,7 @@ internal fun DeadlineField(value:String,pl:Boolean,reward:Boolean,change:(String
         Row(Modifier.clickable(role=Role.Button){choose()}.heightIn(min=48.dp).weight(1f,false),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Glyph("clock",18,MaterialTheme.colorScheme.primary)
-            Text(if(value.isBlank())label else "$label · "+localTime(value),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+            Text(if(value.isBlank())label else "$label · "+localTime(value,pl),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
         }
         if(value.isEmpty()) {
             TextButton(onClick={change(quickDeadline(ZonedDateTime.now(),false))}){Text(t("+1 godz.","+1 hr"))}

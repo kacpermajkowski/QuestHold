@@ -33,7 +33,9 @@ internal class DescriptionDraft(original:JSONObject) {
     val items=original.description().toMutableStateList()
     var editing by mutableIntStateOf(-1)
     var draft by mutableStateOf("")
-    var uploading by mutableStateOf(false)
+    val upload=UploadSlot()
+    var uploading by upload::busy
+    fun addFile(file:JSONObject) { commit();items.add(Bubble(file=file)) }
     fun snapshot():List<Bubble> {
         val result=items.toMutableList()
         if(draft.isNotBlank()) {
@@ -83,7 +85,7 @@ internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:
         }
     }
     Row(verticalAlignment=Alignment.CenterVertically) {
-        if(attach && editing<0) AddFile(vm,h,pl,onUploading={uploading=it}) { commit(); items.add(Bubble(file=it)) }
+        if(attach && editing<0) AddFile(vm,h,pl,upload,onFile=::addFile)
         OutlinedTextField(draft,{draft=it.take(2400)},Modifier.weight(1f),maxLines=6,
             label={Text(if(editing<0)t("Opis","Description") else t("Edytuj","Edit"))})
         if(editing>=0) IconButton(onClick=::reset) {Icon(Icons.Default.Close,t("Anuluj","Cancel"))}
@@ -91,4 +93,5 @@ internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:
             Icon(Icons.Default.Check,t("Zapisz dymek","Save bubble"))
         }
     }
+    FailedUploadRow(vm,h,pl,upload,::addFile)
 }

@@ -54,7 +54,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var error by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var pickingSticker by remember { mutableStateOf(false) }
-    var uploading by remember { mutableStateOf(false) }
+    val uploading=composer.upload.busy
+    var recording by remember { mutableStateOf(false) }
+    var unsynced by remember { mutableStateOf(false) }
     if(pickingSticker && can("attach") && can("send")) {
         StickerPicker(pl,{pickingSticker=false}) {
             composer.pick(it)
@@ -81,7 +83,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }.collect { ids ->
                 if(ids.isNotEmpty()) try { vm.channel(h) { history.markVisible(this,ids) } }
                 catch(e:CancellationException) { throw e }
-                catch(_:Exception) { error=t("Brak synchronizacji czatu","Chat unavailable") }
+                catch(_:Exception) { unsynced=true }
             }
         }
     }
@@ -114,7 +116,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 error=""
                 refresh++
             } catch(e:CancellationException){throw e}
-            catch(_:Exception){error=t("Operacja nie powiodła się. Sprawdź dostęp i połączenie.","Failed. Check permissions and connection.")}
+            catch(e:Exception){error=problemText(e,pl)}
             finally {working=false}
         }
     }
@@ -158,8 +160,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     events=result.second
                     typing=result.third
                     loading=false
+                    unsynced=false
                 } catch(e:CancellationException){throw e}
-                catch(_:Exception){loading=false;error=t("Brak synchronizacji czatu","Chat unavailable")}
+                catch(_:Exception){loading=false;unsynced=true}
                 delay(if(!complete) 150 else if(vm.relay)1600 else 6000)
             }
         }
@@ -179,7 +182,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 label={Text(t("Przypięte","Pinned"))})
         }
         if(window!=null) TextButton(onClick={changeWindow(null)}) { Text(t("Wróć do najnowszych","Back to latest")) }
-        if(error.isNotBlank()) Text(error,full.clickable{error="";refresh++},color=colors.error,fontSize=13.sp)
+        if(error.isNotBlank()) Text(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
+        if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Czat się nie synchronizuje · Ponów","Chat is not syncing · Retry"),fontSize=13.sp) }
         if(loading || history.busy) LinearProgressIndicator(full)
         if(history.failed) TextButton(onClick={history.attempt++}) {
             Text(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"))
@@ -191,7 +195,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         system.firstOrNull { it.id==removedEvent && access.shows(it.role,opened) }?.let { record ->
             AlertDialog(onDismissRequest={removedEvent=""},
                 title={Text(t("Wpis został usunięty","Entry deleted"))},
-                text={Text(localTime(record.raw.value("sent"))+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
+                text={Text(localTime(record.raw.value("sent"),pl)+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
                 confirmButton={TextButton(onClick={removedEvent=""}){ Text("OK") }})
         }
         val cutoff=window?.let { OffsetDateTime.parse(it.sent).toInstant() }
@@ -237,7 +241,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         vm.channel(h){sendReceipts("read",reads)}
                         sent.putAll(reads)
                     } catch(e:CancellationException){throw e}
-                    catch(_:Exception){error=t("Brak synchronizacji czatu","Chat unavailable")}
+                    catch(_:Exception){unsynced=true}
                 }
             }
         }
@@ -316,7 +320,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                         Surface(shape=RoundedCornerShape(if(own)14.dp else 4.dp,if(own)4.dp else 14.dp,14.dp,14.dp),
                             color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
-                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).combinedClickable(onClick={
+                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).semantics {
+                                // Screen readers cannot tap three times. The action names the role, so it is never accidental.
+                                if(!unlocked && keeper && m.role.isNotBlank() && m.role !in opened) customActions=listOf(
+                                    CustomAccessibilityAction(t("Odsłoń wiadomości roli ","Show messages for ")+label(m.role)) {opened=opened+m.role;true})
+                            }.combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
+                                onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
                                 if(unlocked){selected=m.id;actions=false}
                                 else if(keeper && m.role.isNotBlank()) {
                                     val now=android.os.SystemClock.elapsedRealtime()
@@ -330,7 +339,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                     Text("🔒 "+when {
                                         !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
                                         keeper && m.role.isNotBlank() && m.role !in opened -> label(m.role)+t(" · stuknij 3 razy"," · tap 3 times")
-                                        else -> t("Oczekiwanie na klucz","Waiting for a key")
+                                        else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
+                                            "Waiting for a key. A device with access will send it when it comes online.")
                                     },fontSize=13.sp,color=colors.onSurfaceVariant)
                                 } else {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
@@ -369,7 +379,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 if(filter.active) {
                     items(history.hits,key={it.id}) { hit ->
                         Column(full.clickable { changeWindow(hit.before,hit.id) }.padding(vertical=8.dp)) {
-                            Text((if(hit.pinned)"📌 " else "")+hit.author+" · "+localTime(hit.sent),
+                            Text((if(hit.pinned)"📌 " else "")+hit.author+" · "+localTime(hit.sent,pl),
                                 fontSize=12.sp,color=colors.primary)
                             Text(hit.preview,maxLines=3,overflow=TextOverflow.Ellipsis)
                         }
@@ -397,14 +407,24 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 text={LazyColumn(Modifier.heightIn(max=360.dp)) {
                     items(outgoing,key={it.job}) { item ->
                         Column(Modifier.padding(vertical=6.dp)) {
-                            Text((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role))
+                            val content=item.content
+                            Text((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role),fontSize=13.sp,color=colors.onSurfaceVariant)
+                            content?.value("text")?.takeIf { it.isNotBlank() }?.let { Text(it,maxLines=4,overflow=TextOverflow.Ellipsis) }
+                            content?.optJSONObject("file")?.let { Text("📎 "+it.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis) }
+                            Sticker.find(content?.value("sticker"))?.let { Text(it.label(pl)) }
                             if(item.failed) {
-                                Text(t("Serwer odrzucił zmianę","Rejected by server"),color=colors.error)
-                                Row {
+                                Text(problemText(item.reason,pl),color=colors.error,fontSize=13.sp,lineHeight=18.sp)
+                                FlowRow {
                                     TextButton(enabled=!vm.busy,onClick={vm.resolveSend(item.job,true)}) { Text(t("Ponów","Retry")) }
+                                    // Returns the text to the composer, unless something else is already there.
+                                    if(content!=null && !item.edit) TextButton(enabled=!vm.busy && composer.edit.isEmpty() && composer.store(h)==null,onClick={
+                                        composer.restore(content.put("audience",item.role).put("replyRole",item.role))
+                                        expanded=false
+                                        vm.resolveSend(item.job,false)
+                                    }) { Text(t("Popraw","Edit")) }
                                     TextButton(enabled=!vm.busy,onClick={vm.resolveSend(item.job,false)}) { Text(t("Odrzuć","Discard")) }
                                 }
-                            } else Text(t("Oczekuje na synchronizację","Waiting for sync"))
+                            } else Text(t("Wyśle się po odzyskaniu połączenia","Will send when you’re back online"),fontSize=13.sp)
                         }
                     }
                 }},
@@ -465,10 +485,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 IconButton(enabled=!working,onClick={composer.attach(null)}){Icon(Icons.Default.Close,t("Usuń załącznik","Remove attachment"))}
             }
         }
+        if(can("send") && can("attach")) FailedUploadRow(vm,h,pl,composer.upload){composer.attach(it)}
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.Bottom) {
             if(can("attach") && composer.edit.isBlank() && !working)
-                AddFile(vm,h,pl,voice=true,onUploading={uploading=it}){composer.attach(it)}
+                AddFile(vm,h,pl,composer.upload,chat=true){composer.attach(it)}
             val placeholder=t("Wiadomość","Message")
             Row(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(22.dp)),
                 verticalAlignment=Alignment.Bottom) {
@@ -490,7 +511,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
             val message=writing.message
             val ready=message!=null && !working && !uploading
-            IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
+            val untouched=composer.draft.isBlank() && composer.file==null && composer.sticker==null && composer.edit.isEmpty()
+            if(recording || untouched && writing.valid && can("attach") && !working && !uploading)
+                RecordButton(vm,h,pl,composer.upload,{recording=it}){composer.attach(it)}
+            else IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
                 if(message!=null) act({send(message)}) {
                     composer.clear();vm.storeDrafts();query="";pinsOnly=false
                     if(window!=null) changeWindow(null)
@@ -579,7 +603,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     FlowRow(full,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     if(can("send") && access.canSendTo(current.role))
                         TextButton(onClick={composer.replyTo(current);selected=""}){Text(t("Odpowiedz","Reply"))}
-                    if(own && can("send") && can("editMessage")) TextButton(onClick={composer.edit(current);selected=""}){Text(t("Edytuj","Edit"))}
+                    if(own && can("send") && can("editMessage")) TextButton(enabled=!uploading && !recording,onClick={composer.edit(current);selected=""}){Text(t("Edytuj","Edit"))}
                     if(can("pin")) TextButton(onClick={act({action("pin",id)})}){Text(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"))}
                     if(can(if(own)"removeMessage" else "moderate")) {
                         var sure by remember { mutableStateOf(false) }

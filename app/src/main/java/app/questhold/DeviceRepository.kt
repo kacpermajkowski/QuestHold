@@ -171,7 +171,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
-                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","drafts","signal","profileKey")}.toList()
+                local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 decrypted.clear()
@@ -234,7 +234,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun channel(h:String):Channel {
         check(!revoked){"Device revoked"}
         publish()
-        return Channel(h,chat,local.getString("owner"),{ op,args,copy->offlineCall(h,"game",op,args.put("h",h),copy) }) { name,op,args->
+        return Channel(h,chat,local.getString("owner"),{ name,op,args,copy->offlineCall(h,name,op,args.put("h",h),copy) }) { name,op,args->
             offlineCall(h,name,op,args.put("h",h))
         }
     }
@@ -251,9 +251,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val box=Outbox(local)
         if(box.edits().any { it.job==job && it.failed } && box.forget(job)) save()
     }
-    val rejected get()=local.optInt("rejected")
-    private fun reportRejected(count:Int) { if(count>0) local.put("rejected",rejected+count) }
-    fun acknowledge(){local.remove("rejected");save()}
+    internal val waitingEntries get()=Outbox(local).waitingEntries()
+    // Versions before 0.8.26 stored only a number.
+    val rejected get()=local.optInt("rejected")+rejections.size
+    internal val rejections get()=Outbox(local).rejections()
+    fun acknowledge(){local.remove("rejected");local.remove("rejections");save()}
     private fun enqueue(item:JSONObject) {
         val queue=local.optJSONArray("pendingOps") ?: JSONArray()
         local.put("pendingOps",queue.put(item))
@@ -293,18 +295,41 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             }
         }
         val queue=local.optJSONArray("pendingOps") ?: return
+        var renewed=""
         while(queue.length()>0) {
             val item=queue.getJSONObject(0)
             try {
-                call("sync","commit",item)
+                commit(item)
                 Outbox(local).forget(item.getString("job"))
             } catch(e:SessionExpired) { throw e }
             catch(e:IllegalStateException) {
-                if(!Outbox(local).reject(item,e.message.orEmpty())) reportRejected(1)
+                val job=item.getString("job")
+                val reason=e.message.orEmpty()
+                val box=Outbox(local)
+                if(reason=="audience changed" && renewed!=job && renew(item)) {
+                    renewed=job
+                    save()
+                    continue
+                }
+                if(!box.reject(item,reason)) {
+                    box.report(item.getString("h"),item.value("kind"),item.value("command"),reason,box.note(job)?.value("title").orEmpty())
+                    box.forget(job)
+                }
             }
             queue.remove(0)
             save()
         }
+    }
+    // Someone joined, left or changed devices while the message waited. Encrypt it for the same role again.
+    private fun renew(item:JSONObject):Boolean {
+        if(item.value("kind")!="chat") return false
+        val note=Outbox(local).note(item.getString("job")) ?: return false
+        val h=item.getString("h")
+        return try {
+            item.put("data",channel(h).compose(item.getJSONObject("data").getString("id"),note).put("h",h))
+            true
+        } catch(e:SessionExpired) { throw e }
+        catch(_:IllegalStateException) { false }
     }
     private fun offlineCall(h:String,name:String,op:String,args:JSONObject,copy:JSONObject?=null):JSONObject {
         val cacheKey="cached:$h:$name"
@@ -390,7 +415,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val lost=Outbox(local).retainEditable(h,editable)
         val discarded=dropDrafts { hold,entry -> hold==h && entry.isNotBlank() && entry !in editable }
         if(lost==0 && !discarded) return
-        reportRejected(lost)
+        repeat(lost) { Outbox(local).report(h,"game","edit","no rows") }
         save()
     }
     // Unfinished forms and messages, so they survive the system closing the app.
@@ -430,13 +455,21 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             .put("command",op).put("data",args.put("nick",local.getString("name")))
         try {
             flush()
-            call("sync","commit",item)
+            commit(item)
         } catch(_:IOException) {
             enqueue(item)
             return JSONObject().put("queued",true)
         }
         // The change is saved even if the refresh fails.
         return try { requestHolds("list",JSONObject()) } catch(_:IOException) { cachedHolds() }
+    }
+    // Servers without the offline administration migration accept these commands only directly.
+    private fun commit(item:JSONObject) {
+        try { call("sync","commit",item) }
+        catch(e:IllegalStateException) {
+            if(item.value("kind")!="hold" || e.message!="invalid action") throw e
+            call("hold",item.getString("command"),item.getJSONObject("data"))
+        }
     }
     private fun requestHolds(op:String,args:JSONObject):JSONObject {
         if(!local.has("owner")) sync()
@@ -452,7 +485,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
         val lost=Outbox(local).retain(permitted)
         val discarded=dropDrafts { h,_ -> h !in permitted }
-        reportRejected(lost)
+        repeat(lost) { Outbox(local).report("","game","edit","not a member") }
         previous.rows("holds").forEach { old->
             val h=old.value("id")
             val updated=response.rows("holds").find{it.value("id")==h}

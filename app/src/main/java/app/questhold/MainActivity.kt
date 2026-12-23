@@ -128,15 +128,29 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     internal fun saveDraft(draft:EntryDraft,command:EntryCommand) {
         if(drafts[draft.key]!==draft || draft.submitting)return
         draft.submitting=true
-        draft.failed=false
+        draft.failure=null
         viewModelScope.launch {
             try {
                 channel(draft.key.hold){storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job)}
                 closeDraft(draft)
                 Sync.run(getApplication())
             } catch(e:CancellationException){throw e}
-            catch(_:Exception){draft.failed=true}
+            catch(e:Exception){draft.failure=e}
             finally {draft.submitting=false}
+        }
+    }
+    internal fun upload(h:String,slot:UploadSlot,uri:android.net.Uri,photo:Boolean,onFile:(JSONObject)->Unit) {
+        if(slot.busy) return
+        slot.busy=true
+        slot.retrying()
+        viewModelScope.launch {
+            try {
+                val app=getApplication<Application>()
+                onFile(channel(h){upload(app,uri,photo)})
+                uri.removeRecording()
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){slot.fail(FailedUpload(uri,photo,uploadProblem(e)))}
+            finally {slot.busy=false}
         }
     }
     var active by mutableStateOf("")
@@ -148,11 +162,15 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun discardEdit(job:String)=task { repo.discardEdit(job) }
     fun resolveSend(job:String,retry:Boolean)=task { repo.resolveSend(job,retry) }
     var rejected by mutableIntStateOf(0)
+    internal var rejections by mutableStateOf(emptyList<Rejection>())
+    internal var waitingEntries by mutableStateOf(emptyMap<String,String>())
     var revoked by mutableStateOf(false)
     private fun counts() {
         pendingCount=repo.queued;rejected=repo.rejected
         outgoing=repo.outgoing
         savedEdits=repo.savedEdits
+        rejections=repo.rejections
+        waitingEntries=repo.waitingEntries
         if(repo.revoked && !revoked) {
             revoked=true; groups=JSONObject(); active="";detail=""
             viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }
@@ -270,9 +288,12 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     fun load() = task {
         repo = Sync.repository(getApplication())
         counts()
+        // Recordings that never became attachments.
+        getApplication<Application>().cacheDir.listFiles { file -> file.name.startsWith("voice-") }?.forEach { it.delete() }
         restoreDrafts()
         groups = repo.cachedHolds()
         state = repo.snapshot()
+        getApplication<Application>().rememberLanguage(repo.snapshot().lang)
         qr=repo.resumePairing()
         finishingLink=repo.pending()
         if(finishingLink) {
@@ -312,7 +333,10 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             Sync.start(getApplication())
         }
     }
-    fun prefs(lang:String, theme:Int) = task { repo.preferences(lang,theme) }
+    fun prefs(lang:String, theme:Int) = task {
+        repo.preferences(lang,theme)
+        getApplication<Application>().rememberLanguage(lang)
+    }
     fun start() = task {
         qr=repo.begin()
         offline=false
@@ -457,9 +481,7 @@ fun QuestHold(vm:AccountModel) {
                 else HorizontalDivider(color=colors.outlineVariant)
                 if(vm.offline) Text(t("Offline · ostatnie zapisane dane","Offline · cached data"),Modifier.padding(horizontal=14.dp),fontSize=12.sp)
                 if(vm.pendingCount>0) Text(t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount,Modifier.padding(horizontal=14.dp),fontSize=13.sp)
-                if(vm.rejected>0) TextButton(onClick=vm::dismissConflict){
-                    Text(t("Odrzucone zmiany po synchronizacji: ","Changes rejected during sync: ")+vm.rejected+" · OK",color=colors.error)
-                }
+                if(vm.rejected>0) RejectedChanges(vm,pl)
                 val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || it.kind!=vm.detail) }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
                     vm.home=true;vm.active=elsewhere.first().hold;vm.detail=elsewhere.first().kind
@@ -482,18 +504,7 @@ fun QuestHold(vm:AccountModel) {
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
-                        else if(profile.name.isNotBlank() && vm.home) when(vm.notice) {
-                            "changed" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i zapisz ponownie.",
-                                "Someone changed this in the meantime. Check the current values, then save again.")
-                            "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć Keeper.",
-                                "The inviter can no longer grant this role. The Keeper can approve the request.")
-                            "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
-                            "full" -> t("Brak wolnych miejsc.","Hold is full.")
-                            "unavailable" -> t("Nie możesz dołączyć ponownie.","Cannot join again.")
-                            "protected denial","protected order","protected assignment","invite denied","self assignment",
-                            "rank","denied","self role","self order","rule" -> t("Brak uprawnień do tej zmiany.","Insufficient permissions.")
-                            else -> t("Nie udało się zapisać lub odświeżyć danych. Sprawdź połączenie i uprawnienia.","Could not save or refresh. Check connectivity and permissions.")
-                        }
+                        else if(profile.name.isNotBlank() && vm.home) problemText(vm.notice,pl)
                         else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
                             "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
@@ -600,12 +611,14 @@ fun QuestHold(vm:AccountModel) {
                                 Column(Modifier.weight(1f)) {
                                     Text(device.name,fontWeight=FontWeight.Medium)
                                     val seen = if(device.id==profile.id) t("To urządzenie","This device")
-                                        else localTime(device.seen)
+                                        else localTime(device.seen,pl)
                                     Text(seen,fontSize=13.sp,color=colors.onSurfaceVariant)
                                 }
                                 if(device.id!=profile.id) TextButton(onClick={revoke=device}) { Text(t("Odłącz","Unlink")) }
                             }
                         }
+                        if(vm.online && profile.devices.size==1) Text(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
+                            "This is the only device with access to your profile. Link another so you don’t lose it."),fontSize=13.sp,lineHeight=18.sp)
                         if(profile.linked) OutlinedButton(onClick={
                             scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 .setPrompt(t("Zeskanuj kod QuestHold","Scan a QuestHold code")).setBeepEnabled(false))
@@ -640,7 +653,9 @@ fun QuestHold(vm:AccountModel) {
         revoke?.let { device ->
             AlertDialog(onDismissRequest={revoke=null},title={Text(t("Odłączyć urządzenie?","Unlink device?"))},
                 text={Text(device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
-                    "This device will lose access to your profile and Holds. Linking it again requires another linked device."))},
+                    "This device will lose access to your profile and Holds. Linking it again requires another linked device.")+
+                    if(profile!=null && profile.devices.size<=2) "\n\n"+t("To urządzenie zostanie jedynym. Jeśli je utracisz lub wyczyścisz dane aplikacji, stracisz profil na zawsze.",
+                        "This phone will be your only device. If you lose it or clear the app’s data, your profile is lost for good.") else "")},
                 confirmButton={TextButton(onClick={vm.remove(device);revoke=null}) {Text(t("Odłącz","Unlink"))}},
                 dismissButton={TextButton(onClick={revoke=null}) { Text(t("Anuluj","Cancel")) }})
         }

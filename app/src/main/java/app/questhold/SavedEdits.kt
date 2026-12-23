@@ -32,8 +32,7 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
                 Column(Modifier.padding(vertical=6.dp)) {
                     Text(item.title,fontWeight=FontWeight.SemiBold)
                     if(item.failed) {
-                        Text(if(item.conflict)t("Zadanie zmieniono w międzyczasie","The quest changed in the meantime")
-                            else t("Serwer odrzucił zmianę","Rejected by server"),fontSize=13.sp,color=colors.error)
+                        Text(problemText(item.reason,pl),fontSize=13.sp,color=colors.error)
                         Row {
                             TextButton(enabled=enabled && canReview(item),onClick={expanded=false;review(item)}) { Text(t("Sprawdź","Review")) }
                             TextButton(enabled=enabled,onClick={expanded=false;discard(item)}) { Text(t("Odrzuć","Discard")) }
@@ -68,12 +67,12 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                     "private" -> t("Prywatne","Private")
                     else -> roles[latest.role] ?: t("Rola","Role")
                 }
-                EntryField.DEADLINE -> t("Termin","Deadline") to localTime(latest.deadline)+
+                EntryField.DEADLINE -> t("Termin","Deadline") to localTime(latest.deadline,pl)+
                     if(latest.deadline.isNotBlank() && latest.fail)t(" · automatyczna porażka"," · fails automatically") else ""
                 EntryField.REWARD -> t("Nagroda","Reward") to latest.prize+
                     if(latest.prize.isNotBlank() && latest.validity.isNotBlank())" · ${latest.validity} "+t("dni","days") else ""
                 EntryField.PENALTY -> t("Kara","Penalty") to latest.penalty+
-                    if(latest.penalty.isNotBlank() && latest.duration.isNotBlank())" · ${latest.duration} min" else ""
+                    if(latest.penalty.isNotBlank() && latest.duration.isNotBlank())" · "+durationLabel(latest.duration.toLong()) else ""
                 EntryField.REPEAT -> t("Powtarzaj","Repeat") to if(latest.unit.isBlank())units.getValue("")
                     else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("Stały","Fixed")
                 EntryField.REMINDERS -> t("Przypomnienia","Reminders") to latest.alarms.joinToString { it.reminderLabel(pl) }
@@ -81,4 +80,29 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
             Text("$label: "+value.ifBlank { none },fontSize=13.sp,lineHeight=18.sp)
         }
     }
+}
+
+@Composable
+internal fun RejectedChanges(vm:AccountModel,pl:Boolean) {
+    fun t(p:String,e:String)=if(pl)p else e
+    val colors=MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick={open=true}) {
+        Text(t("Niezastosowane zmiany: ","Changes not applied: ")+vm.rejected,color=colors.error)
+    }
+    if(open) AlertDialog(onDismissRequest={open=false},
+        title={Text(t("Serwer nie przyjął zmian","The server did not accept these changes"))},
+        text={LazyColumn(Modifier.heightIn(max=360.dp)) {
+            if(vm.rejections.isEmpty()) item { Text(t("Szczegóły są niedostępne.","Details are unavailable.")) }
+            items(vm.rejections.asReversed()) { item ->
+                val hold=vm.groups.rows("holds").find { it.value("id")==item.hold }?.value("title").orEmpty()
+                Column(Modifier.padding(vertical=6.dp)) {
+                    Text(listOf(commandLabel(item.kind,item.command,pl),item.title,hold).filter { it.isNotBlank() }.joinToString(" · "),
+                        fontWeight=FontWeight.SemiBold)
+                    Text(problemText(item.reason,pl),fontSize=13.sp,lineHeight=18.sp)
+                }
+            }
+        }},
+        confirmButton={TextButton(enabled=!vm.busy,onClick={open=false;vm.dismissConflict()}) { Text(t("Rozumiem","Got it")) }},
+        dismissButton={TextButton(onClick={open=false}) { Text(t("Zamknij","Close")) }})
 }

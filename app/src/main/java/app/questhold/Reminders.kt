@@ -162,6 +162,11 @@ class ReminderReceiver:BroadcastReceiver(){
 
 private fun Intent.restoresAlarms()=action==Intent.ACTION_BOOT_COMPLETED || action==Intent.ACTION_MY_PACKAGE_REPLACED
 
+// Notifications can appear before the encrypted profile is opened. The language is not private.
+internal fun Context.rememberLanguage(lang:String)=getSharedPreferences("ui",0).edit().putString("lang",lang).apply()
+internal fun Context.usesPolish()=getSharedPreferences("ui",0).getString("lang","").orEmpty()
+    .ifBlank { java.util.Locale.getDefault().language }=="pl"
+
 object Reminders {
     private fun grantSound(ctx:Context,uri:Uri) {
         for(pkg in listOf("android","com.android.systemui")) {
@@ -290,6 +295,9 @@ object Reminders {
                 cancel(ctx,key)
                 plan(ctx,key,state.nextWake())
             } else if(intent.action=="fire") deliverSaved(ctx,all,key)
+            // Android 14 lets people swipe away ongoing notifications. A persistent reminder returns silently until
+            // it is muted or the quest closes.
+            else if(intent.action=="dismissed") deliverSaved(ctx,all,key,update=true,restore=true)
         }
         vault.save(all)
         pruneSounds(ctx,all)
@@ -311,13 +319,18 @@ object Reminders {
             return
         }
         val lasting=state.value("type")=="lasting"
+        val pl=ctx.usesPolish()
         val sound=when(state.value("sound")){
             "quiet"->null
             "custom"->state.value("uri").takeIf{it.isNotBlank()}?.let{Uri.parse(it)}?.also {grantSound(ctx,it)}
             else->Settings.System.DEFAULT_NOTIFICATION_URI
         }
         val channel="qh-"+fingerprint(sound.toString()).take(12)
-        val spec=NotificationChannel(channel,"QuestHold · "+state.value("sound"),if(sound==null)NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_DEFAULT)
+        val spec=NotificationChannel(channel,when(state.value("sound")) {
+            "quiet" -> if(pl)"Przypomnienia · ciche" else "Reminders · silent"
+            "custom" -> if(pl)"Przypomnienia · własny dźwięk" else "Reminders · custom sound"
+            else -> if(pl)"Przypomnienia" else "Reminders"
+        },if(sound==null)NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_DEFAULT)
         spec.setSound(sound,AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
         nm.createNotificationChannel(spec)
         val open=PendingIntent.getActivity(ctx,key.hashCode(),Intent(ctx,MainActivity::class.java)
@@ -327,9 +340,12 @@ object Reminders {
         val builder=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.mark).setContentTitle("QuestHold")
             .setContentText(state.value("title")).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(update).setContentIntent(open).setOngoing(lasting).setAutoCancel(!lasting)
-        if(lasting) builder.addAction(Notification.Action.Builder(null,"15 min",pending(ctx,key,"mute")).build())
+        if(lasting) builder.setDeleteIntent(pending(ctx,key,"dismissed")).addAction(Notification.Action.Builder(null,
+            if(pl)"Wycisz na 15 min" else "Mute for 15 min",pending(ctx,key,"mute")).build())
+        // An update is not a new alert, even when the notification was swiped away.
+        if(update) builder.setGroup(key).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
         val notification=builder.build()
-        if(lasting && sound!=null && state.optBoolean("loop"))notification.flags=notification.flags or Notification.FLAG_INSISTENT
+        if(lasting && sound!=null && state.optBoolean("loop") && !update)notification.flags=notification.flags or Notification.FLAG_INSISTENT
         nm.notify(key,23,notification)
         state.afterDelivery(now,true)
         val next=state.nextWake()

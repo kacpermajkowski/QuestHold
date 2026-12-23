@@ -21,6 +21,30 @@ class OutboxTest {
         assertEquals("cipher",restored.rows("pendingOps").single().getJSONObject("data").getString("body"))
     }
 
+    @Test fun readableCopiesFollowTheirCommand() {
+        val store=JSONObject()
+        val box=Outbox(store)
+        val item=send("one","a")
+        box.keep(item,JSONObject().put("text","Hello"))
+        assertFalse(item.toString().contains("Hello"))
+        store.put("pendingOps",org.json.JSONArray().put(item))
+        assertEquals("Hello",box.items().single().content!!.value("text"))
+        store.remove("pendingOps")
+        box.reject(item,"read only")
+        assertEquals("read only",box.items().single().reason)
+        box.resolve("one",true)
+        assertEquals("",box.items().single().reason)
+        assertEquals("Hello",box.items().single().content!!.value("text"))
+        box.reject(item,"read only")
+        box.resolve("one",false)
+        assertNull(box.note("one"))
+        box.keep(send("two","b"),JSONObject().put("text","Gone"))
+        box.report("b","game","take","closed","Secret title")
+        box.retain(setOf("a"))
+        assertNull(box.note("two"))
+        assertEquals("",box.rejections().single().title)
+    }
+
     @Test fun discardAndMembershipLoss() {
         val box=Outbox(JSONObject())
         assertFalse(box.reject(send("other","a").put("command","pin")))

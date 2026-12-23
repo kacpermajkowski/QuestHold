@@ -33,6 +33,13 @@ Po uzyskaniu zgody na emulatory i ADB użyj [QuestHold.cmd](QuestHold.cmd) dla j
 2. Przypisz B rolę. Sprawdź widoczność zadania i wiadomości przed zmianą uprawnień i po niej. Zleć zadanie, wykonaj je na B i sprawdź wynik w archiwum.
 3. Osobno sprawdź połączenie urządzeń. Na czystym B wybierz „Mam już profil”. Zeskanuj poufny QR na A w ciągu pięciu minut i porównaj kody. Sprawdź liczbę urządzeń, odłączenie B i odmowę ponownego użycia QR.
 
+## Instalacja i odzyskiwanie
+
+- **Instalacja** — Wybierz APK zgodne z procesorem, w większości telefonów arm64-v8a. Zezwól Androidowi na instalację z tego źródła. Przy pierwszym uruchomieniu utwórz profil lub połącz go z telefonem, który już go ma.
+- **Aktualizacja** — Zainstaluj nowe APK na starym. Nie odinstalowuj aplikacji ani nie czyść jej danych, bo usuwa to klucze i niewysłane zmiany.
+- **Drugie urządzenie** — Nie ma hasła ani odzyskiwania przez serwer. Połącz drugi telefon w profilu, zanim będzie potrzebny. Po utracie jednego odłącz go z drugiego.
+- **Utrata wszystkich urządzeń** — Profilu nie da się odzyskać. Utwórz nowy i poproś o zaproszenie. Jeśli był Keeperem, nikt inny nie przejmie Holdu, dlatego przekaż go wcześniej.
+
 ## Ograniczenia
 
 Historia wymaga dostępnego urządzenia z kluczami. Serwer widzi metadane, w tym pseudonimy i role. Odłączenie urządzenia nie usuwa zdalnie kopii offline. Załączniki mają limit 8 MiB i planowany okres przechowywania 30 dni. Dostęp do starszych stron czatu i plików spoza pamięci podręcznej wymaga sieci. Android może opóźniać przypomnienia.

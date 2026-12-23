@@ -26,7 +26,7 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
                     e.kind=="penalty" && e.row.value("parent") in readableQuests ->
                         listOfNotNull(names[e.recipient],t("Przekroczony termin","Missed deadline"),e.clear.value("title"))
                     e.kind=="penalty" -> listOfNotNull(names[e.recipient],links.penaltyContext(e,pl))
-                    tag=="new" || tag=="lost" -> listOfNotNull(names[e.recipient],localTime(e.row.value("deadline")))
+                    tag=="new" || tag=="lost" -> listOfNotNull(names[e.recipient],localTime(e.row.value("deadline"),pl))
                     tag=="end" -> listOfNotNull(names[e.row.value("completed_by")])
                     else -> emptyList()
                 }.filter { it.isNotBlank() }.joinToString(" · ")

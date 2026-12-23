@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,12 +61,12 @@ internal fun Context.clearFilePreviews() {
 }
 private fun Context.readSmall(uri:Uri):ByteArray {
     val result=ByteArrayOutputStream()
-    contentResolver.openInputStream(uri)!!.use { input ->
+    (contentResolver.openInputStream(uri) ?: throw UnreadableFile()).use { input ->
         val buffer=ByteArray(32768)
         while(true){
             val n=input.read(buffer)
             if(n<0)break
-            require(result.size()+n<=8*1024*1024)
+            if(result.size()+n>8*1024*1024) throw FileTooLarge()
             result.write(buffer,0,n)
         }
     }
@@ -78,8 +80,10 @@ fun Channel.upload(ctx:Context,uri:Uri,photo:Boolean=false):JSONObject {
     val mime=if(photo)"image/jpeg" else if(voice)"audio/mp4" else ctx.contentResolver.getType(uri) ?: "application/octet-stream"
     val key=randomKey()
     val id=UUID.randomUUID().toString()
-    val raw=if(photo)ctx.photoJpeg(uri) else ctx.readSmall(uri)
-    require(raw.isNotEmpty())
+    val raw=try { if(photo)ctx.photoJpeg(uri) else ctx.readSmall(uri) }
+        catch(e:FileTooLarge) { throw e }
+        catch(e:Exception) { throw UnreadableFile(e) }
+    if(raw.isEmpty()) throw UnreadableFile()
     val encrypted=Box.seal(SecretKeySpec(key,"AES"),raw,"$h/$id")
     rpc("blob","put",JSONObject().put("id",id).put("cipher",encrypted.b64()))
     ctx.blobs().write(h,id,encrypted)
@@ -111,58 +115,66 @@ internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
 }
 
 @Composable
-fun AddFile(vm:AccountModel,h:String,pl:Boolean,voice:Boolean=false,audioOnly:Boolean=false,onUploading:(Boolean)->Unit={},onFile:(JSONObject)->Unit) {
-    val ctx=LocalContext.current
-    val scope=rememberCoroutineScope()
+internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Boolean=false,audioOnly:Boolean=false,onFile:(JSONObject)->Unit) {
     var menu by remember{mutableStateOf(false)}
-    var sending by remember{mutableStateOf(false)}
-    var recorder by remember{mutableStateOf<MediaRecorder?>(null)}
-    val tmp=remember{File(ctx.cacheDir,"voice-"+UUID.randomUUID()+".m4a")}
-    fun fail(){Toast.makeText(ctx,if(pl)"Błąd załącznika. Limit 8 MB." else "Attachment failed. Limit 8 MB.",Toast.LENGTH_LONG).show()}
-    fun upload(uri:Uri,photo:Boolean=false){
-        sending=true
-        onUploading(true)
-        scope.launch {
-            try {onFile(vm.channel(h){upload(ctx,uri,photo)})}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){fail()}
-            finally {sending=false;onUploading(false);if(uri.scheme=="file")tmp.delete()}
-        }
-    }
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{upload(it)}}
-    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{upload(it,true)}}
-    val mic=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
-        if(granted) {
-            val r=MediaRecorder()
-            try {
-                r.setAudioSource(MediaRecorder.AudioSource.MIC)
-                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                r.setMaxFileSize(8000000L)
-                r.setOutputFile(tmp.absolutePath)
-                r.prepare();r.start();recorder=r
-            } catch(_:Exception){r.release();fail()}
-        }
-    }
-    DisposableEffect(Unit){onDispose{recorder?.release();tmp.delete()}}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,false,onFile)}}
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,true,onFile)}}
     Box {
-        if(sending) CircularProgressIndicator(Modifier.size(24.dp))
-        else if(recorder!=null) TextButton(onClick={
-            val r=recorder!!;recorder=null
-            try{r.stop();upload(Uri.fromFile(tmp))}catch(_:Exception){fail()}finally{r.release()}
-        }) {Text("■",color=MaterialTheme.colorScheme.error)}
+        if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
+            .semantics { contentDescription=if(pl)"Wysyłanie pliku" else "Uploading file" })
         else IconButton(onClick={if(audioOnly)picker.launch("audio/*") else menu=true}) {
             Icon(Icons.Default.Add,if(pl)"Załącz plik" else "Attach file")
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})
+            DropdownMenuItem(text={Text(if(pl)"Wideo · do 8 MB" else "Video · up to 8 MB")},onClick={menu=false;picker.launch("video/*")})
             DropdownMenuItem(text={Text(if(pl)"Oryginalny plik · do 8 MB" else "Original file · up to 8 MB")},onClick={menu=false;picker.launch("*/*")})
-            if(voice) {
+            if(chat) {
                 DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
                 DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
-                DropdownMenuItem(text={Text(if(pl)"Nagraj głos" else "Record voice")},onClick={menu=false;mic.launch(Manifest.permission.RECORD_AUDIO)})
             }
         }
+    }
+}
+
+@Composable
+internal fun RecordButton(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onRecording:(Boolean)->Unit,onFile:(JSONObject)->Unit) {
+    val ctx=LocalContext.current
+    fun t(p:String,e:String)=if(pl)p else e
+    var recorder by remember{mutableStateOf<MediaRecorder?>(null)}
+    var file by remember{mutableStateOf<File?>(null)}
+    fun problem(text:String)=Toast.makeText(ctx,text,Toast.LENGTH_LONG).show()
+    fun drop() { file?.delete();file=null;recorder=null;onRecording(false) }
+    val mic=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
+        if(!granted) problem(t("Zezwól na mikrofon w ustawieniach aplikacji.","Allow the microphone in the app settings."))
+        else {
+            val r=MediaRecorder()
+            try {
+                val target=File(ctx.cacheDir,"voice-"+UUID.randomUUID()+".m4a").also { file=it }
+                r.setAudioSource(MediaRecorder.AudioSource.MIC)
+                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                r.setMaxFileSize(8000000L)
+                r.setOutputFile(target.absolutePath)
+                r.prepare();r.start();recorder=r;onRecording(true)
+            } catch(_:Exception){r.release();drop();problem(t("Nie udało się nagrać.","Recording failed."))}
+        }
+    }
+    // Leaving the chat stops and discards an unfinished recording.
+    DisposableEffect(Unit){onDispose{recorder?.release();file?.delete();onRecording(false)}}
+    IconButton(onClick={
+        val r=recorder
+        val recorded=file
+        if(r==null || recorded==null) mic.launch(Manifest.permission.RECORD_AUDIO)
+        else {
+            val complete=try {r.stop();true} catch(_:Exception){false} finally {r.release()}
+            if(complete) {
+                file=null;recorder=null;onRecording(false)
+                vm.upload(h,slot,Uri.fromFile(recorded),false,onFile)
+            } else {drop();problem(t("Nagranie jest za krótkie.","The recording is too short."))}
+        }
+    },modifier=Modifier.semantics { contentDescription=if(recorder==null)t("Nagraj głos","Record voice") else t("Zakończ nagrywanie","Stop recording") }) {
+        if(recorder==null)Glyph("mic",22) else Glyph("stop",24,MaterialTheme.colorScheme.error,true)
     }
 }
 @Composable
@@ -214,7 +226,7 @@ private fun Attachment(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
                         catch(e:IllegalStateException) {
                             if(e.message!="waiting" || attempt>=4) throw e
                             waiting=true
-                            status=if(pl)"Oczekiwanie na nadawcę" else "Waiting for sender"
+                            status=if(pl)"Poproszono nadawcę o plik" else "Requested from the sender"
                             delay(5000L shl attempt++)
                             if(lifecycle.currentState!=Lifecycle.State.RESUMED) throw e
                         }
@@ -260,9 +272,10 @@ private fun Attachment(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
             } catch(e:CancellationException) { throw e }
             catch(e:Exception) {
                 status=when(e.message){
-                    "waiting" -> if(pl)"Oczekiwanie na nadawcę · Ponów" else "Waiting for sender · Retry"
-                    "missing" -> if(pl)"Brak kopii u nadawcy" else "No sender copy"
-                    else -> if(pl)"Błąd pliku" else "File error"
+                    "waiting" -> if(pl)"Nadawca jest niedostępny · Sprawdź ponownie" else "Sender unavailable · Check again"
+                    "missing" -> if(pl)"Nadawca nie ma już kopii · Poproś ponownie" else "The sender has no copy · Ask again"
+                    else -> if(e is java.io.IOException) (if(pl)"Brak połączenia · Ponów" else "No connection · Retry")
+                        else if(pl)"Nie można otworzyć pliku · Ponów" else "Could not open the file · Retry"
                 }
             } finally { fetching=false;waiting=false }
         }
