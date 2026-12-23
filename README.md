@@ -2,7 +2,7 @@
 
 Aplikacja na Androida 9+ do wspólnych zadań, nagród, kar i rozmów w grupach (Holdach). Wersja testowa debug. Używaj danych przykładowych. [Licencja AGPL-3.0](LICENSE).
 
-[Stan prac](STATUS.md) · [Wymagania](SPEC.md) · [Kolejka prac](BACKLOG.md) · [Interfejs](design/PLAN-UI.md) · [Proces zmian](WORKFLOW.md) · [Instrukcje dla agentów](AGENTS.md)
+[Stan prac](STATUS.md) · [Wymagania](SPEC.md) · [Kolejka prac](BACKLOG.md) · [Interfejs](design/PLAN-UI.md) · [Proces zmian](WORKFLOW.md) · [Instrukcje dla agentów](AGENTS.md) · [Mapa projektu](BRIEF.md)
 
 ## Budowanie
 

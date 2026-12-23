@@ -1,5 +1,7 @@
 # From idea to change on the phone
 
+New to the project? Read [BRIEF](BRIEF.md) first.
+
 Speed and UX come first. Write the change, migrate the cloud if it needs it, commit it, and stop. **Build only when the user asks to deploy to the phone or emulator.**
 
 ## Every change
@@ -8,7 +10,7 @@ Speed and UX come first. Write the change, migrate the cloud if it needs it, com
 |---|---|
 | 1. Ask | The user sends one or two sentences or a screenshot. No specification needed. |
 | 2. Claim | `.\q claim "task and files"` |
-| 3. Write | Make the main path work first. Read the diff once. |
+| 3. Write | Find the files in [BRIEF](BRIEF.md). Make the main path work first. Read the diff once. |
 | 4. Migrate | If the change needs SQL: `.\q sql <suite>`, then `.\scripts\Database.ps1 <migration name> -Apply` deploys it to the cloud. No separate yes needed. |
 | 5. Commit | `.\q claim`, `git add` your files, `.\q ship "What changed for the user"`. It commits, raises the version and tags it, without a build. |
 | 6. Report | At most three sentences: what changed, whether the cloud was migrated, and that it is not built. |

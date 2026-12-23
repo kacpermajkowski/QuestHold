@@ -1,0 +1,90 @@
+# QuestHold brief
+
+Everything a new agent needs before opening code. Find the row for your task, open only those files, and trust this map instead of exploring. The rules are in [AGENTS](AGENTS.md), the current state in [STATUS](STATUS.md).
+
+## What it is
+
+An Android app for shared quests, rewards, penalties and chat in groups called Holds. Kotlin, Compose, one Gradle module, one activity, Android 9+ (`minSdk` 28). The backend is Supabase (Postgres functions, anonymous sign-in, private storage, two Edge Functions) with Firebase push. Content is end-to-end encrypted, so the server sees only metadata. The interface is Polish and English.
+
+| Word | Meaning |
+|---|---|
+| Hold | A group. Its owner is the **Keeper**, who has every permission. |
+| Entry | A quest, reward or penalty. All three share one table, class and screen. |
+| Giver, recipient | Who set the entry, and who does or receives it |
+| Person, device | A person (`owner`) has one or more linked devices. Each device signs in separately. |
+| Default | The system role everyone has. Custom roles are above it, and the first explicit Yes or No wins. |
+| Audience | Who can see an entry or message: the Hold, one role, or only the people involved |
+
+## Where things are
+
+App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` prints part of a file, `.\q find <regex> [class, file, app, tests or db]` searches.
+
+| Task | Files |
+|---|---|
+| App shell, header, banners, profile, device linking screens | `MainActivity` (`AccountModel` is the only view model, `QuestHold` the root screen) |
+| Server requests, local storage, sign-in, offline queue, saved lists | `DeviceRepository` (`Vault` is the encrypted file), `Outbox`, `Shown` |
+| Calls for one Hold | `Channel` for chat, `Entries` for quests, rewards, penalties and timeline |
+| Instant results before the server answers | `LocalChange` |
+| Background sync, push, notifications | `Reminders` (also holds `Sync`), `SyncCoordinator`, `ReminderSchedule`, `NotificationPrompt` |
+| Chat screen and composer | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
+| Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
+| Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
+| Quest, reward and penalty lists | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
+| Quest, reward and penalty form | `EntryDraft`, `EntryForm`, `EntryPicker`, `Description`, `SavedEdits` |
+| Holds, members, roles, invites | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `InvitePhrase`, `Scanner` |
+| Encryption and linking | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
+| Shared look, error texts, dates, JSON | `Design`, `ConfirmDialog`, `Problems`, `Json` |
+
+**Server** — `supabase/migrations/` in filename order. Tables and helpers are in schema `qh_private`, and the app calls only `public.qh_*`. A later migration can replace a function or move the old one to `qh_private` and wrap it, so the last definition wins: `.\q find "function .*qh_chat" db`.
+
+| Function | Handles |
+|---|---|
+| `qh_device`, `qh_cancel_pairing`, `qh_profile` | Devices, linking, encrypted profile |
+| `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
+| `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
+| `qh_game` | Quests, rewards and penalties. `qh_private.tick` settles deadlines, `award` creates outcomes. |
+| `qh_sync` | Queued writes, each accepted once |
+| `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
+| `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup. Function `deliver` runs them every minute. |
+| `qh_check_app` | Refuses app versions that are too old, before every request |
+
+**Tests** — `app/src/test/` is JVM only. `RepositoryJourneyTest` covers the repository against a real temporary server, `ScreenTest` draws the real screens. `tests/*.mjs` are the SQL suites, and `tests/relay.mjs` is that local server, which lists the RPCs it allows.
+
+## How a change travels
+
+1. A screen calls `vm.change(LocalChange(…), { … })`. The result shows at once.
+2. `AccountModel.channel` takes the one shared lock (`Sync.lock`) and runs the call on a background thread.
+3. `DeviceRepository.offlineCall` sends it as `qh_sync commit`. Without a connection it goes to `pendingOps` and is sent later.
+4. The server checks access again. A refusal returns a short code, which `problemText` turns into a sentence.
+5. The next list replaces the local change. An unchanged list returns only its `tag`.
+
+## Recipes
+
+- **New action on an entry or message** — SQL in a new migration, a branch in `LocalChange`, the button in the view, `commandLabel` and `problemText` for refusals.
+- **New field in an entry** — Private text goes into the encrypted `payload` (`clear` in the app). Anything the server must act on goes into `config` or a column.
+- **New permission** — `Permissions.kt`, the group in `RoleAccess.kt`, the check in SQL and [UPRAWNIENIA](UPRAWNIENIA.md).
+- **New RPC** — The migration with its grant, `DeviceRepository`, and the list in `tests/relay.mjs`.
+- **Migration** — A new file with the next number, never an edit of a deployed one. Test, deploy and version rules are in [WORKFLOW](WORKFLOW.md).
+
+## Conventions
+
+- Texts are inline pairs: `t("Polski","English")`. There are no string resources. Write both every time.
+- JSON is `org.json` with the helpers `value`, `rows`, `strings` and `bytes`. Parse server times with `instant()`.
+- Use the components in `Design.kt`. Sizes, colors and spacing are in the [UI rules](design/PLAN-UI.md).
+- Controls check permissions with `can(key)`. The server decides.
+- Unknown server codes show a generic sentence, so give a new refusal its own text.
+- Traps found so far are in “Worth knowing” in [STATUS](STATUS.md).
+
+## Which document answers what
+
+| Question | File |
+|---|---|
+| How do I work, test, commit and deploy? | [WORKFLOW](WORKFLOW.md) |
+| What is happening now, what is deployed? | [STATUS](STATUS.md) |
+| What should the app do? | [SPEC](SPEC.md), [permissions](UPRAWNIENIA.md) |
+| What is left, what is undecided? | [BACKLOG](BACKLOG.md), [open questions](AMBIGUITIES.md) |
+| How do I set up the computer or the cloud? | [README](README.md), [supabase/README](supabase/README.md) |
+
+Skip `build/`, `.tools/`, `checkpoints/`, `docs/original-brief.txt` and `design/preview.html`. They are generated, archived or outdated.
+
+**Keep this file true.** A commit that adds, renames or removes a file, RPC or convention also updates its row here. Leave out versions, progress and history.
