@@ -32,6 +32,47 @@ class LocalIntegrationTest {
         fun hold(op:String,args:JSONObject)=rpc("hold",op,args.put("nick",name))
         fun channel(h:String)=Channel(h,crypto,owner){n,o,a->rpc(n,o,a.put("h",h))}
     }
+    @Test fun keeperDeliveryInspectionAndEditedReceiptsAreDistinct() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val keeper=Client("Keeper")
+        val member=Client("Member")
+        val h=keeper.hold("create",JSONObject().put("title","Receipts")).value("selected")
+        try {
+            val code=keeper.hold("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")
+            member.hold("join",JSONObject().put("code",code))
+            val role=keeper.hold("createRole",JSONObject().put("h",h).put("title","Crew").put("color",1))
+                .rows("holds").single().rows("roles").first { it.value("title")=="Crew" }.value("id")
+            keeper.hold("assign",JSONObject().put("h",h).put("role",role).put("person",member.owner).put("enabled",true))
+            val viewer=keeper.channel(h)
+            val author=member.channel(h)
+            author.send(role,"initial","","")
+            val locked=viewer.inbox(emptyList(),10,emptySet(),emptySet()).single()
+            assertNull(locked.payload)
+            assertNull(locked.readVersion(keeper.owner,true,emptySet()))
+            fun receipt()=author.directory().rows("items").single().rows("receipts").single { it.value("id")==keeper.owner }
+            assertFalse(receipt().getBoolean("seen"))
+            assertFalse(receipt().getBoolean("keeper"))
+            val open=setOf(role)
+            val viewed=viewer.inbox(listOf(locked),10,open,setOf(locked.id)).single()
+            assertFalse(receipt().getBoolean("seen"))
+            assertNull(viewed.readVersion(keeper.owner,true,emptySet()))
+            val original=viewed.readVersion(keeper.owner,true,open)!!
+            viewer.acknowledgeReads(mapOf(viewed.id to original))
+            viewer.action("react",viewed.id,JSONObject().put("emoji","👍"))
+            assertTrue(receipt().getBoolean("keeper"))
+            assertEquals("👍",receipt().value("emoji"))
+            author.send(role,"revision","",viewed.id)
+            val updated=viewer.inbox(listOf(viewed),10,open,setOf(viewed.id)).single()
+            assertEquals("revision",updated.text)
+            viewer.acknowledgeReads(mapOf(viewed.id to original))
+            assertFalse(receipt().getBoolean("seen"))
+            assertFalse(receipt().getBoolean("keeper"))
+            viewer.acknowledgeReads(mapOf(updated.id to updated.readVersion(keeper.owner,true,open)!!))
+            assertTrue(receipt().getBoolean("seen"))
+            assertTrue(receipt().getBoolean("keeper"))
+        } finally { keeper.hold("delete",JSONObject().put("h",h)) }
+    }
+
     @Test fun attachmentsRequireTheirCurrentParent() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val a=Client("Keeper")

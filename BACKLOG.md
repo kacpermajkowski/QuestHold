@@ -21,7 +21,8 @@ Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution 
 
 ## Chat
 - [ ] Navigate multiple pins, replies and originals, search older pages, expand reactions, selection and contextual actions.
-- [ ] Show queued and failed messages, preserve order on reconnect, test typing, background reads, multi-device receipts and Hold-specific audience persistence.
+- [x] Verify merged receipts across three linked devices, Keeper read markers and rejection of stale revisions in the local integration suite.
+- [ ] Check queued and failed messages, preserve order on reconnect, test typing, background reads and Hold-specific audience persistence.
 - [ ] Check previews, replies, results, notifications and pins for leaks, Keeper inspection sessions, indicators and receipt details.
 - [ ] Persist creation, lost reward, penalty, completion, cancellation, failure and custom reminders across edits and deletion. Include restricted placeholders and entry navigation.
 

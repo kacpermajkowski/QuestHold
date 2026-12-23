@@ -68,7 +68,8 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
                     legacy.add("chat",id,row.value("signature"),it.value("id"))
                 }
             }
-            if(id in visible && receipt?.optBoolean("seen")!=true) states.put(id,"read")
+            if(id in visible && prior?.payload!=null && prior.raw.value("signature")==row.value("signature")
+                && receipt?.optBoolean("seen")!=true) states.put(id,"read")
             if(budget>0) {
                 val covered=row.strings("covered")
                 val missing=crypto.recipients(data,role).filter { it.value("id") !in covered }

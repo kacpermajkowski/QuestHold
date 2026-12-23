@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 
 internal val sections = listOf("quest","chat","reward","penalty","")
@@ -53,6 +54,7 @@ private val outlines = mapOf(
     "search" to "M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14Zm5 12 6 6",
     "lock" to "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2",
     "send" to "m3 3 18 9-18 9 3-9zM6 12h15",
+    "smile" to "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20ZM8.5 9v1m7-1v1M8 14q4 5 8 0",
     "shield" to "m12 2 8 3v6q0 6-8 11-8-5-8-11V5zM9 11l2 2 4-4",
     "sun" to "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
     "moon" to "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
@@ -121,11 +123,17 @@ internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val c=MaterialTheme.colorScheme
     val labels=if(pl) listOf("Zadania","Czat","Nagrody","Kary","Hold") else listOf("Quests","Chat","Rewards","Penalties","Hold")
     val symbols=listOf("task","chat","gift","time","people")
+    val measurer=rememberTextMeasurer()
+    val density=LocalDensity.current
+    val style=LocalTextStyle.current.copy(fontSize=12.sp,lineHeight=16.sp)
+    val widest=remember(measurer,labels,style,density) {
+        labels.maxOf { measurer.measure(it,style.copy(fontWeight=FontWeight.Bold),maxLines=1).size.width }
+    }
     var showMore by remember { mutableStateOf(false) }
     fun go(index:Int){ vm.detail=sections[index];vm.notice="";vm.error=false;showMore=false }
     HorizontalDivider(color=c.outlineVariant)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact=maxWidth.value / LocalDensity.current.fontScale < 308f
+        val compact=constraints.maxWidth/labels.size < maxOf(with(density){48.dp.roundToPx()},widest+with(density){8.dp.roundToPx()})
         Row(Modifier.fillMaxWidth()) {
             repeat(if(compact)3 else 5) { index ->
                 val menu=compact && index==2
@@ -137,9 +145,15 @@ internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
                     Box(Modifier.width(28.dp).height(3.dp).background(if(selected)ink else Color.Transparent))
                     Column(Modifier.heightIn(min=57.dp).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,
                         verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
-                        Glyph(if(menu)"down" else symbols[index],21,ink,selected)
-                        Text(if(menu) (if(pl)"Więcej" else "More") else labels[index],color=ink,fontSize=12.sp,
-                            lineHeight=16.sp,fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
+                        val active=sections.indexOf(vm.detail)
+                        val currentMenu=menu && selected && active in 2..4
+                        Glyph(if(currentMenu)symbols[active] else if(menu)"down" else symbols[index],21,ink,selected)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(currentMenu)labels[active] else if(menu) (if(pl)"Więcej" else "More") else labels[index],
+                                Modifier.weight(1f,fill=false),color=ink,style=style,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+                                fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
+                            if(currentMenu)Glyph("down",14,ink)
+                        }
                     }
                 }
             }

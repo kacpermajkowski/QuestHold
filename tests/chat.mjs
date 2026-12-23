@@ -1,5 +1,5 @@
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 const db = new PGlite()
@@ -8,10 +8,10 @@ await db.exec(`create role anon; create role authenticated;
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
 insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
-await db.exec(readFileSync('supabase/migrations/202612130001_devices.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130002_holds.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612130003_chat.sql','utf8'))
-await db.exec(readFileSync('supabase/migrations/202612140011_reactions.sql','utf8'))
+await db.exec('create role service_role')
+for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql')).sort()) {
+  await db.exec(readFileSync('supabase/migrations/'+name,'utf8'))
+}
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -46,7 +46,17 @@ await hold(a,'assign',{h,role,person,enabled:true})
 assert.equal((await first(b)).packet,null)
 await chat(a,'share',{id,signature,packets:{[b]:body}})
 assert.equal((await first(b)).packet,body)
-await chat(b,'receipts',{states:{[id]:'read'}})
+const report=(viewer,state,version=signature)=>chat(viewer,'receipts',{states:{[id]:state},versions:{[id]:version}})
+await report(c,'read')
+await report(b,'read','outdated')
+assert.equal((await first(a)).receipts,null)
+await report(b,'delivered')
+assert.equal((await first(a)).receipts[0].seen,false)
+await report(b,'read')
+await report(b,'delivered')
+assert.equal((await first(a)).receipts[0].seen,true)
+assert.equal((await first(a)).receipts[0].keeper,false)
+assert.equal((await first(c)).receipts,undefined)
 await chat(b,'react',{id,emoji:'👍'})
 assert.equal((await first(a)).receipts[0].emoji,'👍')
 await chat(b,'react',{id,emoji:'🔥'})
@@ -54,12 +64,18 @@ assert.equal((await first(a)).receipts[0].emoji,'🔥')
 await assert.rejects(chat(b,'react',{id,emoji:'unsupported'}))
 await chat(b,'react',{id,emoji:''})
 assert.equal((await first(a)).receipts[0].emoji,null)
+await report(a,'delivered')
+assert.equal((await first(b)).receipts.some(r=>r.keeper),false)
+await report(a,'read')
+assert.equal((await first(b)).receipts.filter(r=>r.keeper && r.seen).length,1)
 await chat(a,'pin',{id})
 assert.equal((await first(b)).pin,true)
 await hold(a,'assign',{h,role,person,enabled:false})
 assert.equal((await first(b)).packet,undefined)
 await assert.rejects(chat(b,'react',{id,emoji:'❤️'}))
-await chat(a,'edit',{...msg,body:'edited'+body})
+await chat(a,'edit',{...msg,body:'edited'+body,signature:'e'.repeat(64)})
+await report(a,'read')
+assert.equal((await first(a)).receipts,null)
 assert.equal((await first(a)).edited,true)
 await chat(a,'delete',{id})
 assert.equal((await chat(b,'list')).items.length,0)

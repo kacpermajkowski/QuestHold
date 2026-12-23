@@ -1,5 +1,7 @@
 # QuestHold MVP queue
 
+Current user instruction: do not run emulators or ADB. Use local JVM tests, SQL fixtures and offline builds. Keep device checks listed as unverified.
+
 Use `.\q` from the repository root for short PowerShell commands. Run it without arguments for help. None of these commands starts ADB.
 
 | Command | Purpose |
@@ -39,6 +41,13 @@ Give each agreed feature a usable path from the initiating user to the intended 
 | 8. Resolve ambiguities | Review [decision log](AMBIGUITIES.md) | Ask outstanding questions together after independent work | Implement and verify agreed choices |
 
 Before distribution complete the release checks in BACKLOG.md. ADB is available for useful device checks. Prefer short scripts and concise output. Avoid launching a pair of emulators when a local check is enough.
+
+## Implementation notes for 0.8.20
+
+- The composer shows the active audience and grows to five lines. Replies use the original audience and never change the saved audience. An unavailable original disables sending. Chat dates use the local day.
+- Read receipts follow visible message revisions. A tap opens the reader list. Long press separates readers from delivered-only recipients and offers name search for more than eight people. Keeper reads carry a shield.
+- The navigation bar uses measured text widths to decide when to collapse. The compact dropdown identifies the current section. Verify typography, gestures, keyboard and screen-reader behavior separately when device checks are permitted.
+- The chat SQL suite uses all migrations. The integration suite checks revision changes, encrypted role messages, Keeper inspection and receipt deduplication across linked devices.
 
 ## Implementation notes for 0.8.19
 
