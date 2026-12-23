@@ -96,7 +96,8 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | What is happening now, what is deployed? | [STATUS](STATUS.md) |
 | What should the app do? | [SPEC](SPEC.md), [permissions](UPRAWNIENIA.md) |
 | What is left, what is undecided? | [BACKLOG](BACKLOG.md), [open questions](AMBIGUITIES.md) |
-| How do I set up the computer or the cloud? | [README](README.md), [supabase/README](supabase/README.md) |
+| How do I build, test or release, and set up the computer or the cloud? | [DEVELOPMENT](docs/DEVELOPMENT.md), [supabase/README](supabase/README.md) |
+| What do users read first? | [README](README.md) |
 
 Skip `build/`, `.tools/`, `checkpoints/`, `docs/original-brief.txt` and `design/preview.html`. They are generated, archived or outdated.
 

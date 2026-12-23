@@ -1,6 +1,6 @@
 # QuestHold · v0.8.62
 
-Branch `main` contains all work. It was `master` before, and `docs/bloat-audit` is merged. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
+Branch `main` contains all released work. New work goes on feature branches. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 

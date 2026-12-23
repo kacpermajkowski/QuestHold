@@ -1,49 +1,55 @@
 # QuestHold
 
-Aplikacja na Androida 9+ do wspólnych zadań, nagród, kar i rozmów w grupach (Holdach). Wersja testowa debug. Używaj danych przykładowych. [Licencja AGPL-3.0](LICENSE).
+Shared quests, rewards, penalties and chat for families, couples and friends. An Android app in English and Polish.
 
-[Stan prac](STATUS.md) · [Wymagania](SPEC.md) · [Kolejka prac](BACKLOG.md) · [Interfejs](design/PLAN-UI.md) · [Proces zmian](WORKFLOW.md) · [Instrukcje dla agentów](AGENTS.md) · [Mapa projektu](BRIEF.md)
+You form a group called a **Hold**. Its members give each other quests with deadlines, promise rewards, set penalties for missed ones and talk about it all in one chat.
 
-## Budowanie
+> **Early test version.** Things change quickly, and app data may be deleted by an update. Do not rely on it for anything important yet.
 
-Wymagane są JDK 21, Android SDK Platform 35, Build Tools 36.0.0 oraz `ANDROID_HOME` lub `sdk.dir`. Uruchamiaj polecenia w PowerShell z katalogu projektu.
+## What it does
 
-- **Bez chmury** użyj `.\gradlew.bat -PquestHoldLocal=true :app:testDebugUnitTest :app:assembleDebug`. Lokalny serwer Node i PGlite korzysta z portu 17841 i katalogu `.tools/relay-data`. Na telefonie bez serwera działa tylko profil lokalny.
-- **Z chmurą** skonfiguruj [Supabase i Firebase](supabase/README.md), następnie uruchom `.\q build`. Skrypt używa pamięci podręcznej Gradle w trybie offline. Przy pierwszym pobieraniu zależności użyj `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`.
+- **Quests** with a person, deadline, reward, penalty, reminders and repetition. A completed quest can be undone for 24 hours.
+- **Rewards and penalties** that come from quests or are given directly, with time to object.
+- **Chat** for the whole Hold or for one role, with voice messages, photos, files, reactions, replies and dictation.
+- **Roles** with their own colors and permissions. The Hold’s owner, the Keeper, decides who can do what.
+- **Invite links** and QR codes with a limit, an end date and optional approval.
+- **Offline use.** Saved content stays readable, and changes are sent when the connection returns.
+- **No registration.** No email, phone number or password.
 
-APK dla arm64-v8a, armeabi-v7a i x86_64 trafiają do `app/build/outputs/apk/debug/`, a każda kompilacja zastępuje poprzednie. Wersje oznaczają tagi Git. Aktualizacja bez utraty danych wymaga tego samego klucza podpisu.
+## Install
 
-## Testy lokalne
+You need Android 9 or newer.
 
-Do testów SQL i integracyjnych potrzebny jest Node.js. Zainstaluj PGlite poleceniem `npm.cmd install --prefix .tools --ignore-scripts --no-save @electric-sql/pglite@0.6.3`.
+**With [Obtainium](https://github.com/ImranR98/Obtainium)**, which also installs updates: choose *Add App* and paste
 
-| Polecenie | Zakres |
-|---|---|
-| `.\q test` | Testy JVM bez integracji, z konfiguracją chmurową |
-| `.\q integration` | Pełne testy JVM z tymczasową bazą w pamięci |
-| `.\q screens [opcje]` | Zrzuty prawdziwych ekranów bez urządzenia, w `.tools/screens`. Opcje łącz myślnikiem: `en`, `dark`, `large` (tekst 200%), `narrow` (320 dp), `instant` (tylko sprawdzenie natychmiastowych wyników). Pierwsze uruchomienie wymaga pobrania Robolectric poleceniem `.\gradlew.bat :app:testDebugUnitTest -Pscreens=all` |
-| `.\q sql all` | devices, holds, game, chat, alerts, storage, sync, blobs, polling, rules |
-| `.\q sql concurrency` | Równoczesne działania w prawdziwym Postgresie. Wymaga uruchomionego Dockera i obrazu `postgres:17` |
-| `.\q sql <nazwa>` | Jeden zestaw, na przykład `.\q sql polling` |
-| `.\q one <klasa lub klasa.test>` | Jedna klasa lub jeden test z tymczasową bazą |
-| `.\q look "chat; quest" [en,pl-dark]` | Wybrane ekrany na jednym obrazku `.tools/look/sheet.png`. Szczegóły w [procesie zmian](WORKFLOW.md) |
-| `.\q results` | Ostatni raport JVM bez kompilacji |
+```
+https://github.com/kacpermajkowski/QuestHold
+```
 
-## Test ręczny na tym komputerze
+**By hand:** download the APK from [Releases](https://github.com/kacpermajkowski/QuestHold/releases/latest). Most phones need `arm64-v8a`.
 
-Po uzyskaniu zgody na emulatory i ADB użyj [QuestHold.cmd](QuestHold.cmd) dla jednego urządzenia lub `.\scripts\Emulators.ps1` dla dwóch. Oba używają APK z ostatniego `.\q build` i instalują je ponownie tylko wtedy, gdy różni się od zainstalowanego. Para chmurowa korzysta z Google APIs. Opcja `-ColdBoot` pomija migawkę, a `-Reinstall` ponawia instalację bez czyszczenia danych.
+Before you start:
 
-1. Utwórz dwa różne profile. Na A utwórz Hold i zaproś B. Na B dołącz przez link, kod lub QR. Na A zatwierdź wniosek.
-2. Przypisz B rolę. Sprawdź widoczność zadania i wiadomości przed zmianą uprawnień i po niej. Zleć zadanie, wykonaj je na B i sprawdź wynik w archiwum.
-3. Osobno sprawdź połączenie urządzeń. Na czystym B wybierz „Mam już profil”. Zeskanuj poufny QR na A w ciągu pięciu minut i porównaj kody. Sprawdź liczbę urządzeń, odłączenie B i odmowę ponownego użycia QR.
+- **Do not uninstall the app or clear its data to update it.** That deletes your keys and changes that were not sent yet. Install the new version over the old one.
+- **Link a second device early.** There is no password and no recovery through the server. If you lose all your devices, your profile is gone.
+- **A Keeper should transfer the Hold** before leaving or changing phones without linking them. Nobody else can take it over.
 
-## Instalacja i odzyskiwanie
+## Privacy
 
-- **Instalacja** — Wybierz APK zgodne z procesorem, w większości telefonów arm64-v8a. Zezwól Androidowi na instalację z tego źródła. Przy pierwszym uruchomieniu utwórz profil lub połącz go z telefonem, który już go ma.
-- **Aktualizacja** — Zainstaluj nowe APK na starym. Nie odinstalowuj aplikacji ani nie czyść jej danych, bo usuwa to klucze i niewysłane zmiany.
-- **Drugie urządzenie** — Nie ma hasła ani odzyskiwania przez serwer. Połącz drugi telefon w profilu, zanim będzie potrzebny. Po utracie jednego odłącz go z drugiego.
-- **Utrata wszystkich urządzeń** — Profilu nie da się odzyskać. Utwórz nowy i poproś o zaproszenie. Jeśli był Keeperem, nikt inny nie przejmie Holdu, dlatego przekaż go wcześniej.
+Titles, descriptions, messages, files and profile pictures are encrypted on the device, using [libsignal](https://github.com/signalapp/libsignal) between devices. The code has not had an independent security audit.
 
-## Ograniczenia
+The server still sees metadata: nicknames, Hold names and icons, roles, who gave a quest to whom, deadlines and times. Push notifications go through Firebase without message content. If the phone cannot recognize your language offline, dictation may send audio to its speech service.
 
-Historia wymaga dostępnego urządzenia z kluczami. Serwer widzi metadane, w tym pseudonimy i role. Odłączenie urządzenia nie usuwa zdalnie kopii offline. Załączniki mają limit 8 MiB i planowany okres przechowywania 30 dni. Dostęp do starszych stron czatu i plików spoza pamięci podręcznej wymaga sieci. Android może opóźniać przypomnienia. Jeśli telefon nie rozpoznaje języka offline, dyktowanie może wysłać dźwięk do jego usługi mowy.
+Releases connect to the author’s server. To run your own, see the [cloud setup](supabase/README.md).
+
+## Built with
+
+Kotlin and Jetpack Compose in one Gradle module. Supabase for the database, sign-in, storage and Edge Functions. Firebase Cloud Messaging for push.
+
+- [Building and testing](docs/DEVELOPMENT.md)
+- [Project map](BRIEF.md) and [workflow](WORKFLOW.md)
+- [What the app should do](SPEC.md) and [what is left](BACKLOG.md)
+
+## License
+
+[GNU AGPL 3.0](LICENSE). If you run a changed version for others, you must offer them its source code.

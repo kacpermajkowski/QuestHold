@@ -1,0 +1,72 @@
+# Every push to main with a new versionName is tested, built, tagged and published as a release.
+# A push without a new version ends after the first step.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Updates install over the app only when this certificate signed them.
+      CERTIFICATE: 79e354a76faa7c90ce17b165c3487d1ec8107892f32eab87c5d80b0abb54c0b7
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Read the version
+        id: version
+        run: |
+          name=$(sed -nE 's/^ *versionName = "([0-9.]+)".*/\1/p' app/build.gradle.kts)
+          test -n "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "v$name" > /dev/null 2>&1; then
+            echo "v$name is already released"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.new
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Add the client settings and the signing key
+        if: steps.version.outputs.new
+        env:
+          CLIENT_PROPERTIES: ${{ secrets.CLIENT_PROPERTIES }}
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+        run: |
+          test -n "$CLIENT_PROPERTIES" && test -n "$SIGNING_KEYSTORE"
+          printf '%s\n' "$CLIENT_PROPERTIES" > local.properties
+          mkdir -p ~/.android
+          printf '%s' "$SIGNING_KEYSTORE" | base64 --decode > ~/.android/debug.keystore
+      - name: Test and build
+        if: steps.version.outputs.new
+        run: ./gradlew --console=plain :app:testDebugUnitTest :app:assembleDebug
+      - name: Check the signature
+        if: steps.version.outputs.new
+        run: |
+          mkdir release
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="release/QuestHold-${{ steps.version.outputs.name }}-$abi.apk"
+            cp "app/build/outputs/apk/debug/app-$abi-debug.apk" "$apk"
+            "$signer" verify --print-certs "$apk" | grep -q "$CERTIFICATE"
+          done
+      - name: Tag and publish
+        if: steps.version.outputs.new
+        env:
+          TAG: v${{ steps.version.outputs.name }}
+        run: |
+          last=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
+          git log ${last:+"$last.."}HEAD ${last:+--no-merges} $([ -n "$last" ] || echo --max-count=15) --format='- %s' > notes.md
+          gh release create "$TAG" release/*.apk --target "$GITHUB_SHA" --title "QuestHold ${TAG#v}" --notes-file notes.md

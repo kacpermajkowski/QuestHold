@@ -17,6 +17,8 @@ Speed and UX come first. Write the change, migrate the cloud if it needs it, com
 
 Then start the next task. Do not run `compile`, `one`, `look`, `before`, `test`, `integration`, `screens` or `build` in this loop, because each one builds the app. Do not offer a deployment after every change.
 
+**Work on a feature branch**, such as `feature/quest-board`, and merge it into `main` when the user asks to release. A push to `main` with a new version makes GitHub Actions test, build, tag and publish it, and Obtainium then installs it on every device. See [releases](docs/DEVELOPMENT.md#releases).
+
 **Use version control actively.** Commit every finished change on its own, and larger work in steps that make sense alone. Commit parts with plain `git commit` and finish with `.\q ship`. Do not leave finished work uncommitted. Undo with `git revert`, not by rewriting history.
 
 **App data is disposable for now.** The app has no actual users (user’s decision, 2026-12-23). Migrations and changes may delete or rewrite any app data, in the cloud and on devices, without asking. Choose the simpler design over preserving old data, and mention in the report what was lost. If older versions stop working, the same migration raises `qh_private.minimum_app()`, so they pause and ask for an update. This ends when the user says the app has users.
@@ -41,7 +43,7 @@ One request covers one deployment. A finished feature or an “ok” is not a re
 | Version number, commit and tag | Do it for every change |
 | Rules in [SPEC](SPEC.md) or [permissions](UPRAWNIENIA.md) | Describe in one sentence and wait |
 | Build, emulator, ADB, phone | Only when the user asks to deploy, every time |
-| Push to a remote | Wait for a yes every time |
+| Push to a remote. Pushing `main` with a new version releases it to all devices. | Wait for a yes every time |
 | Deleting credentials, signing keys, Git history or uncommitted work | Wait for a yes every time |
 
 ## How much to test
@@ -70,7 +72,6 @@ Access checks must still work after every change.
 | `.\q waiting`, `.\q approve [v0.8.39]` | Versions the user has not approved, and marking them approved | instant |
 | `.\q claim ["text"]` | Set or clear the current work in STATUS | instant |
 | `.\q install` | Only when the user asks: put the last build on the connected phone, keeping its data | not timed |
-| `.\q release` | Only when the user asks: push `main` and the version tag, and publish the built APKs as a GitHub release, which Obtainium installs | not timed |
 | `.\q stop` | End a stuck test and its temporary server. Tests also end by themselves after 2 minutes, full screens after 4. | instant |
 
 - **Screens for `look`** — `holds`, `hold`, `board`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.
