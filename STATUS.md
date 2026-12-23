@@ -17,7 +17,7 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 - Chat returns to its last position in each Hold, also after leaving the app.
 - Dates and durations follow the selected language. TalkBack can reveal restricted messages for the Keeper by role name.
 
-**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. In v0.8.26, only the test for queued administration failed without the latest migration. Running without both new migrations was not tested. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
+**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. Without both new migrations, as in the cloud now, 112 of the 115 JVM tests pass. The other three test what the migrations add. The app then loads full lists, keeps cached files and sends administration directly. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
 
 **Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device, the cloud or separate database sessions.
 
