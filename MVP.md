@@ -42,6 +42,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. Keep emulator and ADB checks on hold. Prefer short scripts and concise output.
 
+## Implementation notes for 0.8.23
+
+- Quest details distinguish a lost reward from a future one, show the selected audience, localized recurrence and reminder rules, and link only readable outcomes. Archived quests show the original deadline alongside their final timestamp.
+- Local game tests cover recurrence bounds, calendar anchors, DST, renewed alarm times, closure-based renewal, cancellation and late reward exclusion. The six PGlite suites run sequentially with `.\q sql all`.
+- Use `.\q status` for the working tree and [handoff](STATUS.md). See [SPEC.md](SPEC.md) for consolidated requirements and [AGENTS.md](AGENTS.md) for parallel work.
+
 ## Implementation notes for 0.8.22
 
 - The editor has one header and warns before discarding changes via Back or Close. This covers leaving a live form, not process death. Add reminders before saving a quest with an unfinished reminder message.

@@ -1,4 +1,4 @@
-# QuestHold remaining work at v0.8.7
+# QuestHold detailed backlog
 
 Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution order. Items include verification of existing code.
 
@@ -16,7 +16,8 @@ Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution 
 - [ ] Check concurrent completion, nonexclusive Take, giver cancellation without consequences, exact deadline, late reward exclusion, one penalty, self-grant prevention.
 - [x] Add archive search, outcome filters and local month groups for quests and obligations.
 - [ ] Improve multimedia editing and verify history navigation with large archives on Android.
-- [ ] Exercise every recurrence interval, month ends, leap days, DST, zone changes, late and failed outcomes, concurrent and offline renewal and regenerated reminders.
+- [x] Local database checks for interval bounds, month ends, leap days, DST, fixed and after-close renewal, late and failed outcomes and regenerated reminders.
+- [ ] Check zone changes, concurrent and offline renewal and real notification delivery for repeated quests.
 - [ ] Verify redemption versus expiry, disputes crossing expiry, 14-day resolution, state restoration and retry settings.
 - [ ] Verify immediate giver starts, delayed receiver starts, cancellation races, immutable descriptions, shortening only and links to source quests.
 

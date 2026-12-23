@@ -1,0 +1,108 @@
+Create an android app "QuestHold".
+%%Accounts%%
+1. Users don't need to create accounts.
+%%Joining holds%%
+2. Users can create any number of groups called "holds".
+3. Users can join any number of holds.
+4. Members can leave a hold at any time.
+%%Roles and permissions%%
+5. A user who created a hold is a keeper of that hold.
+6. A keeper of a hold has all the permissions and can do any action in the hold.
+7. A keeper can create, delete and configure member roles.
+8. A role can either have a whitelist(a list of members it contains) or a blacklist (being assigned to everyone by default, but having a list of members it specifically  excludes.)
+9. Each role has a name, color, and a set of permissions associated with them.
+
+10. The keeper always has the keeper role and only the keeper role.
+11. Any member that is not the keeper has a default role.
+12. Neither keeper or default role can be deleted, assigned or unassigned.
+13. Keeper role has all the permissions and this cannot be changed.
+14. Default role has a default set of permissions, which can be configured and changed by the keeper.
+15. Roles are sorted in a stack, and higher position in a stack means higher permission priority.
+16. Permissions are either not set, positive or negative. A positive permission gives the permissions, which superceeds not having the permission in lower roles and also superceeds being denied a permission in lower roles. A negative permission removes the permission, which superceeds having the permision in lower roles.
+
+%%Invites%%
+15. Inviting a user to become a hold member can be achieved by creating a hold invite and sharing the invite with a user.
+16. An invite is unique and can be shared via:
+	1. Sending them a hyperlink
+	2. Letting them scan a QR code
+	3. Share a security phrase with them which
+17. Each of the invites:
+	1. can be configured to work either:
+		1. one-time,
+		2. a set number of times,
+		3. unlimited times.
+	2. can be configured to apply a specific role within the hold upon joining
+	3. can be configured to instead of joining instantly, to put in a join request within the hold, which has to be accepted by an authorized member.
+	4. can use any of the sharing methods at the same time (the methods can be interchangeable and still reference the still hold invite).
+18. Each hold has a default member limit of 8, which can be manually increased up to 1024.
+19. A keeper counts toward the member count limit.
+20. Each hold has an invite limit of 256 existing at the same time.
+21. A default role can invite another user to become a member, but they only have permission to create invites that are only one-time, don't assign any role upon joining other than default and require confirmation from an authorized member.
+
+%%Quest system%%
+22. A default role can create any number of quests at will, and set any of the options (except quest giver), and can archive quests but only the one's created by the member who's trying to archive them. A keeper can delete and archive anyone's quests
+23. A quest can be either marked as completed in time, completed late, failed or cancelled. Marked quests go to the archive.
+24. A quest has a set of required and optional parameters:
+	1. Required:
+		1. Name
+		2. Quest giver assigned (the default role can only create quests of which the member who creates quest is the quest giver, but keeper can create a quest and set the quest giver of that quest to be any member)
+		3. Visibility: who can see that the quest has been assigned.
+			1. Anyone
+			2. A specific role
+			3. Questee (only if the questee has been assigned)
+		4.
+	2. Optional:
+		1. Description, which can contain text, images, videos, links, emojis and files, and basically is in the form of a chat with chat bubbles, but with the exception that it can only be read by others and edited by quest giver later after creatiun.
+		2. Due date,
+		3. Questee assigned (a member which has to complete the quest, requires the questee to have visibility of the quest, but more people than the questee can have the visiblity)
+		4. A reward (which is only awarded if the quest is completed before the due date, or always upon completion if the due date is not set)
+		5. A penalty (which is only awarded if the quest is not completed after the due date, requires due date and a questee to be set)
+		6. Perodicality: can be automatically renewed every X hours(less than 168), days(less than 31), weeks(less than 54), months(less than 12), or once a year on the same date.
+		7. Notifications:
+			1. Any number of notifications can be configured.
+			2. Notifications are sent only to the people in the hold who are part of the quests visibility scope or only to the questee if he's assigned.
+			3. Types of notifications:
+				1. regular:
+					1. a regular notification that pops up in the android system notification tray
+					2. can be set to silent, play a system configured sound or play a custom sound uploaded by the quest giver.
+					3. can be set to:
+						1. appear a certain amount of time before the deadline
+						2. appear periodically after a certain configurable amount of time from the last notification sent (instant if the quest has just been created or edited and notification was added because well, no notification has been sent.)
+					4.
+				2. lasting:
+					1. an android system tray notification that is undismissable
+					2. can be set to silent, play a system configured sound or play a custom sound uploaded by the quest giver, either one time or in a loop until the quest is completed.
+					3. disappears only after the quest has been marked as completed
+%%Rewards%%
+25. A reward can be awarded either by completing a quest or given by another member manually
+26. Each reward has a name that can contain emojis, and an award giver and an awardee and optionally an expiration date.
+27. Rewards has to be redeemed before expiration date, if not they're marked as expired and go into the archive.
+28. Award giver has the same rules as quest giver.
+29. A member can view a list of his redeemed or expired rewards (archive), redeemable rewards and rewards he has given and others can request redeeming from him.
+30. A member can mark a reward as redeemed, which puts it into archive
+31. Awards can be deleted only by authorized members, by default a member cannot delete even his own awards.
+32. An award giver can mark the award as redeemed. The awardee has then 14 days to contest that. If the redeeming isnt contested the award is marked as redeemmed.
+%%Penalties%%
+33. A penalty can be awarded either by failing to complete a quest withing a set deadline or by another member manually.
+34. A penalty can either be executed instantly or after execution have a set duration time, after which the exection is complete.
+35. Each penalty has a name that can contain emojis, a penalty giver, a penalty receiver and a reason (which is either  the default reason of not completing a quest or a manually written reason by the penalty given)
+36. Penalty can be deleted or marked as executed by the giver, but not by the receiver.
+37. Penalty can be marked as executed by the receiver (unless its an ongoing execution with a timer) which has to be contested by penalty giver within 14 days or its considered valid.
+38. A member can view a list of executed penalties, current penalties (pending to be executed and during execution) and penalties he's given.
+%%Chat%%
+39. There is a global hold chat.
+40. The chat system uses Signal protocol as it's base for functionality and way of working.
+41. Chat system expands signal protocol by adding message visibility scopes. Everyone in the hold sees a message has been sent, but instead of seeing its contents they just see a requirement for seeing that message.
+42. A requirement for seeing a message can be set only as a required role (the sender has to have that role assigned to him, unless the role is configured specifically to receive messages from non-members), setting visibility to only one member or a custom list of members is impossible.
+43. Once a requirement for seeing a message has been set in the client's UI, it should be kept until switched off.
+44. By default everyone can send and receive messages, but it can be configured via the permission system so that a user can only read messages without sending.
+45. Chat system expands signal protocol by adding special types of system messages:
+	1. a quest created notification
+	2. a reward lost notification (shows the award and related quest details to everyone with visibility)
+	3. a penalty given notification (shows the penalty details to everyone within the hold with visiblity)
+	4. a quest marked notification.
+	5. custom quest notifications if configured.
+%%Technical%%
+46. The app has to be very responsive, please use a lightweight technology for the frontend.
+47. The backend has to use Supabase free tier.
+48. Pay close attention to UX, design an app in a way that is not overloaded, doesn't show any information that is not required by the above specification.

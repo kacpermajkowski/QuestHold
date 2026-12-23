@@ -1,6 +1,6 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','check','read','find','results','test','build','integration','sql','archive','package')]
+    [ValidateSet('help','status','check','read','find','results','test','build','integration','sql','archive','package')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
@@ -41,10 +41,15 @@ Push-Location $PSScriptRoot
 try {
     switch ($Task) {
         help {
-            '.\q check | results | test | integration | build | sql [suite] | archive <version>'
+            '.\q status | check | results | test | integration | build | sql [suite or all] | archive <version>'
             '.\q package <version>   Build, verify signatures, archive and preview the emulator selection'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
+        }
+        status {
+            git log -1 --oneline --decorate
+            git status --short --branch
+            Get-Content -LiteralPath STATUS.md -Encoding UTF8
         }
         check {
             git log -1 --oneline --decorate
@@ -75,7 +80,13 @@ try {
         }
         results { Show-QuestResults }
         sql {
-            if ($Value) { & .\scripts\Sql.ps1 $Value }
+            if ($Value -eq 'all') {
+                foreach ($suite in 'devices','holds','game','chat','alerts','storage') {
+                    Write-Output "Running $suite"
+                    & .\scripts\Sql.ps1 $suite
+                }
+            }
+            elseif ($Value) { & .\scripts\Sql.ps1 $Value }
             else { & .\scripts\Sql.ps1 }
         }
         archive { & .\scripts\Dev.ps1 archive $Value }

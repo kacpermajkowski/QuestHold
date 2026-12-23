@@ -1,0 +1,37 @@
+# QuestHold product specification
+
+Consolidated Android MVP requirements. These describe intended behavior. See [STATUS.md](STATUS.md) for what has been tested. User corrections supersede earlier drafts in [PLAN.md](PLAN.md) and [the original brief](docs/original-brief.txt).
+
+## Identity and Holds
+
+- No registration or passwords. Global nickname, optional avatar and separate anonymous device sessions. Any linked device can approve another by one-time QR and matching code. Show device count, allow owners to inspect and revoke devices. Phone verification comes before Google Play.
+- Create or join unlimited Holds. Each starts at 8 members, up to 1,024 including the Keeper. Members can leave and return with existing assignments unless banned. The Keeper can transfer ownership or delete the Hold.
+- Up to 256 active invites per Hold. Link, QR and phrase share a token. Support expiry, revocation, one, limited or unlimited uses, optional role and approval. A request spends a use when submitted. Recheck capacity on admission. Default can issue single-use, approval-required invites without a custom role.
+
+## Access
+
+- Keeper has immutable highest-priority Yes for every permission and belongs to Default. Default includes everyone and has only Yes or No. Neither system role can be removed or manually assigned.
+- Custom roles have name, color, priority, inclusion list or automatic membership with exclusions. First explicit Yes or No wins. Unset falls through to Default. Delegated administration only applies to lower priorities. See [permission defaults](UPRAWNIENIA.md).
+- Giver and Keeper see their quest. A delegated creator gets no extra visibility. A questee must be able to see the quest. Never silently widen a selected audience.
+
+## Quests and obligations
+
+- Require title, giver and audience. Choose Hold, role or assigned questee. Allow optional assignee, deadline, text and media bubbles, links, reward, penalty, reminders and recurrence. Giver edits active quests. Delegated giver selection requires permission.
+- Take is reversible and nonexclusive. The assignee or, when unassigned, anyone with visibility may complete. Accept the first valid completion only. Only the giver can cancel without new consequences. Archive done, late, failed and cancelled separately.
+- Award a reward on time or without a deadline. An overdue quest loses its reward. A configured penalty requires a deadline and assignee and applies once on passing the deadline. The quest either remains actionable or automatically fails.
+- Renew on a fixed schedule or after closure. Intervals are 1–167 hours, 1–30 days, 1–53 weeks, 1–11 months or yearly. Preserve the calendar anchor and schedule zone. Settle each instance separately.
+- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Current behavior also suppresses personal penalties pending review. Generated items inherit visibility. Manual grants default to private. Show active, received, given and archived items.
+- A recipient can redeem immediately or request redemption. A giver reporting delivery starts a 14-day objection window. Unused rewards expire. A timely claim stays under review until resolved. Recheck expiry on objection.
+- Penalties require a reason. Giver starts immediately. A receiver request waits for approval or 14 days without objection before instant execution or the full timer. The giver can shorten, finish early or cancel, never extend or rewrite the reason. Objection restores the previous state. The Hold controls repeat claims.
+
+## Chat, media and reminders
+
+- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Remember the audience per Hold. No arbitrary recipient list. Hidden messages show the role requirement. Keeper inspection takes three taps.
+- Credit delivery once per person after a device receives the message. Count reads only for visible decrypted content. Indicate Keeper reads. Tap for readers, hold for full read and delivery details.
+- Support replies, reactions, edits, deletion, pins, search, typing, voice, pictures, videos, files, GIFs and stickers. Preserve audience restrictions on previews, history and quotes. Show creation, completion, cancellation, failure, lost rewards, penalties and custom reminders in chat.
+- Use Signal-based device communication and role access controls. New members gain readable history. Revoke access and rotate keys on removal. Eligible recipients may request missing attachments from sender devices. Show waiting or unavailable states. Defer broader encryption redesign until workflows work.
+- Allow multiple immediate recurring, before-deadline and persistent notifications for the visible audience or assignee only. Silent, system or custom sound. Looping requires explicit permission, off by default. Mute for 15 minutes. Keep reminders for actionable overdue quests. Clear closed or inaccessible items.
+
+## Delivery
+
+Kotlin and Compose, compact custom styling, Polish and English, light and dark themes. Follow [UI research](design/PLAN-UI.md). Supabase free tier and Firebase push. APK first, Play later. Keep [open decisions](AMBIGUITIES.md) separate from agreed requirements.

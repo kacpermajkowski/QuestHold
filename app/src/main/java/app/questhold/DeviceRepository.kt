@@ -77,7 +77,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     val relay = BuildConfig.DEBUG && BuildConfig.SUPABASE_URL.isBlank() &&
         hardware in setOf("ranchu","goldfish")
     val enabled = relay || (BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank())
-    private val endpoint = if(relay) "http://127.0.0.1:"+System.getProperty("questhold.test.port","17841").toInt()
+    private val endpoint = if(relay) "http://127.0.0.1:"+(System.getProperty("questhold.test.port") ?: "17841").toInt()
         else BuildConfig.SUPABASE_URL.trimEnd('/')
 
     fun snapshot(): Snapshot {

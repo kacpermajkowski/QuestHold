@@ -16,6 +16,18 @@ const dates=await db.query(`select
   qh_private.advance_date('2024-01-31 12:00Z','{"unit":"month","every":1}',2)='2024-03-31 12:00Z' as march,
   qh_private.advance_date('2024-03-30 12:00Z','{"unit":"day","every":1,"zone":"Europe/Warsaw"}',1)='2024-03-31 11:00Z' as dst`)
 assert.deepEqual(dates.rows[0],{march:true,dst:true})
+for(const [start,unit,every,steps,expected] of [
+  ['2024-02-29 12:00Z','year',1,1,'2025-02-28 12:00Z'],
+  ['2024-02-29 12:00Z','year',1,4,'2028-02-29 12:00Z'],
+  ['2024-01-31 12:00Z','month',1,1,'2024-02-29 12:00Z'],
+  ['2024-03-24 12:00Z','week',1,1,'2024-03-31 11:00Z'],
+  ['2024-10-26 12:00Z','day',1,1,'2024-10-27 13:00Z'],
+  ['2024-03-31 00:30Z','hour',1,1,'2024-03-31 01:30Z']
+]) {
+  const {rows}=await db.query('select qh_private.advance_date($1,$2,$3)=$4::timestamptz as ok',
+    [start,JSON.stringify({unit,every,zone:'Europe/Warsaw'}),steps,expected])
+  assert.ok(rows[0].ok,unit+' '+start)
+}
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {
   await db.query("select set_config('qh.user',$1,false)",[user])
@@ -114,7 +126,7 @@ await game(a,'start',{id:reward.id})
 await game(c,'contest',{id:reward.id})
 await game(c,'start',{id:reward.id})
 assert.equal((await list()).find(x=>x.kind==='reward').state,'redeemed')
-const late=await create({penalty:true,minutes:120},{recipient:person,deadline:'2020-01-01',visibility:'private'})
+const late=await create({reward:true,penalty:true,minutes:120},{recipient:person,deadline:'2020-01-01',visibility:'private'})
 assert.ok(!(await list(c)).some(x=>x.id===late))
 const penalty=(await list()).find(x=>x.kind==='penalty')
 await game(b,'start',{id:penalty.id})
@@ -126,6 +138,7 @@ await game(a,'finish',{id:penalty.id})
 await game(b,'complete',{id:late})
 assert.equal((await list()).find(x=>x.id===late).state,'late')
 assert.equal((await list()).filter(x=>x.kind==='penalty').length,1)
+assert.equal((await list()).filter(x=>x.parent===late && x.kind==='reward').length,0)
 const overdueAt=(await list()).find(x=>x.id===late).overdue_at
 assert.equal(Date.parse(overdueAt),Date.parse('2020-01-01'))
 const shortened=await create({minutes:30},{kind:'penalty',recipient:person,visibility:'private'})
@@ -201,8 +214,38 @@ for(const kind of ['reward','penalty']) {
   assert.equal((await list()).find(x=>x.id===entry).state,kind==='reward'?'redeemed':'executed')
   await settings(false)
 }
-await assert.rejects(create({repeat:true,unit:'hour',every:168}))
-await create({repeat:true,unit:'day',every:1,schedule:'fixed',autoFail:true},{deadline:new Date(Date.now()-10000)})
-assert.ok((await list()).some(x=>x.state==='failed'))
-console.log('PASS completion race, reward, objection, timed penalty, late finish, visibility, recurrence')
+for(const [unit,max] of Object.entries({hour:167,day:30,week:53,month:11,year:1})) {
+  await assert.rejects(create({repeat:true,unit,every:max+1,schedule:'fixed'}),/period/)
+  await assert.rejects(create({repeat:true,unit,every:0,schedule:'fixed'}),/period/)
+  await create({repeat:true,unit,every:max,schedule:'fixed'})
+}
+const cancelQuest=await create({penalty:true,reward:true},{recipient:person,deadline:new Date(Date.now()+3600000)})
+await game(a,'cancel',{id:cancelQuest})
+assert.ok(!(await list()).some(x=>x.parent===cancelQuest))
+const alarm={id:randomUUID(),type:'cycle',min:20,sound:'quiet'}
+const due=new Date(Date.now()-10000)
+const series=await create({repeat:true,unit:'day',every:1,schedule:'fixed',autoFail:true,penalty:true,alarms:[alarm]},
+  {recipient:person,deadline:due})
+const occurrences=async id=>(await list()).filter(x=>x.kind==='quest' && x.data.ref===id)
+const fixed=await occurrences(series)
+assert.equal(fixed.length,2)
+assert.equal(fixed.find(x=>x.id===series).state,'failed')
+const next=fixed.find(x=>x.id!==series)
+assert.equal(next.state,'active')
+assert.equal(Date.parse(next.created),due.getTime())
+assert.equal(Date.parse(next.deadline),due.getTime()+86400000)
+assert.equal(Date.parse(next.config.alarms[0].started),Date.parse(next.created))
+assert.equal((await occurrences(series)).length,2)
+assert.equal((await list()).filter(x=>x.parent===series && x.kind==='penalty').length,1)
+const after=await create({repeat:true,unit:'hour',every:1,schedule:'after'})
+await game(b,'complete',{id:after})
+assert.equal((await occurrences(after)).length,1)
+await db.exec('reset role')
+await db.query("update qh_private.entries set changed=now()-interval '61 minutes' where id=$1",[after])
+await db.exec('set role authenticated')
+const reopened=await occurrences(after)
+assert.equal(reopened.length,2)
+assert.equal(reopened.find(x=>x.id!==after).state,'active')
+assert.equal(reopened.find(x=>x.id!==after).deadline,null)
+console.log('PASS completion, reward, objection, timed penalty, late finish, visibility, recurrence bounds, DST and reminder renewal')
 await db.close()

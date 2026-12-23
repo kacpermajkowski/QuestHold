@@ -543,11 +543,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         Column(Modifier.weight(1f)) {
                             Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),fontWeight=FontWeight.Bold,fontSize=17.sp,
                                 maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
-                            Text((people[e.giver] ?: "—")+" → "+(people[e.recipient] ?: t("Dowolny","Anyone")),fontSize=13.sp,lineHeight=18.sp)
+                            val recipient=if(e.recipient.isBlank())t("Dowolny","Anyone") else people[e.recipient] ?: t("Były członek","Former member")
+                            Text((people[e.giver] ?: t("Były członek","Former member"))+" → "+recipient,fontSize=13.sp,lineHeight=18.sp)
                         }
                         if(quest && !e.closed && more && (self || keeper || e.recipient==""))
                             FilledIconButton(onClick={doIt("complete")},enabled=!busy){Icon(Icons.Default.Check,t("Wykonano","Complete"))}
-                        else Icon(Icons.Default.ArrowDropDown,null)
+                        else Glyph(if(open)"down" else "right",18,colors.onSurfaceVariant)
                     }
                     val late=(data.optBoolean("overdue") || quest && section==0 && !archived) && !e.closed
                     val whenText=localTime(when {
@@ -603,11 +604,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         if(!e.closed) {
                             val review=e.state=="review"
                             val active=e.state=="active"
-                            Column(full) {
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    if(primary!=null) Button(onClick={doIt("start")},enabled=!busy){Text(primary.label(pl))}
-                                    if(review && (primary!=null || keeper)) TextButton(enabled=!busy,onClick={doIt("contest")}){Text(t("Sprzeciw","Contest"))}
-                                }
+                            FlowRow(full) {
+                                if(primary!=null) Action(primary.label(pl),enabled=!busy){doIt("start")}
+                                if(review && (primary!=null || keeper)) TextButton(enabled=!busy,onClick={doIt("contest")}){Text(t("Sprzeciw","Contest"))}
                                 if(active && reward && self && !data.optBoolean("requested"))
                                     TextButton(onClick={doIt("request")}){Text(t("Poproś o realizację","Request redemption"))}
                                 if(!reward && (byMe || keeper)) {
@@ -623,7 +622,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                             if(!reward && open && (byMe || keeper) && e.cfg.optInt("minutes")>0) {
                                 var shorter by remember { mutableStateOf("") }
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    OutlinedTextField(shorter,{shorter=it.filter(Char::isDigit).take(6)},Modifier.weight(1f),label={Text(t("Łącznie min","Total min"))})
+                                    OutlinedTextField(shorter,{shorter=it.filter(Char::isDigit).take(6)},Modifier.weight(1f),singleLine=true,
+                                        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),label={Text(t("Łącznie min","Total min"))})
                                     TextButton(enabled=(shorter.toIntOrNull() ?: -1) in 0 until e.cfg.optInt("minutes"),
                                         onClick={doIt("shorten",JSONObject().put("minutes",shorter.toInt()))}){Text(t("Skróć","Shorten"))}
                                 }
@@ -647,18 +647,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                                 Text(linkedText(bubble.text),Modifier.padding(10.dp))
                             }
                         }
-                        if(quest) {
-                            for(outcomeKind in listOf("reward","penalty")) {
-                                val issued=links.outcome(e,outcomeKind)
-                                val icon=if(outcomeKind=="reward") "🎁 " else "⏳ "
-                                if(issued!=null) TextButton(onClick={vm.openEntry(h,issued.kind,issued.id)}) {
-                                    Text(icon+issued.title+" · "+statuses[issued.state].orEmpty()+" →")
-                                } else if(clear.value(outcomeKind).isNotBlank()) Text(icon+clear.value(outcomeKind))
-                            }
-                            if(e.cfg.has("unit")) Text("↻ "+e.cfg.value("every")+" "+e.cfg.value("unit"))
-                            if(data.value("completed_by")!="") Text("✓ "+people[data.value("completed_by")].orEmpty())
-                        }
-                        Column(full) {
+                        if(quest) QuestDetails(e,links,people,roles,statuses,pl){vm.openEntry(h,it.kind,it.id)}
+                        FlowRow(full) {
                             if(quest && !e.closed) {
                                 if(byMe || keeper) {
                                     TextButton(onClick={form=e.id}){Text(t("Edytuj","Edit"))}
