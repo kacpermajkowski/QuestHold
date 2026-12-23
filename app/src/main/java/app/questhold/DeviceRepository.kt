@@ -144,15 +144,20 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         authenticate()
         return post("/rest/v1/rpc/qh_device",JSONObject().put("op",op).put("args",args),local.getString("access"))
     }
-    private fun update(response:JSONObject) {
+    // Last-seen times change on every check. They alone do not justify rewriting the vault.
+    private fun roster()=local.value("owner") to local.rows("devices").map { device ->
+        device.keys().asSequence().filter { it!="seen" }.associateWith { device.get(it).toString() }
+    }.toSet()
+    private fun update(response:JSONObject,always:Boolean=true) {
+        val before=roster()
         local.put("owner",response.getString("owner")).put("devices",response.getJSONArray("devices"))
-        save()
+        if(always || roster()!=before) save()
     }
     fun sync() {
         check(local.has("name"))
         try {
             update(if(local.has("owner")) rpc("list") else rpc("register",
-                JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)))
+                JSONObject().put("key",identity.publicKey.serialize().b64()).put("label",model)),always=false)
         } catch(e:IllegalStateException) {
             if(e.message=="Device revoked") {
                 local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","signal","profileKey")}.toList()

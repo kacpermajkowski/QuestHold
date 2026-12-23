@@ -16,12 +16,16 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
     val author=raw.value("author")
 }
 
+internal const val CHAT_WINDOW=60
+
 class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,String,JSONObject)->JSONObject) {
     fun action(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject {
         if(id.isNotBlank()) args.put("id",id)
         return rpc("chat",op,args)
     }
     fun directory(limit:Int=1)=action("list",args=JSONObject().put("limit",limit))
+    // Chat and background sync share one cached page. A smaller read would shorten offline history.
+    fun recent()=directory(CHAT_WINDOW)
     fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null) {
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
@@ -48,7 +52,9 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             if(page.size<count) break
         }
         val legacy=LegacyFiles()
-        val messages=rows.map { row ->
+        val messages=rows.map { source ->
+            // The repository caches these rows. Annotate copies so an unchanged response still matches.
+            val row=JSONObject(source,source.keys().asSequence().toList().toTypedArray())
             val id=row.getString("id")
             row.put("epoch",data.value("epoch"))
             val role=row.value("role")

@@ -63,7 +63,7 @@ object Sync {
                 Reminders.retain(c,active)
                 groups.forEach {
                     val channel=repo.channel(it.value("id"))
-                    val latest=channel.directory(25)
+                    val latest=channel.recent()
                     if(openChat!=channel.h) notifyChat(c,channel,repo.snapshot().lang,latest)
                     val transfer=transfers.getOrPut(channel.h){ HistoryTransfer() }
                     val entries=if(transfer.due(latest) || transfer.pendingEntries) {

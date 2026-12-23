@@ -19,8 +19,9 @@ class RepositoryJourneyTest {
     }
     private class State:StateStore {
         var data="{}"
+        var saves=0
         override fun read()=JSONObject(data)
-        override fun save(state:JSONObject){ data=state.toString() }
+        override fun save(state:JSONObject){ data=state.toString();saves++ }
     }
     private fun user(name:String)=DeviceRepository(State(),name,"ranchu").apply {
         profile(name,"");sync();holds("list",JSONObject())
@@ -217,5 +218,62 @@ class RepositoryJourneyTest {
             second.revoke(third.snapshot().id)
             assertThrows(IllegalStateException::class.java){reader.directory()}
         } finally { first.holds("delete",JSONObject().put("h",h)) }
+    }
+
+    @Test fun unchangedPollsDoNotRewriteTheVault() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val store=State()
+        val owner=DeviceRepository(store,"Phone","ranchu").apply {profile("Keeper","");sync()}
+        val h=owner.holds("create",JSONObject().put("title","Quiet")).value("selected")
+        try {
+            val chat=owner.channel(h)
+            chat.send("","first","","")
+            var letters=emptyList<Letter>()
+            fun poll(){letters=chat.inbox(letters,60,emptySet(),emptySet())}
+            fun savesDuring(action:()->Unit):Int {
+                val before=store.saves
+                repeat(3){action()}
+                return store.saves-before
+            }
+            repeat(2){poll()}
+            assertEquals(0,savesDuring(::poll))
+            assertTrue(letters.single().raw.value("epoch").isNotBlank())
+            chat.send("","second","","")
+            assertTrue(savesDuring(::poll)>0)
+            assertEquals(0,savesDuring(::poll))
+            assertEquals(listOf("second","first"),letters.map { it.text })
+
+            owner.sync()
+            val seen=owner.snapshot().devices.single().seen
+            assertEquals(0,savesDuring(owner::sync))
+            assertNotEquals(seen,owner.snapshot().devices.single().seen)
+            val next=DeviceRepository(State(),"Second","ranchu")
+            owner.grant(owner.inspect(next.begin().qr))
+            assertTrue(next.collect())
+            assertTrue(savesDuring(owner::sync)>0)
+            assertEquals(2,DeviceRepository(store,"Phone","ranchu").snapshot().devices.size)
+            assertEquals(0,savesDuring(owner::sync))
+        } finally {owner.holds("delete",JSONObject().put("h",h))}
+    }
+
+    @Test fun backgroundRefreshKeepsTheOfflineChat() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        var online=true
+        val store=State()
+        fun phone()=DeviceRepository(store,"Phone","ranchu"){online}
+        val owner=phone().apply {profile("Keeper","");sync()}
+        val h=owner.holds("create",JSONObject().put("title","Offline chat")).value("selected")
+        try {
+            val chat=owner.channel(h)
+            repeat(30){chat.send("","message $it","","")}
+            chat.inbox(emptyList(),60,emptySet(),emptySet())
+            chat.recent()
+            online=false
+            val offline=phone().channel(h).inbox(emptyList(),60,emptySet(),emptySet())
+            assertEquals((29 downTo 0).map { "message $it" },offline.map { it.text })
+        } finally {
+            online=true
+            owner.holds("delete",JSONObject().put("h",h))
+        }
     }
 }

@@ -48,7 +48,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var removedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
-    var limit by remember { mutableIntStateOf(60) }
+    var limit by remember { mutableIntStateOf(CHAT_WINDOW) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
@@ -92,7 +92,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     }
     fun changeWindow(cursor:ChatCursor?,destination:String="") {
         window=cursor
-        limit=if(cursor==null) 60 else HISTORY_PAGE
+        limit=if(cursor==null) CHAT_WINDOW else HISTORY_PAGE
         letters=emptyList()
         loading=true
         query=""
@@ -169,7 +169,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         LaunchedEffect(search) { if(!search){query="";pinsOnly=false} }
         LaunchedEffect(filter) {
             if(filter.active && window!=null) {
-                window=null;limit=60;letters=emptyList();loading=true;jumpTo=""
+                window=null;limit=CHAT_WINDOW;letters=emptyList();loading=true;jumpTo=""
             }
             if(filter.active) list.scrollToItem(0)
         }
@@ -373,7 +373,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                     }
                     if(history.more) item { TextButton(onClick={history.attempt++}) { Text(t("Więcej wyników","More results")) } }
-                } else if(letters.size>=limit) item {TextButton(onClick={limit+=60}) { Text(t("Starsze","Older")) }}
+                } else if(letters.size>=limit) item {TextButton(onClick={limit+=CHAT_WINDOW}) { Text(t("Starsze","Older")) }}
             }
         }
         HorizontalDivider(color=colors.outlineVariant)
