@@ -96,7 +96,25 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     val online get() = repo.enabled
     val relay get() = repo.relay
     var home by mutableStateOf(true)
-    var groups by mutableStateOf(JSONObject())
+    internal val drafts=EntryDrafts()
+    private var currentGroups by mutableStateOf(JSONObject())
+    var groups:JSONObject
+        get()=currentGroups
+        private set(value){currentGroups=value;drafts.retain(value)}
+    internal fun saveDraft(draft:EntryDraft,args:JSONObject,payload:JSONObject) {
+        if(drafts[draft.key]!==draft || draft.submitting)return
+        draft.submitting=true
+        draft.failed=false
+        viewModelScope.launch {
+            try {
+                channel(draft.key.hold){storeEntry(args,payload,draft.entryId,draft.original)}
+                drafts.close(draft)
+                Sync.run(getApplication())
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){draft.failed=true}
+            finally {draft.submitting=false}
+        }
+    }
     var active by mutableStateOf("")
     var detail by mutableStateOf("")
     private val io = Sync.lock

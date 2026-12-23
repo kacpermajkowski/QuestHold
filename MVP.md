@@ -42,6 +42,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. Keep emulator and ADB checks on hold. Prefer short scripts and concise output.
 
+## Implementation notes for 0.8.24
+
+- Entry drafts live in the account ViewModel, separated by person, Hold and item type. Reopening an existing edit waits for the entry list, checks the giver or Keeper and compares the original revision. Losing the Hold or account removes its drafts.
+- Submission runs in the ViewModel so recreating a screen does not initiate a second save. A failed submission returns to the editor. Temporary draft text and file references stay in memory and disappear on process death.
+- JVM tests cover retained content, access changes, stale revisions and cleanup. Actual Android rotation, interruption during an upload, and process termination still require separate testing.
+
 ## Implementation notes for 0.8.23
 
 - Quest details distinguish a lost reward from a future one, show the selected audience, localized recurrence and reminder rules, and link only readable outcomes. Archived quests show the original deadline alongside their final timestamp.

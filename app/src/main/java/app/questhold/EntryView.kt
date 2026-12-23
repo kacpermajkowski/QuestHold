@@ -77,7 +77,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     var mode by rememberSaveable { mutableStateOf("active") }
     var query by remember(search){mutableStateOf("")}
     var outcome by rememberSaveable(mode){mutableStateOf("")}
-    var form by remember { mutableStateOf("") }
+    val draftKey=DraftKey(me,h,kind)
+    val draft=vm.drafts[draftKey]
+    fun edit(item:Entry?=null){vm.drafts.open(EntryDraft(draftKey,item,can("notify")))}
     var expanded by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var awaitingRefresh by remember { mutableStateOf(false) }
@@ -104,13 +106,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             try {
                 vm.channel(h,block)
                 Sync.run(ctx.applicationContext)
-                form="";awaitingRefresh=true;refresh++
+                awaitingRefresh=true;refresh++
             } catch(e:CancellationException){throw e}
             catch(e:Exception){error=t("Nie zapisano. Sprawdź uprawnienia, termin, widoczność i połączenie.","Could not save. Check permissions, deadline, visibility and connection.")}
             finally{saving=false}
         }
     }
-    LaunchedEffect(refresh) {
+    LaunchedEffect(refresh,draft==null) {
         val revision=refresh
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
@@ -129,8 +131,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             }
         }
     }
-    LaunchedEffect(form){onEditing(form.isNotEmpty())}
-    BackHandler(enabled=form=="" && (expanded!="" || search || mode!="active")) {
+    LaunchedEffect(draft){onEditing(draft!=null)}
+    BackHandler(enabled=draft==null && (expanded!="" || search || mode!="active")) {
         when {
             expanded!="" -> expanded=""
             search -> closeSearch()
@@ -147,42 +149,23 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
         if(busy) LinearProgressIndicator(full)
         if(error!="") Text(error,full.clickable{error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-        if(form.isNotEmpty()) {
-            val current=entries.find {it.id==form}
-            val revision=current?.row?.optJSONObject("data")?.value("signature")
-            val original=remember(form) { revision }
-            val changed=form!="new" && (current==null || current.closed || revision!=original)
-            val cfg=current?.cfg ?: JSONObject()
-            val old=current?.clear ?: JSONObject()
-            var alarms by remember { mutableStateOf(cfg.rows("alarms")) }
-            var messages by remember { mutableStateOf(old.optJSONObject("reminderText") ?: JSONObject()) }
-            var reminderText by remember { mutableStateOf("") }
-            var audio by remember { mutableStateOf(old.optJSONObject("audio")) }
-            val soundsByRule=remember { JSONObject(old.optJSONObject("sounds")?.toString() ?: "{}") }
-            var uploadingAudio by remember { mutableStateOf(false) }
-            var alarmPanel by remember { mutableStateOf(false) }
-            var typ by remember { mutableStateOf(if(can("notify"))"cycle" else "lasting") }
-            var mins by remember { mutableStateOf("15") }
-            var sound by remember { mutableStateOf("default") }
-            var loop by remember { mutableStateOf(false) }
-            var only by remember { mutableStateOf(false) }
-            var title by remember { mutableStateOf(old.value("title")) }
-            var desc by remember { mutableStateOf(old.value("desc")) }
-            val description=remember(form) { DescriptionDraft(old) }
-            var giver by remember { mutableStateOf(current?.giver ?: me) }
-            var target by remember { mutableStateOf(current?.recipient.orEmpty()) }
-            var visibility by remember { mutableStateOf(current?.row?.value("visibility") ?: if(quest)"all" else "private") }
-            var role by remember { mutableStateOf(current?.row?.value("audience").orEmpty()) }
-            var deadline by remember { mutableStateOf(current?.row?.value("deadline").orEmpty()) }
-            var fail by remember { mutableStateOf(cfg.optBoolean("autoFail")) }
-            var prize by remember { mutableStateOf(old.value("reward")) }
-            var penalty by remember { mutableStateOf(old.value("penalty")) }
-            var duration by remember { mutableStateOf(cfg.value("minutes")) }
-            var validity by remember { mutableStateOf(cfg.value("validDays")) }
-            var unit by remember { mutableStateOf(cfg.value("unit")) }
-            var every by remember { mutableStateOf(cfg.value("every").ifEmpty{"1"}) }
-            var schedule by remember { mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"}) }
-            var more by remember { mutableStateOf(current!=null) }
+        if(draft!=null) {
+            val current=entries.find {it.id==draft.entryId}
+            if(draft.submitting || draft.entryId.isNotBlank() && !loaded) {
+                BackHandler { if(!draft.submitting)vm.drafts.close(draft) }
+                LinearProgressIndicator(full)
+                Text(if(draft.submitting)t("Zapisywanie…","Saving…") else t("Sprawdzanie dostępu…","Checking access…"),
+                    Modifier.padding(vertical=12.dp),fontSize=14.sp)
+                if(!draft.submitting) TextButton(onClick={vm.drafts.close(draft)}){Text(t("Zamknij","Close"))}
+                return@Column
+            }
+            if(!draft.readable(current,me,keeper)) {
+                LaunchedEffect(draft){vm.drafts.close(draft);error=t("Brak dostępu do edycji.","Editing access lost.")}
+                return@Column
+            }
+            with(draft) {
+            val changed=stale(current)
+            if(failed)FieldProblem(t("Nie zapisano. Sprawdź połączenie i uprawnienia.","Could not save. Check the connection and permissions."))
             val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),
                 "week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
             val max=mapOf("hour" to 167,"day" to 30,"week" to 53,"month" to 11,"year" to 1)
@@ -207,19 +190,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             val ok=!pendingNote && !uploadingAudio && !description.uploading && !changed && title.isNotBlank() && giver in people &&
                 !missingPerson && !missingRole && !invalidTarget && !missingPenalty && !invalidReminder && !invalidPeriod &&
                 !invalidValidity && (quest || reward || desc.isNotBlank())
-            fun draftState()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,
-                unit,every,schedule,description.snapshot(),alarms,reminderText,audio)
-            val initial=remember(form){draftState()}
             var discard by remember { mutableStateOf(false) }
             fun closeForm(){
                 if(saving)return
-                if(description.uploading || uploadingAudio || initial!=draftState()) discard=true
-                else { form="";error="" }
+                if(dirty()) discard=true
+                else { vm.drafts.close(draft);error="" }
             }
             BackHandler { closeForm() }
             if(discard)AlertDialog(onDismissRequest={discard=false},
                 title={Text(t("Odrzucić zmiany?","Discard changes?"))},
-                confirmButton={TextButton(onClick={discard=false;form="";error=""}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
+                confirmButton={TextButton(onClick={discard=false;vm.drafts.close(draft);error=""}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
                 dismissButton={TextButton(onClick={discard=false}){Text(t("Edytuj dalej","Keep editing"))}})
             fun saveEntry() {
                     if(!ok || busy)return
@@ -246,8 +226,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         }
                         if(custom.any { it.value("id").isBlank() }) clear.put("audio",fallback)
                     }
-                    val id=current?.id.orEmpty()
-                    execute { storeEntry(args,clear,id,original) }
+                    vm.saveDraft(draft,args,clear)
             }
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=::closeForm,enabled=!saving,modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close")}
@@ -264,7 +243,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 color=MaterialTheme.colorScheme.error)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 val focus=remember { FocusRequester() }
-                LaunchedEffect(Unit) { if(current==null)focus.requestFocus() }
+                LaunchedEffect(draft) { if(focusTitle){focus.requestFocus();focusTitle=false} }
                 OutlinedTextField(title,{title=it.take(100)},full.focusRequester(focus),
                     keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
                     keyboardActions=KeyboardActions(onDone={saveEntry()}),
@@ -383,6 +362,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 }
                 if(kind=="penalty" && desc.isBlank() && title.isNotBlank())FieldProblem(t("Podaj powód kary.","Give a reason for the penalty."))
             }
+            }
             return@Column
         }
         val colors=MaterialTheme.colorScheme
@@ -419,7 +399,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     }
                 }
             }
-            if(create && !search)Action(t("Dodaj","Add"),"plus"){form="new"}
+            if(create && !search)Action(t("Dodaj","Add"),"plus"){edit()}
         }
         val inMode=remember(entries,kind,mode,me) { entries.filter { it.kind==kind && it.matchesFilter(mode,me) } }
         if(mode!="active")FlowRow(full,horizontalArrangement=Arrangement.SpaceBetween){
@@ -651,7 +631,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         FlowRow(full) {
                             if(quest && !e.closed) {
                                 if(byMe || keeper) {
-                                    TextButton(onClick={form=e.id}){Text(t("Edytuj","Edit"))}
+                                    TextButton(onClick={edit(e)}){Text(t("Edytuj","Edit"))}
                                     if(byMe) TextButton(onClick={ask("cancel",t("Anuluj","Cancel"))}){Text(t("Anuluj","Cancel"))}
                                 }
                                 if(can(if(data.value("creator")==me)"failOwn" else "failAll")) TextButton(onClick={ask("fail",t("Porażka","Fail"))}){Text(t("Porażka","Fail"))}
