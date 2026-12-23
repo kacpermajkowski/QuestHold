@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -32,5 +32,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Upright, because a phone held flat over a code would otherwise turn the picture. -->
+        <activity android:name=".ScanActivity" android:exported="false" android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" tools:ignore="LockedOrientationActivity"/>
+        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove"/>
     </application>
 </manifest>

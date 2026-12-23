@@ -1,10 +1,12 @@
-# QuestHold · v0.8.33
+# QuestHold · v0.8.34
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql`, deployed
 
 **Current work** — None claimed.
 
-**Phone install** — v0.8.33 was installed fresh and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
+**QR scanner in v0.8.34** — Joining a Hold and adding a device open [our own scanner](app/src/main/java/app/questhold/Scanner.kt), upright and in the app’s style. It has a flashlight button, ignores codes of the wrong kind with a message, and explains missing camera access. The library’s sideways screen is gone. Checked with a live camera picture on emulator A and in `.\q screens`. Reading a real QR code was not checked.
+
+**Phone install** — v0.8.33 was installed fresh, later updated to v0.8.34, and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
 
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 

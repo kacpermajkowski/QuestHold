@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
-import com.journeyapps.barcodescanner.*
+import com.journeyapps.barcodescanner.BarcodeEncoder
 import org.json.JSONObject
 
 @Composable
@@ -78,7 +78,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
-        val scan=rememberLauncherForActivityResult(ScanContract()) { it.contents?.let { value->code=value.take(256) } }
+        val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.take(256) } }
         Heading(t("Dołącz do Holdu","Join a Hold"))
         OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link, fraza lub kod","Link, phrase or code"))},maxLines=4,enabled=!vm.busy)
         val token=InvitePhrase.decode(code)
@@ -120,7 +120,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 }
             }
         } else if(code.isNotBlank()) Text(t("Wpisz pełny link, kod lub 16 słów.","Enter a complete link, code or 16 words."),fontSize=13.sp)
-        WideButton(t("Skanuj QR","Scan QR"),!vm.busy,outline=true){scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false))}
+        WideButton(t("Skanuj QR","Scan QR"),!vm.busy,outline=true){scan.launch(ScanKind.INVITE)}
         return
     }
     if(screen=="create" || (screen=="settings" && g!=null)) {

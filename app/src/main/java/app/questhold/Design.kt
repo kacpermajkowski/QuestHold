@@ -118,6 +118,7 @@ private val outlines = mapOf(
     "mail" to "M3 5h18v14H3zM3 5l9 8 9-8",
     "mic" to "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
     "stop" to "M7 7h10v10H7z",
+    "torch" to "M8 3h8v4l-2 3v11h-4V10L8 7zM8 7h8M12 13v2",
     "phone" to "M6 2h12v20H6ZM11 18h2",
     "bell" to "M6 9a6 6 0 0 1 12 0c0 6 2 6.500 2 8H4c0-1.500 2-2 2-8ZM10 20.500q2 1.500 4 0",
     "repeat" to "m15 2 4 4-4 4M19 6H8q-5 0-5 6m6 10-4-4 4-4m-4 4h11q5 0 5-6"

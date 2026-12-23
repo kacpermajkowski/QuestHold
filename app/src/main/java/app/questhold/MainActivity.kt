@@ -31,7 +31,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.activity.viewModels
 import com.google.zxing.BarcodeFormat
-import com.journeyapps.barcodescanner.*
+import com.journeyapps.barcodescanner.BarcodeEncoder
 import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
 import java.util.Locale
@@ -445,7 +445,7 @@ fun QuestHold(vm:AccountModel) {
         }
     }
     val colors = holdColors(dark)
-    val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let(vm::scan) }
+    val scan = rememberLauncherForActivityResult(ScanCode(pl)) { it?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ if(it)Sync.run(view.context.applicationContext) }
     var revoke by remember { mutableStateOf<Device?>(null) }
@@ -681,8 +681,7 @@ fun QuestHold(vm:AccountModel) {
                         if(vm.online && profile.devices.size==1) Text(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
                             "This is the only device with access to your profile. Link another so you don’t lose it."),fontSize=13.sp,lineHeight=18.sp)
                         if(profile.linked) WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,outline=true) {
-                            scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                .setPrompt(t("Zeskanuj kod QuestHold","Scan a QuestHold code")).setBeepEnabled(false))
+                            scan.launch(ScanKind.DEVICE)
                         }
                         if(vm.notice=="approved") Text(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.",
                             "Finish linking on the other device, then refresh."))

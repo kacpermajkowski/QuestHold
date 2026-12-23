@@ -131,13 +131,13 @@ class ScreenTest {
             compose.waitForIdle()
         }
     }
-    private fun shot(name:String) {
+    private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario) {
         settle(300)
         // Dialogs and menus are separate windows above the activity.
         val global=Class.forName("android.view.WindowManagerGlobal")
         val manager=global.getMethod("getInstance").invoke(null)
         lateinit var result:Bitmap
-        scenario.onActivity { activity ->
+        page.onActivity { activity ->
             val base=activity.window.decorView
             result=Bitmap.createBitmap(base.width,base.height,Bitmap.Config.ARGB_8888)
             val canvas=Canvas(result)
@@ -235,6 +235,31 @@ class ScreenTest {
         compose.onNodeWithText("Bye",useUnmergedTree=true).assertExists()
         shot("instant-05-sent")
         scenario.close()
+    }
+
+    @Test fun scannerAcceptsOnlyMatchingCodes() {
+        for((lang,font) in listOf("en" to 1f,"pl" to 2f)) {
+            val pl=lang=="pl"
+            RuntimeEnvironment.setQualifiers("w360dp-h800dp-xhdpi")
+            RuntimeEnvironment.setFontScale(font)
+            val app=RuntimeEnvironment.getApplication()
+            org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.CAMERA)
+            org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FLASH,true)
+            val page=ActivityScenario.launchActivityForResult<ScanActivity>(ScanCode(pl).createIntent(app,ScanKind.INVITE))
+            settle()
+            page.onActivity { it.problem=ScanProblem.BLOCKED }
+            shot("scan-$lang-3-blocked",page)
+            // There is no camera here, so the picture stays black.
+            page.onActivity { it.problem=null }
+            shot("scan-$lang-1",page)
+            page.onActivity { it.found("https://example.com");assertFalse(it.isFinishing) }
+            shot("scan-$lang-2-wrong",page)
+            compose.onNodeWithText(if(pl)"To nie jest zaproszenie QuestHold." else "This isn’t a QuestHold invite.").assertExists()
+            val link=InvitePhrase.link("0123456789abcdef".repeat(2))
+            page.onActivity { it.found(link);assertTrue(it.isFinishing) }
+            assertEquals(link,ScanCode(pl).parseResult(page.result.resultCode,page.result.resultData))
+            page.close()
+        }
     }
 
     @Test fun tour() {
