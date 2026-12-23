@@ -163,7 +163,7 @@ private val Entry.unfinished get()=if(secret==null) row.getJSONObject("data").va
 private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):List<Entry> {
     val old=previous.associateBy {it.id to it.row.getJSONObject("data").value("signature")}
     val directory by lazy {directory().rows("devices")}
-    var budget=8
+    var budget=if(saved) 0 else 8
     val legacy=LegacyFiles()
     val entries=rows.map { row ->
         val data=row.getJSONObject("data")
@@ -195,6 +195,6 @@ private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):Li
         }
         result
     }
-    legacy.register(this)
+    if(!saved) legacy.register(this)
     return entries
 }

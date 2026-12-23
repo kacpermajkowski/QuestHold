@@ -46,18 +46,21 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
     val composer=remember { vm.composer(h) { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) } }
     var opened by remember { mutableStateOf(emptySet<String>()) }
-    var fetched by remember { mutableStateOf(emptyList<Letter>()) }
+    val start=remember { vm.shown(h) }
+    var fetched by remember { mutableStateOf(start?.letters.orEmpty().take(composer.depth)) }
     var window by remember { mutableStateOf<ChatCursor?>(null) }
     val myName=g.rows("members").find { it.value("person")==me }?.value("nickname").orEmpty()
     val changes=vm.changes.filter { it.hold==h && it.kind=="chat" }
     val letters=remember(fetched,changes,window,myName) { fetched.with(changes,me,myName,defaultRole,window==null) }
-    var events by remember { mutableStateOf(EventFeed()) }
+    var events by remember { mutableStateOf(start?.events ?: EventFeed()) }
     var eventPages by remember { mutableIntStateOf(1) }
     var removedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
     var limit by remember { mutableIntStateOf(composer.depth) }
+    // True until the server answers. Older saved content can already be on screen.
     var loading by remember { mutableStateOf(true) }
+    var known by remember { mutableStateOf(start?.letters!=null) }
     var error by remember { mutableStateOf("") }
     var pickingSticker by remember { mutableStateOf(false) }
     val uploading=composer.upload.busy
@@ -107,7 +110,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var refresh by remember { mutableIntStateOf(0) }
     val list=rememberLazyListState()
     fun keepPlace() {
-        if(loading || letters.isEmpty()) return
+        if(jumpTo.isNotEmpty() || letters.isEmpty()) return
         val top=list.layoutInfo.visibleItemsInfo.firstOrNull()
         composer.leaveAt(if(window!=null || HistoryFilter(query,pinsOnly,pl).active || list.firstVisibleItemIndex==0) "" else top?.key?.toString().orEmpty(),limit)
     }
@@ -129,7 +132,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         window=cursor
         limit=if(cursor==null) CHAT_WINDOW else HISTORY_PAGE
         fetched=emptyList()
-        loading=true
+        loading=true;known=false
         query=""
         pinsOnly=false
         jumpTo=destination;returning=false
@@ -154,29 +157,36 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             if(event==Lifecycle.Event.ON_RESUME) {
                 Sync.openChat=h
                 ctx.getSystemService(android.app.NotificationManager::class.java).cancel(h,24)
+                // Access changed in the background.
+                if(vm.shown(h)?.letters==null) { fetched=emptyList();events=EventFeed();known=false }
             }
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
                 voice.pause();dictation.release();vm.voices.pause()
                 keepPlace()
-                if(composer.place.isNotEmpty()) { jumpTo=composer.place;returning=true;loading=true }
-                opened=emptySet(); selected="";fetched=emptyList();events=EventFeed();removedEvent=""
+                loading=true
+                opened=emptySet(); selected="";fetched=fetched.locked(keeper);removedEvent=""
                 composer.pause()
             }
         }
         lifecycle.addObserver(observer)
         onDispose { voice.pause();dictation.release();vm.voices.stop();keepPlace();lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
+    LaunchedEffect(Unit) {
+        val saved=vm.shown(h) { it.takeIf { shown -> shown.letters!=null } }
+        if(loading && !known && window==null) { fetched=saved.letters.orEmpty().take(limit);events=saved.events;known=true }
+    }
     LaunchedEffect(refresh,vm.answered,limit,opened,window,eventPages,filter.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=fetched
+                val cursor=window
                 val readable=opened+listOfNotNull(defaultRole)
                 var complete=true
                 try {
                     val priorEvents=events
                     vm.fetch(h,"chat",{
-                        val mail=inbox(previous,limit,readable,window)
+                        val mail=inbox(previous,limit,readable,cursor)
                         val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
                         typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
@@ -184,13 +194,14 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         val since=if(filter.active) java.time.Instant.EPOCH else mail.lastOrNull()?.sentAt
                         val feed=timeline(priorEvents,since,eventPages)
                         complete=feed.covers(since) || feed.pages==priorEvents.pages
+                        if(cursor==null) vm.keepChat(h,mail,feed)
                         Triple(mail,feed,names)
                     }) { (mail,feed,names) ->
                         fetched=mail
                         events=feed
                         typing=names
                     }
-                    loading=false
+                    loading=false;known=true
                     unsynced=false
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception){loading=false;unsynced=true}
@@ -202,7 +213,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         LaunchedEffect(search) { if(!search){query="";pinsOnly=false} }
         LaunchedEffect(filter) {
             if(filter.active && window!=null) {
-                window=null;limit=CHAT_WINDOW;fetched=emptyList();loading=true;jumpTo=""
+                window=null;limit=CHAT_WINDOW;fetched=emptyList();loading=true;known=false;jumpTo=""
             }
             if(filter.active) list.scrollToItem(0)
         }
@@ -215,7 +226,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         if(window!=null) TextButton(onClick={changeWindow(null)}) { Text(t("Wróć do najnowszych","Back to latest")) }
         if(error.isNotBlank()) Text(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
         if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Czat się nie synchronizuje · Ponów","Chat is not syncing · Retry"),fontSize=13.sp) }
-        if(loading || history.busy) LinearProgressIndicator(full)
+        if(loading && !known || history.busy) LinearProgressIndicator(full)
         if(history.failed) TextButton(onClick={history.attempt++}) {
             Text(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"))
         }
@@ -237,8 +248,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             filter.accepts(it,keeper,opened) && (cutoff==null || it.sentAt<=cutoff)
         }
             .sortedByDescending { it.sentAt }
-        LaunchedEffect(jumpTo,query,loading) {
-            if(jumpTo.isNotEmpty() && query.isBlank() && !loading) {
+        // Saved content can already contain the message. Only the server can tell that it is gone.
+        val present=jumpTo.isNotEmpty() && shown.any { it.id==jumpTo }
+        LaunchedEffect(jumpTo,query,loading,present) {
+            if(jumpTo.isNotEmpty() && query.isBlank() && (present || !loading)) {
                 val index=shown.indexOfFirst { it.id==jumpTo }
                 if(index>=0) list.scrollToItem(index)
                 else if(!returning) error=t("Wiadomość niedostępna","Message unavailable")

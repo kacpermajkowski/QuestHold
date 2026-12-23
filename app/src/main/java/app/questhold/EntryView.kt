@@ -63,13 +63,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val roles=audience.roles
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
-    var fetched by remember { mutableStateOf(emptyList<Entry>()) }
+    val start=remember { vm.shown(h)?.entries }
+    var fetched by remember { mutableStateOf(start.orEmpty()) }
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
     val entries=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
     // Completed quests stay in place for a moment, so the tick is visible before the row leaves.
     val leaving=remember { mutableStateMapOf<String,Boolean>() }
     val links=remember(entries) { EntryLinks(entries) }
+    // True after the server answers. Older saved entries can already be on screen.
     var loaded by remember { mutableStateOf(false) }
+    var known by remember { mutableStateOf(start!=null) }
     val targetEntry=vm.entryTarget?.takeIf { it.hold==h && it.kind==kind }
     var mode by rememberSaveable { mutableStateOf("active") }
     var query by remember(search){mutableStateOf("")}
@@ -102,12 +105,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         act("complete",item)
         scope.launch{delay(450);leaving.remove(item.id)}
     }
+    LaunchedEffect(Unit) {
+        val saved=vm.shown(h) { it.entries }
+        if(!loaded && !known) { fetched=saved;known=true }
+    }
     LaunchedEffect(refresh,vm.answered,draft==null) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=fetched
                 try {
-                    vm.fetch(h,"game",{entries(previous).also { Reminders.reconcile(ctx,this,it) }}) { fetched=it }
+                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it) }}) { fetched=it }
                     loaded=true
                     unsynced=false
                 }
@@ -345,7 +352,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         val archived=mode=="archive" || mode=="history"
         var filter by remember { mutableStateOf(false) }
         val state=rememberLazyListState()
+        // The first list keeps its restored position.
+        var placed by remember { mutableStateOf(listOf(mode,query,outcome)) }
         LaunchedEffect(mode,query,outcome){
+            val view=listOf(mode,query,outcome)
+            if(view==placed)return@LaunchedEffect
+            placed=view
             if(targetEntry==null && expanded.isBlank() && entries.isNotEmpty())state.scrollToItem(0)
         }
         // The section headings already separate these, so they stay behind the icon.
@@ -478,7 +490,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             }
         }
         // Without this, an empty first frame would reset the restored position.
-        if(!loaded && entries.isEmpty()) LinearProgressIndicator(full)
+        if(!loaded && !known && entries.isEmpty()) LinearProgressIndicator(full)
         else LazyColumn(state=state,contentPadding=PaddingValues(bottom=16.dp)) {
           groups.forEach { (section,raw) ->
             item(key="section-$section") {

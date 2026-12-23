@@ -286,6 +286,67 @@ class RepositoryJourneyTest {
         }
     }
 
+    @Test fun savedListsOpenWithoutARequestUntilAccessChanges() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        var requests=0
+        fun phone(store:State,name:String)=DeviceRepository(store,name,"ranchu"){requests++;true}
+        val (first,second)=List(2) { State() }
+        val keeper=phone(first,"Keeper").apply {profile("Keeper","");sync()}
+        val member=phone(second,"Member").apply {profile("Member","");sync()}
+        val h=keeper.holds("create",JSONObject().put("title","Saved")).value("selected")
+        try {
+            val token=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")
+            val person=member.holds("join",JSONObject().put("code",token)).value("me")
+            val role=keeper.holds("createRole",JSONObject().put("h",h).put("title","Team").put("color",1))
+                .rows("holds").single().rows("roles").first { it.value("title")=="Team" }.value("id")
+            fun assign(enabled:Boolean)=keeper.holds("assign",JSONObject().put("h",h).put("role",role).put("person",person).put("enabled",enabled))
+            assign(true)
+            member.holds("list",JSONObject())
+            val author=keeper.channel(h)
+            author.send("","everyone","","")
+            author.send(role,"team","","")
+            author.save("Open quest")
+            author.save("Team quest",args=JSONObject().put("visibility","role").put("role",role))
+            fun DeviceRepository.read(opened:Set<String>)=channel(h).run { keepChat(h,inbox(emptyList(),60,opened),timeline(EventFeed())) }
+            fun DeviceRepository.texts()=shown[h]?.letters?.map { it.text }
+            member.read(emptySet())
+            // The role the Keeper opened is locked again in the copy.
+            keeper.read(setOf(role))
+            assertEquals(listOf("","everyone"),keeper.texts())
+            assertTrue(keeper.shown.getValue(h).letters!!.first().payload==null)
+
+            val saves=first.saves+second.saves
+            requests=0
+            val restarted=phone(second,"Member")
+            val boss=phone(first,"Keeper")
+            for(repo in listOf(restarted,boss)) {
+                assertNull(repo.shown[h])
+                repo.openSaved(h)
+                assertEquals(setOf("Open quest","Team quest"),repo.shown.getValue(h).entries!!.map { it.title }.toSet())
+                assertEquals(setOf("Open quest","Team quest"),repo.shown.getValue(h).events.entries.map { it.title }.toSet())
+            }
+            assertEquals(listOf("team","everyone"),restarted.texts())
+            assertEquals(listOf("","everyone"),boss.texts())
+            assertEquals(0,requests)
+            assertEquals(saves,first.saves+second.saves)
+            // Nothing changed on the server, so the opened copy stays valid.
+            val events=restarted.shown.getValue(h).events
+            assertSame(events,restarted.channel(h).timeline(events))
+
+            assign(false)
+            restarted.holds("list",JSONObject())
+            assertNull(restarted.shown[h])
+            assertTrue(h in restarted.accessChanged)
+            restarted.openSaved(h)
+            assertNull(restarted.shown[h])
+            restarted.read(emptySet())
+            assertFalse("team" in restarted.texts()!!)
+            keeper.holds("kick",JSONObject().put("h",h).put("person",person))
+            restarted.holds("list",JSONObject())
+            assertNull(restarted.shown[h])
+        } finally { keeper.holds("delete",JSONObject().put("h",h)) }
+    }
+
     @Test fun unchangedListsAreNeitherSentNorSavedAgain() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         var online=true

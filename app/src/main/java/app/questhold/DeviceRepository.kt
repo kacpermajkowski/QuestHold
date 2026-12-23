@@ -5,6 +5,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONObject
 import org.signal.libsignal.protocol.IdentityKeyPair
 import java.net.URL
@@ -174,7 +175,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 local.keys().asSequence().filter{it.startsWith("cached:") || it in setOf("holds","devices","pendingOps","failedChat","edits","notes","rejections","drafts","signal","profileKey")}.toList()
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
-                decrypted.clear()
+                shown.clear()
                 lists.clear()
                 save()
                 vault.invalidateFiles(true)
@@ -347,7 +348,6 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         item.put("data",channel(h).compose(item.getJSONObject("data").getString("id"),note).put("h",h))
     }
     private fun offlineCall(h:String,name:String,op:String,args:JSONObject,copy:JSONObject?=null):JSONObject {
-        val cacheKey="cached:$h:$name"
         val write=(name=="game" && op !in listOf("list","share")) ||
             (name=="chat" && op in setOf("send","edit","delete","pin","react"))
         if(write) {
@@ -371,15 +371,16 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         try {
             return if(list) refreshList(h,name,args) else call(name,op,args)
         } catch(e:IOException) {
-            if(list) {
-                val saved=local.optJSONObject(cacheKey) ?: throw e
-                return if(saved.has("history")) saved.withLive(local.optJSONObject("cached:$h:game") ?: throw e) else saved
-            }
+            if(list) return savedList(h,name) ?: throw e
             if(name=="chat" && op=="list" && args.has("before"))return JSONObject()
             if(name=="chat" && op=="receipts" && args.has("versions"))queueReceipts(h,args)
             if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
             throw e
         }
+    }
+    private fun savedList(h:String,name:String):JSONObject? {
+        val saved=local.optJSONObject("cached:$h:$name") ?: return null
+        return if(saved.has("history")) saved.withLive(local.optJSONObject("cached:$h:game") ?: return null) else saved
     }
     // The latest answer for each list. Its tag lets the server skip an unchanged list.
     private val lists=object:LinkedHashMap<String,JSONObject>(16,.75f,true) {
@@ -449,8 +450,31 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         local.put("drafts",JSONArray(kept))
         return true
     }
-    // Entries decrypted by background sync, kept only in memory and only while access is unchanged.
-    internal val decrypted=mutableMapOf<String,List<Entry>>()
+    // Written under the lock and only while access is unchanged. Screens read it without the lock.
+    internal val shown=mutableStateMapOf<String,Shown>()
+    // Holds whose saved files must be checked again.
+    internal val accessChanged=mutableSetOf<String>()
+    internal fun keepEntries(h:String,entries:List<Entry>) { shown[h]=(shown[h] ?: Shown()).copy(entries=entries) }
+    internal fun keepChat(h:String,letters:List<Letter>,events:EventFeed) {
+        val keeper=cachedHolds().rows("holds").find { it.value("id")==h }?.value("keeper")==local.value("owner")
+        shown[h]=(shown[h] ?: Shown()).copy(letters=letters.locked(keeper),events=events)
+    }
+    // Decrypts the lists saved on this device after a restart. Sends nothing.
+    internal fun openSaved(h:String) {
+        if(revoked || !local.has("owner") || listOf("chat","game").none { local.has("cached:$h:$it") }) return
+        val saved=Channel(h,chat,local.getString("owner"),{ _,_,_,_->throw IOException("Offline") },saved=true) { name,op,_->
+            when(op) {
+                "list" -> savedList(h,name) ?: throw IOException("Not saved")
+                "receipts" -> JSONObject()
+                else -> throw IOException("Offline")
+            }
+        }
+        fun <T> read(block:()->T):T?=try { block() } catch(_:Exception) { null }
+        if(shown[h]?.entries==null) read { saved.entries(emptyList()) }?.let { keepEntries(h,it) }
+        if(shown[h]?.letters==null) read { saved.inbox(emptyList(),CHAT_WINDOW,emptySet()) }?.let { letters ->
+            keepChat(h,letters,read { saved.timeline(EventFeed(shown[h]?.entries.orEmpty())) } ?: EventFeed())
+        }
+    }
     fun cachedHolds():JSONObject = local.optJSONObject("holds") ?: JSONObject()
     // A preview has no membership snapshot. Never pass it through the cache and outbox reconciliation below.
     fun previewInvite(code:String):JSONObject {
@@ -508,7 +532,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(h !in permitted || old.optJSONArray("roles")?.toString()!=updated?.optJSONArray("roles")?.toString() ||
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 chat.forgetHold(h)
-                decrypted.remove(h)
+                shown.remove(h)
+                accessChanged.add(h)
                 lists.keys.removeAll { it.startsWith("$h:") }
                 val me=response.value("me")
                 if(updated==null) chat.retainSessions(h,null)

@@ -20,7 +20,9 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
 internal const val CHAT_WINDOW=60
 
 class Channel(val h:String,val crypto:ChatCrypto,val me:String,
-              internal val submit:(String,String,JSONObject,JSONObject)->JSONObject,val rpc:(String,String,JSONObject)->JSONObject) {
+              internal val submit:(String,String,JSONObject,JSONObject)->JSONObject,
+              // Reads the lists on this device. Shares no keys and registers no files.
+              internal val saved:Boolean=false,val rpc:(String,String,JSONObject)->JSONObject) {
     fun action(op:String,id:String="",args:JSONObject=JSONObject()):JSONObject {
         if(id.isNotBlank()) args.put("id",id)
         return rpc("chat",op,args)
@@ -50,7 +52,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
         if(expectedEpoch!=null) check(data.value("epoch")==expectedEpoch) { "History changed" }
         val old=previous.associateBy { it.id }
         val delivered=mutableMapOf<String,String>()
-        var budget=8
+        var budget=if(saved) 0 else 8
         val rows=data.rows("items").toMutableList()
         while(rows.size>=500 && rows.size<limit) {
             val cursor=rows.last()
@@ -95,7 +97,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             Letter(row,body,key)
         }
         sendReceipts("delivered",delivered)
-        if(legacy.register(this)) {
+        if(!saved && legacy.register(this)) {
             messages.filter { it.author==me && it.payload?.has("file")==true }.forEach { it.raw.put("fileLinked",true) }
         }
         return messages

@@ -35,7 +35,17 @@ class ScreenTest {
     private lateinit var scenario:ActivityScenario<MainActivity>
 
     private fun json(vararg pairs:Pair<String,Any?>)=JSONObject().also { for((k,v) in pairs) it.put(k,v) }
-    private fun user(name:String,store:State=State())=DeviceRepository(store,"Pixel 8","ranchu").apply {
+    // Only the phone under test. A request waits while its connection is stalled, and fails while it is offline.
+    @Volatile private var stalled=false
+    @Volatile private var offline=false
+    private val store=State()
+    private fun phone(store:State)=DeviceRepository(store,"Pixel 8","ranchu") {
+        val own=store===this.store
+        val end=System.currentTimeMillis()+60000
+        while(own && stalled && System.currentTimeMillis()<end) Thread.sleep(20)
+        !own || !offline && !stalled
+    }
+    private fun user(name:String,store:State=State())=phone(store).apply {
         profile(name,"");sync();holds("list",JSONObject())
     }
     private fun DeviceRepository.hold(op:String,vararg pairs:Pair<String,Any?>)=holds(op,json(*pairs))
@@ -56,7 +66,7 @@ class ScreenTest {
     private fun seed(lang:String) {
         val pl=lang=="pl"
         fun t(p:String,e:String)=if(pl)p else e
-        mine=user("Kacper")
+        mine=user("Kacper",store)
         mine.preferences(lang,1)
         val group=mine.hold("create","title" to t("Dom na Zielonej","Green Street Home"),"icon" to "🏡","description" to t("Wspólne sprawy domowe","Shared household tasks"))
         h=group.value("selected")
@@ -234,6 +244,66 @@ class ScreenTest {
         compose.onNodeWithText("See you soon",useUnmergedTree=true).assertExists()
         compose.onNodeWithText("Bye",useUnmergedTree=true).assertExists()
         shot("instant-05-sent")
+        scenario.close()
+    }
+
+    @Test fun savedContentOpensWithoutALoadingBar() {
+        seed("en")
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        val tabs=listOf("quest" to "Tidy the garage","reward" to "An evening off","penalty" to "No console","chat" to "Who’s cooking tonight?")
+        fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
+        fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
+        fun check(stage:String) {
+            for((tab,text) in tabs) {
+                open(tab)
+                assertTrue("$stage: $text",visible(text))
+                assertEquals("$stage: $tab",0,bars())
+                shot("saved-$stage-$tab")
+            }
+        }
+        for((tab,_) in tabs) { open(tab);settle(1500) }
+        slowly { check("tabs") }
+
+        // The Keeper opens a role message. It is locked again after leaving the app, while the rest stays.
+        open("chat");settle(1500)
+        val locked="Parents · tap 3 times"
+        val secret="Ola’s present is hidden in the wardrobe"
+        repeat(3) { compose.onNodeWithText(locked,useUnmergedTree=true).performClick() }
+        settle(2500)
+        assertTrue(visible(secret))
+        slowly {
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            settle()
+            assertTrue(visible("Who’s cooking tonight?") && visible(locked) && !visible(secret))
+            assertEquals(0,bars())
+            shot("saved-return")
+        }
+        settle(2500)
+        scenario.close()
+
+        // A new process has only the encrypted copy. The connection does not answer yet.
+        fun restart() {
+            mine=phone(store)
+            val requests=mine.refreshes
+            launch("en",1,"w360dp-h800dp-xhdpi",1f)
+            assertEquals(0,bars())
+            assertEquals(requests,mine.refreshes)
+        }
+        stalled=true
+        restart()
+        check("restart")
+        members.first().channel(h).send("","Pasta it is","","")
+        assertFalse(visible("Pasta it is"))
+        stalled=false
+        settle(4000)
+        assertTrue(visible("Pasta it is"))
+        assertEquals(0,bars())
+        scenario.close()
+
+        offline=true
+        restart()
+        check("offline")
         scenario.close()
     }
 

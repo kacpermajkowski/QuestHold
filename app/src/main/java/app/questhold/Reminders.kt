@@ -95,13 +95,13 @@ object Sync {
             val transfer=transfers.getOrPut(hold){ HistoryTransfer() }
             val sharing=transfer.due(latest)
             val now=android.os.SystemClock.elapsedRealtime()
-            // The entries are absent after a restart or an access change.
-            if(repo.decrypted[hold]==null || now>=(nextSweep[hold] ?: 0L)) {
+            // After a restart no sweep is planned yet.
+            if(repo.accessChanged.remove(hold) || now>=(nextSweep[hold] ?: 0L)) {
                 nextSweep.remove(hold)
                 runCatching { channel.sweepFiles(c.blobs()) }.onSuccess { nextSweep[hold]=now+3600000 }
             }
-            val entries=channel.entries(repo.decrypted[hold].orEmpty())
-            repo.decrypted[hold]=entries
+            val entries=channel.entries(repo.shown[hold]?.entries.orEmpty())
+            repo.keepEntries(hold,entries)
             Reminders.reconcile(c,channel,entries)
             // A missing attachment must not repeat the whole Hold.
             runCatching { channel.restoreFiles(c) }

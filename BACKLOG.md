@@ -8,6 +8,7 @@ Automated tests cover the logic of most items. These need real devices, two of t
 
 **Recent changes**
 
+- Open all four tabs after a tab change, a return to the app, a restart and offline. The last content must appear at once, without a loading bar, also with a long chat and several Holds.
 - Hold Send to choose a role, also with many roles. The test Hold has none.
 - Play a voice message on another phone. Record during a call and without a connection. Dictate in Polish and English, with pauses, while editing and offline.
 - Scan a real QR invite and a device code. Open notification settings from “Enable notifications” after a refusal.

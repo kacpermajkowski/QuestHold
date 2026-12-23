@@ -36,6 +36,8 @@ import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import org.json.JSONObject
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,6 +87,9 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     private lateinit var repo:DeviceRepository
     var state by mutableStateOf<Snapshot?>(null)
     var busy by mutableStateOf(false)
+    // The saved content is already on screen, so the first refresh needs no loading bar.
+    var quiet by mutableStateOf(false)
+        private set
     var error by mutableStateOf(false)
     var qr by mutableStateOf<Invitation?>(null)
     var finishingLink by mutableStateOf(false)
@@ -214,6 +219,13 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         apply(result)
         changes.removeAll(included)
     }
+    // What a screen can show before the server answers. Reading it never waits for the lock.
+    internal fun shown(h:String)=if(::repo.isInitialized) repo.shown[h] else null
+    // Waits for a part that is still being opened after a restart.
+    internal suspend fun <T:Any> shown(h:String,part:(Shown)->T?):T=snapshotFlow { shown(h)?.let(part) }.filterNotNull().first()
+    // Call these only while reading, under the lock.
+    internal fun keepChat(h:String,letters:List<Letter>,events:EventFeed)=repo.keepChat(h,letters,events)
+    internal fun keepEntries(h:String,entries:List<Entry>)=repo.keepEntries(h,entries)
     internal fun upload(h:String,slot:UploadSlot,uri:android.net.Uri,photo:Boolean,onFile:(JSONObject)->Unit) {
         if(slot.busy) return
         slot.busy=true
@@ -362,12 +374,15 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     }
     init { load() }
     fun load() = task {
+        quiet = true
         repo = Sync.repository(getApplication())
         counts()
         // Recordings that never became attachments.
         getApplication<Application>().cacheDir.listFiles { file -> file.name.startsWith("voice-") }?.forEach { it.delete() }
         restoreDrafts()
         groups = repo.cachedHolds()
+        val saved = groups.rows("holds").map { it.value("id") }
+        quiet = saved.isNotEmpty()
         state = repo.snapshot()
         getApplication<Application>().rememberLanguage(repo.snapshot().lang)
         qr=repo.resumePairing()
@@ -378,6 +393,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
         state = repo.snapshot()
         if(repo.enabled && repo.snapshot().name.isNotBlank()) {
+            saved.sortedByDescending { it==active }.forEach(repo::openSaved)
             repo.sync()
             groups = repo.holds("list",JSONObject())
             Sync.start(getApplication())
@@ -395,7 +411,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             } catch(e:CancellationException) { throw e }
             catch(e:java.io.IOException) {offline=true;error=state?.linked!=true}
             catch(e:Exception) { error = true; notice=e.message.orEmpty() }
-            finally { if(::repo.isInitialized) counts(); busy = false }
+            finally { if(::repo.isInitialized) counts(); busy = false; quiet = false }
         }
     }
     fun save(name:String, avatar:String) = task {
@@ -556,7 +572,7 @@ fun QuestHold(vm:AccountModel) {
                         }
                     }
                 }
-                if(vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else HorizontalDivider(color=colors.outlineVariant)
                 val connection=listOfNotNull(if(vm.offline)t("Offline · ostatnie zapisane dane","Offline · cached data") else null,
                     if(vm.pendingCount>0)t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount else null)
