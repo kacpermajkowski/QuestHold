@@ -1,8 +1,10 @@
-# QuestHold · v0.8.31
+# QuestHold · v0.8.32
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230003_dispatch.sql`
 
 **Current work** — None claimed.
+
+**Keyboard layout in v0.8.32** — The chat field sits directly above the keyboard and the header stays visible. Before, Android moved the window up and the app also made room, which left a large gap. Checked on the Android 13 emulators in chat and in the new quest form. JVM screen tests have no keyboard, so they cannot catch this.
 
 **Archive icons in v0.8.31** — A tick means done on time, a clock with a small tick done late, and a clock with a small ✕ cancelled or failed.
 
