@@ -2,14 +2,14 @@
 
 Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behavior. Within a priority, start with small changes unless a dependency blocks a complete user journey. Remove finished items. Record any remaining checks separately.
 
-## Check v0.8.26 on devices
+## Check v0.8.27 on devices
 
 - Close the app from the system while a quest form and a chat draft are open. Check both return, and that a lost role or Hold removes them.
 - Send messages, complete quests and change roles offline. Change the audience from another device before reconnecting. Check the queue, rejection reasons and returning a message to the composer.
 - Interrupt uploads, exceed 8 MB and deny the microphone. Leave the chat during an upload. Check retry and the record button.
 - Swipe away persistent reminders on Android 14 and later. Check they return silently, and that muting and closing the quest still remove them.
 - Review the new confirmations and labels in both languages at 320–412 dp and 200% text. Check the Keeper action and role colors with TalkBack.
-- Decide whether chat should reopen at its last position. Quests, rewards and penalties do. Chat opens at the newest message.
+- Switch between Holds and leave the app while reading older messages, quests and rewards. Check every list returns to its place. Check five quests fit on 360 × 800 dp.
 
 ## Verify existing behavior
 

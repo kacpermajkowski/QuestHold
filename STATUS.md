@@ -1,4 +1,4 @@
-# QuestHold · v0.8.26
+# QuestHold · v0.8.27
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230002_offline_admin.sql`
 
@@ -13,9 +13,13 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 - Failed uploads show the reason and can be retried. Uploads continue when leaving the chat.
 - Confirmations explain the effect of obligations, cancellations, deletion, leaving, bans and transfers. Unlinking warns when one device remains.
 - Persistent reminders return silently after being swiped away on Android 14 and later.
+- Completing a quest is the first control in its row. Taking it is in the details. Overdue quests show a clock. Obligation actions are stacked.
+- Chat returns to its last position in each Hold, also after leaving the app.
 - Dates and durations follow the selected language. TalkBack can reveal restricted messages for the Keeper by role name.
 
-**Verification** — 114 JVM tests, including integration, pass against the local relay. All nine SQL suites and the debug build pass. Without the latest migration, only the test for queued administration fails, so the app still works with the previous schema. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
+**Verification** — 115 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. The new [rules suite](tests/rules.mjs) covers specified behavior that had no direct test, including refusing a revoked device on every endpoint. In v0.8.26, only the test for queued administration failed without the latest migration. Running without both new migrations was not tested. Nothing in this version has run on a device. Real push, cloud load, TalkBack, layouts and concurrent database sessions are unverified.
+
+**Specification** — No unimplemented requirement is known. Phone verification is deferred until before Google Play, as specified. [Open decisions](AMBIGUITIES.md) keep their current behavior. What remains needs a device, the cloud or separate database sessions.
 
 **Not deployed** — `202612230001_polling.sql` and `202612230002_offline_admin.sql` are not in the cloud. Until then the cloud server sends full lists, and conflicting offline administration is not detected.
 

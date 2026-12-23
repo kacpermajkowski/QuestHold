@@ -21,7 +21,7 @@ Do testów SQL i integracyjnych potrzebny jest Node.js. Zainstaluj PGlite polece
 |---|---|
 | `.\q test` | Testy JVM bez integracji, z konfiguracją chmurową |
 | `.\q integration` | Pełne testy JVM z tymczasową bazą w pamięci |
-| `.\q sql all` | devices, holds, game, chat, alerts, storage, sync, blobs, polling |
+| `.\q sql all` | devices, holds, game, chat, alerts, storage, sync, blobs, polling, rules |
 | `.\q sql <nazwa>` | Jeden zestaw, na przykład `.\q sql polling` |
 | `.\q results` | Ostatni raport JVM bez kompilacji |
 

@@ -501,16 +501,17 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 fun settle(action:ObligationAction){confirm=Confirmation(action.label(pl)+" · "+e.title+"?",
                     action.effect(e.cfg.optInt("minutes"),retry,reward,pl)) { doIt("start") }}
                 Panel {
-                    Row(full.clickable(onClickLabel=if(open)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){expanded=if(open)"" else e.id},verticalAlignment=Alignment.CenterVertically) {
+                    val completes=quest && !e.closed && more && (self || keeper || e.recipient=="")
+                    Row(full.clickable(onClickLabel=if(open)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){expanded=if(open)"" else e.id},verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        if(completes) FilledIconButton(onClick={doIt("complete")},enabled=idle){Icon(Icons.Default.Check,t("Wykonano","Complete"))}
                         Column(Modifier.weight(1f)) {
                             Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),fontWeight=FontWeight.Bold,fontSize=17.sp,
                                 maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
                             val recipient=if(e.recipient.isBlank())t("Dowolny","Anyone") else people[e.recipient] ?: t("Były członek","Former member")
                             Text((people[e.giver] ?: t("Były członek","Former member"))+" → "+recipient,fontSize=13.sp,lineHeight=18.sp)
                         }
-                        if(quest && !e.closed && more && (self || keeper || e.recipient==""))
-                            FilledIconButton(onClick={doIt("complete")},enabled=idle){Icon(Icons.Default.Check,t("Wykonano","Complete"))}
-                        else Glyph(if(open)"down" else "right",18,colors.onSurfaceVariant)
+                        Glyph(if(open)"down" else "right",18,colors.onSurfaceVariant)
                     }
                     val late=(data.optBoolean("overdue") || quest && section==0 && !archived) && !e.closed
                     val whenText=localTime(when {
@@ -550,16 +551,18 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     val compact=quest && !open && !e.closed && e.state=="active"
                     val take=quest && (e.recipient=="" || self) && !e.closed
                     val due=questDueLabel(data.value("deadline"),section,today.year,pl)
-                    if(compact && !take && due.isNotEmpty()) Text(due,fontSize=13.sp,color=if(late)colors.error else colors.onSurfaceVariant)
+                    val volunteers=data.strings("volunteers")
+                    val names=volunteers.mapNotNull{people[it]}.joinToString()
+                    val summary=listOf(due,if(take)names else "").filter{it.isNotBlank()}.joinToString(" · ")
+                    if(compact && summary.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        if(late)Glyph("clock",15,colors.error)
+                        Text(summary,fontSize=13.sp,lineHeight=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(late)colors.error else colors.onSurfaceVariant)
+                    }
                     if(!compact && (quest || e.closed || !more) && (whenText!="" || e.state!="active")) Text((if(late)t("Zaległe","Overdue") else statuses[e.state].orEmpty())+"  "+whenText,
                         fontSize=13.sp,color=if(late)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                    if(take) {
-                        val volunteers=data.strings("volunteers")
-                        val names=volunteers.mapNotNull{people[it]}.joinToString()
+                    if(take && open) {
                         Row(full,verticalAlignment=Alignment.CenterVertically) {
-                            val summary=if(compact)listOf(due,names).filter{it.isNotBlank()}.joinToString(" · ") else names
-                            Text(summary,Modifier.weight(1f),fontSize=13.sp,color=if(compact && late)colors.error else colors.onSurfaceVariant,
-                                maxLines=if(open)Int.MAX_VALUE else 1,overflow=TextOverflow.Ellipsis)
+                            Text(names,Modifier.weight(1f),fontSize=13.sp,color=colors.onSurfaceVariant)
                             TextButton(onClick={doIt("take")},enabled=more && idle) {
                                 Text(if(me in volunteers)t("Wycofaj","Withdraw") else t("Podejmuję się","Take quest"))
                             }
@@ -570,7 +573,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         if(!e.closed) {
                             val review=e.state=="review"
                             val active=e.state=="active"
-                            FlowRow(full) {
+                            Column(full) {
                                 if(primary!=null) Action(primary.label(pl),enabled=idle){settle(primary)}
                                 if(review && (primary!=null || keeper)) TextButton(enabled=idle,onClick={ask("contest",t("Sprzeciw","Contest"))}){Text(t("Sprzeciw","Contest"))}
                                 if(active && reward && self && !data.optBoolean("requested"))

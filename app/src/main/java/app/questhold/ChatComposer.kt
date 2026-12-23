@@ -27,6 +27,12 @@ internal class ChatComposer(audience:String) {
     var reply by mutableStateOf<ReplyTarget?>(null)
         private set
     val upload=UploadSlot()
+    // Where this Hold's chat was left. Empty means the newest message.
+    var place=""
+        private set
+    var depth=CHAT_WINDOW
+        private set
+    fun leaveAt(id:String,loaded:Int) { place=id;depth=if(id.isEmpty())CHAT_WINDOW else loaded }
     var draft by mutableStateOf("")
     var file by mutableStateOf<JSONObject?>(null)
         private set

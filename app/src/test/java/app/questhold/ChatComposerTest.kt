@@ -58,6 +58,14 @@ class ChatComposerTest {
         assertEquals("",composer.draft+composer.edit)
     }
 
+    @Test fun leavingAtTheNewestMessageForgetsOlderPages() {
+        val composer=ChatComposer("")
+        composer.leaveAt("m",180)
+        assertEquals("m" to 180,composer.place to composer.depth)
+        composer.leaveAt("",180)
+        assertEquals("" to CHAT_WINDOW,composer.place to composer.depth)
+    }
+
     @Test fun storedMessageKeepsItsAudience() {
         val composer=ChatComposer("other")
         assertNull(composer.store("h"))

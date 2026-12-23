@@ -49,7 +49,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var removedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
-    var limit by remember { mutableIntStateOf(CHAT_WINDOW) }
+    var limit by remember { mutableIntStateOf(composer.depth) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
@@ -69,10 +69,17 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var query by remember { mutableStateOf("") }
     var pinsOnly by remember { mutableStateOf(false) }
     var window by remember { mutableStateOf<ChatCursor?>(null) }
-    var jumpTo by remember { mutableStateOf("") }
+    var jumpTo by remember { mutableStateOf(composer.place) }
+    // The person did not ask for this jump, so a message deleted meanwhile is not an error.
+    var returning by remember { mutableStateOf(composer.place.isNotEmpty()) }
     val filter=HistoryFilter(query,pinsOnly,pl)
     var refresh by remember { mutableIntStateOf(0) }
     val list=rememberLazyListState()
+    fun keepPlace() {
+        if(loading || letters.isEmpty()) return
+        val top=list.layoutInfo.visibleItemsInfo.firstOrNull()
+        composer.leaveAt(if(window!=null || HistoryFilter(query,pinsOnly,pl).active || list.firstVisibleItemIndex==0) "" else top?.key?.toString().orEmpty(),limit)
+    }
     val history=rememberHistorySearch(vm,h,lifecycle,filter,letters,limit,keeper,opened,refresh)
     LaunchedEffect(history) {
         if(!filter.active) return@LaunchedEffect
@@ -94,7 +101,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         loading=true
         query=""
         pinsOnly=false
-        jumpTo=destination
+        jumpTo=destination;returning=false
         refresh++
     }
     val scope=rememberCoroutineScope()
@@ -130,12 +137,14 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
+                keepPlace()
+                if(composer.place.isNotEmpty()) { jumpTo=composer.place;returning=true;loading=true }
                 opened=emptySet(); selected="";letters=emptyList();events=EventFeed();removedEvent=""
                 composer.pause()
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
+        onDispose { keepPlace();lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
     LaunchedEffect(refresh,limit,opened,window,eventPages,filter.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -210,8 +219,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             if(jumpTo.isNotEmpty() && query.isBlank() && !loading) {
                 val index=shown.indexOfFirst { it.id==jumpTo }
                 if(index>=0) list.scrollToItem(index)
-                else error=t("Wiadomość niedostępna","Message unavailable")
-                jumpTo=""
+                else if(!returning) error=t("Wiadomość niedostępna","Message unavailable")
+                jumpTo="";returning=false
             }
         }
         val pins=shown.withIndex().filter { (_,m) ->
