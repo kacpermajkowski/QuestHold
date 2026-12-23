@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -83,7 +84,20 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     }
     var selected by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
+    val picker=remember { AudiencePicker() }
+    var audienceKnown by remember { mutableStateOf(prefs.getBoolean("audienceKnown",false)) }
+    val audiences=remember(g,me,pl) {
+        eligible.map { id ->
+            val people=g.rows("members").filter { id in it.strings("roles") }.map { if(it.value("person")==me)t("Ty","You") else it.value("nickname") }
+            // The Keeper can open messages for roles they are not in.
+            val reader=if(keeper || g.rows("members").any { it.value("person")==g.value("keeper") && id in it.strings("roles") }) "" else "Keeper"
+            Audience(id,label(id),listOf(people.joinToString(),reader).filter { it.isNotEmpty() }.joinToString(" + ").ifEmpty { t("Na razie nikt","No one yet") },
+                androidx.compose.ui.graphics.Color(roles.first { it.value("id")==id }.optInt("color") or 0xff000000.toInt()))
+        }+Audience("",label(""),t("Wszyscy członkowie","All members"),null)
+    }
+    fun address(id:String) { composer.audience=id;prefs.edit().putString(h,id).apply() }
+    // The hint is no longer needed after the panel was open once. It keeps its place until then.
+    if(picker.open && eligible.isNotEmpty()) DisposableEffect(Unit) { onDispose { audienceKnown=true;prefs.edit().putBoolean("audienceKnown",true).apply() } }
     var query by remember { mutableStateOf("") }
     var pinsOnly by remember { mutableStateOf(false) }
     var jumpTo by remember { mutableStateOf(composer.place) }
@@ -454,30 +468,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 }},
                 confirmButton={TextButton(onClick={expanded=false}) { Text(t("Zamknij","Close")) }})
         }
-        if(can("send")) {
-            Row(full,verticalAlignment=Alignment.CenterVertically) {
-                val fixed=composer.edit.isNotEmpty() || composer.reply!=null
-                val ink=if(writing.valid) colors.primary else colors.error
-                Box(Modifier.weight(1f,fill=false)) {
-                    Row(Modifier.heightIn(min=48.dp).clickable(enabled=!fixed,role=Role.Button,
-                        onClickLabel=t("Zmień odbiorców","Change audience")){menu=true}.padding(horizontal=6.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Glyph(if(fixed)"lock" else "people",16,ink)
-                        Text(label(target),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,
-                            fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=ink)
-                        if(!fixed)Glyph("down",16,ink)
-                    }
-                    DropdownMenu(expanded=menu && !fixed,onDismissRequest={menu=false}) {
-                        (listOf("")+eligible).forEach { id ->
-                            DropdownMenuItem(text={Text(label(id))},trailingIcon={if(target==id)Glyph("check",18,colors.primary)},
-                                onClick={composer.audience=id;prefs.edit().putString(h,id).apply();menu=false})
-                        }
-                    }
-                }
-                if(typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),Modifier.weight(1f).padding(start=8.dp),
-                    fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
-            }
-        }
+        if(can("send") && typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),Modifier.padding(horizontal=6.dp,vertical=3.dp),
+            fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
         if(composer.edit.isNotEmpty() || composer.reply!=null) Row(full.background(colors.surfaceContainer,RoundedCornerShape(12.dp)),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start=12.dp,top=6.dp,bottom=6.dp)) {
@@ -528,24 +520,54 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             error="";composer.clear();vm.storeDrafts();query="";pinsOnly=false
             if(window!=null) changeWindow(null)
         }
+        val fixed=composer.edit.isNotEmpty() || composer.reply!=null
+        val limited=target.isNotEmpty() && target!=defaultRole
+        val choosable=!fixed
+        LaunchedEffect(fixed,composer.draft) { picker.open=false }
+        @Composable fun tag() {
+            if(limited) AudienceTag(label(target),audiences.find { it.id==target }?.color,writing.valid,fixed,pl,{picker.open=true}) {address("")}
+        }
+        @Composable fun panel() { if(!fixed)AudiencePanel(picker,audiences,if(limited)target else "",when {
+            eligible.isNotEmpty() -> ""
+            roles.none { it.value("id")!=defaultRole } && can("createRole") -> t("Dodaj rolę w zakładce Hold, aby pisać tylko do wybranych osób.","Add a role in the Hold tab to write only to some people.")
+            roles.none { it.value("id")!=defaultRole } -> t("Ten Hold nie ma jeszcze ról.","This Hold has no roles yet.")
+            else -> t("Nie możesz pisać do żadnej roli osobno.","You can’t write to a single role.")
+        },pl,::address) }
+        @Composable fun sender(name:String,symbol:String,ready:Boolean,send:()->Unit) =
+            SendButton(picker,pl,name,t("Odbiorcy: ","Audience: ")+label(target),symbol,ready,choosable,!fixed && !writing.valid,{
+                if(composer.edit.isNotEmpty())warn(t("Edycja nie zmienia odbiorców.","Editing does not change the audience."))
+                else if(fixed)warn(t("Odpowiedź zobaczą ci sami odbiorcy.","A reply goes to the same audience."))
+            },::address,send)
+        if(choosable && eligible.isNotEmpty() && !audienceKnown && !limited && composer.draft.isNotBlank() && !dictation.active)
+            Text(t("Przytrzymaj „Wyślij”, aby wybrać odbiorców.","Hold Send to choose who sees it."),Modifier.align(Alignment.End).alpha(if(picker.open)0f else 1f).padding(horizontal=6.dp,vertical=3.dp),
+                fontSize=12.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
-        else if(recording) RecordingBar(voice,pl,writing.valid && can("attach")) {
-            val result=voice.finish()
-            if(result==null) warn(t("Nagranie jest za krótkie.","The recording is too short."))
-            else {
-                vm.sendVoice(h,VoiceNote(result,target,composer.reply?.id.orEmpty()))
-                afterSending()
+        else if(recording) {
+            tag()
+            RecordingBar(voice,pl) {
+                Box {
+                    sender(t("Zakończ i wyślij","Finish and send"),"send",writing.valid && can("attach")) {
+                        val result=voice.finish()
+                        if(result==null) warn(t("Nagranie jest za krótkie.","The recording is too short."))
+                        else {
+                            vm.sendVoice(h,VoiceNote(result,target,composer.reply?.id.orEmpty()))
+                            afterSending()
+                        }
+                    }
+                    panel()
+                }
             }
         }
-        else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.Bottom) {
+        else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.Bottom) {
             if(can("attach") && composer.edit.isBlank() && !dictation.active)
                 AddFile(vm,h,pl,composer.upload,chat=true){composer.attach(it)}
             val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")
             // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
             var typed by remember { mutableStateOf(TextFieldValue(composer.draft)) }
             val field=if(typed.text==composer.draft)typed else TextFieldValue(composer.draft,TextRange(composer.draft.length))
-            Row(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(22.dp)),
-                verticalAlignment=Alignment.Bottom) {
+            Column(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(22.dp))) {
+              tag()
+              Row(verticalAlignment=Alignment.Bottom) {
                 BasicTextField(field,{
                     if(it.text.length<=MESSAGE_LIMIT) {
                         if(it.text!=composer.draft) {composer.draft=it.text;dictation.problem=null;lastTyped=android.os.SystemClock.elapsedRealtime()}
@@ -566,23 +588,22 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     IconButton(onClick={pickingSticker=true},modifier=Modifier.semantics { contentDescription=t("Naklejki","Stickers") }) {
                         Glyph("smile",22,colors.onSurfaceVariant)
                     }
+              }
             }
             val message=writing.message
             val ready=message!=null && !uploading
             val untouched=composer.draft.isBlank() && composer.file==null && composer.sticker==null && composer.edit.isEmpty()
-            if(dictation.active) StopDictation(dictation,pl)
-            else if(untouched && writing.valid && !uploading)
-                MicButton(pl,if(can("attach")) {{speak(true)}} else null) {speak(false)}
-            else IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
-                if(message!=null) {
-                    vm.sendMessage(h,message)
-                    afterSending()
+            Box {
+                if(dictation.active) StopDictation(dictation,pl)
+                else if(untouched && writing.valid && !uploading)
+                    MicButton(pl,if(can("attach")) {{speak(true)}} else null) {speak(false)}
+                else sender(if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save"),if(composer.edit.isEmpty())"send" else "check",ready) {
+                    if(message!=null) {
+                        vm.sendMessage(h,message)
+                        afterSending()
+                    }
                 }
-            }) {
-                Box(Modifier.size(38.dp).background(if(ready)colors.primary else colors.surfaceContainer,
-                    androidx.compose.foundation.shape.CircleShape),contentAlignment=Alignment.Center){
-                    Glyph(if(composer.edit.isEmpty())"send" else "check",20,if(ready)colors.onPrimary else colors.onSurfaceVariant,true)
-                }
+                panel()
             }
         }
     }

@@ -1,21 +1,28 @@
-# QuestHold · v0.8.36
+# QuestHold · v0.8.37
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql`, deployed
 
 **Current work** — None claimed.
+
+**Audience in v0.8.37** — Holding Send opens [the audience](app/src/main/java/app/questhold/Audience.kt) above the button: each role with its color and members, then the entire Hold. Sliding to a row and letting go chooses it, or the finger lifts and taps. Choosing never sends. The row above the message field is gone.
+
+- While the audience is a role, “Only: role” stays in the field. Tapping it opens the choice, and its ✕ returns to the entire Hold. Replies and edits show it locked.
+- The same works on Send while recording. TalkBack has the choice as a long press. A hint appears above the field until the panel was opened once.
+- The list adds “+ Keeper” to roles the Keeper is not in, because the Keeper can open those messages. Without other roles the panel says how to add one.
+- The screen test covers choosing by sliding, sending to a role and returning to the entire Hold. On emulator A the panel opened above the keyboard. That Hold has no roles, so choosing one was not checked on a device.
 
 **Voice in v0.8.36** — Touching the microphone opens it up and down. Dragging down records, dragging up dictates. A tap leaves both choices open, and TalkBack offers them as actions.
 
 - [Recording](app/src/main/java/app/questhold/Voice.kt) replaces the message field with a live level display, time, discard, pause and send. It pauses when the person leaves the app or a call takes the sound, and stops at 15 minutes.
 - A recording is its own message with a player in the bubble. The server is unchanged: length and levels travel inside the encrypted message. Versions before 0.8.36 show it as a file, and their recordings get the new player here. If the upload fails, the recording waits above the field with Retry. It is lost if the app closes first.
 - [Dictation](app/src/main/java/app/questhold/Dictation.kt) writes words into the field during speech and keeps text typed before or meanwhile. It uses on-device recognition when the phone has the language. Otherwise it uses the phone’s speech service and says that audio may go online. It ends after four silent rounds, about 40 seconds on the emulator.
-- Checked on emulator A: opening, recording, pause, discard, starting dictation in Polish, stopping it and its end after silence. The screen test covers sending and recognized words with a simulated microphone and recognizer. Not checked on a device: real speech, and sending and playing a real recording.
+- Checked on emulator A: opening, recording, pause, discard, starting dictation in Polish, stopping it and its end after silence. The screen test covers sending and recognized words with a simulated microphone and recognizer. The user’s phone has since sent recordings and a longer Polish message to the test Hold. Playback was not checked.
 
 **Notification button in v0.8.35** — “Enable notifications” disappears as soon as they are allowed, in the profile and in the quest form. Before, it stayed until the screen was opened again. If Android no longer shows the permission dialog, the button opens the notification settings. Allowing was checked with the real dialog on emulator A. The settings path was not checked.
 
 **QR scanner in v0.8.34** — Joining a Hold and adding a device open [our own scanner](app/src/main/java/app/questhold/Scanner.kt), upright and in the app’s style. It has a flashlight button, ignores codes of the wrong kind with a message, and explains missing camera access. The library’s sideways screen is gone. Checked with a live camera picture on emulator A and in `.\q screens`. Reading a real QR code was not checked.
 
-**Phone install** — v0.8.33 was installed fresh, later updated up to v0.8.36. v0.8.33 opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
+**Phone install** — v0.8.33 was installed fresh, later updated up to v0.8.37. v0.8.33 opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
 
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 

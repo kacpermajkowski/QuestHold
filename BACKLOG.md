@@ -2,13 +2,14 @@
 
 Use [STATUS](STATUS.md) for the next task and [SPEC](SPEC.md) for expected behavior. Within a priority, start with small changes unless a dependency blocks a complete user journey. Remove finished items. Record any remaining checks separately.
 
-## Check v0.8.36 on devices
+## Check v0.8.37 on devices
 
 Postponed by the user on 2026-12-23.
 
 - Close the app from the system while a quest form and a chat draft are open. Check both return, and that a lost role or Hold removes them.
 - Send messages, complete quests and change roles offline. Change the audience from another device before reconnecting. Check the queue, rejection reasons and returning a message to the composer.
 - Interrupt uploads, exceed 8 MB and deny the microphone. Leave the chat during an upload. Check retry.
+- Choose a role by holding Send, also with many roles, at 200% text and with TalkBack.
 - Record, send and play a voice message between two phones, also with a call coming in and without a connection. Dictate in Polish and English, with pauses, while editing and offline.
 - Swipe away persistent reminders on Android 14 and later. Check they return silently, and that muting and closing the quest still remove them.
 - Review the new confirmations and labels in both languages at 320–412 dp and 200% text. Check the Keeper action and role colors with TalkBack.

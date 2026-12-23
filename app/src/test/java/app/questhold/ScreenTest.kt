@@ -237,6 +237,51 @@ class ScreenTest {
         scenario.close()
     }
 
+    @Test fun audienceOnTheSendButton() {
+        seed("en")
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        open("chat")
+        settle(1500)
+        val composer=vm.composer(h) { error("missing") }
+        fun send()=compose.onNodeWithContentDescription("Send")
+        fun latest()=members[1].channel(h).inbox(emptyList(),5,emptySet()).first()
+        fun hold() { send().performTouchInput { down(center) };compose.mainClock.advanceTimeBy(600);settle(300) }
+        compose.onNodeWithContentDescription("Message").performTextInput("Shall we buy the bike?")
+        settle(300)
+        shot("audience-1-hint")
+        hold()
+        shot("audience-2-open")
+        // Sliding to a row and letting go chooses it. Nothing is sent yet.
+        val parents=compose.onNodeWithText("Parents",useUnmergedTree=true).fetchSemanticsNode().positionOnScreen
+        val button=send().fetchSemanticsNode().positionOnScreen
+        send().performTouchInput { moveTo(parents-button+androidx.compose.ui.geometry.Offset(4f,4f)) }
+        settle(300)
+        shot("audience-3-slide")
+        send().performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(300);settle(300)
+        assertTrue(composer.audience.isNotEmpty())
+        assertEquals("Shall we buy the bike?",composer.draft)
+        compose.onNodeWithText("Only: Parents").assertExists()
+        shot("audience-4-chosen")
+        send().performClick();settle(2500)
+        assertEquals("Shall we buy the bike?",latest().text)
+        val chosen=composer.audience
+        assertEquals(chosen,latest().role)
+        // The tag stays, opens the choice and returns to the entire Hold.
+        compose.onNodeWithText("Only: Parents").performClick()
+        compose.mainClock.advanceTimeBy(300);settle(300)
+        compose.onNodeWithText("Entire Hold",useUnmergedTree=true).performClick()
+        compose.mainClock.advanceTimeBy(300);settle(300)
+        assertEquals("",composer.audience)
+        compose.onNodeWithText("Only: Parents").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Message").performTextInput("Hi all")
+        settle(300)
+        send().performClick();settle(2500)
+        assertEquals("Hi all",latest().text)
+        assertNotEquals(chosen,latest().role)
+    }
+
     @Test fun voiceMessagesAndDictation() {
         seed("en")
         val app=RuntimeEnvironment.getApplication()

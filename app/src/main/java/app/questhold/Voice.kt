@@ -160,14 +160,14 @@ private fun Wave(levels:List<Float>,color:Color,modifier:Modifier,rest:Color=col
 
 // Takes the place of the message field while recording.
 @Composable
-internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,ready:Boolean,send:()->Unit) {
+internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,send:@Composable ()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
     val running=recorder.phase==VoiceRecorder.Phase.RUNNING
     val view=LocalView.current
     LaunchedEffect(running) { while(running) { recorder.sample();delay(70) } }
     DisposableEffect(running) { view.keepScreenOn=running;onDispose { view.keepScreenOn=false } }
-    Row(Modifier.fillMaxWidth().padding(bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
         IconButton(recorder::discard,Modifier.semantics { contentDescription=t("Usuń nagranie","Discard recording") }) { Glyph("bin",22,c.error) }
         Row(Modifier.weight(1f).heightIn(min=48.dp).background(c.surfaceContainer,RoundedCornerShape(22.dp)).padding(horizontal=14.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -184,11 +184,7 @@ internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,ready:Boolean,send:(
             Modifier.semantics { contentDescription=if(running)t("Wstrzymaj","Pause") else t("Nagrywaj dalej","Continue recording") }) {
             Glyph(if(running)"pause" else "mic",22,c.onSurface,running)
         }
-        IconButton(send,enabled=ready,modifier=Modifier.semantics { contentDescription=t("Zakończ i wyślij","Finish and send") }) {
-            Box(Modifier.size(38.dp).background(if(ready)c.primary else c.surfaceContainer,CircleShape),contentAlignment=Alignment.Center) {
-                Glyph("send",20,if(ready)c.onPrimary else c.onSurfaceVariant,true)
-            }
-        }
+        send()
     }
 }
 
