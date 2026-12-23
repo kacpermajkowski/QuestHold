@@ -36,17 +36,16 @@ internal fun Entry.awaits(me:String)=when(state) {
 }
 
 // Rewards and penalties go by the day they expire or end. What waits for this person is always in Today.
-internal fun Entry.column(me:String,today:LocalDate,zone:ZoneId):BoardColumn {
+internal fun Entry.column(me:String,today:LocalDate,zone:ZoneId,now:Instant=Instant.now()):BoardColumn {
     val quest=kind=="quest"
     if(awaits(me))return BoardColumn.TODAY
     val time=if(quest) row.value("deadline").takeIf { it.isNotBlank() }?.let(::instant) else obligationTime().takeIf { it!=Instant.MAX }
     if(time==null)return BoardColumn.UNDATED
-    if(quest && row.optBoolean("overdue") && !postponed)return BoardColumn.OVERDUE
+    if(quest && state!="done" && (time<=now || row.optBoolean("overdue") && !postponed))return BoardColumn.OVERDUE
     val date=time.atZone(zone).toLocalDate()
     return when {
-        // Completed on time just before midnight, so not overdue.
-        date<today -> if(quest && state!="done")BoardColumn.OVERDUE else BoardColumn.TODAY
-        date==today -> BoardColumn.TODAY
+        // Completed on time just before midnight, or an outcome the server has not settled yet.
+        date<=today -> BoardColumn.TODAY
         date==today.plusDays(1) -> BoardColumn.TOMORROW
         else -> BoardColumn.LATER
     }
@@ -127,11 +126,26 @@ internal fun obligationCountdown(kind:String,left:Long,pl:Boolean,exact:Boolean)
 internal fun daysLabel(days:Long,pl:Boolean)=if(pl)(if(days==1L)"1 dzień" else "$days dni") else if(days==1L)"1 day" else "$days days"
 internal fun spanLabel(minutes:Long,pl:Boolean)=if(minutes>0 && minutes%DAY==0L)daysLabel(minutes/DAY,pl) else durationLabel(minutes)
 
+// Rounded to the nearest unit, so two days that just started are not "1 day".
+internal fun roughly(minutes:Long,pl:Boolean)=when {
+    minutes>=DAY-HOUR/2 -> daysLabel((minutes+DAY/2)/DAY,pl)
+    minutes>=HOUR -> "${(minutes+HOUR/2)/HOUR} h"
+    minutes>0 -> "$minutes min"
+    else -> "< 1 min"
+}
+
+// A running reward or penalty without an end.
+internal fun Entry.endlessNote(me:String,pl:Boolean)=when {
+    kind=="reward" -> if(pl)"Trwa, aż ktoś ją zakończy" else "Lasts until someone ends it"
+    giver==me -> if(pl)"Trwa, aż ją zakończysz" else "Lasts until you end it"
+    else -> if(pl)"Trwa do odwołania" else "Lasts until ended"
+}
+
 // The state of a reward or penalty in a few words, for its card.
 internal fun Entry.outcomeStatus(me:String,giverName:String,now:Instant,today:LocalDate,zone:ZoneId,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
-    val left=java.time.Duration.between(now,obligationTime().takeIf { it!=Instant.MAX } ?: now).toMinutes().coerceAtLeast(0)
-    val remaining=if(left>=DAY) daysLabel(left/DAY,pl) else if(left>=HOUR)"${left/HOUR} h" else "$left min"
+    val left=java.time.Duration.between(now,obligationTime().takeIf { it!=Instant.MAX } ?: now).toMinutes()
+    val remaining=roughly(left,pl)
     return when {
         kind=="quest" || closed -> ""
         state=="running" -> if(obligationTime()==Instant.MAX)t("Bez końca","No end") else t("Jeszcze $remaining","$remaining left")
@@ -151,7 +165,9 @@ internal fun Entry.stakeNote(of:String,me:String,names:(String)->String,pl:Boole
     val reward=of=="reward"
     val mode=starts(of).ifEmpty { if(reward)"them" else "me" }
     val span=lasts(of).toLong()
+    val expiry=row.value("deadline").takeIf { reward && kind=="reward" }.orEmpty()
     val length=when {
+        expiry.isNotEmpty() -> t("Ważna do ","Valid until ")+localTime(expiry,pl)
         span>0 -> if(reward)t("Ważna ","Valid for ")+spanLabel(span,pl) else t("Trwa ","Lasts ")+spanLabel(span,pl)
         reward -> t("Ważna bezterminowo","Valid forever")
         starts(of).isEmpty() -> t("Jednorazowa","One-time")

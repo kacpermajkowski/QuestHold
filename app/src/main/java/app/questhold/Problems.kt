@@ -21,7 +21,10 @@ internal fun problemText(code:String,pl:Boolean):String {
         "changed","quest changed","stale" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i spróbuj ponownie.",
             "Someone changed this in the meantime. Check the current state, then try again.")
         "audience changed" -> t("Zmienił się skład odbiorców. Wyślij ponownie.","The audience changed. Send it again.")
-        "closed","quest action","invalid action","start" -> t("Stan zmienił się wcześniej. Ta czynność nie jest już możliwa.",
+        "start" -> t("Teraz nie możesz tego rozpocząć ani zgłosić. Sprawdź aktualny stan.","You can’t start or report this now. Check its current state.")
+        "edit" -> t("Nie możesz tego edytować. Zadanie zmienia tylko osoba, która je daje, dopóki jest aktywne.",
+            "You can’t edit this. Only the person who gives a quest can change it, while it is active.")
+        "closed","quest action","invalid action" -> t("Stan zmienił się wcześniej. Ta czynność nie jest już możliwa.",
             "The state changed first. This action is no longer possible.")
         "undo person" -> t("Wykonanie może cofnąć tylko osoba, która je oznaczyła, albo twórca zadania.",
             "Only the person who marked the quest done or its creator can undo this.")
@@ -32,8 +35,9 @@ internal fun problemText(code:String,pl:Boolean):String {
         "member","recipient","target","invalid target","invalid recipient" -> t("Wybrana osoba nie może tego otrzymać. Sprawdź członkostwo i rolę.",
             "The selected person cannot receive this. Check their membership and role.")
         "attachment denied","attachment owner","attachment unavailable" -> t("Załącznik jest niedostępny. Dodaj go ponownie.","The attachment is unavailable. Add it again.")
-        "start mode","duration","period","schedule","timezone","alarm","penalty" -> t("Sprawdź termin, powtarzanie i przypomnienia.","Check the deadline, repetition and reminders.")
-        "rank","denied","self role","self order","self assignment","rule","edit","remove","delete","create","giver","scope",
+        "start mode","duration" -> t("Sprawdź czas trwania i początek nagrody lub kary.","Check how long the reward or penalty lasts and when it starts.")
+        "period","schedule","timezone","alarm","penalty" -> t("Sprawdź termin, powtarzanie i przypomnienia.","Check the deadline, repetition and reminders.")
+        "rank","denied","self role","self order","self assignment","rule","remove","delete","create","giver","scope",
         "protected denial","protected order","protected assignment","invite denied","role denied" ->
             t("Nie masz uprawnień do tej zmiany.","You don’t have permission for this change.")
         "update" -> t("Najpierw zaktualizuj aplikację.","Update the app first.")
@@ -58,12 +62,12 @@ internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
         "game/take" -> t("Deklaracja wykonania","Taking a quest")
         "game/complete" -> t("Wykonanie zadania","Completing a quest")
         "game/undo" -> t("Cofnięcie wykonania","Undoing a completion")
-        "game/start" -> t("Realizacja","Redeeming or starting")
+        "game/start" -> t("Realizacja lub rozpoczęcie","Redeeming or starting")
         "game/contest" -> t("Sprzeciw","Objection")
-        "game/request" -> t("Prośba o realizację","Redemption request")
+        "game/request" -> t("Prośba o realizację lub rozpoczęcie","Request to redeem or start")
         "game/cancel" -> t("Anulowanie","Cancelling")
         "game/shorten" -> t("Skrócenie kary","Shortening a penalty")
-        "game/finish" -> t("Zakończenie kary","Ending a penalty")
+        "game/finish" -> t("Zakończenie nagrody lub kary","Ending a reward or penalty")
         "game/fail" -> t("Oznaczenie porażki","Marking as failed")
         "game/remove","chat/delete" -> t("Usunięcie","Deleting")
         "chat/react" -> t("Reakcja","Reaction")
