@@ -71,7 +71,7 @@ Access checks must still work after every change.
 | `.\q install` | Only when the user asks: put the last build on the connected phone, keeping its data | not timed |
 | `.\q stop` | End a stuck test and its temporary server. Tests also end by themselves after 2 minutes, full screens after 4. | instant |
 
-- **Screens for `look`** — `holds`, `hold`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.
+- **Screens for `look`** — `holds`, `hold`, `board`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.
 - **Variants** — Join options with `-`: `en` or `pl`, `dark`, `large`, `narrow`. Separate variants with a comma.
 - **`ship`** — A failed commit restores the version. The message may have several lines, ending with any attribution lines.
 - **Undo a version** — `git revert -n v0.8.39`, `git checkout HEAD -- app/build.gradle.kts STATUS.md` to keep the current number, then ship.

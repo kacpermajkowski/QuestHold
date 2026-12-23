@@ -9,18 +9,16 @@ class EntryFilterTest {
         .put("id","id").put("kind",kind).put("state",state).put("config",JSONObject())
         .put("giver","giver").put("recipient","recipient").put("requested",true),null,null)
 
-    @Test fun redemptionAndPersonalHistoryFollowTheParties() {
-        val active=entry("reward","active")
-        assertTrue(active.matchesFilter("requested","giver"))
-        assertFalse(active.matchesFilter("requested","recipient"))
-        assertTrue(active.matchesFilter("redeemable","recipient"))
-        assertFalse(active.matchesFilter("redeemable","viewer"))
-        assertFalse(entry("reward","review").matchesFilter("requested","giver"))
-        for(state in listOf("redeemed","expired")) {
-            val closed=entry("reward",state)
-            assertTrue(closed.matchesFilter("history","recipient"))
-            assertFalse(closed.matchesFilter("history","viewer"))
-            assertFalse(closed.matchesFilter("redeemable","recipient"))
+    @Test fun everyKindSharesTheSameViews() {
+        for((kind,states) in mapOf("quest" to ("active" to "failed"),"reward" to ("review" to "redeemed"),"penalty" to ("running" to "executed"))) {
+            val open=entry(kind,states.first)
+            assertTrue(open.matchesFilter("active","viewer"))
+            assertTrue(open.matchesFilter("mine","recipient") && !open.matchesFilter("mine","giver"))
+            assertTrue(open.matchesFilter("given","giver") && !open.matchesFilter("given","recipient"))
+            assertFalse(open.matchesFilter("archive","recipient"))
+            val closed=entry(kind,states.second)
+            assertTrue(closed.matchesFilter("archive","viewer"))
+            for(mode in listOf("active","mine","given"))assertFalse(closed.matchesFilter(mode,"recipient") || closed.matchesFilter(mode,"giver"))
         }
     }
 
@@ -38,13 +36,5 @@ class EntryFilterTest {
             assertFalse(quest.canUndo(person,after(1440)))
         }
         for(person in listOf("giver","recipient","viewer"))assertFalse(quest.canUndo(person,after(0)))
-    }
-
-    @Test fun separatesPendingRunningAndExecutedPenalties() {
-        assertTrue(entry("penalty","active").matchesFilter("pending","recipient"))
-        assertFalse(entry("penalty","review").matchesFilter("running","recipient"))
-        assertTrue(entry("penalty","running").matchesFilter("running","recipient"))
-        assertFalse(entry("penalty","running").matchesFilter("running","giver"))
-        assertTrue(entry("penalty","executed").matchesFilter("history","recipient"))
     }
 }

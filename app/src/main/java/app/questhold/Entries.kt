@@ -4,6 +4,9 @@ import org.json.JSONObject
 import java.util.UUID
 import java.time.Instant
 
+// Quests, rewards and penalties share one section of a Hold.
+internal val entryKinds=listOf("quest","reward","penalty")
+
 data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?) {
     val id=row.getString("id")
     val kind=row.getString("kind")
@@ -43,13 +46,8 @@ internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_
 // 'staying' keeps a completed quest among the active ones.
 internal fun Entry.matchesFilter(mode:String,me:String,staying:Boolean=false):Boolean = when(mode) {
     "archive" -> closed && !staying
-    "history" -> closed && recipient==me
     "given" -> (!closed || staying) && giver==me
     "mine" -> (!closed || staying) && recipient==me
-    "requested" -> kind=="reward" && state=="active" && giver==me && row.optBoolean("requested")
-    "redeemable" -> kind=="reward" && state=="active" && recipient==me
-    "pending" -> kind=="penalty" && state=="active" && recipient==me
-    "running" -> kind=="penalty" && state=="running" && recipient==me
     else -> !closed || staying
 }
 

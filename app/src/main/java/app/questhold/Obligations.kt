@@ -1,19 +1,50 @@
 package app.questhold
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
-internal enum class ObligationSection {
-    DECIDE, REQUESTED, RUNNING, WAITING, RECEIVED, GIVEN, OTHER
+// The order of the one list with quests, rewards and penalties. What waits for this person comes first.
+internal enum class EntrySection(private val pl:String,private val en:String) {
+    DECIDE("Twoja decyzja","Your decision"),
+    REQUESTED("Prośby o realizację","Redemption requests"),
+    OVERDUE("Po terminie","Overdue"),
+    TODAY("Dzisiaj","Today"),
+    TOMORROW("Jutro","Tomorrow"),
+    LATER("Później","Later"),
+    UNDATED("Bez terminu","No deadline"),
+    RUNNING("Kary w toku","Penalties in progress"),
+    PENALTIES("Oczekujące kary","Pending penalties"),
+    REWARDS("Nagrody do odebrania","Rewards to redeem"),
+    WAITING("Oczekują na decyzję","Awaiting a decision"),
+    GIVEN("Przyznane przeze mnie","Given by me"),
+    OTHER("Nagrody i kary innych","Other people’s rewards and penalties");
+    fun label(polish:Boolean)=if(polish)pl else en
 }
 
-internal fun Entry.obligationSection(me:String):ObligationSection = when {
-    state=="review" -> if((if(kind=="reward") recipient else giver)==me)
-        ObligationSection.DECIDE else ObligationSection.WAITING
-    state=="running" -> ObligationSection.RUNNING
-    kind=="reward" && giver==me && row.optBoolean("requested") -> ObligationSection.REQUESTED
-    recipient==me -> ObligationSection.RECEIVED
-    giver==me -> ObligationSection.GIVEN
-    else -> ObligationSection.OTHER
+internal fun Entry.section(me:String,today:LocalDate,zone:ZoneId):EntrySection {
+    if(kind=="quest") {
+        val due=row.value("deadline")
+        if(due.isBlank())return EntrySection.UNDATED
+        if(row.optBoolean("overdue"))return EntrySection.OVERDUE
+        val date=instant(due).atZone(zone).toLocalDate()
+        return when {
+            // Completed on time just before midnight, so not overdue.
+            date<today -> if(state=="done")EntrySection.TODAY else EntrySection.OVERDUE
+            date==today -> EntrySection.TODAY
+            date==today.plusDays(1) -> EntrySection.TOMORROW
+            else -> EntrySection.LATER
+        }
+    }
+    val reward=kind=="reward"
+    return when {
+        state=="review" -> if((if(reward) recipient else giver)==me) EntrySection.DECIDE else EntrySection.WAITING
+        state=="running" -> EntrySection.RUNNING
+        reward && giver==me && row.optBoolean("requested") -> EntrySection.REQUESTED
+        recipient==me -> if(reward) EntrySection.REWARDS else EntrySection.PENALTIES
+        giver==me -> EntrySection.GIVEN
+        else -> EntrySection.OTHER
+    }
 }
 
 internal fun Entry.obligationTime():Instant {

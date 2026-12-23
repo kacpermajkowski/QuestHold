@@ -317,18 +317,25 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             !home -> home=true
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
             detail=="invite" -> detail="invites"
-            detail in sections -> {active="";detail=""}
+            detail in sections -> {active="";detail="";entryKind=""}
             detail.isNotEmpty() -> detail=""
             else -> active=""
         }
     }
-    data class EntryTarget(val hold:String,val kind:String,val id:String)
+    data class EntryTarget(val hold:String,val id:String)
     var entryTarget by mutableStateOf<EntryTarget?>(null)
-    fun openEntry(hold:String,kind:String,id:String) {
+    // The only kind of entry the board shows, or empty for all of them.
+    var entryKind by mutableStateOf("")
+    fun openBoard(hold:String,kind:String="") {
         active=hold
-        detail=kind
+        detail="board"
         home=true
-        entryTarget=EntryTarget(hold,kind,id)
+        entryKind=kind
+        entryTarget=null
+    }
+    fun openEntry(hold:String,kind:String,id:String) {
+        openBoard(hold,entryKind.takeIf { it==kind }.orEmpty())
+        entryTarget=EntryTarget(hold,id)
     }
     var incoming by mutableStateOf("")
     var lastInvite by mutableStateOf("")
@@ -338,15 +345,16 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     fun link(intent:android.content.Intent) {
         intent.getStringExtra("hold")?.takeIf{it.matches(Regex("[0-9a-f-]{36}"))}?.let {
             val quest=intent.getStringExtra("quest")
-            val page=intent.getStringExtra("page")?.takeIf { page -> page in sections || page=="members" }
+            val page=intent.getStringExtra("page")?.takeIf { page -> page in sections || page in entryKinds || page=="members" }
             val entry=intent.getStringExtra("entry")?.takeIf { id -> id.matches(Regex("[0-9a-f-]{36}")) }
             profileNotices=false
             if(quest!=null && quest.matches(Regex("[0-9a-f-]{36}"))) openEntry(it,"quest",quest)
-            else if(entry!=null && page in listOf("quest","reward","penalty")) openEntry(it,page!!,entry)
+            else if(entry!=null && page in entryKinds) openEntry(it,page!!,entry)
+            else if(!intent.getBooleanExtra("chat",false) && (page==null || page in entryKinds)) openBoard(it,page.orEmpty())
             else {
                 entryTarget=null
                 active=it
-                detail=if(intent.getBooleanExtra("chat",false))"chat" else page ?: "quest"
+                detail=if(intent.getBooleanExtra("chat",false))"chat" else page.orEmpty()
                 home=true
             }
         }
@@ -626,16 +634,16 @@ fun QuestHold(vm:AccountModel) {
                         Glyph("close",18,colors.onErrorContainer)
                     }
                 }
-                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || it.kind!=vm.detail) }
+                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board") }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
-                    vm.home=true;vm.active=elsewhere.first().hold;vm.detail=elsewhere.first().kind
+                    vm.openBoard(elsewhere.first().hold)
                 }) {
                     Text(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,color=colors.error)
                 }
-                if(ready && vm.home && vm.detail in listOf("quest","reward","penalty")) {
+                if(ready && vm.home && vm.detail=="board") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
-                        EntryView(vm,group,pl,vm.detail,search,{search=false}){editingEntry=it}
+                        EntryView(vm,group,pl,search,{search=false}){editingEntry=it}
                     }
                     return@Column
                 }
@@ -662,7 +670,7 @@ fun QuestHold(vm:AccountModel) {
                         color=colors.error,fontSize=14.sp)
                 }
                 if(profile == null) return@Column
-                if(profile.name.isNotBlank() && (vm.detail=="quest" || vm.detail=="notices" || !vm.home)) NotificationPrompt(pl)
+                if(profile.name.isNotBlank() && (vm.detail=="notices" || !vm.home)) NotificationPrompt(pl)
                 if(vm.finishingLink) {
                     Heading(t("Kończenie łączenia","Finishing device link"))
                     Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",

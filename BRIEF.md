@@ -9,7 +9,7 @@ An Android app for shared quests, rewards, penalties and chat in groups called H
 | Word | Meaning |
 |---|---|
 | Hold | A group. Its owner is the **Keeper**, who has every permission. |
-| Entry | A quest, reward or penalty. All three share one table, class and screen. |
+| Entry | A quest, reward or penalty. All three share one table, class and screen, the board. |
 | Giver, recipient | Who set the entry, and who does or receives it |
 | Person, device | A person (`owner`) has one or more linked devices. Each device signs in separately. |
 | Default | The system role everyone has. Custom roles are above it, and the first explicit Yes or No wins. |
@@ -30,7 +30,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Chat screen and composer | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
-| Quest, reward and penalty lists | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
+| Board: the list of quests, rewards and penalties | `EntryView`, `QuestDetails`, `Obligations`, `EntrySearch`, `Effects` |
 | Quest, reward and penalty form | `EntryDraft`, `EntryForm`, `EntryPicker`, `Description`, `SavedEdits` |
 | Holds, members, roles, invites | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions`, `InvitePhrase`, `Scanner` |
 | Hold icon: emoji picker, photo crop | `HoldIcons` (an emoji, or `img:` and base64 in the same `icon` field) |
@@ -75,6 +75,8 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 - Texts are inline pairs: `t("Polski","English")`. There are no string resources. Write both every time.
 - JSON is `org.json` with the helpers `value`, `rows`, `strings` and `bytes`. Parse server times with `instant()`.
 - Use the components in `Design.kt`. Sizes, colors and spacing are in the [UI rules](design/PLAN-UI.md).
+- The root screens in `vm.detail` are `board`, `chat` and empty for the Hold. Open the board with `vm.openBoard` or `vm.openEntry`. `vm.entryKind` narrows it to one kind.
+- `EntrySection` in `Obligations` holds the order and titles of the board’s sections.
 - Controls check permissions with `can(key)`. The server decides.
 - Unknown server codes show a generic sentence, so give a new refusal its own text.
 - Traps found so far are in “Worth knowing” in [STATUS](STATUS.md).

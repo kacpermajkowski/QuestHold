@@ -8,8 +8,27 @@ internal enum class DraftExit { WAIT, CONFIRM, LEAVE }
 
 internal class EntryDrafts {
     private val drafts=mutableStateMapOf<DraftKey,EntryDraft>()
+    // The form opened last in each Hold. Another one waits until it closes.
+    private val front=mutableStateMapOf<String,DraftKey>()
     operator fun get(key:DraftKey)=drafts[key]
-    fun open(draft:EntryDraft){drafts[draft.key]=draft}
+    fun open(draft:EntryDraft){drafts[draft.key]=draft;front[draft.key.hold]=draft.key}
+    // A form being sent is out of the way. It returns if the server refuses.
+    fun current(person:String,hold:String):EntryDraft? {
+        val open=drafts.values.filter { it.key.person==person && it.key.hold==hold && !it.submitting }
+        return open.find { it.key==front[hold] } ?: open.minByOrNull { it.key.kind }
+    }
+    // Turns a new entry into another kind. The name and an allowed person move along, and the rest returns when switching back.
+    fun change(draft:EntryDraft,kind:String,canNotify:Boolean,keepsTarget:Boolean) {
+        val key=draft.key.copy(kind=kind)
+        if(draft.entryId.isNotBlank() || draft.saved!=null || key in drafts)return
+        val next=draft.parked[kind] ?: EntryDraft(key,null,canNotify)
+        next.parked=draft.parked-kind+(draft.key.kind to draft)
+        draft.parked=emptyMap()
+        next.title=draft.title
+        if(keepsTarget && draft.target.isNotBlank())next.target=draft.target
+        close(draft)
+        open(next)
+    }
     fun close(draft:EntryDraft){if(drafts[draft.key]===draft)drafts.remove(draft.key)}
     fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }
     fun restore(items:List<JSONObject>,edits:List<SavedEdit>) {
@@ -33,6 +52,8 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private val args=saved?.let { JSONObject(it.args) }
     val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
     val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
+    // The same new entry as the other kinds, kept while its form is open.
+    var parked=emptyMap<String,EntryDraft>()
     var submitting by mutableStateOf(false)
     var failure by mutableStateOf<Exception?>(null)
     var focusTitle=current==null && saved==null && stored==null
@@ -103,7 +124,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT
-        dirty() -> DraftExit.CONFIRM
+        dirty() || parked.values.any { it.dirty() } -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
     fun readable(entry:Entry?,me:String,keeper:Boolean):Boolean =

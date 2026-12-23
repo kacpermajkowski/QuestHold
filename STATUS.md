@@ -1,10 +1,18 @@
-# QuestHold · v0.8.43
+# QuestHold · v0.8.44
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: configurable notifications (v0.8.43)
+## Last change: one board for quests, rewards and penalties (v0.8.44)
+
+- The bottom bar is Board, Chat, Hold. The board shows all three kinds in one list: decisions first, then quests by deadline, open penalties, rewards to redeem and the rest. The Quests, Rewards and Penalties filters narrow it with one tap, and another tap shows everything again.
+- The views Active, For me, From me and Archive exist once. The extra views behind the filter icon are gone, because the sections show the same. “My archive” is “Only for me” in the archive, now also for quests.
+- “Add” opens a quest, or the filtered kind. A new entry can change its kind in the form. The name and person move along, and the other fields return when switching back.
+- Taps on notifications and chat events open the board. The app remembers one filter for all Holds, but the view and position for each.
+- Gaps: not compiled, built or seen on a screen. The changed JVM and screen tests have not run. At 320 dp the English filters may take two lines.
+
+## Earlier: configurable notifications (v0.8.43)
 
 - 16 types cover quests, rewards, penalties, chat, members and own access. Before, only new messages and quest reminders notified.
 - The Keeper chooses what a Hold sends. Each person chooses in the profile and per Hold. All three must allow a type, and everything starts on. A Hold setting cannot override the profile.

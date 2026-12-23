@@ -24,19 +24,21 @@ Przyciski mają trzy wagi. Wypełnienie dla głównej akcji, ton dla przydatnych
 
 ## Nawigacja
 
-Nagłówek 56 dp zawiera wybór Holdu, profil i na czacie wyszukiwanie. Odświeżanie gestem lub z menu Holdu. Zmiana Holdu zachowuje zakładkę i osobne pozycje list. Brak sieci sygnalizuj tylko podczas problemu.
+Nagłówek 56 dp zawiera wybór Holdu, profil oraz na Tablicy i czacie wyszukiwanie. Odświeżanie gestem lub z menu Holdu. Zmiana Holdu zachowuje zakładkę i osobne pozycje list. Brak sieci sygnalizuj tylko podczas problemu.
 
-Dolny pasek około 60 dp plus gesty systemowe. Kolejno Zadania, Czat, Nagrody, Kary, Hold. Wybór oznacz ikoną, podpisem i kreską. Gdy zmierzone etykiety się nie mieszczą, zastąp ostatnie trzy pozycje przyciskiem „Więcej”. Nazwij aktywną sekcję w nagłówku i TalkBack.
+Dolny pasek około 60 dp plus gesty systemowe. Kolejno Tablica, Czat, Hold. Wybór oznacz ikoną, podpisem i kreską. Nazwij aktywną sekcję w TalkBack.
 
-Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłówek z powrotem i zapisem. Ostrzegaj przed utratą zmian. Link lub powiadomienie otwiera właściwy Hold i obiekt po sprawdzeniu dostępu.
+Wstecz zamyka kolejno klawiaturę, panel i szczegóły, a na Tablicy potem wyszukiwanie, filtry, widok i wybrany rodzaj. Edytor ma jeden nagłówek z powrotem i zapisem. Ostrzegaj przed utratą zmian. Link lub powiadomienie otwiera właściwy Hold i obiekt po sprawdzeniu dostępu.
 
 ## Ekrany
 
 **Wszędzie** — Po otwarciu od razu pokaż ostatnio zapisaną treść i odśwież ją w tle. Pasek ładowania tylko wtedy, gdy nie ma czego pokazać. Wynik działania pokaż od razu. Po odmowie serwera przywróć wpis i podaj powód.
 
-**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Wykonane zadanie zostaje na miejscu z wypełnionym znacznikiem i przekreślonym tytułem do wyjścia z listy. Po powrocie przez godzinę jest w swojej grupie pod niewykonanymi, potem w archiwum. Stuknięcie znacznika cofa wykonanie, w archiwum robi to przycisk w szczegółach. Pytaj tylko wtedy, gdy cofnięcie ma dodatkowy skutek. Potwierdzaj anulowanie.
+**Tablica** — Zadania, nagrody i kary na jednej liście. W pierwszym wierszu filtry „Zadania”, „Nagrody”, „Kary” z obrysem i „Dodaj”. Bez wybranego filtra widać wszystko, a ponowne stuknięcie go wyłącza. Pod nimi jedne wspólne widoki: Aktywne, Dla mnie, Ode mnie, Archiwum. Nie dodawaj kolejnego poziomu zakładek. Kolejność grup: Twoja decyzja, prośby o realizację, zadania według terminu, kary w toku, oczekujące kary, nagrody do odebrania, oczekujące na decyzję innych, przyznane przeze mnie, pozostałe. Pomijaj puste grupy. Nagrodę oznacz prezentem, karę klepsydrą. Archiwum dziel na miesiące, z filtrem stanu i „Tylko dla mnie”.
 
-**Dodawanie** — Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
+**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Wykonane zadanie zostaje na miejscu z wypełnionym znacznikiem i przekreślonym tytułem do wyjścia z listy. Po powrocie przez godzinę jest w swojej grupie pod niewykonanymi, potem w archiwum. Stuknięcie znacznika cofa wykonanie, w archiwum robi to przycisk w szczegółach. Pytaj tylko wtedy, gdy cofnięcie ma dodatkowy skutek. Potwierdzaj anulowanie.
+
+**Dodawanie** — „Dodaj” otwiera zadanie albo rodzaj z filtra. W formularzu można zmienić rodzaj bez utraty nazwy i wpisanych pól. Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
 
 **Czat** — Przytrzymanie „Wyślij” rozwija nad przyciskiem wybór odbiorców z nazwą, kolorem i członkami roli. Można przesunąć palec na wiersz i puścić albo puścić i stuknąć. Wybór nie wysyła wiadomości. Gdy odbiorcą nie jest cały Hold, etykieta „Tylko: rola” zostaje w polu, otwiera wybór, a krzyżyk przywraca cały Hold. Zapamiętaj odbiorców w Holdzie. Przy otwartej klawiaturze ukryj pasek zakładek. Po utracie prawa wysyłki wymagaj jawnego wyboru. Pole rośnie do pięciu linii. Załączniki po lewej, wysyłka lub mikrofon po prawej. Pokaż podgląd cytatu i pliku. Zmiana odbiorców, daty lub zdarzenie przerywa grupę.
 
@@ -44,7 +46,7 @@ Dotknięcie mikrofonu od razu rozwija go w górę i w dół. Przeciągnięcie w 
 
 Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Trzy stuknięcia Keepera odsłaniają rolę na sesję. Zmiana Holdu lub utrata dostępu czyści podglądy. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
 
-**Nagrody i kary** — Najpierw decyzje. W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania według wagi. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
+**Nagrody i kary** — W wierszu nazwa, druga strona, stan, właściwy licznik i jedna najczęstsza akcja. Rozróżnij czas na sprzeciw od czasu wykonania. Pokaż sprzeciw od razu. W szczegółach podaj datę, godzinę i pozostałe działania według wagi. Przed potwierdzeniem wyjaśnij skutek zgłoszenia lub rozpoczęcia.
 
 **Hold i profil** — Jedna lista administracji z licznikami, wyszukiwaniem osób i uprawnieniami według priorytetu. Pokaż wynik dziedziczenia. „Zaproś” otwiera wybór lub formularz. Dopiero utworzenie zapisuje zaproszenie. Usuwanie Holdu na końcu ustawień z nazwą i skutkami. W profilu pseudonim, zdjęcie, język, motyw i ostatnia aktywność urządzeń. Innym pokaż tylko liczbę urządzeń.
 

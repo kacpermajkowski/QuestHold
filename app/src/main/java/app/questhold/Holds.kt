@@ -180,7 +180,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Column(full) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable {open("quest")}.padding(vertical=8.dp),
+                        Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(vertical=8.dp),
                             verticalAlignment=Alignment.CenterVertically) {
                             HoldIcon(row.value("icon"),40)
                             Spacer(Modifier.width(12.dp))

@@ -167,8 +167,10 @@ class ScreenTest {
         File(folder,"$name.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG,100,it) }
         println("SHOT $name ${result.width}x${result.height}")
     }
+    // "quest", "reward" and "penalty" open the board with only that kind.
     private fun open(detail:String,home:Boolean=true) {
-        scenario.onActivity { vm.home=home;vm.active=if(home) h else vm.active;vm.detail=detail;vm.notice="";vm.error=false }
+        val kind=detail.takeIf { it in entryKinds }
+        scenario.onActivity { vm.home=home;vm.active=if(home) h else vm.active;vm.detail=if(kind!=null)"board" else detail;vm.entryKind=kind.orEmpty();vm.notice="";vm.error=false }
         settle()
     }
     private fun launch(lang:String,theme:Int,qualifiers:String,font:Float) {
@@ -246,7 +248,7 @@ class ScreenTest {
     @Test fun savedContentOpensWithoutALoadingBar() {
         seed("en")
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
-        val tabs=listOf("quest" to "Tidy the garage","reward" to "An evening off","penalty" to "No console","chat" to "Who’s cooking tonight?")
+        val tabs=listOf("board" to "Return the library books","quest" to "Tidy the garage","reward" to "An evening off","penalty" to "No console","chat" to "Who’s cooking tonight?")
         fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
         fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
         fun check(stage:String) {
@@ -477,6 +479,8 @@ class ScreenTest {
                     else -> open(name)
                 }
                 if(path[0]=="chat") settle(1500)
+                // The board remembers its view, also from the previous path.
+                if(vm.detail=="board") { compose.onNodeWithText(if(lang=="pl")"Aktywne" else "Active").performClick();settle(400) }
                 for(label in path.drop(1)) {
                     val found=listOf(false,true).flatMap { part -> label.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
                         .firstOrNull { compose.onAllNodes(it and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -510,7 +514,8 @@ class ScreenTest {
         launch(lang,if(dark)2 else 1,size,scale)
         fun save(name:String)=shot("$tag-$name")
         save("01-holds")
-        open("quest");save("02-quests")
+        open("board");save("02-board")
+        open("quest");save("31-quests")
         compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performScrollTo().performClick();settle(400);save("03-quest-open")
         compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performClick()
         compose.onNodeWithText(t("Dodaj","Add")).performClick();settle();save("04-quest-new")
@@ -521,6 +526,7 @@ class ScreenTest {
         compose.onNodeWithText(t("Archiwum","Archive")).performClick();settle(500);save("21-archive")
         compose.onNodeWithText(t("Aktywne","Active")).performClick();settle(400)
         compose.onNodeWithContentDescription(t("Szukaj","Search")).performClick();settle(400);save("30-search")
+        compose.onNodeWithContentDescription(t("Zamknij wyszukiwanie","Close search")).performClick();settle(400)
         open("reward");save("07-rewards")
         open("penalty");save("08-penalties")
         compose.onNodeWithText(t("Odkurzanie salonu","Vacuum the living room")).performScrollTo().performClick();settle(400);save("09-penalty-open")
@@ -554,7 +560,7 @@ class ScreenTest {
         scenario.close()
         launch(lang,if(dark)2 else 1,size,scale)
         val empty=mine.cachedHolds().rows("holds").first { it.value("id")!=h }.value("id")
-        scenario.onActivity { vm.active=empty;vm.detail="quest" };settle(1500);save("26-quests-empty")
+        scenario.onActivity { vm.active=empty;vm.detail="board" };settle(1500);save("26-quests-empty")
         scenario.close()
         mine=DeviceRepository(State(),"Pixel 8","ranchu")
         launch(lang,if(dark)2 else 1,size,scale);save("27-first-start")

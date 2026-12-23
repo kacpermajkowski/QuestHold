@@ -82,11 +82,11 @@ internal fun localTime(s:String,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):S
         else DateTimeFormatter.ofPattern("d MMM yyyy HH:mm",Locale.ENGLISH))
 
 // The section heading already names today and tomorrow, so only the time remains there.
-internal fun questDueLabel(due:String,section:Int,year:Int,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):String {
+internal fun questDueLabel(due:String,section:EntrySection,year:Int,pl:Boolean,zone:ZoneId=ZoneId.systemDefault()):String {
     if(due.isBlank()) return ""
     val date=OffsetDateTime.parse(due).atZoneSameInstant(zone)
     return when {
-        section==1 || section==2 -> date.format(DateTimeFormatter.ofPattern("HH:mm"))
+        section==EntrySection.TODAY || section==EntrySection.TOMORROW -> date.format(DateTimeFormatter.ofPattern("HH:mm"))
         date.year!=year -> localTime(due,pl,zone)
         pl -> date.format(DateTimeFormatter.ofPattern("dd.MM · HH:mm"))
         else -> date.format(DateTimeFormatter.ofPattern("d MMM · HH:mm",Locale.ENGLISH))

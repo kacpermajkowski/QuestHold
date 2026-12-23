@@ -27,10 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 
-internal val sections = listOf("quest","chat","reward","penalty","")
+// "board" holds quests, rewards and penalties. The empty name is the Hold itself.
+internal val sections = listOf("board","chat","")
 
 @Composable
 internal fun SearchField(value:String,hint:String,pl:Boolean,modifier:Modifier=Modifier,change:(String)->Unit) {
@@ -296,6 +296,24 @@ internal fun ViewTabs(views:Map<String,String>,selected:String,choose:(String)->
     }
 }
 
+// Optional filters or choices. The outline sets them apart from the views. Place them in a row that can wrap.
+@Composable
+internal fun Chips(options:Map<String,String>,selected:String,enabled:(String)->Boolean={true},choose:(String)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(10.dp)
+    options.forEach { (key,label) ->
+        val on=key==selected
+        val usable=enabled(key)
+        Box(Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).clip(shape).toggleable(on,enabled=usable,role=Role.Checkbox){choose(key)},
+            contentAlignment=Alignment.Center) {
+            Text(label,Modifier.background(if(on)c.surfaceVariant else Color.Transparent,shape)
+                .border(1.dp,if(on)c.primary else c.outlineVariant,shape).padding(horizontal=9.dp,vertical=6.dp),
+                fontSize=14.sp,fontWeight=if(on)FontWeight.SemiBold else FontWeight.Medium,maxLines=1,
+                color=if(on)c.primary else if(usable)c.onSurface else c.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
     val c=MaterialTheme.colorScheme
@@ -314,46 +332,22 @@ internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
 @Composable
 internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val c=MaterialTheme.colorScheme
-    val labels=if(pl) listOf("Zadania","Czat","Nagrody","Kary","Hold") else listOf("Quests","Chat","Rewards","Penalties","Hold")
-    val symbols=listOf("task","chat","gift","time","people")
-    val measurer=rememberTextMeasurer()
-    val density=LocalDensity.current
-    val style=LocalTextStyle.current.copy(fontSize=12.sp,lineHeight=16.sp)
-    val widest=remember(measurer,labels,style,density) {
-        labels.maxOf { measurer.measure(it,style.copy(fontWeight=FontWeight.Bold),maxLines=1).size.width }
-    }
-    var showMore by remember { mutableStateOf(false) }
-    fun go(index:Int){ vm.detail=sections[index];vm.notice="";vm.error=false;showMore=false }
+    val labels=if(pl) listOf("Tablica","Czat","Hold") else listOf("Board","Chat","Hold")
+    val symbols=listOf("task","chat","people")
     HorizontalDivider(color=c.outlineVariant)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact=constraints.maxWidth/labels.size < maxOf(with(density){48.dp.roundToPx()},widest+with(density){8.dp.roundToPx()})
-        Row(Modifier.fillMaxWidth()) {
-            repeat(if(compact)3 else 5) { index ->
-                val menu=compact && index==2
-                val selected=if(menu) vm.detail !in sections.take(2) else vm.detail==sections[index]
-                val ink=if(selected)c.primary else c.onSurfaceVariant
-                Column(Modifier.weight(1f).selectable(selected,role=Role.Tab) {
-                    if(menu)showMore=true else go(index)
-                },horizontalAlignment=Alignment.CenterHorizontally) {
-                    Box(Modifier.width(28.dp).height(3.dp).background(if(selected)ink else Color.Transparent))
-                    Column(Modifier.heightIn(min=57.dp).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                        verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
-                        val active=sections.indexOf(vm.detail)
-                        val currentMenu=menu && selected && active in 2..4
-                        Glyph(if(currentMenu)symbols[active] else if(menu)"down" else symbols[index],21,ink,selected)
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text(if(currentMenu)labels[active] else if(menu) (if(pl)"Więcej" else "More") else labels[index],
-                                Modifier.weight(1f,fill=false),color=ink,style=style,textAlign=androidx.compose.ui.text.style.TextAlign.Center,
-                                fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
-                            if(currentMenu)Glyph("down",14,ink)
-                        }
-                    }
+    Row(Modifier.fillMaxWidth()) {
+        sections.forEachIndexed { index,section ->
+            val selected=vm.detail==section
+            val ink=if(selected)c.primary else c.onSurfaceVariant
+            Column(Modifier.weight(1f).selectable(selected,role=Role.Tab) { vm.detail=section;vm.notice="";vm.error=false },
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                Box(Modifier.width(28.dp).height(3.dp).background(if(selected)ink else Color.Transparent))
+                Column(Modifier.heightIn(min=57.dp).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
+                    Glyph(symbols[index],21,ink,selected)
+                    Text(labels[index],color=ink,fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+                        fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
                 }
-            }
-        }
-        Box(Modifier.align(Alignment.TopEnd)) {
-            DropdownMenu(showMore,{showMore=false}) {
-                for(index in 2..4) DropdownMenuItem(text={Text(labels[index])},onClick={go(index)})
             }
         }
     }
