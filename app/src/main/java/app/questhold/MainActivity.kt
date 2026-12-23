@@ -146,7 +146,8 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
     }
     // The person's own picture changes at once, before the server has it.
-    internal val faces get()=if(::repo.isInitialized) repo.faces+(groups.value("me") to state?.avatar.orEmpty())-"" else emptyMap()
+    // "state" is set after the repository exists. Asking the repository first can crash the first frame.
+    internal val faces get()=state?.let { repo.faces+(groups.value("me") to it.avatar)-"" }.orEmpty()
     internal val changes=mutableStateListOf<LocalChange>()
     // Grows when everything sent so far has an answer, so open lists refresh once.
     var answered by mutableIntStateOf(0)

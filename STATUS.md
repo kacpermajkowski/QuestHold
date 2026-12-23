@@ -1,10 +1,14 @@
-# QuestHold · v0.8.57
+# QuestHold · v0.8.58
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: role drop-down in the New link form (v0.8.56)
+## Last change: startup crash in profile pictures (v0.8.58)
+
+- The first frame could read the picture list while the repository was still being created in the background. The app then closed at startup. It was in every version since v0.8.51 and was seen once, on the emulator.
+
+## Earlier: role drop-down in the New link form (v0.8.56)
 
 - The extra role opens a small menu at its row, with role colors, a check and the number of people. Before, a list replaced the form.
 - No limit for invites is the last place on the slider (∞), like no end for the duration. The chip is gone.
