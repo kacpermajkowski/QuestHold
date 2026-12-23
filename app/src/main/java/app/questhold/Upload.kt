@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
-import java.io.File
 import java.io.IOException
 
 internal class FileTooLarge:Exception()
@@ -34,14 +33,8 @@ internal class UploadSlot {
         private set
     fun fail(value:FailedUpload) { failed=value }
     fun retrying() { failed=null }
-    fun discard() {
-        failed?.uri?.removeRecording()
-        failed=null
-    }
+    fun discard() { failed=null }
 }
-
-// Recordings are temporary app files. Chosen documents belong to the person.
-internal fun Uri.removeRecording() { if(scheme=="file") path?.let { File(it).delete() } }
 
 @Composable
 internal fun FailedUploadRow(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onFile:(org.json.JSONObject)->Unit) {

@@ -36,7 +36,9 @@ Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłów
 
 **Dodawanie** — Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
 
-**Czat** — Zapamiętaj odbiorców w Holdzie i pokaż ich nad polem pisania także przy otwartej klawiaturze. Ukryj wtedy pasek zakładek. Po utracie prawa wysyłki wymagaj jawnego wyboru. Pole rośnie do pięciu linii. Załączniki po lewej, wysyłka lub nagrywanie po prawej. Pokaż podgląd cytatu i pliku. Zmiana odbiorców, daty lub zdarzenie przerywa grupę.
+**Czat** — Zapamiętaj odbiorców w Holdzie i pokaż ich nad polem pisania także przy otwartej klawiaturze. Ukryj wtedy pasek zakładek. Po utracie prawa wysyłki wymagaj jawnego wyboru. Pole rośnie do pięciu linii. Załączniki po lewej, wysyłka lub mikrofon po prawej. Pokaż podgląd cytatu i pliku. Zmiana odbiorców, daty lub zdarzenie przerywa grupę.
+
+Dotknięcie mikrofonu od razu rozwija go w górę i w dół. Przeciągnięcie w dół nagrywa, w górę dyktuje. Stuknięcie zostawia oba wybory otwarte. Nagrywanie zastępuje pole paskiem z poziomem głosu, czasem, usunięciem, pauzą i wysłaniem. Nagranie to osobna wiadomość z odtwarzaniem w dymku, nie załącznik. Dyktowanie zostawia pole i pokazuje tylko „Zakończ”. Słowa pojawiają się w polu w trakcie mówienia. Powiedz, gdy mowę rozpoznaje usługa telefonu poza urządzeniem.
 
 Stuknięcie pokazuje czytających, przytrzymanie otwiera reakcje, odpowiedź, pełne potwierdzenia i dozwolone akcje. Odczyt Keepera oznacz opisaną tarczą. Ukryty dymek ujawnia tylko rolę. Trzy stuknięcia Keepera odsłaniają rolę na sesję. Zmiana Holdu lub utrata dostępu czyści podglądy. Rozróżnij oczekiwanie na klucze od „Poproś o plik”, „Oczekiwanie na nadawcę” i „Brak kopii”.
 

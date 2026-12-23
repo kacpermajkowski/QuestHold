@@ -9,7 +9,7 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
     val text=payload?.value("text").orEmpty()
     val caption=if(sticker!=null) payload?.value("caption").orEmpty() else text
     fun summary(pl:Boolean):String=caption.ifBlank {
-        sticker?.label(pl) ?: payload?.optJSONObject("file")?.value("name").orEmpty()
+        sticker?.label(pl) ?: payload?.optJSONObject("file")?.let { fileTitle(it,pl) }.orEmpty()
     }
     val role=raw.value("role").takeUnless {raw.optBoolean("defaultAudience")}.orEmpty()
     val receipts=raw.rows("receipts")

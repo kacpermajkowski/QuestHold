@@ -1,14 +1,21 @@
-# QuestHold · v0.8.35
+# QuestHold · v0.8.36
 
 Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql`, deployed
 
 **Current work** — None claimed.
 
+**Voice in v0.8.36** — Touching the microphone opens it up and down. Dragging down records, dragging up dictates. A tap leaves both choices open, and TalkBack offers them as actions.
+
+- [Recording](app/src/main/java/app/questhold/Voice.kt) replaces the message field with a live level display, time, discard, pause and send. It pauses when the person leaves the app or a call takes the sound, and stops at 15 minutes.
+- A recording is its own message with a player in the bubble. The server is unchanged: length and levels travel inside the encrypted message. Versions before 0.8.36 show it as a file, and their recordings get the new player here. If the upload fails, the recording waits above the field with Retry. It is lost if the app closes first.
+- [Dictation](app/src/main/java/app/questhold/Dictation.kt) writes words into the field during speech and keeps text typed before or meanwhile. It uses on-device recognition when the phone has the language. Otherwise it uses the phone’s speech service and says that audio may go online. It ends after four silent rounds, about 40 seconds on the emulator.
+- Checked on emulator A: opening, recording, pause, discard, starting dictation in Polish, stopping it and its end after silence. The screen test covers sending and recognized words with a simulated microphone and recognizer. Not checked on a device: real speech, and sending and playing a real recording.
+
 **Notification button in v0.8.35** — “Enable notifications” disappears as soon as they are allowed, in the profile and in the quest form. Before, it stayed until the screen was opened again. If Android no longer shows the permission dialog, the button opens the notification settings. Allowing was checked with the real dialog on emulator A. The settings path was not checked.
 
 **QR scanner in v0.8.34** — Joining a Hold and adding a device open [our own scanner](app/src/main/java/app/questhold/Scanner.kt), upright and in the app’s style. It has a flashlight button, ignores codes of the wrong kind with a message, and explains missing camera access. The library’s sideways screen is gone. Checked with a live camera picture on emulator A and in `.\q screens`. Reading a real QR code was not checked.
 
-**Phone install** — v0.8.33 was installed fresh, later updated to v0.8.35, and opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
+**Phone install** — v0.8.33 was installed fresh, later updated up to v0.8.36. v0.8.33 opened without a crash on a Galaxy S21 with Android 15, over wireless debugging. Nothing else was checked there.
 
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 
@@ -43,7 +50,7 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 - The header shows the Hold’s icon. The profile has a language choice. Fields, buttons and headings look the same everywhere.
 - Dark dialogs and menus no longer use Material purple. At 200% text, icons no longer cover names, initials stay in their circles and labels wrap between words.
 
-**Verification** — 129 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. `.\q screens` opens the real app without a device, fills a Hold and saves about 30 [screens](app/src/test/java/app/questhold/ScreenTest.kt) to `.tools/screens`. Reviewed in Polish at 360 dp with 100% and 200% text in the light theme, and in English at 320 dp in the dark theme. The tour does not show the keyboard, system bars, pickers, media or offline states. The shortening dialog renders only at 320 dp, because a Material text field in a dialog never settles in this test environment on wider screens. One test compares the predicted result of every quest, reward and penalty action with the server. `.\q screens en-instant` holds the connection and checks completing, adding, refusal and chat in the real screens. On two Android 13 emulators, signed in to the cloud, v0.8.29 opened the Hold that crashed, its quest details, and empty rewards, penalties and archive. Rewards, penalties and archived entries with data, real push, cloud load, TalkBack and physical phones are unverified.
+**Verification** — 134 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. `.\q screens` opens the real app without a device, fills a Hold and saves about 30 [screens](app/src/test/java/app/questhold/ScreenTest.kt) to `.tools/screens`. Reviewed in Polish at 360 dp with 100% and 200% text in the light theme, and in English at 320 dp in the dark theme. The tour does not show the keyboard, system bars, pickers, media or offline states. The shortening dialog renders only at 320 dp, because a Material text field in a dialog never settles in this test environment on wider screens. One test compares the predicted result of every quest, reward and penalty action with the server. `.\q screens en-instant` holds the connection and checks completing, adding, refusal and chat in the real screens. On two Android 13 emulators, signed in to the cloud, v0.8.29 opened the Hold that crashed, its quest details, and empty rewards, penalties and archive. Rewards, penalties and archived entries with data, real push, cloud load, TalkBack and physical phones are unverified.
 
 **Simultaneous actions** — [Parallel sessions](tests/concurrency.mjs) in real Postgres 17 confirm one winner for the last seat, limited invites, first completion, edits and administration. Retries run once and deadlines settle once. In one forced order the push job made Postgres cancel a person’s action. `202612230003_dispatch.sql` fixes this by skipping Holds in use.
 

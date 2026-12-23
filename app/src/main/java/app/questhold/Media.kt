@@ -1,10 +1,8 @@
 package app.questhold
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.text.LinkAnnotation
-import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -137,46 +135,6 @@ internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Bo
     }
 }
 
-@Composable
-internal fun RecordButton(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onRecording:(Boolean)->Unit,onFile:(JSONObject)->Unit) {
-    val ctx=LocalContext.current
-    fun t(p:String,e:String)=if(pl)p else e
-    var recorder by remember{mutableStateOf<MediaRecorder?>(null)}
-    var file by remember{mutableStateOf<File?>(null)}
-    fun problem(text:String)=Toast.makeText(ctx,text,Toast.LENGTH_LONG).show()
-    fun drop() { file?.delete();file=null;recorder=null;onRecording(false) }
-    val mic=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->
-        if(!granted) problem(t("Zezwól na mikrofon w ustawieniach aplikacji.","Allow the microphone in the app settings."))
-        else {
-            val r=MediaRecorder()
-            try {
-                val target=File(ctx.cacheDir,"voice-"+UUID.randomUUID()+".m4a").also { file=it }
-                r.setAudioSource(MediaRecorder.AudioSource.MIC)
-                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                r.setMaxFileSize(8000000L)
-                r.setOutputFile(target.absolutePath)
-                r.prepare();r.start();recorder=r;onRecording(true)
-            } catch(_:Exception){r.release();drop();problem(t("Nie udało się nagrać.","Recording failed."))}
-        }
-    }
-    // Leaving the chat stops and discards an unfinished recording.
-    DisposableEffect(Unit){onDispose{recorder?.release();file?.delete();onRecording(false)}}
-    IconButton(onClick={
-        val r=recorder
-        val recorded=file
-        if(r==null || recorded==null) mic.launch(Manifest.permission.RECORD_AUDIO)
-        else {
-            val complete=try {r.stop();true} catch(_:Exception){false} finally {r.release()}
-            if(complete) {
-                file=null;recorder=null;onRecording(false)
-                vm.upload(h,slot,Uri.fromFile(recorded),false,onFile)
-            } else {drop();problem(t("Nagranie jest za krótkie.","The recording is too short."))}
-        }
-    },modifier=Modifier.semantics { contentDescription=if(recorder==null)t("Nagraj głos","Record voice") else t("Zakończ nagrywanie","Stop recording") }) {
-        if(recorder==null)Glyph("mic",22) else Glyph("stop",24,MaterialTheme.colorScheme.error,true)
-    }
-}
 @Composable
 fun OpenFile(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
     key(h,meta.value("id")) { Attachment(vm,h,pl,meta) }

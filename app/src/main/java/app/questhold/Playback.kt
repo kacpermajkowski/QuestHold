@@ -25,7 +25,7 @@ internal fun readMedia(bytes:ByteArray,position:Long,target:ByteArray,offset:Int
     return count
 }
 
-private class MemorySource(private val bytes:ByteArray):MediaDataSource() {
+internal class MemorySource(private val bytes:ByteArray):MediaDataSource() {
     override fun getSize()=bytes.size.toLong()
     override fun close()=Unit
     override fun readAt(position:Long,buffer:ByteArray,offset:Int,size:Int)=

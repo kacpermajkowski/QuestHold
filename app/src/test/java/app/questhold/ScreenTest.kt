@@ -237,6 +237,75 @@ class ScreenTest {
         scenario.close()
     }
 
+    @Test fun voiceMessagesAndDictation() {
+        seed("en")
+        val app=RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        open("chat")
+        settle(1500)
+        fun mic()=compose.onNodeWithContentDescription("Voice")
+        val dp=2f
+        mic().performTouchInput { down(center);moveBy(androidx.compose.ui.geometry.Offset(0f,22*dp)) }
+        compose.mainClock.advanceTimeBy(300)
+        shot("voice-1-open")
+        mic().performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f,30*dp));up() }
+        settle()
+        val voice=vm.composer(h) { error("missing") }.voice
+        assertEquals(VoiceRecorder.Phase.RUNNING,voice.phase)
+        compose.onNodeWithContentDescription("Message").assertDoesNotExist()
+        scenario.onActivity { for(i in 0..90) voice.levels.add((kotlin.math.abs(kotlin.math.sin(i*.35)*kotlin.math.cos(i*.11))).toFloat()) }
+        shot("voice-2-recording")
+        compose.onNodeWithContentDescription("Pause").performClick()
+        settle(300)
+        assertEquals(VoiceRecorder.Phase.PAUSED,voice.phase)
+        shot("voice-3-paused")
+        compose.onNodeWithContentDescription("Continue recording").performClick()
+        settle()
+        // The simulated recorder writes no file.
+        (VoiceRecorder::class.java.getDeclaredField("file").apply { isAccessible=true }.get(voice) as java.io.File).writeBytes(ByteArray(900) { it.toByte() })
+        slowly {
+            compose.onNodeWithContentDescription("Finish and send").performClick()
+            settle()
+            compose.onNodeWithContentDescription("Message").assertExists()
+            compose.onNodeWithContentDescription("Play voice message",substring=true).assertExists()
+            shot("voice-4-sending")
+        }
+        settle(3000)
+        val sent=members.first().channel(h).inbox(emptyList(),5,emptySet()).first()
+        val file=sent.payload!!.getJSONObject("file")
+        assertTrue(file.isVoice() && file.getString("levels").length>20 && sent.text.isEmpty())
+        assertEquals(900,members.first().channel(h).download(app,file).size)
+        assertTrue(app.cacheDir.listFiles()!!.none { it.name.startsWith("voice-") })
+
+        // A tap keeps the choices open.
+        mic().performClick()
+        settle(300)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Dictate",useUnmergedTree=true).performClick()
+        settle()
+        val composer=vm.composer(h) { error("missing") }
+        fun heard(text:String,final:Boolean=false) {
+            val shadow=org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            val result=android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION,arrayListOf(text)) }
+            if(final) shadow.triggerOnResults(result) else shadow.triggerOnPartialResults(result)
+            settle(300)
+        }
+        heard("i will be")
+        assertEquals("I will be",composer.draft)
+        heard("i will be home at six")
+        compose.onNodeWithContentDescription("Send").assertDoesNotExist()
+        shot("voice-5-dictating")
+        heard("i will be home at six",true)
+        heard("start without me")
+        compose.onNodeWithContentDescription("Stop dictating").performClick()
+        settle(300)
+        heard("start without me",true)
+        assertEquals("I will be home at six start without me",composer.draft)
+        compose.onNodeWithContentDescription("Send").assertExists()
+    }
+
     @Test fun notificationPromptLeavesOnceAllowed() {
         seed("en")
         val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))

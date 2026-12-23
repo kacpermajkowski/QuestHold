@@ -13,7 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
@@ -58,7 +60,20 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var error by remember { mutableStateOf("") }
     var pickingSticker by remember { mutableStateOf(false) }
     val uploading=composer.upload.busy
-    var recording by remember { mutableStateOf(false) }
+    val voice=composer.voice
+    val recording=voice.phase!=VoiceRecorder.Phase.IDLE
+    val dictation=remember { Dictation() }
+    fun warn(text:String)=android.widget.Toast.makeText(ctx,text,android.widget.Toast.LENGTH_LONG).show()
+    fun listen(record:Boolean) {
+        vm.voices.stop()
+        if(record) { if(!voice.start(ctx)) warn(t("Nie udało się nagrać.","Recording failed.")) }
+        else dictation.start(ctx,pl,{composer.draft}) { composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime() }
+    }
+    var wantsRecording by remember { mutableStateOf(true) }
+    val microphone=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        if(it) listen(wantsRecording) else warn(t("Zezwól na mikrofon w ustawieniach aplikacji.","Allow the microphone in the app settings."))
+    }
+    fun speak(record:Boolean) { wantsRecording=record;microphone.launch(android.Manifest.permission.RECORD_AUDIO) }
     var unsynced by remember { mutableStateOf(false) }
     if(pickingSticker && can("attach") && can("send")) {
         StickerPicker(pl,{pickingSticker=false}) {
@@ -128,6 +143,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
             if(event==Lifecycle.Event.ON_PAUSE) {
                 Sync.openChat=null
+                voice.pause();dictation.release();vm.voices.pause()
                 keepPlace()
                 if(composer.place.isNotEmpty()) { jumpTo=composer.place;returning=true;loading=true }
                 opened=emptySet(); selected="";fetched=emptyList();events=EventFeed();removedEvent=""
@@ -135,7 +151,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { keepPlace();lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
+        onDispose { voice.pause();dictation.release();vm.voices.stop();keepPlace();lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
     LaunchedEffect(refresh,vm.answered,limit,opened,window,eventPages,filter.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -363,7 +379,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                         onClickLabel=t("Przejdź do wiadomości","Jump to message")
                                     ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),
                                         maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
-                                    m.payload?.optJSONObject("file")?.let {OpenFile(vm,h,pl,it)}
+                                    m.payload?.optJSONObject("file")?.let {if(it.isVoice())VoiceMessage(vm.voices,h,it,pl){selected=m.id;actions=true} else OpenFile(vm,h,pl,it)}
                                     m.sticker?.Art(pl,Modifier.size(124.dp))
                                     if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
@@ -420,7 +436,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             val content=item.content
                             Text((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role),fontSize=13.sp,color=colors.onSurfaceVariant)
                             content?.value("text")?.takeIf { it.isNotBlank() }?.let { Text(it,maxLines=4,overflow=TextOverflow.Ellipsis) }
-                            content?.optJSONObject("file")?.let { Text("📎 "+it.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis) }
+                            content?.optJSONObject("file")?.let { Text((if(it.isVoice())"" else "📎 ")+fileTitle(it,pl),maxLines=1,overflow=TextOverflow.Ellipsis) }
                             Sticker.find(content?.value("sticker"))?.let { Text(it.label(pl)) }
                             Text(problemText(item.reason,pl),color=colors.error,fontSize=13.sp,lineHeight=18.sp)
                             FlowRow {
@@ -488,19 +504,54 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         }
         composer.file?.let { f ->
             Row(full,verticalAlignment=Alignment.CenterVertically) {
-                Text("📎 "+f.value("name"),Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text((if(f.isVoice())"" else "📎 ")+fileTitle(f,pl),Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 IconButton(onClick={composer.attach(null)}){Icon(Icons.Default.Close,t("Usuń załącznik","Remove attachment"))}
             }
         }
         if(can("send") && can("attach")) FailedUploadRow(vm,h,pl,composer.upload){composer.attach(it)}
+        for(note in composer.unsent) UnsentVoice(note,pl,{composer.unsent.remove(note);vm.sendVoice(h,note)}) {
+            composer.unsent.remove(note)
+            note.recording.file.delete()
+        }
+        val hint=when(dictation.problem) {
+            DictationProblem.MISSING -> t("Ten telefon nie ma rozpoznawania mowy.","This phone has no speech recognition.")
+            DictationProblem.LANGUAGE -> t("Dodaj język polski w ustawieniach rozpoznawania mowy telefonu.","Add English in the phone’s speech recognition settings.")
+            DictationProblem.OFFLINE -> t("Dyktowanie wymaga teraz połączenia.","Dictation needs a connection right now.")
+            DictationProblem.FAILED -> t("Nie udało się dyktować. Spróbuj ponownie.","Dictation failed. Try again.")
+            null -> if(dictation.active && dictation.service) t("Mowę rozpoznaje usługa telefonu. Dźwięk może trafić do internetu.",
+                "Your phone’s speech service is listening. It may send audio online.") else ""
+        }
+        if(hint.isNotEmpty())Text(hint,Modifier.padding(horizontal=6.dp,vertical=3.dp),fontSize=12.sp,lineHeight=16.sp,
+            color=if(dictation.problem==null)colors.onSurfaceVariant else colors.error)
+        fun afterSending() {
+            dictation.release()
+            error="";composer.clear();vm.storeDrafts();query="";pinsOnly=false
+            if(window!=null) changeWindow(null)
+        }
         if(!can("send")) Text(t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
+        else if(recording) RecordingBar(voice,pl,writing.valid && can("attach")) {
+            val result=voice.finish()
+            if(result==null) warn(t("Nagranie jest za krótkie.","The recording is too short."))
+            else {
+                vm.sendVoice(h,VoiceNote(result,target,composer.reply?.id.orEmpty()))
+                afterSending()
+            }
+        }
         else Row(full.padding(bottom=6.dp),verticalAlignment=Alignment.Bottom) {
-            if(can("attach") && composer.edit.isBlank())
+            if(can("attach") && composer.edit.isBlank() && !dictation.active)
                 AddFile(vm,h,pl,composer.upload,chat=true){composer.attach(it)}
-            val placeholder=t("Wiadomość","Message")
+            val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")
+            // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
+            var typed by remember { mutableStateOf(TextFieldValue(composer.draft)) }
+            val field=if(typed.text==composer.draft)typed else TextFieldValue(composer.draft,TextRange(composer.draft.length))
             Row(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(22.dp)),
                 verticalAlignment=Alignment.Bottom) {
-                BasicTextField(composer.draft,{if(it.length<=4000) {composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime()}},
+                BasicTextField(field,{
+                    if(it.text.length<=MESSAGE_LIMIT) {
+                        if(it.text!=composer.draft) {composer.draft=it.text;dictation.problem=null;lastTyped=android.os.SystemClock.elapsedRealtime()}
+                        typed=it
+                    }
+                },
                     Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription=placeholder},
                     maxLines=5,cursorBrush=SolidColor(colors.primary),
                     textStyle=MaterialTheme.typography.bodyLarge.copy(color=colors.onSurface,fontSize=16.sp,lineHeight=22.sp),
@@ -511,7 +562,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             field()
                         }
                     })
-                if(can("attach") && !uploading && composer.edit.isBlank())
+                if(can("attach") && !uploading && composer.edit.isBlank() && !dictation.active)
                     IconButton(onClick={pickingSticker=true},modifier=Modifier.semantics { contentDescription=t("Naklejki","Stickers") }) {
                         Glyph("smile",22,colors.onSurfaceVariant)
                     }
@@ -519,13 +570,13 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val message=writing.message
             val ready=message!=null && !uploading
             val untouched=composer.draft.isBlank() && composer.file==null && composer.sticker==null && composer.edit.isEmpty()
-            if(recording || untouched && writing.valid && can("attach") && !uploading)
-                RecordButton(vm,h,pl,composer.upload,{recording=it}){composer.attach(it)}
+            if(dictation.active) StopDictation(dictation,pl)
+            else if(untouched && writing.valid && !uploading)
+                MicButton(pl,if(can("attach")) {{speak(true)}} else null) {speak(false)}
             else IconButton(enabled=ready,modifier=Modifier.semantics {contentDescription=if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save")},onClick={
                 if(message!=null) {
                     vm.sendMessage(h,message)
-                    error="";composer.clear();vm.storeDrafts();query="";pinsOnly=false
-                    if(window!=null) changeWindow(null)
+                    afterSending()
                 }
             }) {
                 Box(Modifier.size(38.dp).background(if(ready)colors.primary else colors.surfaceContainer,

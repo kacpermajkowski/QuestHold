@@ -27,6 +27,10 @@ internal class ChatComposer(audience:String) {
     var reply by mutableStateOf<ReplyTarget?>(null)
         private set
     val upload=UploadSlot()
+    val voice=VoiceRecorder()
+    // Finished recordings that could not be uploaded.
+    val unsent=mutableStateListOf<VoiceNote>()
+    fun release() { voice.discard();unsent.forEach { it.recording.file.delete() };unsent.clear() }
     // Where this Hold's chat was left. Empty means the newest message.
     var place=""
         private set

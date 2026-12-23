@@ -16,7 +16,7 @@ internal data class HistoryFilter(val query:String,val pins:Boolean,val pl:Boole
         val summary=letter.summary(pl)
         val term=query.trim()
         val offset=summary.indexOf(term,ignoreCase=true)
-        if(offset<0) return letter.payload?.optJSONObject("file")?.value("name").orEmpty()
+        if(offset<0) return letter.payload?.optJSONObject("file")?.let { fileTitle(it,pl) }.orEmpty()
         val start=(offset-38).coerceAtLeast(0)
         return (if(start>0) "…" else "")+summary.drop(start).take(300)
     }

@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-class AccountModel(app:Application):AndroidViewModel(app) {
+class AccountModel(private val app:Application):AndroidViewModel(app) {
     private lateinit var repo:DeviceRepository
     var state by mutableStateOf<Snapshot?>(null)
     var busy by mutableStateOf(false)
@@ -99,6 +99,8 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     var home by mutableStateOf(true)
     internal val drafts=EntryDrafts()
     private val composers=mutableMapOf<String,ChatComposer>()
+    // Recordings left by a process that ended early.
+    init { app.cacheDir.listFiles()?.filter { it.name.startsWith("voice-") }?.forEach { it.delete() } }
     internal fun composer(h:String,create:()->ChatComposer)=composers.getOrPut(h,create)
     internal fun closeDraft(draft:EntryDraft) {
         drafts.close(draft)
@@ -126,6 +128,7 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             currentGroups=value
             drafts.retain(value)
             val ids=value.rows("holds").map { it.value("id") }.toSet()
+            composers.filterKeys { it !in ids }.values.forEach(ChatComposer::release)
             composers.keys.retainAll(ids)
             changes.removeAll { it.hold !in ids }
         }
@@ -166,12 +169,38 @@ class AccountModel(app:Application):AndroidViewModel(app) {
     internal fun sendMessage(h:String,message:ChatMessage) {
         val item=LocalChange(h,"chat",if(message.edit.isEmpty())"send" else "edit",
             message.edit.ifEmpty { java.util.UUID.randomUUID().toString() },content=message.note)
-        change(item,{send(item.id,message.edit.isNotEmpty(),message.note).getString("job")},{ problem ->
-            viewModelScope.launch(NonCancellable) {
-                io.withLock { withContext(Dispatchers.IO) { repo.keepUnsent(item,problem.reason) } }
-                counts()
+        change(item,{send(item.id,message.edit.isNotEmpty(),message.note).getString("job")},{ keepUnsent(item,it) })
+    }
+    internal val voices by lazy { VoicePlayer(this,app,viewModelScope) }
+    // The message appears at once. The recording is uploaded first, then the message that points to it.
+    internal fun sendVoice(h:String,note:VoiceNote) {
+        val message=ChatMessage(note.role,"",note.reply,"",note.meta,null)
+        val item=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=message.note)
+        var uploaded:JSONObject?=null
+        change(item,{
+            val file=note.described(upload(getApplication(),android.net.Uri.fromFile(note.recording.file)))
+            uploaded=file
+            send(item.id,false,message.note.put("file",file)).getString("job")
+        },{ problem ->
+            val file=uploaded
+            if(file==null) {
+                note.problem=uploadProblem(problem)
+                composers[h]?.unsent?.add(note) ?: note.recording.file.delete()
+            } else {
+                note.recording.file.delete()
+                keepUnsent(LocalChange(h,"chat","send",item.id,content=message.note.put("file",file)),problem)
             }
-        })
+        }) { note.recording.file.delete() }
+    }
+    private fun keepUnsent(item:LocalChange,problem:Exception) {
+        viewModelScope.launch(NonCancellable) {
+            io.withLock { withContext(Dispatchers.IO) { repo.keepUnsent(item,problem.reason) } }
+            counts()
+        }
+    }
+    override fun onCleared() {
+        voices.stop()
+        composers.values.forEach(ChatComposer::release)
     }
     // Applies a new list and drops the local changes it already includes in one step, so nothing flickers back.
     internal suspend fun <T> fetch(h:String,kind:String,read:Channel.()->T,apply:(T)->Unit) {
@@ -193,7 +222,6 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             try {
                 val app=getApplication<Application>()
                 onFile(channel(h){upload(app,uri,photo)})
-                uri.removeRecording()
             } catch(e:CancellationException){throw e}
             catch(e:Exception){slot.fail(FailedUpload(uri,photo,uploadProblem(e)))}
             finally {slot.busy=false}
