@@ -150,7 +150,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700 && draft.isNotBlank() && valid
                     val priorEvents=events
                     val result=vm.channel(h){
-                        val mail=inbox(previous,limit,access,emptySet(),window)
+                        val mail=inbox(previous,limit,access,window)
                         if(recent && can("send"))runCatching {rpc("sync","typing",JSONObject().put("role",target.ifBlank{null}))}
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
                         Triple(mail,timeline(priorEvents),names)
@@ -232,7 +232,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     val reads=displayed().filter { (id,sig) -> visible[id]==sig && sent[id]!=sig }
                     if(reads.isEmpty())return@collect
                     try {
-                        vm.channel(h){acknowledgeReads(reads)}
+                        vm.channel(h){sendReceipts("read",reads)}
                         sent.putAll(reads)
                     } catch(e:CancellationException){throw e}
                     catch(_:Exception){error=t("Brak synchronizacji czatu","Chat unavailable")}
@@ -555,7 +555,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                     IconButton(onClick={
                                         val read=current.readVersion(me,keeper,opened)
                                         act({
-                                            if(read!=null) acknowledgeReads(mapOf(id to read))
+                                            if(read!=null) sendReceipts("read",mapOf(id to read))
                                             action("react",id,JSONObject().put("emoji",if(active) "" else emoji))
                                         })
                                     },modifier=Modifier.background(if(active) colors.primaryContainer else colors.surface,

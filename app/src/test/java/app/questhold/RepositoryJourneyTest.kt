@@ -81,7 +81,7 @@ class RepositoryJourneyTest {
             a.storeEntry(JSONObject().put("giver",a.me).put("kind","quest").put("visibility","all")
                 .put("config",JSONObject().put("reward",true)),JSONObject().put("title","Do it").put("reward","Prize"),"")
             val id=b.entries(emptyList()).single().id
-            b.inbox(emptyList(),60,emptySet(),emptySet())
+            b.inbox(emptyList(),60,emptySet())
             online=false
             val disconnected=client()
             assertEquals("Do it",disconnected.channel(h).entries(emptyList()).single().title)
@@ -95,7 +95,7 @@ class RepositoryJourneyTest {
             resumed.holds("list",JSONObject())
             assertEquals(0,resumed.queued)
             assertEquals(1,resumed.rejected)
-            assertEquals("Pending message",a.inbox(emptyList(),60,emptySet(),emptySet()).single().text)
+            assertEquals("Pending message",a.inbox(emptyList(),60,emptySet()).single().text)
             assertEquals(0,a.entries(emptyList()).count {it.kind=="reward"})
         } finally {owner.holds("delete",JSONObject().put("h",h))}
     }
@@ -204,9 +204,9 @@ class RepositoryJourneyTest {
             val third=linked(second,"Third")
             assertFalse(HistoryTransfer().step(relay,relay.directory()))
             val reader=third.channel(h)
-            val shared=reader.inbox(emptyList(),10,emptySet(),emptySet()).single()
+            val shared=reader.inbox(emptyList(),10,emptySet()).single()
             assertEquals("Before pairing",shared.text)
-            reader.acknowledgeReads(mapOf(shared.id to shared.raw.value("signature")))
+            reader.sendReceipts("read",mapOf(shared.id to shared.raw.value("signature")))
             relay.action("receipts",args=JSONObject()
                 .put("states",JSONObject().put(shared.id,"delivered"))
                 .put("versions",JSONObject().put(shared.id,shared.raw.value("signature"))))
@@ -229,7 +229,7 @@ class RepositoryJourneyTest {
             val chat=owner.channel(h)
             chat.send("","first","","")
             var letters=emptyList<Letter>()
-            fun poll(){letters=chat.inbox(letters,60,emptySet(),emptySet())}
+            fun poll(){letters=chat.inbox(letters,60,emptySet())}
             fun savesDuring(action:()->Unit):Int {
                 val before=store.saves
                 repeat(3){action()}
@@ -266,10 +266,10 @@ class RepositoryJourneyTest {
         try {
             val chat=owner.channel(h)
             repeat(30){chat.send("","message $it","","")}
-            chat.inbox(emptyList(),60,emptySet(),emptySet())
+            chat.inbox(emptyList(),60,emptySet())
             chat.recent()
             online=false
-            val offline=phone().channel(h).inbox(emptyList(),60,emptySet(),emptySet())
+            val offline=phone().channel(h).inbox(emptyList(),60,emptySet())
             assertEquals((29 downTo 0).map { "message $it" },offline.map { it.text })
         } finally {
             online=true

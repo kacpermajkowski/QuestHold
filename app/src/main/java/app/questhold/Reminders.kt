@@ -103,13 +103,7 @@ object Sync {
                 msg.rows("receipts").none {it.value("id")==ch.me}
         }
         if(pending.isEmpty())return
-        val states=JSONObject()
-        val versions=JSONObject()
-        pending.forEach {
-            states.put(it.value("id"),"delivered")
-            versions.put(it.value("id"),it.getString("signature"))
-        }
-        ch.action("receipts",args=JSONObject().put("states",states).put("versions",versions))
+        ch.sendReceipts("delivered",pending.associate { it.value("id") to it.getString("signature") })
         if(!nm.areNotificationsEnabled() || openChat==ch.h)return
         val pl=language.ifBlank{java.util.Locale.getDefault().language}=="pl"
         nm.createNotificationChannel(NotificationChannel("chat",if(pl)"Czat" else "Chat",NotificationManager.IMPORTANCE_DEFAULT))

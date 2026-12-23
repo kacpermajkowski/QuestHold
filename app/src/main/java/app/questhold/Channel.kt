@@ -35,12 +35,12 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
         if(file!=null) data.put("fileId",file.getString("id"))
         action(if(edit.isBlank()) "send" else "edit",args=data)
     }
-    fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,visible:Set<String>,
+    fun inbox(previous:List<Letter>,limit:Int,opened:Set<String>,
               before:ChatCursor?=null,expectedEpoch:String?=null):List<Letter> {
         val data=if(before==null) directory(limit) else olderPage(before,limit)
         if(expectedEpoch!=null) check(data.value("epoch")==expectedEpoch) { "History changed" }
         val old=previous.associateBy { it.id }
-        val states=JSONObject()
+        val delivered=mutableMapOf<String,String>()
         var budget=8
         val rows=data.rows("items").toMutableList()
         while(rows.size>=500 && rows.size<limit) {
@@ -63,8 +63,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             val defaultAudience=role.isNotEmpty() && role==data.value("defaultRole")
             if(defaultAudience) row.put("defaultAudience",true)
             val hidden=role.isNotEmpty() && !defaultAudience && data.value("keeper")==me && role !in opened
-            val receipt=row.rows("receipts").find { it.value("id")==me }
-            if(allowed && receipt==null) states.put(id,"delivered")
+            if(allowed && row.rows("receipts").none { it.value("id")==me }) delivered[id]=row.getString("signature")
             if(!allowed || hidden) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
                 prior.key to prior.payload else runCatching { crypto.open(h,row) }.getOrNull() ?: return@map Letter(row,null,null)
@@ -74,8 +73,6 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
                     legacy.add("chat",id,row.value("signature"),it.value("id"))
                 }
             }
-            if(id in visible && prior?.payload!=null && prior.raw.value("signature")==row.value("signature")
-                && receipt?.optBoolean("seen")!=true) states.put(id,"read")
             if(budget>0) {
                 val covered=row.strings("covered")
                 val missing=crypto.recipients(data,role).filter { it.value("id") !in covered }
@@ -87,14 +84,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,val rpc:(String,S
             }
             Letter(row,body,key)
         }
-        if(states.length()>0) {
-            val versions=JSONObject()
-            for(row in rows) {
-                val id=row.getString("id")
-                if(states.has(id)) versions.put(id,row.getString("signature"))
-            }
-            action("receipts",args=JSONObject().put("states",states).put("versions",versions))
-        }
+        sendReceipts("delivered",delivered)
         if(legacy.register(this)) {
             messages.filter { it.author==me && it.payload?.has("file")==true }.forEach { it.raw.put("fileLinked",true) }
         }

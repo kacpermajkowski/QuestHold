@@ -27,12 +27,13 @@ internal fun Letter.readVersion(me:String,keeper:Boolean,opened:Set<String>):Str
     return raw.value("signature").takeIf { it.isNotBlank() }
 }
 
-internal fun Channel.acknowledgeReads(reads:Map<String,String>) {
-    if(reads.isEmpty())return
+// Maps each message ID to the signature of the revision that was delivered or read.
+internal fun Channel.sendReceipts(state:String,signatures:Map<String,String>) {
+    if(signatures.isEmpty())return
     val states=JSONObject()
     val versions=JSONObject()
-    reads.forEach { (id,signature) ->
-        states.put(id,"read")
+    signatures.forEach { (id,signature) ->
+        states.put(id,state)
         versions.put(id,signature)
     }
     action("receipts",args=JSONObject().put("states",states).put("versions",versions))

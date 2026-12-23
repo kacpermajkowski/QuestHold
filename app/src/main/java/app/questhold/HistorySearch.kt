@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
-import org.json.JSONObject
 
 internal const val HISTORY_PAGE=100
 
@@ -80,10 +79,7 @@ internal class HistorySearch {
     fun markVisible(channel:Channel,visible:Set<String>) {
         val batch=hits.filter { it.id in visible && it.id !in seen && it.signature.isNotEmpty() }
         if(batch.isEmpty()) return
-        val states=JSONObject()
-        val versions=JSONObject()
-        batch.forEach { states.put(it.id,"read"); versions.put(it.id,it.signature) }
-        channel.action("receipts",args=JSONObject().put("states",states).put("versions",versions))
+        channel.sendReceipts("read",batch.associate { it.id to it.signature })
         seen.addAll(batch.map { it.id })
     }
 }
@@ -102,7 +98,7 @@ internal fun rememberHistorySearch(vm:AccountModel,h:String,lifecycle:Lifecycle,
             delay(350)
             search.busy=false
             search.scan(start,filter,keeper,opened) { cursor ->
-                vm.channel(h) { inbox(emptyList(),HISTORY_PAGE,opened,emptySet(),cursor,epoch) }
+                vm.channel(h) { inbox(emptyList(),HISTORY_PAGE,opened,cursor,epoch) }
             }
         }
     }

@@ -22,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -35,12 +34,8 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.*
 import kotlinx.coroutines.*
 import java.io.ByteArrayOutputStream
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONObject
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -562,8 +557,7 @@ fun QuestHold(vm:AccountModel) {
                                 Column(Modifier.weight(1f)) {
                                     Text(device.name,fontWeight=FontWeight.Medium)
                                     val seen = if(device.id==profile.id) t("To urządzenie","This device")
-                                        else OffsetDateTime.parse(device.seen).atZoneSameInstant(ZoneId.systemDefault())
-                                            .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
+                                        else localTime(device.seen)
                                     Text(seen,fontSize=13.sp,color=colors.onSurfaceVariant)
                                 }
                                 if(device.id!=profile.id) TextButton(onClick={revoke=device}) { Text(t("Odłącz","Unlink")) }

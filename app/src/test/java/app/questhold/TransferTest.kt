@@ -13,21 +13,10 @@ class TransferTest {
     private val to = Transfer(b,IdentityKeyPair.generate())
     private fun send(obj: JSONObject) = from.send(to.bundle, fingerprint(to.bundle), obj)
 
-    @Test fun historyAndRotation() {
-        val role = RoleKeys("hold/role")
-        val version = role.rotate()
-        val message = "Wiadomość".toByteArray()
-        val old = role.encrypt("m",version,message)
-        val member = RoleKeys(role.scope)
-        val envelope = send(role.export())
-        member.restore(to.receive(a,envelope))
-        assertArrayEquals(message,member.decrypt("m",version,old))
-        assertThrows(Exception::class.java) { to.receive(a,envelope) }
-        val rotated = role.rotate()
-        val fresh = role.encrypt("m2",rotated,message)
-        assertThrows(Exception::class.java) { member.decrypt("m2",rotated,fresh) }
-        member.clear()
-        assertThrows(Exception::class.java) { member.decrypt("m",version,old) }
+    @Test fun envelopeCannotBeReceivedTwice() {
+        val envelope = send(JSONObject().put("name","Zoë"))
+        assertEquals("Zoë",to.receive(a,envelope).getString("name"))
+        assertThrows(IllegalStateException::class.java) { to.receive(a,envelope) }
     }
     @Test fun rewardBeforeRecipientKnown() {
         val key = randomKey()

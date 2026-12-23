@@ -14,7 +14,6 @@ import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 fun ByteArray.b64(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
 fun String.bytes64(): ByteArray = Base64.getUrlDecoder().decode(this)
@@ -91,27 +90,4 @@ class Transfer(private val device: String, private val identity: IdentityKeyPair
         consumed = true
         return obj.getJSONObject("payload")
     }
-}
-
-// Prototype for versioned role keys. Distribution of history requires a checked membership.
-class RoleKeys(val scope: String) {
-    private val keys = mutableMapOf<Int,ByteArray>()
-    fun rotate(): Int {
-        val version = (keys.keys.maxOrNull() ?: 0) + 1
-        keys[version] = randomKey()
-        return version
-    }
-    fun export() = JSONObject().put("scope",scope).put("keys",JSONObject().also { out ->
-        keys.forEach { (version,key) -> out.put(version.toString(),key.b64()) }
-    })
-    fun restore(data: JSONObject) {
-        require(data.getString("scope") == scope)
-        val source = data.getJSONObject("keys")
-        source.keys().forEach { keys[it.toInt()] = source.bytes(it) }
-    }
-    fun encrypt(id: String, version: Int, data: ByteArray) =
-        Box.seal(SecretKeySpec(keys.getValue(version),"AES"),data,"$scope/$version/$id")
-    fun decrypt(id: String, version: Int, data: ByteArray) =
-        Box.open(SecretKeySpec(keys.getValue(version),"AES"),data,"$scope/$version/$id")
-    fun clear() { keys.values.forEach { it.fill(0) }; keys.clear() }
 }
