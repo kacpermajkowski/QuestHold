@@ -149,13 +149,13 @@ internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
 
 // Reward or penalty as one quiet line on a full tint. The opened card shows it larger, with a note.
 @Composable
-internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,note:String?=null,open:(()->Unit)?=null) {
+internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,note:String?=null,open:(()->Unit)?=null,label:String="") {
     val c=MaterialTheme.colorScheme
     val board=boardColors()
     val large=note!=null
     Row(modifier.fillMaxHeight().background(board.band(reward)).then(if(open==null)Modifier else Modifier.clickable(role=Role.Button,onClick=open))
         .padding(horizontal=if(large)14.dp else 10.dp,vertical=if(large)12.dp else 7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.padding(top=if(large)2.dp else 1.dp)){Glyph(if(reward)"gift" else "warn",if(large)18 else 16,board.ink(reward,c.error))}
+        Box(Modifier.padding(top=if(large)2.dp else 1.dp).then(if(label.isEmpty())Modifier else Modifier.semantics { contentDescription=label })){Glyph(if(reward)"gift" else "warn",if(large)18 else 16,board.ink(reward,c.error))}
         Column(Modifier.weight(1f)) {
             Text(stake.text,fontSize=if(large)15.sp else 13.sp,lineHeight=if(large)20.sp else 18.sp,fontWeight=FontWeight.Medium,
                 maxLines=if(large)4 else 2,overflow=TextOverflow.Ellipsis,color=if(stake.lost)c.onSurfaceVariant else c.onSurface,
@@ -194,7 +194,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
             PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
             val time=scene.time(e,look.column)
             Text(buildAnnotatedString {
-                append(scene.name(e.recipient))
+                append(scene.you(e.recipient))
                 if(taken.isNotEmpty())append(t(" · podjęte: "," · taken by ")+taken.joinToString { scene.you(it) })
                 if(time.isNotEmpty()) {
                     append(" · ")
@@ -240,9 +240,14 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
         if(large)Box(Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp)){button()}
         scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),
             Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp),fontSize=13.sp,lineHeight=18.sp,color=c.primary) }
-        if(win!=null || risk!=null)Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(faded),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
-            if(win!=null)StakeBand(win,true,Modifier.weight(1f))
-            if(risk!=null)StakeBand(risk,false,Modifier.weight(1f))
+        @Composable fun band(stake:Stake,reward:Boolean,modifier:Modifier)=StakeBand(stake,reward,modifier,
+            label=if(!reward)t("Kara","Penalty") else if(stake.lost)t("Nagroda niedostępna","Reward not available") else t("Nagroda","Reward"))
+        if(large) {
+            win?.let { band(it,true,Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(faded)) }
+            risk?.let { band(it,false,Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(faded)) }
+        } else if(win!=null || risk!=null)Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(faded),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+            win?.let { band(it,true,Modifier.weight(1f)) }
+            risk?.let { band(it,false,Modifier.weight(1f)) }
         }
     }
 }
@@ -255,7 +260,7 @@ internal fun GhostCard(scene:BoardScene,e:Entry,modifier:Modifier) {
     Column(modifier.width(250.dp).graphicsLayer { rotationZ=-2f }.shadow(16.dp,shape).background(boardColors().card,shape).border(1.5.dp,c.primary,shape).clearAndSetSemantics {}) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f)
-            Text(scene.name(e.recipient),fontSize=14.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(scene.you(e.recipient),fontSize=14.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         Text(e.title,Modifier.padding(start=13.dp,top=2.dp,end=13.dp,bottom=12.dp),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,
             maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -272,7 +277,7 @@ internal fun PastRow(scene:BoardScene,e:Entry,open:()->Unit) {
         Glyph(if(e.kind=="quest")icon else if(e.kind=="reward")"gift" else "warn",16,c.onSurfaceVariant,true)
         Column(Modifier.weight(1f)) {
             Text(scene.title(e),fontSize=15.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-            Text(listOf(scene.name(e.recipient),scene.time(e),stateLabel(e,scene.pl).takeIf { e.state!="done" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "),
+            Text(listOf(scene.you(e.recipient),scene.time(e),stateLabel(e,scene.pl).takeIf { e.state!="done" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "),
                 fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
         }
     }

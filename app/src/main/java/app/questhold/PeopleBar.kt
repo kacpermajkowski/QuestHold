@@ -43,7 +43,7 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,moving:Entry?,over:S
                 val target="p:$id"
                 val hit=over==target
                 val enabled=moving!=null || usable(id)
-                val name=scene.name(id)
+                val name=scene.you(id)
                 val color=scene.color(id).let { if(it==null)Color(if(boardColors().dark)0xFF93A69E else 0xFF5A6B64) else if(boardColors().dark)it.soft else it.deep }
                 Column(Modifier.width(width).drop(targets,target).clickable(enabled=enabled,role=Role.Button){choose(id)}
                     .clearAndSetSemantics {
