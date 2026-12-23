@@ -7,9 +7,12 @@ import javax.crypto.spec.SecretKeySpec
 
 // A new content key for every message revision. Signal pre-key messages carry only
 // the key and its binding to the signed ciphertext, never chat text.
-class ChatCrypto(private val device:String,private val identity:IdentityKeyPair,private val privateKeys:JSONObject,save:()->Unit={}) {
+class ChatCrypto(internal val device:String,private val identity:IdentityKeyPair,private val privateKeys:JSONObject,save:()->Unit={}) {
     private val sessions=SignalSessions(identity,privateKeys,save)
     fun retainSessions(h:String,roles:Set<String>?)=sessions.retain(h,roles)
+    fun renewSessions(h:String,role:String,devices:Set<String>)=sessions.renew(h,role,devices)
+    // Packets already reported as unreadable, so an older server is not asked again on every refresh.
+    internal val reported=mutableSetOf<String>()
     val bundle:String get()=privateKeys.getString("bundle")
     private fun context(h:String, role:String, id:String, sender:String)="qh-chat-v1/$h/$role/$id/$sender"
 

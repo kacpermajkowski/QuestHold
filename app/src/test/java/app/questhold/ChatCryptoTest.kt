@@ -70,6 +70,31 @@ class ChatCryptoTest {
         assertEquals("three",restart.open("group",send(a,b,"three")).second.getString("text"))
     }
 
+    // A lost its session and opened another. B reads the newest message first, as chat does.
+    @Test fun replyUsesTheNewestSessionAfterReadingOlderMessages() {
+        val a=Client()
+        val b=Client()
+        for(peer in listOf(a,b)) peer.directory.put("senderKeys",true).put("ratchet",true)
+        fun send(from:Client,to:Client,text:String):JSONObject {
+            val msg=from.crypto.encrypt("group","",UUID.randomUUID().toString(),text,"",listOf(to.directory),epoch="v1")
+            return msg.put("source",from.id).put("origin",from.id).put("originKey",from.public)
+                .put("key",from.public).put("packet",msg.getJSONObject("packets").getString(to.id))
+        }
+        val old=send(a,b,"old").put("sent","2026-12-14T05:56:09.600986+00:00")
+        a.crypto.retainSessions("group",null)
+        val fresh=send(a,b,"new").put("sent","2026-12-23T14:08:38.826622+00:00")
+        assertEquals("new",b.crypto.open("group",fresh).second.getString("text"))
+        assertEquals("old",b.crypto.open("group",old).second.getString("text"))
+        assertEquals("reply",a.crypto.open("group",send(b,a,"reply")).second.getString("text"))
+        // A renewed session still reads what was sent on the previous one.
+        val late=send(a,b,"late")
+        b.crypto.renewSessions("group","",setOf(a.id))
+        val next=send(b,a,"next")
+        assertTrue(next.getString("packet").startsWith("qh2.v1.p."))
+        assertEquals("next",a.crypto.open("group",next).second.getString("text"))
+        assertEquals("late",b.crypto.open("group",late).second.getString("text"))
+    }
+
     @Test fun encryptedStickerSupportsCaptionsAndOlderReaders() {
         val sender=Client()
         val reader=Client()

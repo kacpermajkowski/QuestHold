@@ -46,6 +46,22 @@ await hold(a,'assign',{h,role,person,enabled:true})
 assert.equal((await first(b)).packet,null)
 await chat(a,'share',{id,signature,packets:{[b]:body}})
 assert.equal((await first(b)).packet,body)
+// A device may discard only its own unreadable session packet.
+{
+  const m={id:randomUUID(),signature,body,packets:{[a]:body,[b]:'qh2.v.s.'+body,[c]:body}}
+  await chat(a,'send',m)
+  const packet=async who=>(await chat(who,'list')).items.find(x=>x.id===m.id).packet
+  await chat(b,'lost',{id:m.id,signature:'other'})
+  await chat(a,'lost',{id:m.id,signature})
+  await chat(c,'lost',{id:m.id,signature})
+  assert.ok(await packet(a) && await packet(b) && await packet(c))
+  await chat(b,'lost',{id:m.id,signature})
+  assert.equal(await packet(b),null)
+  assert.ok(await packet(a) && await packet(c))
+  await chat(a,'share',{id:m.id,signature,packets:{[b]:body}})
+  assert.equal(await packet(b),body)
+  await chat(a,'delete',{id:m.id})
+}
 const report=(viewer,state,version=signature)=>chat(viewer,'receipts',{states:{[id]:state},versions:{[id]:version}})
 await report(c,'read')
 await report(b,'read','outdated')

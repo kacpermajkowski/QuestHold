@@ -75,7 +75,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             if(allowed && row.rows("receipts").none { it.value("id")==me }) delivered[id]=row.getString("signature")
             if(!allowed || hidden) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
-                prior.key to prior.payload else runCatching { crypto.open(h,row) }.getOrNull() ?: return@map Letter(row,null,null)
+                prior.key to prior.payload else runCatching { crypto.open(h,row) }.onFailure { reportLost(row,it) }.getOrNull() ?: return@map Letter(row,null,null)
             if(row.value("author")==me && (prior?.raw?.value("signature")!=row.value("signature") ||
                     !prior.raw.optBoolean("fileLinked"))) {
                 body?.optJSONObject("file")?.takeUnless { it.optBoolean("routed") }?.let {
@@ -86,6 +86,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
                 val covered=row.strings("covered")
                 val missing=crypto.recipients(data,role).filter { it.value("id") !in covered }
                 if(missing.isNotEmpty()) {
+                    if(row.value("source")==crypto.device) crypto.renewSessions(h,role,missing.map { it.value("id") }.toSet())
                     val signature=row.getString("signature")
                     action("share",id,JSONObject().put("signature",signature).put("packets",crypto.wrap(missing,key,signature)))
                     budget--
@@ -98,6 +99,17 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             messages.filter { it.author==me && it.payload?.has("file")==true }.forEach { it.raw.put("fileLinked",true) }
         }
         return messages
+    }
+
+    // The server counts a stored packet as delivered. Discard one that does not open, so the key is shared again.
+    private fun reportLost(row:JSONObject,problem:Throwable) {
+        val packet=row.value("packet")
+        if(problem !is Exception || !packet.startsWith("qh2.") || packet in crypto.reported) return
+        try {
+            action("lost",row.getString("id"),JSONObject().put("signature",row.getString("signature")))
+            crypto.reported.add(packet)
+        } catch(_:java.io.IOException) {
+        } catch(_:IllegalStateException) { crypto.reported.add(packet) }
     }
 
     private fun olderPage(cursor:ChatCursor,count:Int):JSONObject {

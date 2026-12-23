@@ -41,7 +41,8 @@ internal class SignalSessions(
             store.saveIdentity(address,remote)
             if(data.has(index)) {
                 val record=SessionRecord(data.bytes(index))
-                require(record.remoteIdentityKey==remote)
+                val known=if(record.hasSenderChain()) record.remoteIdentityKey else IdentityKey(data.bytes("identity/$index"))
+                require(known==remote)
                 store.storeSession(address,record)
             }
         }
@@ -49,18 +50,41 @@ internal class SignalSessions(
             data.put(index,store.loadSession(address).serialize().b64())
             save()
         }
+        // Reading an old message can bring back a session the other device no longer has.
+        // Keep its key, but leave replies on the session of the newest message.
+        fun received(msg:JSONObject) {
+            val sent=msg.value("sent")
+            val newest=data.value("at/$index")
+            if(sent.isNotEmpty() && newest.isNotEmpty() && instant(sent)<instant(newest) && !msg.optBoolean("edited")) return save()
+            if(sent.isNotEmpty() && (newest.isEmpty() || instant(sent)>instant(newest))) data.put("at/$index",sent)
+            commit()
+        }
     }
 
     fun send(h:String,role:String,target:JSONObject,content:JSONObject):String {
         val epoch=content.getString("epoch")
         val peer=Peer(scope(h,role),target.getString("id"),target.getString("key"),epoch)
-        if(!peer.data.has(peer.index)) {
+        if(peer.store.loadSession(peer.address)?.hasSenderChain()!=true) {
             SessionBuilder(peer.store,peer.address).process(preKeyBundle(JSONObject(target.getString("bundle"))))
         }
         val message=peer.cipher.encrypt(content.toString().toByteArray())
         val type=if(message is PreKeySignalMessage) "p" else "s"
         peer.commit()
         return "qh2.$epoch.$type."+message.serialize().b64()
+    }
+
+    // The next message opens a new session. The old one can still read messages on their way.
+    fun renew(h:String,role:String,devices:Set<String>) {
+        val data=state.optJSONObject(h)?.optJSONObject(role) ?: return
+        val current=data.keys().asSequence().filter { it.startsWith("peer/") && it.substringAfterLast('/') in devices }.toList()
+        for(index in current) {
+            val record=SessionRecord(data.bytes(index))
+            if(!record.hasSenderChain()) continue
+            data.put("identity/$index",record.remoteIdentityKey.serialize().b64())
+            record.archiveCurrentState()
+            data.put(index,record.serialize().b64())
+            save()
+        }
     }
 
     fun receive(h:String,msg:JSONObject,verify:(JSONObject)->ByteArray):ByteArray {
@@ -87,7 +111,7 @@ internal class SignalSessions(
         require(content.getString("epoch")==parts[1])
         val key=verify(content)
         data.put(cached,key.b64())
-        peer.commit()
+        peer.received(msg)
         return key
     }
 }

@@ -537,6 +537,21 @@ class RepositoryJourneyTest {
         } finally { owner.holds("delete",JSONObject().put("h",h)) }
     }
 
+    // The phone goes back to an older copy of its data, as after restoring a snapshot.
+    @Test fun messageRecoversAfterThePhoneLosesItsSession()=withQuest {
+        fun Channel.texts()=inbox(emptyList(),20,emptySet()).map { it.text }
+        val before=store.data
+        phone().channel(h).send("","from the phone","","")
+        assertTrue("from the phone" in keeper.channel(h).texts())
+        store.data=before
+        keeper.channel(h).send("","reply","","")
+        assertFalse("reply" in phone().channel(h).texts())
+        keeper.channel(h).texts()
+        assertTrue("reply" in phone().channel(h).texts())
+        keeper.channel(h).send("","next reply","","")
+        assertTrue("next reply" in phone().channel(h).texts())
+    }
+
     @Test fun refusedMessageCanBeSentAgainAfterRestart()=withQuest {
         val note=JSONObject().put("role","").put("text","Refused once").put("reply","")
         val change=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=note)

@@ -1,8 +1,15 @@
-# QuestHold · v0.8.32
+# QuestHold · v0.8.33
 
-Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230003_dispatch.sql`
+Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql` (**not deployed**, the cloud has `202612230003`)
 
-**Current work** — None claimed.
+**Current work** — None claimed. Next: deploy `202612230004_lost_keys.sql` with approval, restart the app on emulator A, open chat on both and confirm that “hejka” opens.
+
+**Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
+
+- Cause: one device lost its encryption session and opened a new one. The other read the new message first and an older one after it, which made the old session current again, so its replies used a session that no longer existed. Packet headers from the cloud and a test confirm this. How the emulator lost its session is not confirmed. Starting from an older snapshot is likely.
+- Reading older messages no longer changes the session used for replies.
+- A device discards a packet it cannot open (`lost`). Devices with access share the key again, and the sender opens a new session. This needs the migration. Without it the app works as before and such messages stay locked.
+- Not checked: recovery on the emulators.
 
 **Keyboard layout in v0.8.32** — The chat field sits directly above the keyboard and the header stays visible. Before, Android moved the window up and the app also made room, which left a large gap. Checked on the Android 13 emulators in chat and in the new quest form. JVM screen tests have no keyboard, so they cannot catch this.
 
@@ -30,7 +37,7 @@ Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/
 - The header shows the Hold’s icon. The profile has a language choice. Fields, buttons and headings look the same everywhere.
 - Dark dialogs and menus no longer use Material purple. At 200% text, icons no longer cover names, initials stay in their circles and labels wrap between words.
 
-**Verification** — 127 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. `.\q screens` opens the real app without a device, fills a Hold and saves about 30 [screens](app/src/test/java/app/questhold/ScreenTest.kt) to `.tools/screens`. Reviewed in Polish at 360 dp with 100% and 200% text in the light theme, and in English at 320 dp in the dark theme. The tour does not show the keyboard, system bars, pickers, media or offline states. The shortening dialog renders only at 320 dp, because a Material text field in a dialog never settles in this test environment on wider screens. One test compares the predicted result of every quest, reward and penalty action with the server. `.\q screens en-instant` holds the connection and checks completing, adding, refusal and chat in the real screens. On two Android 13 emulators, signed in to the cloud, v0.8.29 opened the Hold that crashed, its quest details, and empty rewards, penalties and archive. Rewards, penalties and archived entries with data, real push, cloud load, TalkBack and physical phones are unverified.
+**Verification** — 129 JVM tests, including integration, pass against the local relay. All ten SQL suites and the debug build pass. `.\q screens` opens the real app without a device, fills a Hold and saves about 30 [screens](app/src/test/java/app/questhold/ScreenTest.kt) to `.tools/screens`. Reviewed in Polish at 360 dp with 100% and 200% text in the light theme, and in English at 320 dp in the dark theme. The tour does not show the keyboard, system bars, pickers, media or offline states. The shortening dialog renders only at 320 dp, because a Material text field in a dialog never settles in this test environment on wider screens. One test compares the predicted result of every quest, reward and penalty action with the server. `.\q screens en-instant` holds the connection and checks completing, adding, refusal and chat in the real screens. On two Android 13 emulators, signed in to the cloud, v0.8.29 opened the Hold that crashed, its quest details, and empty rewards, penalties and archive. Rewards, penalties and archived entries with data, real push, cloud load, TalkBack and physical phones are unverified.
 
 **Simultaneous actions** — [Parallel sessions](tests/concurrency.mjs) in real Postgres 17 confirm one winner for the last seat, limited invites, first completion, edits and administration. Retries run once and deadlines settle once. In one forced order the push job made Postgres cancel a person’s action. `202612230003_dispatch.sql` fixes this by skipping Holds in use.
 
