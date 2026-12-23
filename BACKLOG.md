@@ -46,6 +46,8 @@ Detailed inventory from the progress report. Use [MVP.md](MVP.md) for execution 
 - [ ] Measure indexes, concurrency, storage, database growth, traffic, battery and Realtime limits on free tier. Clean expired and orphaned data.
 
 ## Design and language
+- [x] Add searchable large member and role pickers, a single editing header, draft discard protection and quick deadlines for entry creation.
+- [ ] Check drafts through rotation and process death and review focus with the keyboard open.
 - [ ] Apply [design plan](design/PLAN-UI.md) to Hold switcher, feed, quick and advanced creation, calendar, obligations, archives, chat, previews, reminders, roles, permissions, members, invites and devices.
 - [ ] Replace generic styling, unify spacing, type, icons and menus, reduce scrolling, taps and redundant labels. Refine hierarchy, feedback, transitions, empty, loading and error states.
 - [ ] Complete English and Polish UI, errors, dates, time units, plurals, notifications and events. Check long strings.

@@ -42,6 +42,12 @@ Give each agreed feature a usable path from the initiating user to the intended 
 
 Before distribution complete the release checks in BACKLOG.md. Keep emulator and ADB checks on hold. Prefer short scripts and concise output.
 
+## Implementation notes for 0.8.22
+
+- The editor has one header and warns before discarding changes via Back or Close. This covers leaving a live form, not process death. Add reminders before saving a quest with an unfinished reminder message.
+- Long lists have a searchable picker with the current choice first. Role-only quests show eligible people including the Keeper. An incompatible selection stays visible with guidance and blocks saving. The app never broadens visibility to resolve a conflict.
+- One tap sets a date one hour ahead or at the same local time tomorrow, rounded to the minute. Tap the date to adjust it. Unit tests cover the spring DST transition, 1,024 options, role removal and delegated givers.
+
 ## Implementation notes for 0.8.21
 
 - Search active and archived quests, rewards and penalties by title, participant, description or filename. A linked obligation searches the current readable quest title. Search never uses a hidden source or the older quest description embedded in a generated obligation.

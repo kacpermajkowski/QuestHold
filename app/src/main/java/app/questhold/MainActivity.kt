@@ -354,7 +354,7 @@ fun QuestHold(vm:AccountModel) {
             val chosen=vm.groups.rows("holds").find {it.value("id")==vm.active}
             val root=ready && vm.home && chosen!=null && vm.detail in sections
             var search by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
-            var editingEntry by remember(vm.active,vm.detail){mutableStateOf(false)}
+            var editingEntry by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
             val states=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             Column(Modifier.safeDrawingPadding().imePadding()) {
               Column(Modifier.weight(1f)) {
@@ -363,7 +363,7 @@ fun QuestHold(vm:AccountModel) {
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {

@@ -6,9 +6,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.CircleShape
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -58,20 +57,6 @@ private fun ObligationTimer(entry:Entry,pl:Boolean,exact:Boolean,lifecycle:Lifec
 }
 
 @Composable
-fun Choice(label:String,current:String,values:Map<String,String>,change:(String)->Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.fillMaxWidth().heightIn(min=46.dp).clickable{expanded=true},verticalAlignment=Alignment.CenterVertically) {
-            Text(label,Modifier.weight(1f),fontSize=14.sp)
-            Text(values[current] ?: "—",Modifier.widthIn(max=165.dp),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-            Icon(Icons.Default.ArrowDropDown,null)
-        }
-        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-            values.forEach { (k,v)-> DropdownMenuItem(text={Text(v)},onClick={change(k);expanded=false}) }
-        }
-    }
-}
-@Composable
 fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean,closeSearch:()->Unit,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
@@ -80,8 +65,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val h=g.value("id")
     val keeper=me==g.value("keeper")
     fun can(key:String)=g.getJSONObject("rights").optInt(key,-1)>=0
-    val people=remember(g){g.rows("members").filter{it.value("status")=="active"}.associate{it.value("person") to it.value("nickname")}}
-    val roles=remember(g){g.rows("roles").filter { it.optInt("priority")>0 }.associate{it.value("id") to it.value("title")}}
+    val audience=remember(g){EntryAudience(g)}
+    val people=audience.people
+    val roles=audience.roles
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
@@ -144,9 +130,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         }
     }
     LaunchedEffect(form){onEditing(form.isNotEmpty())}
-    BackHandler(enabled=form!="" || expanded!="" || search || mode!="active") {
+    BackHandler(enabled=form=="" && (expanded!="" || search || mode!="active")) {
         when {
-            form!="" -> form=""
             expanded!="" -> expanded=""
             search -> closeSearch()
             outcome!="" -> outcome=""
@@ -203,17 +188,44 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             val max=mapOf("hour" to 167,"day" to 30,"week" to 53,"month" to 11,"year" to 1)
             val creator=current?.row?.value("creator") ?: me
             val personal=target.isNotEmpty() && target in setOf(me,creator,giver)
-            val recipients=people-me-giver
-            val ok=!uploadingAudio && !description.uploading && !changed && title.isNotBlank() && (quest || target in recipients) && (visibility!="private" || target!="") &&
-                (visibility!="role" || role!="" && (!quest || target=="" || target==g.value("keeper") ||
-                g.rows("members").any {it.value("person")==target && role in it.strings("roles")})) &&
-                (personal || penalty.isBlank() || deadline!="" && target!="") &&
-                alarms.none { (it.optBoolean("only") && target.isEmpty()) || (it.value("type")=="before" && deadline.isEmpty()) } &&
-                (unit=="" || (every.toIntOrNull() ?: 0) in 1..(max[unit] ?: 0)) && (quest || reward || desc.isNotBlank())
+            val recipients=remember(audience,me,giver){audience.recipients(me,giver)}
+            val questees=remember(audience,visibility,role){audience.questees(if(visibility=="role")role else "")}
+            val targetOptions=remember(quest,questees,recipients,pl,me){
+                if(!quest)recipients else mapOf("" to t("Dowolny","Anyone"))+questees.mapValues { (id,name) ->
+                    if(id==me)name+t(" (Ty)"," (you)") else name
+                }
+            }
+            val missingPerson=target.isEmpty() && (!quest || visibility=="private")
+            val missingRole=visibility=="role" && role !in roles
+            val invalidTarget=target.isNotEmpty() && target !in targetOptions
+            val missingPenalty=!personal && penalty.isNotBlank() && (deadline.isEmpty() || target.isEmpty())
+            val invalidReminder=alarms.any { it.optBoolean("only") && target.isEmpty() || it.value("type")=="before" && deadline.isEmpty() }
+            val invalidPeriod=unit!="" && (every.toIntOrNull() ?: 0) !in 1..(max[unit] ?: 0)
+            val invalidValidity=!personal && prize.isNotBlank() && validity.isNotEmpty() && (validity.toIntOrNull() ?: 0)<1
+            val numbers=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done)
+            val pendingNote=reminderText.isNotBlank() && (can("notify") || can("lasting"))
+            val ok=!pendingNote && !uploadingAudio && !description.uploading && !changed && title.isNotBlank() && giver in people &&
+                !missingPerson && !missingRole && !invalidTarget && !missingPenalty && !invalidReminder && !invalidPeriod &&
+                !invalidValidity && (quest || reward || desc.isNotBlank())
+            fun draftState()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,
+                unit,every,schedule,description.snapshot(),alarms,reminderText,audio)
+            val initial=remember(form){draftState()}
+            var discard by remember { mutableStateOf(false) }
+            fun closeForm(){
+                if(saving)return
+                if(description.uploading || uploadingAudio || initial!=draftState()) discard=true
+                else { form="";error="" }
+            }
+            BackHandler { closeForm() }
+            if(discard)AlertDialog(onDismissRequest={discard=false},
+                title={Text(t("Odrzucić zmiany?","Discard changes?"))},
+                confirmButton={TextButton(onClick={discard=false;form="";error=""}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
+                dismissButton={TextButton(onClick={discard=false}){Text(t("Edytuj dalej","Keep editing"))}})
             fun saveEntry() {
                     if(!ok || busy)return
-                    val options=JSONObject().put("autoFail",fail).put("reward",!personal && prize.isNotBlank()).put("penalty",!personal && penalty.isNotBlank())
-                        .put("minutes",duration.toIntOrNull()?.takeUnless { personal }).put("validDays",validity.toIntOrNull()?.takeUnless { personal })
+                    val options=JSONObject().put("autoFail",fail && deadline.isNotBlank()).put("reward",!personal && prize.isNotBlank()).put("penalty",!personal && penalty.isNotBlank())
+                        .put("minutes",duration.toIntOrNull()?.takeIf { !personal && (kind=="penalty" || penalty.isNotBlank()) })
+                        .put("validDays",validity.toIntOrNull()?.takeIf { !personal && prize.isNotBlank() })
                     if(alarms.isNotEmpty())options.put("alarms",org.json.JSONArray(alarms))
                     if(unit!="") options.put("repeat",true).put("unit",unit).put("every",every.toInt()).put("schedule",schedule)
                         .put("zone",cfg.value("zone").ifBlank { ZoneId.systemDefault().id.takeUnless { it.startsWith("GMT") } ?: "UTC" })
@@ -238,8 +250,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     execute { storeEntry(args,clear,id,original) }
             }
             Row(full,verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={form="";error=""}) {Text(t("Anuluj","Cancel"))}
-                Spacer(Modifier.weight(1f))
+                IconButton(onClick=::closeForm,enabled=!saving,modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close")}
+                Text(when {
+                    current!=null -> t("Edytuj zadanie","Edit quest")
+                    quest -> t("Nowe zadanie","New quest")
+                    reward -> t("Nowa nagroda","New reward")
+                    else -> t("Nowa kara","New penalty")
+                },Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Action(t("Zapisz","Save"),enabled=ok && !busy){saveEntry()}
             }
             if(changed) Text(t("Zadanie zmieniono na innym urządzeniu. Otwórz je ponownie.",
@@ -254,24 +271,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     label={Text(if(quest)t("Co jest do zrobienia?","What needs doing?") else t("Nazwa","Name"))},singleLine=true)
                 if(!quest && !reward) OutlinedTextField(desc,{desc=it.take(2400)},full,label={Text(t("Powód","Reason"))},maxLines=6)
                 Panel {
-                    if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people){giver=it; if(!quest && target==giver)target=""}
-                    if(!quest || can("target")) Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,
-                        if(quest)mapOf("" to t("Dowolny","Anyone"))+people else recipients){target=it}
+                    if(can(if(quest)"giver" else "otherGiver") && (quest||reward)) Choice(t("Od","From"),giver,people,pl,
+                        selectedLabel=if(giver==me)t("Ty","You") else people[giver]){giver=it; if(!quest && target==giver)target=""}
+                    if(giver !in people) FieldProblem(t("Wybierz aktywną osobę.","Choose an active giver."))
+                    if(!quest || can("target")) Choice(if(quest)t("Wykonawca","Questee") else t("Dla","To"),target,targetOptions,pl,
+                        selectedLabel=targetOptions[target] ?: people[target]){target=it}
                     if(quest && personal) Text(t("Własne zadanie bez nagrody i kary","Personal quest without a reward or penalty"),fontSize=13.sp)
                     if(!quest && recipients.isEmpty()) Text(t("Brak dostępnych odbiorców","No eligible recipients"),fontSize=13.sp)
                     if(!quest || can("visibility")) Choice(t("Widoczność","Visibility"),visibility,
-                        mapOf("all" to t("Wszyscy","Everyone"),"private" to t("Prywatne","Private"),"role" to t("Rola","Role"))){visibility=it}
-                    if(visibility=="role") Choice(t("Rola","Role"),role,roles){role=it}
-                    if(quest || reward) Row(verticalAlignment=Alignment.CenterVertically) {
-                        TextButton(onClick={
-                            val date=if(deadline=="") ZonedDateTime.now().plusHours(1) else OffsetDateTime.parse(deadline).atZoneSameInstant(ZoneId.systemDefault())
-                            DatePickerDialog(ctx,{_,y,m,d->
-                                TimePickerDialog(ctx,{_,hr,min->deadline=LocalDateTime.of(y,m+1,d,hr,min).atZone(ZoneId.systemDefault()).toInstant().toString()},
-                                    date.hour,date.minute,true).show()
-                            },date.year,date.monthValue-1,date.dayOfMonth).show()
-                        }){Text(if(deadline=="")t("+ Termin","+ Deadline") else localTime(deadline))}
-                        if(deadline!="") IconButton(onClick={deadline=""}){Icon(Icons.Default.Close,t("Usuń","Remove"))}
+                        mapOf("all" to t("Wszyscy","Everyone"),"private" to t("Prywatne","Private"),"role" to t("Rola","Role")),pl){visibility=it}
+                    if(visibility=="role") Choice(t("Rola","Role"),role,roles,pl){role=it}
+                    when {
+                        missingRole && roles.isEmpty() -> FieldProblem(t("Brak ról. Zmień widoczność.","No roles available. Change visibility."))
+                        missingRole -> FieldProblem(t("Wybierz rolę.","Choose a role."))
+                        invalidTarget && target !in people -> FieldProblem(t("Ta osoba opuściła Hold. Wybierz inną.","This person left the Hold. Choose someone else."))
+                        invalidTarget -> FieldProblem(t("Wykonawca nie ma tej roli. Zmień osobę lub rolę.","The questee lacks this role. Change the questee or role."))
+                        missingPerson && quest -> FieldProblem(t("Prywatne zadanie wymaga wykonawcy.","Choose a questee for a private quest."))
+                        missingPerson && recipients.isNotEmpty() && title.isNotBlank() -> FieldProblem(t("Wybierz odbiorcę.","Choose a recipient."))
                     }
+                    if(quest || reward)DeadlineField(deadline,pl,reward){deadline=it}
                     if(quest && deadline!="") Row(verticalAlignment=Alignment.CenterVertically) {
                         Text(t("Automatyczna porażka po terminie","Fail automatically when overdue"),Modifier.weight(1f))
                         Switch(fail,{fail=it})
@@ -282,7 +300,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     TextButton(enabled=!description.uploading,onClick={more=!more},modifier=Modifier.weight(1f)){
                         Text(t("Więcej opcji","More options") + if(more)" ▲" else " ▼")
                     }
-                    if(canRemind) TextButton(onClick={alarmPanel=!alarmPanel},modifier=Modifier.weight(1f)) {
+                    if(canRemind) TextButton(enabled=!uploadingAudio,onClick={alarmPanel=!alarmPanel},modifier=Modifier.weight(1f)) {
                         val count=if(alarms.isEmpty()) "" else " (${alarms.size})"
                         Text(t("Przypomnienia","Reminders")+count+if(alarmPanel)" ▲" else " ▼")
                     }
@@ -290,18 +308,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 if(quest && more) {
                     description.Editor(vm,h,pl,can("attach"))
                     if(!personal && can("reward")) OutlinedTextField(prize,{prize=it.take(160)},full,label={Text(t("Nagroda","Reward"))})
-                    if(!personal && prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,label={Text(t("Ważność w dniach","Valid for days"))})
-                    if(!personal && can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara (wymaga terminu i osoby)","Penalty (needs deadline and person)"))})
+                    if(!personal && prize.isNotBlank()) OutlinedTextField(validity,{validity=it.filter(Char::isDigit).take(4)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Ważność w dniach","Valid for days"))})
+                    if(invalidValidity)FieldProblem(t("Podaj co najmniej 1 dzień lub zostaw puste.","Enter at least 1 day or leave blank."))
+                    if(!personal && can("penalty")) OutlinedTextField(penalty,{penalty=it.take(160)},full,label={Text(t("Kara","Penalty"))})
                     if(can("repeat")) Choice(t("Powtarzaj","Repeat"),unit,units){unit=it;every="1"}
                     if(unit!=""){
-                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,label={Text("1–"+max[unit])})
+                        if(unit!="year") OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Co ","Every ")+" (1–"+max[unit]+")")})
+                        if(invalidPeriod)FieldProblem(t("Wpisz liczbę od 1 do ","Enter a number from 1 to ")+max[unit])
                         Choice(t("Tryb","Mode"),schedule,mapOf("fixed" to t("Stały","Fixed"),"after" to t("Po zamknięciu","After closing"))){schedule=it}
                     }
                 }
-                if(kind=="penalty" || !personal && penalty.isNotBlank()) OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(6)},full,
+                if(kind=="penalty" || !personal && penalty.isNotBlank()) OutlinedTextField(duration,{duration=it.filter(Char::isDigit).take(6)},full,keyboardOptions=numbers,singleLine=true,
                     label={Text(t("Minuty (puste = od razu)","Minutes (blank = instant)"))})
-                if(quest && !personal && penalty.isNotBlank() && (deadline.isEmpty() || target.isEmpty()))
-                    Text(t("Wybierz osobę i termin dla kary.","Choose a questee and deadline for the penalty."),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                if(quest && missingPenalty)FieldProblem(when {
+                    deadline.isEmpty() && target.isEmpty() -> t("Wybierz osobę i termin dla kary.","Choose a questee and deadline for the penalty.")
+                    deadline.isEmpty() -> t("Kara wymaga terminu.","Choose a deadline for the penalty.")
+                    else -> t("Kara wymaga wykonawcy.","Choose a questee for the penalty.")
+                })
+                if(!more && (invalidValidity || invalidPeriod))FieldProblem(t("Sprawdź pola w sekcji Więcej opcji.","Check the fields under More options."))
+                if(!alarmPanel && invalidReminder)FieldProblem(t("Sprawdź termin i osobę w przypomnieniach.","Check the deadline and questee in Reminders."))
                 if(canRemind) {
                     if(alarmPanel) Panel {
                         if(!enabled && android.os.Build.VERSION.SDK_INT>=33) TextButton(onClick={
@@ -331,7 +356,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                             }
                         }
                         Choice(t("Typ","Type"),typ,types){typ=it}
-                        if(typ!="lasting") OutlinedTextField(mins,{mins=it.filter(Char::isDigit).take(6)},full,label={Text(t("Minuty","Minutes"))})
+                        if(typ!="lasting") OutlinedTextField(mins,{mins=it.filter(Char::isDigit).take(6)},full,keyboardOptions=numbers,singleLine=true,label={Text(t("Minuty","Minutes"))})
                         Choice(t("Dźwięk","Sound"),sound,sounds){sound=it}
                         if(sound=="custom") Row(verticalAlignment=Alignment.CenterVertically){
                             AddFile(vm,h,pl,audioOnly=true,onUploading={uploadingAudio=it}){audio=it}
@@ -354,8 +379,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                                 .put("only",only && target!="").put("sound",sound).put("loop",can("loop") && loop && typ=="lasting" && sound!="quiet")
                         }){Text(t("+ Dodaj przypomnienie","+ Add reminder"))}
                     }
+                    if(pendingNote)FieldProblem(t("Dodaj przypomnienie lub wyczyść jego treść.","Add the reminder or clear its message."))
                 }
-                if(!ok && title.isNotBlank()) Text(t("Sprawdź osoby, zakres, termin i wymagane pola.","Check people, visibility, deadline and required fields."),fontSize=13.sp)
+                if(kind=="penalty" && desc.isBlank() && title.isNotBlank())FieldProblem(t("Podaj powód kary.","Give a reason for the penalty."))
             }
             return@Column
         }
