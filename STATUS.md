@@ -1,10 +1,16 @@
-# QuestHold · v0.8.47
+# QuestHold · v0.8.48
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: custom notification layout (v0.8.46)
+## Last change: role creation and any role color (v0.8.48)
+
+- Creating a role works again. The app sent an empty role ID, which the server refused as an invalid UUID, so every attempt showed “Not saved”. Seen on the Galaxy S21.
+- The palette has 23 colors instead of 6. The rainbow circle opens the full range with a color field, a hue slider and a hex code.
+- Gaps: not compiled, built or seen on a screen. The phone still has v0.8.47.
+
+## Earlier: custom notification layout (v0.8.46)
 
 - Notifications use own layouts inside the system frame: a colored label, the item in larger text and the Hold icon. Unfolded, they also show the person with an initial. Rewards are gold, penalties and missed quests red.
 - Reminders count down to the deadline when less than 24 hours remain. Alarms now store it as `due`. A persistent reminder is replaced silently when the deadline changes.

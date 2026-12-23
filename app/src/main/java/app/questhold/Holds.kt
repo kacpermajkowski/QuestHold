@@ -434,7 +434,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         val priority=r.optInt("priority")
         val default=!create && priority==0
-        fun data()=JSONObject().put("role",id)
+        // A new role has no id yet. The server refuses an empty one.
+        fun data()=JSONObject().put("role",id.ifEmpty { null })
         var title by remember(id){mutableStateOf(r.value("title"))}
         var automatic by remember(id){mutableStateOf(r.optBoolean("automatic"))}
         var outside by remember(id){mutableStateOf(r.optBoolean("outside"))}
@@ -449,18 +450,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(config) {
         if(create || (access.canEdit(r))) {
             Field(t("Nazwa roli","Role name"),title){title=it.take(40)}
-            Row(full,horizontalArrangement=Arrangement.SpaceEvenly){
-                val shades=listOf(0x00796b to t("Morski","Teal"),0x3371b7 to t("Niebieski","Blue"),0x865ac0 to t("Fioletowy","Purple"),
-                    0xb74464 to t("Różowy","Pink"),0xbe6423 to t("Pomarańczowy","Orange"),0x65727c to t("Szary","Gray"))
-                for((c,shade) in shades) {
-                    Box(Modifier.size(48.dp).selectable(selected=c==color,role=androidx.compose.ui.semantics.Role.RadioButton){color=c}
-                        .semantics { contentDescription=t("Kolor · ","Color · ")+shade },contentAlignment=Alignment.Center){
-                        Box(Modifier.size(38.dp).background(Color(c or 0xff000000.toInt()),CircleShape),contentAlignment=Alignment.Center) {
-                            if(c==color) Icon(Icons.Default.Check,null,tint=Color.White)
-                        }
-                    }
-                }
-            }
+            ColorChoice(color,pl){color=it}
             if(!create) {
                 if(boss) Toggle(t("Wszyscy poza wyjątkami","Everyone except exclusions"),automatic){automatic=it}
                 Toggle(t("Wiadomości spoza roli","Messages from non-members"),outside){outside=it}
