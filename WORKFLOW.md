@@ -70,6 +70,7 @@ Access checks must still work after every change.
 | `.\q waiting`, `.\q approve [v0.8.39]` | Versions the user has not approved, and marking them approved | instant |
 | `.\q claim ["text"]` | Set or clear the current work in STATUS | instant |
 | `.\q install` | Only when the user asks: put the last build on the connected phone, keeping its data | not timed |
+| `.\q release` | Only when the user asks: push `main` and the version tag, and publish the built APKs as a GitHub release, which Obtainium installs | not timed |
 | `.\q stop` | End a stuck test and its temporary server. Tests also end by themselves after 2 minutes, full screens after 4. | instant |
 
 - **Screens for `look`** — `holds`, `hold`, `board`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.
