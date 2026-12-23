@@ -9,24 +9,25 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 - The member list shows each person’s roles as colored chips, at most three and then “+2”. Someone without a role shows “Give a role” to those who can give one.
 - Tapping a person opens a bottom menu of roles with check circles. A role’s page uses the same menu to choose its people. Default is left out, because everyone has it.
 - A tap shows at once. Taps are sent one after another, also after the menu closes, and go back if the server refuses.
+- Gaps: installed, but not seen on a screen.
 
 ## Earlier: simpler member list and member window (v0.8.61)
 
 - The number of devices is gone from the member list and the member window. The server still returns `deviceCounts`, unused.
 - “View permissions” is gone from the member window, which now shows only the roles. The permissions of a role are still on the role’s own page.
-- Gaps: not compiled, built or seen on a screen.
+- Gaps: built in v0.8.62, but not seen on a screen.
 
 ## Earlier: the Keeper reads role messages at once (v0.8.60)
 
 - The Keeper no longer taps three times. Messages for every role show like the rest, also in search, pinned messages and saved content.
 - A role message now counts as read by the Keeper, with the shield, as soon as it is on the Keeper’s screen. Before, that needed the three taps.
 - Only the app changed. The server already gave the Keeper access.
-- Gaps: not compiled, built or seen on a screen. The changed tests have not run.
+- Gaps: built in v0.8.62, but not seen on a screen. The changed screen and integration tests have not run.
 
 ## Earlier: revoking a link without a question (v0.8.59)
 
 - The bin on a link card revokes the link at once and shows “Link revoked”. It cannot be undone.
-- Gaps: not compiled, built or seen on a screen.
+- Gaps: built in v0.8.62, but not seen on a screen.
 
 ## Earlier: startup crash in profile pictures (v0.8.58)
 
@@ -137,9 +138,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.58 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.52. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
+- **Tests** — v0.8.62 passes the build, 113 quick JVM tests and all 24 of `RepositoryJourneyTest`. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
 - **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.58 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
+- **Devices** — v0.8.62 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
 
 ## Worth knowing
 

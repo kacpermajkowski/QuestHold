@@ -25,7 +25,8 @@ Then start the next task. Do not run `compile`, `one`, `look`, `before`, `test`,
 
 1. `.\q build` runs the quick tests and builds the current version. Fix what fails and ship the fix as a new version.
 2. `.\q install` for the phone, or the emulator scripts, whichever the user named.
-3. Say what is installed and what to try. After “ok”, run `.\q approve`.
+3. Do not open, tap through or photograph screens unless the user asks (user’s decision, 2026-12-23).
+4. Say what is installed and what to try. After “ok”, run `.\q approve`.
 
 One request covers one deployment. A finished feature or an “ok” is not a request.
 
