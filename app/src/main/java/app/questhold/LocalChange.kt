@@ -22,7 +22,15 @@ private fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,ke
 internal fun List<Entry>.with(changes:List<LocalChange>,me:String,keeper:Boolean):List<Entry> =
     changes.fold(this) { list,change ->
         if(change.command=="new") { if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list }
-        else list.mapNotNull { if(it.id==change.id) it.after(change,me,keeper) else it }
+        else {
+            // The reward for an undone completion goes away, unless it was already redeemed.
+            val undone=change.command=="undo" && list.any { it.id==change.id && it.canUndo(me,change.at) }
+            list.mapNotNull {
+                if(it.id==change.id) it.after(change,me,keeper)
+                else if(undone && it.kind=="reward" && it.row.value("parent")==change.id && it.state!="redeemed") null
+                else it
+            }
+        }
     }
 
 private fun LocalChange.terms(me:String)=arrayOf<Pair<String,Any?>>("giver" to args.value("giver").ifBlank { me },
@@ -43,6 +51,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     fun set(vararg changes:Pair<String,Any?>)=copy(row=row.with(*changes))
     fun close(state:String,vararg more:Pair<String,Any?>)=set("state" to state,"changed" to now.toString(),*more)
     if(change.command=="remove") return null
+    if(change.command=="undo" && canUndo(me,now)) return close("active","completed_by" to null,"done_by" to null)
     if(closed) return this
     if(kind=="quest") return when(change.command) {
         "edit" -> Entry(row.with(*change.terms(me),
@@ -53,7 +62,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
         }
         "complete" -> {
             val late=row.optBoolean("overdue") || row.value("deadline").let { it.isNotBlank() && instant(it)<now }
-            close(if(late)"late" else "done","overdue" to late,"completed_by" to recipient.ifBlank { me })
+            close(if(late)"late" else "done","overdue" to late,"completed_by" to recipient.ifBlank { me },"done_by" to me)
         }
         "cancel" -> close("cancelled")
         "fail" -> close("failed")

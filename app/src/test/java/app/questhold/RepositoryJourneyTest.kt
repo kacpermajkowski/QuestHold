@@ -567,7 +567,7 @@ class RepositoryJourneyTest {
             owner.holds("list",JSONObject())
             val boss=owner.channel(h)
             val guest=other.channel(h)
-            fun JSONObject.facts()=(listOf("state","giver","recipient","visibility","completed_by").associateWith { value(it) }+
+            fun JSONObject.facts()=(listOf("state","giver","recipient","visibility","completed_by","done_by").associateWith { value(it) }+
                 listOf("overdue","requested","disputed").associateWith { optBoolean(it) }+mapOf("volunteers" to strings("volunteers"),
                 "minutes" to getJSONObject("config").optInt("minutes"),"closed" to (value("state") !in listOf("active","review","running")),
                 // Both clocks take part, so allow a few seconds.
@@ -598,7 +598,7 @@ class RepositoryJourneyTest {
             val soon=java.time.Instant.now().plusSeconds(3600).toString()
             val past=java.time.Instant.now().minusSeconds(3600).toString()
             guest.make("quest",deadline=soon).let { guest.check("take",it,JSONObject().put("on",true));boss.check("take",it,JSONObject().put("on",true))
-                guest.check("take",it,JSONObject().put("on",false));guest.check("complete",it) }
+                guest.check("take",it,JSONObject().put("on",false));guest.check("complete",it);guest.check("undo",it);guest.check("complete",it) }
             val old=boss.make("quest",guest.me)
             val edit=JSONObject().put("kind","quest").put("giver",boss.me).put("visibility","all").put("recipient",guest.me).put("deadline",past).put("config",JSONObject())
             boss.entries(emptyList()).single { it.id==old }.let { item ->
@@ -607,7 +607,7 @@ class RepositoryJourneyTest {
                 assertEquals("New name",expected.title)
                 assertEquals("New name",boss.entries(emptyList()).single { it.id==old }.title)
             }
-            boss.check("complete",old)
+            boss.check("complete",old);boss.check("undo",old)
             boss.check("cancel",boss.make("quest"));boss.check("fail",boss.make("quest"));boss.check("remove",boss.make("quest"))
             val reward=boss.make("reward",guest.me)
             guest.check("request",reward);boss.check("start",reward);guest.check("contest",reward);guest.check("start",reward)

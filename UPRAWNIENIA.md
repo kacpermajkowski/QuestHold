@@ -22,7 +22,7 @@ Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga też prawa zarz
 - **Tak** — tworzenie zadań ze sobą jako zleceniodawcą; przypisanie wykonawcy; ograniczenie widoczności; dodanie nagrody; dodanie kary; ustawienie odnawiania; ustawienie zwykłych powiadomień; ustawienie trwałych powiadomień; użycie własnego dźwięku; oznaczenie własnego zadania jako nieudanego.
 - **Nie** — wskazanie innego zleceniodawcy; zapętlenie dźwięku trwałego powiadomienia; oznaczenie cudzego widocznego zadania jako nieudanego; usuwanie własnych zadań; usuwanie cudzych widocznych zadań.
 
-Edytują zleceniodawca i Keeper, z tymi samymi ograniczeniami co przy tworzeniu. Anuluje tylko zleceniodawca. Wykonanie zależy od przypisania i widoczności. Deklaracja zamiaru niczego nie rezerwuje. „Własne” przy oznaczaniu porażki i usuwaniu znaczy utworzone przez tę osobę. Zadanie dla siebie nie daje nagrody ani kary.
+Edytują zleceniodawca i Keeper, z tymi samymi ograniczeniami co przy tworzeniu. Anuluje tylko zleceniodawca. Wykonanie zależy od przypisania i widoczności. Przez 24 godziny może je cofnąć tylko osoba, która je oznaczyła, albo twórca zadania. Keeper i zleceniodawca nie mają tu dodatkowego prawa. Deklaracja zamiaru niczego nie rezerwuje. „Własne” przy oznaczaniu porażki i usuwaniu znaczy utworzone przez tę osobę. Zadanie dla siebie nie daje nagrody ani kary.
 
 ## Nagrody i kary
 

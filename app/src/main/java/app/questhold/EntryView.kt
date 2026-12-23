@@ -62,19 +62,23 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val people=audience.people
     val roles=audience.roles
     val full=Modifier.fillMaxWidth()
-    val scope=rememberCoroutineScope()
     val start=remember { vm.shown(h)?.entries }
     var fetched by remember { mutableStateOf(start.orEmpty()) }
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
     val entries=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
-    // Completed quests stay in place for a moment, so the tick is visible before the row leaves.
-    val leaving=remember { mutableStateMapOf<String,Boolean>() }
     val links=remember(entries) { EntryLinks(entries) }
     // True after the server answers. Older saved entries can already be on screen.
     var loaded by remember { mutableStateOf(false) }
     var known by remember { mutableStateOf(start!=null) }
     val targetEntry=vm.entryTarget?.takeIf { it.hold==h && it.kind==kind }
     var mode by rememberSaveable { mutableStateOf("active") }
+    // Quests seen since this view was opened. The value is the section of a quest last seen unfinished, so
+    // completing it moves nothing. It is null for a quest that was already completed, which goes below the others.
+    val visit=remember(mode) { HashMap<String,Int?>() }
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while(isActive) { now=Instant.now();delay(60000) } }
+    }
     var query by remember(search){mutableStateOf("")}
     var outcome by rememberSaveable(mode){mutableStateOf("")}
     val draftKey=DraftKey(me,h,kind)
@@ -99,11 +103,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         error=""
         vm.change(LocalChange(h,"game",op,item.id,args,title=item.title),{game(op,item.id,args,item.title).getString("job")})
     }
-    fun complete(item:Entry) {
-        leaving[item.id]=true
-        if(expanded==item.id)expanded=""
-        act("complete",item)
-        scope.launch{delay(450);leaving.remove(item.id)}
+    fun undo(item:Entry) {
+        val effect=item.undoEffect(links.outcome(item,"reward"),Instant.now(),pl)
+        if(effect=="")act("undo",item)
+        else confirm=Confirmation(t("Cofnij wykonanie","Undo completion")+" · "+item.title+"?",effect) { act("undo",item) }
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -385,8 +388,27 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
-        val staying=leaving.keys.toSet()
-        val inMode=remember(entries,kind,mode,me,staying) { entries.filter { it.kind==kind && (it.matchesFilter(mode,me) || it.id in staying) } }
+        val zone=ZoneId.systemDefault()
+        val today=LocalDate.now()
+        fun questSection(e:Entry):Int {
+            val due=e.row.value("deadline")
+            if(due=="")return 4
+            if(e.row.optBoolean("overdue"))return 0
+            val date=OffsetDateTime.parse(due).atZoneSameInstant(zone).toLocalDate()
+            // Completed on time just before midnight, so not overdue.
+            return when { date<today->if(e.state=="done")1 else 0; date==today->1; date==today.plusDays(1)->2; else->3 }
+        }
+        val inMode=remember(entries,kind,mode,me,now,today,zone) {
+            entries.filter { e ->
+                if(e.kind!=kind)return@filter false
+                val recent=e.justCompleted(now)
+                val shown=e.matchesFilter(mode,me,recent || !archived && e.completed && e.id in visit)
+                if(shown && quest && !archived) {
+                    if(!e.closed)visit[e.id]=questSection(e) else if(e.id !in visit)visit[e.id]=null
+                }
+                shown
+            }
+        }
         if(mode in extra || archived)FlowRow(full,horizontalArrangement=Arrangement.SpaceBetween){
             if(mode in extra)TextButton(onClick={show("active")}) {
                 Text(modes.getValue(mode),Modifier.weight(1f,false))
@@ -412,17 +434,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
         val matches=remember(inMode,query,outcome,people,links,targetEntry) {
             if(targetEntry!=null)inMode else inMode.filter { (outcome.isBlank() || it.state==outcome) && it.matchesSearch(query,people,links) }
         }
-        val zone=ZoneId.systemDefault()
         val months=remember(matches,archived,zone){if(archived)archiveMonths(matches,zone) else emptyList()}
-        val today=LocalDate.now()
-        fun group(e:Entry):Int {
-            if(!quest)return e.obligationSection(me).ordinal
-            val due=e.row.value("deadline")
-            if(due=="")return 4
-            if(e.row.optBoolean("overdue"))return 0
-            val date=OffsetDateTime.parse(due).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
-            return when { date<today->0; date==today->1; date==today.plusDays(1)->2; else->3 }
-        }
+        fun group(e:Entry)=if(!quest)e.obligationSection(me).ordinal else visit[e.id]?.takeIf { e.completed } ?: questSection(e)
         val labels=when {
             archived -> months.map { it.label(pl) }
             quest -> listOf(t("Po terminie","Overdue"),t("Dzisiaj","Today"),t("Jutro","Tomorrow"),t("Później","Later"),t("Bez terminu","No deadline"))
@@ -438,11 +451,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 }
             }
         }
-        val groups=remember(matches,archived,months,today,zone,me) {
+        val groups=remember(matches,mode,months,today,zone,me) {
             if(archived)months.indices.associateWith {months[it].items}
             else matches.groupBy(::group).toSortedMap().mapValues { (_,items) ->
                 when {
-                    quest -> items.sortedBy { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) }
+                    quest -> items.sortedWith(compareBy<Entry>({ it.completed && visit[it.id]==null },
+                        { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) }))
                     else -> items.sortedBy { it.obligationTime() }
                 }
             }
@@ -459,7 +473,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 vm.entryTarget=null
                 return@LaunchedEffect
             }
-            val desired=if(selected.closed) "archive" else "active"
+            val desired=if(selected.closed && !selected.justCompleted(now)) "archive" else "active"
             if(mode!=desired) {
                 mode=desired
                 return@LaunchedEffect
@@ -509,7 +523,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 // A second action would conflict with the one still waiting for a connection.
                 val waiting=vm.waitingEntries[e.id]
                 val idle=waiting==null
-                val finishing=e.id in leaving
+                // A completed quest that is still in its section.
+                val ticked=e.completed && !archived
+                // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
+                val undoable=more && e.canUndo(me,now) && (idle || waiting=="complete")
                 fun doIt(op:String,args:JSONObject=JSONObject()){if(idle)act(op,e,args)}
                 fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,retry,pl)) { doIt(op) }}
                 fun settle(action:ObligationAction){confirm=Confirmation(action.label(pl)+" · "+e.title+"?",
@@ -544,8 +561,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     if(index>0)HorizontalDivider(Modifier.padding(start=inset),color=colors.outlineVariant)
                     Row(full.clickable(onClickLabel=if(open)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details"),onClick=::toggle).padding(vertical=6.dp),
                         verticalAlignment=if(open)Alignment.Top else Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        if(finishing)CompleteButton(t("Wykonano","Done")+" · "+e.title,false,true){}
-                        else if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){complete(e)}
+                        if(ticked)CompleteButton((if(undoable)t("Cofnij wykonanie","Undo completion") else t("Wykonano","Done"))+" · "+e.title,undoable,true){undo(e)}
+                        else if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){act("complete",e)}
                         else Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
                             if(quest && e.closed)when(e.state) {
                                 "done" -> Glyph("check",20,colors.primary,true)
@@ -558,8 +575,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold,
                                     fontSize=16.sp,maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis,
-                                    color=if(finishing)colors.onSurfaceVariant else Color.Unspecified,
-                                    textDecoration=if(finishing)androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                                    color=if(ticked)colors.onSurfaceVariant else Color.Unspecified,
+                                    textDecoration=if(ticked)androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
                                 Glyph(if(open)"up" else "down",16,colors.onSurfaceVariant)
                             }
                             @Composable fun facts() {
@@ -626,8 +643,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                             },fontSize=13.sp,color=colors.onSurfaceVariant)
                         }
                         FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if(undoable)Action(t("Cofnij wykonanie","Undo completion"),weight=Weight.TONE){undo(e)}
                             if(quest && !e.closed) {
-                                if(completes)Action(t("Wykonaj","Complete"),"check",idle){complete(e)}
+                                if(completes)Action(t("Wykonaj","Complete"),"check",idle){act("complete",e)}
                                 if(take)Action(if(me in volunteers)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),enabled=idle,weight=Weight.TONE){doIt("take",JSONObject().put("on",me !in volunteers))}
                                 if(byMe || keeper) {
                                     // A second edit would conflict with the one still waiting.

@@ -33,16 +33,24 @@ internal class EntryLinks(entries:List<Entry>) {
     }
 }
 
-internal fun Entry.matchesFilter(mode:String,me:String):Boolean = when(mode) {
-    "archive" -> closed
+internal val Entry.completed get()=kind=="quest" && (state=="done" || state=="late")
+// A completed quest stays in its usual section for an hour. Only then it moves to the archive.
+internal fun Entry.justCompleted(now:Instant)=completed && now<instant(row.value("changed")).plusSeconds(3600)
+// Mirrors 'undo' in qh_game. completed_by is the questee, done_by the person who marked the quest.
+internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_by")==me || row.value("creator")==me) &&
+    now<instant(row.value("changed")).plusSeconds(86400)
+
+// 'staying' keeps a completed quest among the active ones.
+internal fun Entry.matchesFilter(mode:String,me:String,staying:Boolean=false):Boolean = when(mode) {
+    "archive" -> closed && !staying
     "history" -> closed && recipient==me
-    "given" -> !closed && giver==me
-    "mine" -> !closed && recipient==me
+    "given" -> (!closed || staying) && giver==me
+    "mine" -> (!closed || staying) && recipient==me
     "requested" -> kind=="reward" && state=="active" && giver==me && row.optBoolean("requested")
     "redeemable" -> kind=="reward" && state=="active" && recipient==me
     "pending" -> kind=="penalty" && state=="active" && recipient==me
     "running" -> kind=="penalty" && state=="running" && recipient==me
-    else -> !closed
+    else -> !closed || staying
 }
 
 internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {

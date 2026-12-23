@@ -43,7 +43,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_device`, `qh_cancel_pairing`, `qh_profile` | Devices, linking, encrypted profile |
 | `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
-| `qh_game` | Quests, rewards and penalties. `qh_private.tick` settles deadlines, `award` creates outcomes. |
+| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
 | `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup. Function `deliver` runs them every minute. |

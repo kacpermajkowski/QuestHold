@@ -186,8 +186,6 @@ class ScreenTest {
         runBlocking { Sync.lock.lock() }
         return try { block() } finally { Sync.lock.unlock() }
     }
-    // Delays inside the interface follow the test clock, which only moves on request.
-    private fun leave() { compose.mainClock.advanceTimeBy(1200);settle(300) }
     private fun gone(text:String)=compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
 
     @Test fun resultsAppearBeforeTheServerAnswers() {
@@ -198,9 +196,7 @@ class ScreenTest {
         slowly {
             compose.onNodeWithContentDescription("Complete · Tidy the garage").performScrollTo().performClick()
             compose.waitForIdle()
-            compose.onNodeWithContentDescription("Done · Tidy the garage").assertExists();shot("instant-01-ticked")
-            leave()
-            assertTrue(gone("Tidy the garage"))
+            compose.onNodeWithContentDescription("Undo completion · Tidy the garage").assertExists();shot("instant-01-ticked")
             assertEquals("active",server("Tidy the garage").state)
             compose.onNodeWithText("Add").performClick();settle(500)
             compose.onNodeWithText("What needs doing?").performTextInput("Call the plumber")
@@ -211,15 +207,15 @@ class ScreenTest {
         settle(2500)
         assertEquals("done",server("Tidy the garage").state)
         assertEquals("active",server("Call the plumber").state)
-        assertTrue(gone("Tidy the garage"))
+        compose.onNodeWithContentDescription("Undo completion · Tidy the garage").assertExists()
         compose.onNodeWithText("Call the plumber").assertExists()
         assertTrue(vm.changes.isEmpty())
 
         // Someone else is faster. The quest returns with a reason, then the list shows what really happened.
         slowly {
             compose.onNodeWithContentDescription("Complete · Do the weekend shopping").performScrollTo().performClick()
-            leave()
-            assertTrue(gone("Do the weekend shopping"))
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Undo completion · Do the weekend shopping").assertExists()
             members.first().channel(h).game("complete",server("Do the weekend shopping").id)
         }
         settle(2500)

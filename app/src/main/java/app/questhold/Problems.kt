@@ -21,6 +21,9 @@ internal fun problemText(code:String,pl:Boolean):String {
         "audience changed" -> t("Zmienił się skład odbiorców. Wyślij ponownie.","The audience changed. Send it again.")
         "closed","quest action","invalid action","start" -> t("Stan zmienił się wcześniej. Ta czynność nie jest już możliwa.",
             "The state changed first. This action is no longer possible.")
+        "undo person" -> t("Wykonanie może cofnąć tylko osoba, która je oznaczyła, albo twórca zadania.",
+            "Only the person who marked the quest done or its creator can undo this.")
+        "undo time" -> t("Minęły 24 godziny od wykonania. Nie można go już cofnąć.","24 hours have passed since completion. It can no longer be undone.")
         "read only" -> t("Możesz tylko czytać ten czat.","You can only read this chat.")
         "role","audience" -> t("Nie masz już dostępu do wybranej roli.","You no longer have access to the selected role.")
         "membership","not member","not a member" -> t("Nie należysz już do tego Holdu.","You are no longer in this Hold.")
@@ -52,6 +55,7 @@ internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
         "game/edit" -> t("Edycja","Editing")
         "game/take" -> t("Deklaracja wykonania","Taking a quest")
         "game/complete" -> t("Wykonanie zadania","Completing a quest")
+        "game/undo" -> t("Cofnięcie wykonania","Undoing a completion")
         "game/start" -> t("Realizacja","Redeeming or starting")
         "game/contest" -> t("Sprzeciw","Objection")
         "game/request" -> t("Prośba o realizację","Redemption request")

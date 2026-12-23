@@ -39,6 +39,22 @@ class LocalChangeTest {
         assertSame(closed,closed.after(change("complete"),"b",false))
     }
 
+    @Test fun undoingReopensTheQuestAndTakesBackAnUnusedReward() {
+        fun reward(state:String)=Entry(JSONObject().put("id","r").put("kind","reward").put("state",state).put("parent","q")
+            .put("config",JSONObject()),null,null)
+        val quest=quest("recipient" to "b","creator" to "c")
+        // The Keeper marks it for the questee.
+        val done=listOf(quest,reward("active")).with(listOf(change("complete")),"k",true)
+        assertEquals("b",done[0].row.value("completed_by"))
+        for(me in listOf("k","c")) {
+            val back=done.with(listOf(change("undo")),me,false).single()
+            assertEquals("active",back.state)
+            assertEquals("",back.row.value("completed_by"))
+        }
+        assertEquals(listOf("done","active"),done.with(listOf(change("undo")),"b",false).map { it.state })
+        assertEquals(listOf("active","redeemed"),listOf(done[0],reward("redeemed")).with(listOf(change("undo")),"k",true).map { it.state })
+    }
+
     @Test fun messagesAppearOnTopAndReactionsReplaceEachOther() {
         val old=Letter(JSONObject().put("id","m").put("author","a").put("sent","2026-12-23T12:05:00+00:00")
             .put("receipts",JSONArray().put(JSONObject().put("id","b").put("emoji","👍").put("seen",true))),JSONObject().put("text","Hi"),null)

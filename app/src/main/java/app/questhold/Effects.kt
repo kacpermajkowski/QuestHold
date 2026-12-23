@@ -1,5 +1,7 @@
 package app.questhold
 
+import java.time.Instant
+
 // What will happen, shown before the person confirms.
 internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
@@ -50,6 +52,20 @@ internal fun Entry.effect(op:String,retry:Boolean,pl:Boolean):String {
         }
         else -> ""
     }
+}
+
+// Empty when undoing simply restores the previous state, so no question is needed.
+internal fun Entry.undoEffect(reward:Entry?,now:Instant,pl:Boolean):String {
+    fun t(p:String,e:String)=if(pl)p else e
+    val missed=state=="done" && row.value("deadline").let { it.isNotBlank() && instant(it)<=now }
+    return listOfNotNull(
+        if(!missed) null
+        else if(cfg.optBoolean("autoFail")) t("Termin już minął, więc zadanie od razu zakończy się porażką.","The deadline has passed, so the quest fails at once.")
+        else t("Termin już minął, więc zadanie wróci jako zaległe.","The deadline has passed, so the quest returns as overdue."),
+        if(missed && cfg.optBoolean("penalty") && recipient.isNotBlank()) t("Zostanie naliczona kara.","Its penalty is given.") else null,
+        if(reward?.state=="redeemed") t("Odebrana nagroda pozostanie. Ponowne wykonanie nie da kolejnej.",
+            "The redeemed reward stays. Completing the quest again gives no other.") else null
+    ).joinToString(" ")
 }
 
 internal fun memberEffect(op:String,pl:Boolean):String {
