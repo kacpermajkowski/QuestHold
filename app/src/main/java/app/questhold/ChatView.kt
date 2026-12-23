@@ -45,6 +45,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var opened by remember { mutableStateOf(emptySet<String>()) }
     var letters by remember { mutableStateOf(emptyList<Letter>()) }
     var events by remember { mutableStateOf(EventFeed()) }
+    var eventPages by remember { mutableIntStateOf(1) }
     var removedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
@@ -143,11 +144,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
-    LaunchedEffect(refresh,limit,opened,window) {
+    LaunchedEffect(refresh,limit,opened,window,eventPages,filter.active) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 val previous=letters
                 val access=opened+listOfNotNull(defaultRole)
+                var complete=true
                 try {
                     val priorEvents=events
                     val result=vm.channel(h){
@@ -155,7 +157,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
                         typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
-                        Triple(mail,timeline(priorEvents),names)
+                        // Search covers all events. Otherwise load only those next to the visible messages.
+                        val since=if(filter.active) java.time.Instant.EPOCH else mail.lastOrNull()?.sentAt
+                        val feed=timeline(priorEvents,since,eventPages)
+                        complete=feed.covers(since) || feed.pages==priorEvents.pages
+                        Triple(mail,feed,names)
                     }
                     letters=result.first
                     events=result.second
@@ -163,7 +169,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     loading=false
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception){loading=false;error=t("Brak synchronizacji czatu","Chat unavailable")}
-                delay(if(vm.relay)1600 else 6000)
+                delay(if(!complete) 150 else if(vm.relay)1600 else 6000)
             }
         }
     }
@@ -198,10 +204,13 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 confirmButton={TextButton(onClick={removedEvent=""}){ Text("OK") }})
         }
         val cutoff=window?.let { OffsetDateTime.parse(it.sent).toInstant() }
-        val shown=(letters+system).filter {
-            filter.accepts(it,keeper,opened) && (cutoff==null || !OffsetDateTime.parse(it.raw.value("sent")).toInstant().isAfter(cutoff))
+        // Events older than the loaded messages or revisions would leave gaps. "Older" continues from there.
+        val horizon=if(filter.active) null else listOfNotNull(
+            letters.lastOrNull()?.takeIf { letters.size>=limit }?.sentAt,events.horizon).maxOrNull()
+        val shown=(letters+system.filter { horizon==null || it.sentAt>horizon }).filter {
+            filter.accepts(it,keeper,opened) && (cutoff==null || it.sentAt<=cutoff)
         }
-            .sortedByDescending {OffsetDateTime.parse(it.raw.value("sent")).toInstant()}
+            .sortedByDescending { it.sentAt }
         LaunchedEffect(jumpTo,query,loading) {
             if(jumpTo.isNotEmpty() && query.isBlank() && !loading) {
                 val index=shown.indexOfFirst { it.id==jumpTo }
@@ -375,7 +384,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                     }
                     if(history.more) item { TextButton(onClick={history.attempt++}) { Text(t("Więcej wyników","More results")) } }
-                } else if(letters.size>=limit) item {TextButton(onClick={limit+=CHAT_WINDOW}) { Text(t("Starsze","Older")) }}
+                } else if(letters.size>=limit || events.cursor!=null) item {TextButton(onClick={
+                    if(letters.size>=limit) limit+=CHAT_WINDOW else eventPages=events.pages+1
+                }) { Text(t("Starsze","Older")) }}
             }
         }
         HorizontalDivider(color=colors.outlineVariant)

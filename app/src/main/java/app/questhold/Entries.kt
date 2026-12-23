@@ -117,19 +117,55 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     val result=submit(if(id.isBlank())"new" else "edit",args.put("id",ref).put("payload",payload),copy)
     return Submission(result.getString("job"),result.optBoolean("queued"))
 }
-fun Channel.entries(previous:List<Entry>)=decodeEntries(previous,game("list"))
+fun Channel.entries(previous:List<Entry>)=decodeEntries(previous,game("list").rows("entries"))
 
-internal fun Channel.timeline(previous:EventFeed):EventFeed {
-    val response=rpc("events","list",JSONObject())
-    return EventFeed(decodeEntries(previous.entries,response),response.rows("hidden"))
+// Reads at most two more pages per call, so other work can run between them.
+internal fun Channel.timeline(previous:EventFeed,since:Instant?=null,pages:Int=1):EventFeed {
+    val first=rpc("events","list",JSONObject().put("paged",true).put("size",50))
+    if(!first.has("live")) return EventFeed(decodeEntries(previous.entries,first.rows("entries")),first.rows("hidden"))
+    val version=first.value("tag")+"/"+first.getJSONObject("live").value("tag")
+    var rows=previous.entries.map { it.row }
+    var hidden=previous.hidden
+    var cursor=previous.cursor
+    var loaded=previous.pages
+    fun add(page:JSONObject) {
+        rows=rows+page.rows("history")
+        hidden=hidden+page.rows("hidden")
+        cursor=page.optJSONObject("cursor")?.takeIf { page.optBoolean("more") }
+            ?.let { ChatCursor(it.getString("before"),it.getString("beforeId")) }
+        loaded++
+    }
+    fun next(after:ChatCursor)=add(rpc("events","list",JSONObject().put("paged",true).put("size",200)
+        .put("before",after.sent).put("beforeId",after.id)))
+    try {
+        if(version!=previous.version) {
+            // An edit or access change can affect every page. Replace all of them together.
+            rows=first.getJSONObject("live").rows("entries")
+            hidden=emptyList()
+            loaded=0
+            add(first)
+            while(loaded<previous.pages) next(cursor ?: break)
+        }
+    } catch(_:java.io.IOException) { return previous }
+    try {
+        repeat(2) {
+            val after=cursor ?: return@repeat
+            if(loaded<pages || !EventFeed(cursor=after).covers(since)) next(after)
+        }
+    } catch(_:java.io.IOException) { /* Continue on the next refresh. */ }
+    if(version==previous.version && loaded==previous.pages && previous.entries.none { it.unfinished }) return previous
+    return EventFeed(decodeEntries(previous.entries,rows),hidden,version,loaded,cursor)
 }
+// Still locked although this device has a packet, or readable but not yet shared with every device.
+private val Entry.unfinished get()=if(secret==null) row.getJSONObject("data").value("packet").isNotEmpty()
+    else row.strings("missing").isNotEmpty()
 
-private fun Channel.decodeEntries(previous:List<Entry>,response:JSONObject):List<Entry> {
+private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):List<Entry> {
     val old=previous.associateBy {it.id to it.row.getJSONObject("data").value("signature")}
     val directory by lazy {directory().rows("devices")}
     var budget=8
     val legacy=LegacyFiles()
-    val entries=response.rows("entries").map { row ->
+    val entries=rows.map { row ->
         val data=row.getJSONObject("data")
         val prior=old[row.value("id") to data.value("signature")]
         val missing=row.strings("missing")

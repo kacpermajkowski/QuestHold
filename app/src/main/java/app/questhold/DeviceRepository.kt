@@ -25,7 +25,10 @@ class Vault(context: Context, name:String="device"):StateStore {
     private val app=context.applicationContext
     override fun invalidateFiles(revoked:Boolean) {
         app.clearFilePreviews()
-        if(revoked) Reminders.retain(app,emptySet())
+        if(revoked) {
+            Reminders.retain(app,emptySet())
+            app.blobs().clear()
+        }
     }
     // Keep emulator-only sessions and pending local operations isolated from cloud accounts.
     private val scope = if(BuildConfig.SUPABASE_URL.isBlank()) name else
@@ -172,6 +175,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                     .forEach {local.remove(it)}
                 local.put("revoked",true)
                 decrypted.clear()
+                lists.clear()
                 save()
                 vault.invalidateFiles(true)
             }
@@ -323,21 +327,61 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 return JSONObject().put("queued",true).put("job",job)
             }
         }
-        val list=op=="list" && !args.has("before") && (name=="chat" || name=="game" || name=="events")
+        val list=op=="list" && !args.has("before") && !args.has("pending") && (name=="chat" || name=="game" || name=="events")
         try {
-            val data=call(name,op,args)
-            if(name=="game" && op=="list") dropLostEdits(h,data)
-            if(list && !(name=="chat" && args.optInt("limit")==1 && local.has(cacheKey))) {
-                if(local.optJSONObject(cacheKey)?.toString()!=data.toString()) {local.put(cacheKey,data);save()}
-            }
-            return data
+            return if(list) refreshList(h,name,args) else call(name,op,args)
         } catch(e:IOException) {
-            if(list) return local.optJSONObject(cacheKey) ?: throw e
+            if(list) {
+                val saved=local.optJSONObject(cacheKey) ?: throw e
+                return if(saved.has("history")) saved.withLive(local.optJSONObject("cached:$h:game") ?: throw e) else saved
+            }
             if(name=="chat" && op=="list" && args.has("before"))return JSONObject()
             if(name=="chat" && op=="receipts" && args.has("versions"))queueReceipts(h,args)
             if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
             throw e
         }
+    }
+    // The latest answer for each list. Its tag lets the server skip an unchanged list.
+    private val lists=object:LinkedHashMap<String,JSONObject>(16,.75f,true) {
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,JSONObject>)=size>32
+    }
+    // The saved chat may have another size. Quests and events always use the same request.
+    private fun known(h:String,name:String,limit:Int=0)=
+        lists["$h:$name:$limit"] ?: local.optJSONObject("cached:$h:$name")?.takeIf { name!="chat" }
+    private fun JSONObject.withLive(live:JSONObject)=
+        JSONObject(this,keys().asSequence().toList().toTypedArray()).put("live",live)
+
+    private fun refreshList(h:String,name:String,args:JSONObject):JSONObject {
+        val limit=args.optInt("limit")
+        val prior=known(h,name,limit)
+        args.put("tag",prior?.value("tag").orEmpty())
+        val quests=if(name=="events") known(h,"game") else null
+        if(name=="events") args.put("liveTag",quests?.value("tag").orEmpty())
+        val answer=call(name,"list",args)
+        // Events carry the complete quest list. Keep it once, shared with the quest screen.
+        val live=answer.remove("live") as? JSONObject
+        val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer
+        var changed=remember(h,name,limit,data)
+        if(live==null) {
+            if(changed) save()
+            if(name=="game") dropLostEdits(h,data)
+            return data
+        }
+        val entries=if(live.optBoolean("unchanged")) checkNotNull(quests) else live
+        if(remember(h,"game",0,entries)) changed=true
+        if(changed) save()
+        dropLostEdits(h,entries)
+        return data.withLive(entries)
+    }
+    private fun remember(h:String,name:String,limit:Int,data:JSONObject):Boolean {
+        lists["$h:$name:$limit"]=data
+        val key="cached:$h:$name"
+        // Keep one bounded chat page offline. A one-row read or a longer scroll must not replace it.
+        if(name=="chat" && limit !in 2..CHAT_WINDOW && local.has(key)) return false
+        val saved=local.optJSONObject(key)
+        if(saved===data || saved?.toString()==data.toString()) return false
+        local.put(key,data)
+        return true
     }
     private fun dropLostEdits(h:String,data:JSONObject) {
         val group=cachedHolds().rows("holds").find { it.value("id")==h } ?: return
@@ -368,9 +412,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         authenticate()
         flush()
         if(local.optBoolean("profileDirty") || System.currentTimeMillis()-profileCheck>12000) syncProfile()
-        val response = post("/rest/v1/rpc/qh_board",JSONObject().put("op",op)
-            .put("args",args.put("nick",local.getString("name"))),local.getString("access"))
         val previous=cachedHolds()
+        args.put("nick",local.getString("name"))
+        if(op=="list") args.put("tag",previous.value("tag"))
+        val answer=post("/rest/v1/rpc/qh_board",JSONObject().put("op",op).put("args",args),local.getString("access"))
+        val response=if(answer.optBoolean("unchanged")) previous else answer
         val permitted=response.rows("holds").map{it.value("id")}.toSet()
         val lost=Outbox(local).retain(permitted)
         reportRejected(lost)
@@ -381,6 +427,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 old.optJSONArray("members")?.toString()!=updated?.optJSONArray("members")?.toString() || old.value("keeper")!=updated?.value("keeper")) {
                 chat.forgetHold(h)
                 decrypted.remove(h)
+                lists.keys.removeAll { it.startsWith("$h:") }
                 val me=response.value("me")
                 if(updated==null) chat.retainSessions(h,null)
                 else if(updated.value("keeper")!=me) {
@@ -393,7 +440,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 vault.invalidateFiles(false)
             }
         }
-        if(op=="list" && lost==0 && previous.toString()==response.toString()) return previous
+        if(op=="list" && lost==0 && (previous===response || previous.toString()==response.toString())) return previous
         local.put("holds",response)
         save()
         return response

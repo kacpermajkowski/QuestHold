@@ -61,6 +61,7 @@ object Sync {
     // The caller holds the lock.
     private class DeviceSync(private val c:Context):SyncWork {
         private val transfers=mutableMapOf<String,HistoryTransfer>()
+        private val nextSweep=mutableMapOf<String,Long>()
         private var nextDeviceCheck=0L
         override suspend fun holds():List<String>? {
             val repo=repository(c)
@@ -76,6 +77,9 @@ object Sync {
         override suspend fun retain(holds:Set<String>) {
             transfers.keys.retainAll(holds)
             Reminders.retain(c,holds)
+            nextSweep.keys.retainAll(holds)
+            c.blobs().retain(holds)
+            if(holds.isNotEmpty() && nextSweep.keys.containsAll(holds)) c.blobs().dropUnclaimed()
         }
         // Access may have changed since the Holds were listed.
         private fun channel(hold:String):Channel? {
@@ -89,12 +93,16 @@ object Sync {
             val latest=channel.recent()
             if(openChat!=hold) notifyChat(c,channel,repo.snapshot().lang,latest)
             val transfer=transfers.getOrPut(hold){ HistoryTransfer() }
-            val sharing=transfer.due(latest) || transfer.pendingEntries
-            val known=repo.decrypted[hold].orEmpty()
-            val entries=if(sharing) channel.timeline(EventFeed(known)).entries else channel.entries(known)
+            val sharing=transfer.due(latest)
+            val now=android.os.SystemClock.elapsedRealtime()
+            // The entries are absent after a restart or an access change.
+            if(repo.decrypted[hold]==null || now>=(nextSweep[hold] ?: 0L)) {
+                nextSweep.remove(hold)
+                runCatching { channel.sweepFiles(c.blobs()) }.onSuccess { nextSweep[hold]=now+3600000 }
+            }
+            val entries=channel.entries(repo.decrypted[hold].orEmpty())
             repo.decrypted[hold]=entries
-            if(sharing) transfer.pendingEntries=entries.any { it.secret!=null && it.row.strings("missing").isNotEmpty() }
-            Reminders.reconcile(c,channel,entries.filterNot { it.row.has("revision") })
+            Reminders.reconcile(c,channel,entries)
             // A missing attachment must not repeat the whole Hold.
             runCatching { channel.restoreFiles(c) }
             return sharing

@@ -43,7 +43,10 @@ internal fun linkedText(text:String)=buildAnnotatedString {
     append(text.substring(start))
 }
 
-private fun Context.copyOfBlob(id:String)=File(noBackupFilesDir,"blob-"+UUID.fromString(id))
+private var blobCache:BlobCache?=null
+internal fun Context.blobs():BlobCache=synchronized(BlobCache::class.java) {
+    blobCache ?: BlobCache(applicationContext.noBackupFilesDir).also { blobCache=it }
+}
 
 internal fun Context.removeSharedCopy(file:File) {
     val uri=FileProvider.getUriForFile(this,"app.questhold.files",file)
@@ -79,27 +82,32 @@ fun Channel.upload(ctx:Context,uri:Uri,photo:Boolean=false):JSONObject {
     require(raw.isNotEmpty())
     val encrypted=Box.seal(SecretKeySpec(key,"AES"),raw,"$h/$id")
     rpc("blob","put",JSONObject().put("id",id).put("cipher",encrypted.b64()))
-    ctx.copyOfBlob(id).writeBytes(encrypted)
+    ctx.blobs().write(h,id,encrypted)
     return JSONObject().put("name",name.take(120)).put("mime",mime).put("id",id).put("key",key.b64())
 }
 fun Channel.download(ctx:Context,meta:JSONObject):ByteArray {
     val id=meta.getString("id")
-    val file=ctx.copyOfBlob(id)
-    val raw=if(file.exists()) file.readBytes() else {
+    val saved=ctx.blobs().read(h,id)
+    val raw=saved ?: run {
         val response=rpc("blob","get",JSONObject().put("id",id))
         check(!response.isNull("cipher")) {if(response.optBoolean("missing"))"missing" else "waiting"}
         response.bytes("cipher")
     }
     val plain=Box.open(SecretKeySpec(meta.bytes("key"),"AES"),raw,"$h/$id")
-    if(!file.exists()) file.writeBytes(raw)
+    if(saved==null) ctx.blobs().write(h,id,raw)
     return plain
 }
 fun Channel.restoreFiles(ctx:Context) {
     for(id in rpc("blob","requests",JSONObject()).strings("ids").take(4)){
-        val file=ctx.copyOfBlob(id)
-        rpc("blob",if(file.exists())"restore" else "missing",JSONObject().put("id",id)
-            .put("cipher",if(file.exists())file.readBytes().b64() else null))
+        val copy=ctx.blobs().read(h,id)
+        rpc("blob",if(copy!=null)"restore" else "missing",JSONObject().put("id",id).put("cipher",copy?.b64()))
     }
+}
+internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
+    val answer=rpc("files","check",JSONObject().put("ids",org.json.JSONArray(ids)))
+    // An older server cannot answer. Keep the copies.
+    check(answer.has("visible"))
+    answer.strings("visible") to answer.strings("recover")
 }
 
 @Composable

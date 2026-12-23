@@ -277,6 +277,112 @@ class RepositoryJourneyTest {
         }
     }
 
+    @Test fun unchangedListsAreNeitherSentNorSavedAgain() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        var online=true
+        val store=State()
+        fun phone()=DeviceRepository(store,"Phone","ranchu"){online}
+        val owner=phone().apply {profile("Keeper","");sync()}
+        val h=owner.holds("create",JSONObject().put("title","Polling")).value("selected")
+        try {
+            val chat=owner.channel(h)
+            chat.send("","hello","","")
+            chat.save("Version 0")
+            val id=chat.entries(emptyList()).single().id
+            for(i in 1..60) chat.save("Version $i",id)
+            owner.holds("list",JSONObject())
+            chat.recent()
+            chat.directory()
+            val feed=chat.timeline(EventFeed())
+            assertEquals(1,feed.pages)
+            assertNotNull(feed.cursor)
+            val saves=store.saves
+            val letters=chat.recent()
+            repeat(3) {
+                owner.holds("list",JSONObject())
+                assertSame(letters,chat.recent())
+                chat.entries(feed.entries)
+                assertSame(feed,chat.timeline(feed))
+            }
+            assertEquals(saves,store.saves)
+
+            // The remaining revisions follow once, and stay complete after another edit.
+            fun EventFeed.titles()=entries.map { it.title }
+            val all=chat.timeline(feed,java.time.Instant.EPOCH)
+            assertNull(all.cursor)
+            assertEquals((0..60).map { "Version $it" }.toSet(),all.titles().toSet())
+            assertEquals(61,all.entries.size)
+            chat.save("Version 61",id)
+            val edited=chat.timeline(all)
+            assertEquals(62,edited.entries.size)
+            assertEquals(62,edited.titles().toSet().size)
+            assertTrue(chat.timeline(feed,edited.entries.first().row.value("created").let(java.time.Instant::parse)).covers(null))
+
+            // After a restart, offline events still include the current quest and the newest revisions.
+            online=false
+            val offline=phone().channel(h).timeline(EventFeed())
+            assertEquals("Version 61",offline.titles().first())
+            assertEquals(51,offline.entries.size)
+        } finally {
+            online=true
+            owner.holds("delete",JSONObject().put("h",h))
+        }
+    }
+
+    @Test fun roleLossRemovesFilesAndOlderEvents() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val keeper=user("Keeper")
+        val member=user("Member")
+        val h=keeper.holds("create",JSONObject().put("title","Files")).value("selected")
+        val roots=List(2) { kotlin.io.path.createTempDirectory("blobs").toFile() }
+        try {
+            val token=keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")
+            val person=member.holds("join",JSONObject().put("code",token)).value("me")
+            val role=keeper.holds("createRole",JSONObject().put("h",h).put("title","Team").put("color",1))
+                .rows("holds").single().rows("roles").first { it.value("title")=="Team" }.value("id")
+            fun assign(enabled:Boolean)=keeper.holds("assign",JSONObject().put("h",h).put("role",role).put("person",person).put("enabled",enabled))
+            assign(true)
+            val author=keeper.channel(h)
+            val reader=member.channel(h)
+            fun upload():String {
+                val id=java.util.UUID.randomUUID().toString()
+                author.rpc("blob","put",JSONObject().put("id",id).put("cipher","c".repeat(60)))
+                return id
+            }
+            fun meta(id:String)=JSONObject().put("id",id).put("name","a").put("mime","text/plain").put("key","k")
+            val shared=upload()
+            val edited=upload()
+            val deleted=upload()
+            author.send(role,"team","","",meta(shared))
+            author.send("","everyone","","",meta(edited))
+            author.send("","short","","",meta(deleted))
+            author.send("","again","","",meta(deleted))
+            val (own,copy)=roots.map { BlobCache(it) }
+            for(id in listOf(shared,edited,deleted)) for(cache in listOf(own,copy)) cache.write(h,id,ByteArray(8))
+            fun sweep() { author.sweepFiles(own);reader.sweepFiles(copy) }
+            fun BlobCache.kept()=listOf(shared,edited,deleted).filter { read(h,it)!=null }
+            sweep()
+            assertEquals(listOf(shared,edited,deleted),copy.kept())
+            fun message(text:String)=author.inbox(emptyList(),20,setOf(role)).first { it.text==text }.id
+            // Two messages share this file. Deleting one keeps it.
+            author.action("delete",message("short"))
+            author.send("","no file","",message("everyone"))
+            sweep()
+            assertEquals(listOf(shared,deleted),copy.kept())
+            author.action("delete",message("again"))
+            sweep()
+            assertEquals(listOf(shared),copy.kept())
+            assign(false)
+            sweep()
+            assertTrue(copy.kept().isEmpty())
+            // The sender can still answer a recovery request.
+            assertTrue(shared in own.kept())
+        } finally {
+            roots.forEach { it.deleteRecursively() }
+            keeper.holds("delete",JSONObject().put("h",h))
+        }
+    }
+
     private class Shared(val keeper:DeviceRepository,val h:String,val store:State,val phone:()->DeviceRepository,val quest:String) {
         var online=true
     }

@@ -14,6 +14,7 @@ data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?)
     val role=raw.value("role").takeUnless {raw.optBoolean("defaultAudience")}.orEmpty()
     val receipts=raw.rows("receipts")
     val author=raw.value("author")
+    internal val sentAt by lazy { java.time.OffsetDateTime.parse(raw.getString("sent")).toInstant() }
 }
 
 internal const val CHAT_WINDOW=60
