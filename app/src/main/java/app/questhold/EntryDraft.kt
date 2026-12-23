@@ -24,8 +24,12 @@ internal class EntryDrafts {
         val next=draft.parked[kind] ?: EntryDraft(key,null,canNotify)
         next.parked=draft.parked-kind+(draft.key.kind to draft)
         draft.parked=emptyMap()
-        next.title=draft.title
-        if(keepsTarget && draft.target.isNotBlank())next.target=draft.target
+        fun move(to:EntryDraft) {
+            to.title=draft.title
+            if(keepsTarget && draft.target.isNotBlank())to.target=draft.target
+        }
+        // A person chosen by a tap on the board is no unsaved change.
+        if(draft.dirty() || next.dirty())move(next) else next.preset { move(this) }
         close(draft)
         open(next)
     }
@@ -56,7 +60,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var parked=emptyMap<String,EntryDraft>()
     var submitting by mutableStateOf(false)
     var failure by mutableStateOf<Exception?>(null)
-    var focusTitle=current==null && saved==null && stored==null
+    var focusTitle by mutableStateOf(current==null && saved==null && stored==null)
     val cfg=stored?.optJSONObject("cfg") ?: args?.optJSONObject("config") ?: current?.cfg ?: JSONObject()
     val old=stored?.optJSONObject("old") ?: saved?.let { JSONObject(it.clear) } ?: current?.clear ?: JSONObject()
     var alarms by mutableStateOf(cfg.rows("alarms"))
@@ -83,15 +87,15 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var fail by mutableStateOf(cfg.optBoolean("autoFail"))
     var prize by mutableStateOf(old.value("reward"))
     var penalty by mutableStateOf(old.value("penalty"))
-    private val gives=key.kind.let { mapOf("reward" to (it=="reward" || cfg.optBoolean("reward")),"penalty" to (it=="penalty" || cfg.optBoolean("penalty"))) }
-        .mapValues { it.value && (current!=null || args!=null) }
+    // Whether the entry already has a reward or penalty. A stored draft knows it from the entry's own settings.
+    private val gives=listOf("reward","penalty").associateWith { cfg.optBoolean(it) || key.kind==it && (current!=null || args!=null) }
     // Minutes and days, or ENDLESS. The choice of who starts them is empty in entries from older versions.
-    var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.value("minutes") else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
-    var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.value("validDays") else if(gives.getValue("reward"))ENDLESS else "7")
+    var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.optInt("minutes").toString() else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
+    var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.optInt("validDays").toString() else if(gives.getValue("reward"))ENDLESS else "7")
     var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { if(gives.getValue("penalty"))"" else "now" })
     var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { if(gives.getValue("reward"))"" else "them" })
     var unit by mutableStateOf(cfg.value("unit"))
-    var every by mutableStateOf(cfg.value("every").ifEmpty{"1"})
+    var every by mutableStateOf(cfg.optInt("every",1).toString())
     var schedule by mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"})
     // The open tray of the form. A new form shows what is missing only after the first attempt to save.
     var tray by mutableStateOf("")
@@ -99,6 +103,15 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
 
     private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardStart,penaltyStart,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
+    init { convertExpiry() }
+    // Older versions gave a reward an expiry date. Now it is valid for a number of days.
+    private fun convertExpiry() {
+        if(key.kind!="reward" || deadline.isEmpty())return
+        val minutes=java.time.Duration.between(java.time.Instant.now(),instant(deadline)).toMinutes()
+        validity=((minutes+DAY-1)/DAY).coerceIn(1,3650).toString()
+        if(rewardStart.isEmpty())rewardStart="them"
+        deadline=""
+    }
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
@@ -111,8 +124,10 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         if(stored!=null) {
             // A draft stored by an older version lacks some fields.
             texts.forEach { (name,field) -> if(stored.has(name)) field.set(stored.value(name)) }
-            if(validity.isEmpty() && !stored.has("rewardStart")) validity=ENDLESS
-            if(duration.isEmpty() && !stored.has("penaltyStart")) duration=ENDLESS
+            // An empty length meant no end there.
+            if(validity.isEmpty() && !stored.has("rewardStart")) validity=if(key.kind=="reward" || prize.isNotBlank())ENDLESS else "7"
+            if(duration.isEmpty() && !stored.has("penaltyStart")) duration=if(key.kind=="penalty" || penalty.isNotBlank())ENDLESS else DAY.toString()
+            convertExpiry()
             flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
             alarms=stored.rows("alarms")
             messages=stored.getJSONObject("messages")

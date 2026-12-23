@@ -179,4 +179,54 @@ class EntryDraftTest {
         assertFalse(draft.stale(null))
         assertFalse(saved.conflict)
     }
+
+    // What an older version stored has no choice of who starts it.
+    private fun older(kind:String,edit:JSONObject.()->Unit={}):EntryDraft {
+        val stored=EntryDraft(key.copy(kind=kind),null,true).store().put("validity","").put("duration","")
+        stored.remove("rewardStart");stored.remove("penaltyStart")
+        return EntryDrafts().apply { restore(listOf(stored.apply(edit)),emptyList()) }[key.copy(kind=kind)]!!
+    }
+
+    @Test fun draftsFromOlderVersionsKeepTheirMeaning() {
+        older("quest") { put("title","Walk") }.let {
+            assertEquals(listOf("Walk","7",DAY.toString(),"them","now"),listOf(it.title,it.validity,it.duration,it.rewardStart,it.penaltyStart))
+        }
+        older("quest") { put("prize","Cake").put("penalty","Dishes").put("duration","90") }.let {
+            assertEquals(ENDLESS to "90",it.validity to it.duration)
+        }
+        // An edit of an entry that already had both.
+        older("quest") { put("entry","q").put("prize","Cake").put("penalty","Dishes").put("cfg",JSONObject().put("reward",true).put("penalty",true)) }.let {
+            assertEquals(listOf(ENDLESS,ENDLESS,"",""),listOf(it.validity,it.duration,it.rewardStart,it.penaltyStart))
+        }
+        assertEquals(ENDLESS,older("penalty").duration)
+        assertEquals(ENDLESS,older("reward").validity)
+    }
+
+    @Test fun anExpiryDateOfAnOlderRewardBecomesDays() {
+        val due=java.time.Instant.now().plus(java.time.Duration.ofHours(60)).toString()
+        val restored=older("reward") { put("deadline",due) }
+        val saved=SavedEdit("job","home","reward","",JSONObject().put("giver","alice").put("recipient","bob").put("visibility","private")
+            .put("deadline",due).put("config",JSONObject()).toString(),JSONObject().put("title","Tea").toString(),true,"role")
+        val rejected=EntryDraft(key.copy(kind="reward"),null,true,saved)
+        for(draft in listOf(restored,rejected)) assertEquals(listOf("3","them",""),listOf(draft.validity,draft.rewardStart,draft.deadline))
+        assertFalse(rejected.dirty())
+    }
+
+    @Test fun storedDraftKeepsNoEndAndWhoStarts() {
+        val draft=EntryDraft(key,null,true).apply { prize="Cake";validity=ENDLESS;rewardStart="me";penalty="Dishes";duration="";penaltyStart="them" }
+        val resumed=EntryDrafts().apply { restore(listOf(JSONObject(draft.store().toString())),emptyList()) }[key]!!
+        assertEquals(listOf(ENDLESS,"me","","them"),listOf(resumed.validity,resumed.rewardStart,resumed.duration,resumed.penaltyStart))
+    }
+
+    @Test fun aPersonTappedOnTheBoardIsNoUnsavedChangeInAnotherKind() {
+        val drafts=EntryDrafts()
+        val quest=EntryDraft(key,null,true).apply { preset { target="bob" } }
+        drafts.open(quest)
+        drafts.change(quest,"reward",true,true)
+        val reward=drafts.current("alice","home")!!
+        assertEquals("bob",reward.target)
+        assertEquals(DraftExit.LEAVE,reward.exitAction())
+        reward.title="Cinema"
+        assertEquals(DraftExit.CONFIRM,reward.exitAction())
+    }
 }

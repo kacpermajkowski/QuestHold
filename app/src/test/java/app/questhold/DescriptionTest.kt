@@ -22,4 +22,16 @@ class DescriptionTest {
         draft.draft="One more"
         assertEquals("One more",draft.snapshot().last().text)
     }
+
+    @Test fun clearingAnEditedTextRemovesIt() {
+        val draft=DescriptionDraft(JSONObject("""{"desc":"Hello\nWorld"}"""))
+        draft.editing=0;draft.draft="Hello"
+        draft.write("")
+        assertEquals(listOf("World"),draft.snapshot().map { it.text })
+        draft.editing=0;draft.draft="World"
+        draft.write("Word");draft.reset()
+        assertEquals(listOf("World"),draft.snapshot().map { it.text })
+        draft.write("New")
+        assertEquals(listOf("World","New"),draft.snapshot().map { it.text })
+    }
 }
