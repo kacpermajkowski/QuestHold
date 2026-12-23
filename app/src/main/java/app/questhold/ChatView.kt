@@ -109,6 +109,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     val target=editing?.raw?.value("role") ?: reply?.role ?: audience
     val valid=(target.isBlank() || target==defaultRole || eligible.any {it.value("id")==target}) &&
         (edit.isEmpty() || editing?.payload!=null) && (reply==null || quoted!=null)
+    // The polling loop outlives audience changes. Null means nothing may be announced.
+    val typingTarget by rememberUpdatedState(target.takeIf { valid && can("send") && draft.isNotBlank() })
     fun act(block:Channel.()->Unit,success:()->Unit={}) {
         if(working) return
         working=true
@@ -147,11 +149,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 val previous=letters
                 val access=opened+listOfNotNull(defaultRole)
                 try {
-                    val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700 && draft.isNotBlank() && valid
                     val priorEvents=events
                     val result=vm.channel(h){
                         val mail=inbox(previous,limit,access,window)
-                        if(recent && can("send"))runCatching {rpc("sync","typing",JSONObject().put("role",target.ifBlank{null}))}
+                        val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
+                        typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
                         val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
                         Triple(mail,timeline(priorEvents),names)
                     }

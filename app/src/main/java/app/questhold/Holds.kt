@@ -65,6 +65,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val me=vm.groups.str("me")
     val g=groups.find { it.str("id")==vm.active }
     val screen=vm.detail
+    // Dialogs outlive a Hold switch. Send each command to the Hold it was opened for.
+    val h=vm.active
+    fun send(op:String,args:JSONObject=JSONObject())=vm.hold(op,args,h)
     val full=Modifier.fillMaxWidth()
     val context=LocalContext.current
     fun page(value:String) { vm.detail=value; vm.error=false; vm.notice="" }
@@ -94,7 +97,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val name=if(g==null) "" else g.str("icon")+"  "+g.str("title")
     @Composable fun leave() {
         val action=if(boss)t("Usuń hold","Delete hold") else t("Opuść hold","Leave hold")
-        TextButton(onClick={confirm=("$action · $name?") to { vm.hold(if(boss)"delete" else "leave") }}) {
+        TextButton(onClick={confirm=("$action · $name?") to { send(if(boss)"delete" else "leave") }}) {
             Text(action,color=MaterialTheme.colorScheme.error)
         }
     }
@@ -134,7 +137,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                               "Sending a request uses one invitation use, even if declined.")
                             else t("Dołączenie wymaga akceptacji.","Joining requires approval."),fontSize=14.sp)
                     }
-                    if(available) Button(onClick={vm.hold("join",JSONObject().put("code",token))},modifier=full,enabled=!vm.busy) {
+                    if(available) Button(onClick={send("join",JSONObject().put("code",token))},modifier=full,enabled=!vm.busy) {
                         Text(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"))
                     } else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
                 }
@@ -161,7 +164,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || can("limit")) Field(t("Limit osób (8–1024)","Capacity (8–1024)"),limit){limit=it.filter(Char::isDigit).take(4)}
         if(boss) Toggle(t("Ponawianie zgłoszeń po sprzeciwie","Allow resubmission after objection"),retry){retry=it}
         if(create || can("edit") || can("limit")) Button(shape=RoundedCornerShape(10.dp),modifier=full,enabled=!vm.busy && title.isNotBlank() && (limit.toIntOrNull() ?: 0) in 8..1024,onClick={
-            vm.hold(screen,JSONObject().put("title",title).put("icon",icon).put("description",info).put("capacity",limit.toInt()).put("retry",retry))
+            send(screen,JSONObject().put("title",title).put("icon",icon).put("description",info).put("capacity",limit.toInt()).put("retry",retry))
         }) {Text(if(create)t("Utwórz","Create") else t("Zapisz","Save"))}
         if(!create) leave()
         return
@@ -271,7 +274,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                     val id=role.str("id")
                                     val included=member.hasRole(id)
                                     Toggle(role.str("title"),included,!vm.busy && canAssign(role,selected) && permitted(role,!included)) {
-                                        vm.hold("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
+                                        send("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
                                     }
                                 }
                             }
@@ -327,7 +330,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                             actions.forEach { (op,label) ->
                                 DropdownMenuItem(text={Text(label)},onClick={
                                     show=false
-                                    confirm=("$label · "+m.str("nickname")+"?") to { vm.hold(op,JSONObject().put("person",person)) }
+                                    confirm=("$label · "+m.str("nickname")+"?") to { send(op,JSONObject().put("person",person)) }
                                 })
                             }
                         }
@@ -341,7 +344,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         Heading(t("Zaproszenia","Invitations"))
         val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
         if(can("invite")) Row(full,verticalAlignment=Alignment.CenterVertically) {
-            Button(onClick={vm.hold("invite",JSONObject().put("uses",1).put("review",true))},enabled=!vm.busy,
+            Button(onClick={send("invite",JSONObject().put("uses",1).put("review",true))},enabled=!vm.busy,
                 modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=8.dp)) {
                 Text(t("Utwórz jednorazowe z akceptacją","Create one-time with approval"),fontSize=13.sp)
             }
@@ -383,7 +386,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         TextButton(enabled=!vm.busy,onClick={
                             confirm=t("Cofnąć zaproszenie? Link, QR i fraza przestaną działać.",
                                 "Revoke this invite? The link, QR code and phrase will stop working.") to {
-                                vm.hold("cancel",JSONObject().put("code",code))
+                                send("cancel",JSONObject().put("code",code))
                             }
                         }) {Text(t("Cofnij","Revoke"))}
                 }
@@ -404,7 +407,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             FilterChip(role==r.str("id"),{ role=if(role==r.str("id"))"" else r.str("id") },{Text(r.str("title"))})
         }
         Button(onClick={
-            vm.hold("invite",JSONObject().put("uses",uses.toIntOrNull() ?: -1).put("days",days.toIntOrNull())
+            send("invite",JSONObject().put("uses",uses.toIntOrNull() ?: -1).put("days",days.toIntOrNull())
                 .put("review",review).put("role",role.ifEmpty { null }))
         },enabled=!vm.busy && uses.toIntOrNull()!=0 && days.toIntOrNull()!=0,modifier=full){Text(t("Generuj","Generate"))}
     }
@@ -424,7 +427,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     val prev=roles.getOrNull(index-1)
                     if(prev!=null && r.optInt("priority")>0 && prev.optInt("priority")<level("reorder") &&
                         permitted(prev) && permitted(r) && (boss || mine?.hasRole(r.str("id"))!=true && mine?.hasRole(prev.str("id"))!=true))
-                        TextButton(onClick={vm.hold("reorder",JSONObject().put("role",r.str("id")).put("other",prev.str("id")))}){Text("↑",fontSize=22.sp)}
+                        TextButton(onClick={send("reorder",JSONObject().put("role",r.str("id")).put("other",prev.str("id")))}){Text("↑",fontSize=22.sp)}
                 }
             }
         }
@@ -467,7 +470,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 if(boss) Toggle(t("Wszyscy poza wyjątkami","Everyone except exclusions"),automatic){automatic=it}
                 Toggle(t("Wiadomości spoza roli","Messages from non-members"),outside){outside=it}
             }
-            Button(onClick={vm.hold(if(create)"createRole" else "editRole",data().put("title",title).put("color",color)
+            Button(onClick={send(if(create)"createRole" else "editRole",data().put("title",title).put("color",color)
                 .put("automatic",automatic).put("outside",outside))},enabled=title.isNotBlank()&&!vm.busy,modifier=full) {
                 Text(if(create)t("Utwórz","Create") else t("Zapisz ustawienia","Save settings"))
             }
@@ -494,7 +497,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                     val person=m.str("person")
                                     val included=m.hasRole(id)
                                     Toggle(m.str("nickname"),included,!vm.busy && canAssign(r,person) && permitted(r,!included)) {
-                                        vm.hold("assign",data().put("person",person).put("enabled",it))
+                                        send("assign",data().put("person",person).put("enabled",it))
                                     }
                                 }
                             }
@@ -529,7 +532,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         Box(Modifier.size(48.dp).selectable(selected=isOn,
                             enabled=!vm.busy && mutable && level("rules")>priority && (boss||can(key)),
                             role=androidx.compose.ui.semantics.Role.RadioButton) {
-                                if(!isOn) vm.hold("rules",data().put("key",key).put("value",option))
+                                if(!isOn) send("rules",data().put("key",key).put("value",option))
                             },contentAlignment=Alignment.Center) {
                             Box(Modifier.size(32.dp).background(if(isOn)shade else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
                                 val tint=if(isOn) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant
@@ -543,7 +546,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
           }
         }
         if(!default && mutable && level("deleteRole")>priority && permitted(r,false)) TextButton(onClick={
-            confirm=t("Usunąć rolę?","Delete role?") to {vm.hold("deleteRole",data())}
+            confirm=t("Usunąć rolę?","Delete role?") to {send("deleteRole",data())}
         }) {Text(t("Usuń rolę","Delete role"),color=MaterialTheme.colorScheme.error)}
     }
 }

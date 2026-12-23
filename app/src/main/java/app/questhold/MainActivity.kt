@@ -220,29 +220,16 @@ class AccountModel(app:Application):AndroidViewModel(app) {
             active=""; detail="join"; home=true
         }
     }
-    fun hold(op:String, args:JSONObject = JSONObject()) = task {
-        if(active.isNotBlank() && !args.has("h")) args.put("h",active)
-        val oldRoles=groups.rows("holds").find {it.optString("id")==active}?.rows("roles")?.map {it.optString("id")}.orEmpty()
-        val result = repo.holds(op,args)
-        groups = result
-        if(op in setOf("create","join") && !result.optBoolean("pending")) active = result.getString("selected")
-        if(op in setOf("leave","delete")) active = ""
-        offline=false
-        if(op in setOf("create","join","settings","transfer","leave","delete")) detail = ""
-        if(op=="deleteRole") detail="roles"
-        if(op=="createRole") {
-            val added=result.rows("holds").find {it.optString("id")==active}?.rows("roles")?.firstOrNull {it.optString("id") !in oldRoles}
-            detail=if(added==null) "roles" else "role:"+added.getString("id")
-        }
-        if(op=="invite") {
-            lastInvite=result.getString("code")
-            active=args.getString("h")
-            detail="invites"
-        }
-        if(op=="join") incoming=""
-        if(result.optBoolean("pending")) {
-            active=""
-            notice="pending"
+    fun hold(op:String,args:JSONObject=JSONObject(),h:String=active) {
+        val command=HoldCommand(op,args,Place(h,detail),groups)
+        task {
+            val result=repo.holds(op,command.args)
+            groups=result
+            offline=false
+            if(op=="invite") lastInvite=result.getString("code")
+            if(op=="join" && InvitePhrase.decode(incoming)==command.args.value("code")) incoming=""
+            command.destination(result,Place(active,detail))?.let { active=it.hold;detail=it.detail }
+            if(result.optBoolean("pending")) notice="pending"
         }
     }
     init { load() }
