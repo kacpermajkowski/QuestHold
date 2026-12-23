@@ -7,7 +7,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## Last change: only the Keeper chooses notifications (v0.8.50)
 
 - The Keeper’s choices for a Hold apply to every member. The notification page in the profile and “For me” in the Hold are gone. Members see the Hold’s page with inactive switches.
-- Migration `202612230010` is not deployed yet. Until then the server still applies personal choices made earlier. After it, versions before 0.8.50 still show the personal switches, but the server refuses them. The table `notice_choices` stays, unused.
+- The server ignores personal choices made earlier. Versions before 0.8.50 still show the personal switches, but the server refuses them. The table `notice_choices` stays, unused.
 - Android’s own notification settings and muting a persistent reminder for 15 minutes still work for each person.
 - Gaps: not compiled, built or seen on a screen.
 
@@ -81,7 +81,7 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.48 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.44. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven SQL suites, including the new `notices`, pass with migration `202612230008`. With `202612230010` only `notices`, `holds`, `polling` and `alerts` ran.
-- **Cloud** — The last deployed migration is `202612230009_drag_roles.sql`. `202612230010_keeper_notices.sql` waits. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Cloud** — Every migration is deployed, the last being `202612230010_keeper_notices.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
 - **Devices** — v0.8.48 is on the user’s Galaxy S21 (Android 15) and v0.8.47 on one Android 13 emulator, both signed in to the real cloud Hold “QuestHold Cloud Test”. Its data may be deleted or rewritten. The user asked for these installs. The rule in [AGENTS](AGENTS.md) still applies to new ones.
 
 ## Worth knowing
