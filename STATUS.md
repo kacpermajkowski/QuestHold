@@ -1,4 +1,4 @@
-# QuestHold · v0.8.56
+# QuestHold · v0.8.57
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
@@ -8,12 +8,13 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 - The extra role opens a small menu at its row, with role colors, a check and the number of people. Before, a list replaced the form.
 - No limit for invites is the last place on the slider (∞), like no end for the duration. The chip is gone.
+- Since v0.8.57 the boxes take the same numbers as the sliders: 1 to 32 people and 1 to 30 days. A larger number becomes the largest one.
 - Gaps: not compiled, built or seen on a screen.
 
 ## Earlier: sliders in the New link form (v0.8.55)
 
 - Sliders replace the preset buttons, each with a small number box. Invites go from 1 to 32 and start at 1. The duration goes from 1 to 30 days, then no end (∞), and starts at 7 days.
-- The boxes also take larger numbers. An empty box blocks creating.
+- An empty box blocks creating.
 - Gaps: not compiled, built or seen on a screen.
 
 ## Earlier: clearer links, no words, no dead links (v0.8.52)

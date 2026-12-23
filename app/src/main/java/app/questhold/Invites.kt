@@ -394,10 +394,10 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
 
 private const val ENDLESS="∞"
 
-// A slider for a quick choice and a box for an exact number, which may go past the end of the slider.
+// A slider for a quick choice and a box for an exact number, both from 1 to "most".
 // The last place on the slider, after the largest number, means no limit. "endless" is its spoken name.
 @Composable
-private fun Amount(label:String,value:String,most:Int,digits:Int,endless:String,change:(String)->Unit) {
+private fun Amount(label:String,value:String,most:Int,endless:String,change:(String)->Unit) {
     fun text(place:Float)=place.roundToInt().let { if(it>most)ENDLESS else it.toString() }
     var place by remember { mutableFloatStateOf(1f) }
     // The thumb follows the finger, and the box when a number is typed.
@@ -409,7 +409,7 @@ private fun Amount(label:String,value:String,most:Int,digits:Int,endless:String,
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Slider(shown,{place=it;change(text(it))},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=if(value==ENDLESS)endless else value },
             valueRange=1f..most+1f)
-        OutlinedTextField(value,{ change(it.filter(Char::isDigit).take(digits)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
+        OutlinedTextField(value,{ typed -> change(typed.filter(Char::isDigit).take(4).let { if((it.toIntOrNull() ?: 0)>most)most.toString() else it }) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
     }
 }
@@ -477,11 +477,11 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
         SheetTitle(t("Nowy link","New link"))
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "",fontSize=13.sp,color=c.onSurfaceVariant)
-            Amount(t("Osoby","People"),uses,32,7,t("Bez limitu","No limit")){uses=it}
+            Amount(t("Osoby","People"),uses,32,t("Bez limitu","No limit")){uses=it}
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "",fontSize=13.sp,color=c.onSurfaceVariant)
-            Amount(t("Dni","Days"),days,30,4,t("Bez końca","No end")){days=it}
+            Amount(t("Dni","Days"),days,30,t("Bez końca","No end")){days=it}
         }
         if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
         if(instant) {
