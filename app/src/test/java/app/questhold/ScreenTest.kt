@@ -9,6 +9,8 @@ import androidx.test.core.app.ActivityScenario
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.*
+import org.junit.Assert.*
+import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -166,7 +168,74 @@ class ScreenTest {
         settle(2500)
     }
 
+    // Holding the lock stands in for a slow connection. Nothing reaches the server until it is released.
+    private fun <T> slowly(block:()->T):T {
+        runBlocking { Sync.lock.lock() }
+        return try { block() } finally { Sync.lock.unlock() }
+    }
+    // Delays inside the interface follow the test clock, which only moves on request.
+    private fun leave() { compose.mainClock.advanceTimeBy(1200);settle(300) }
+    private fun gone(text:String)=compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+
+    @Test fun resultsAppearBeforeTheServerAnswers() {
+        seed("en")
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
+        open("quest")
+        slowly {
+            compose.onNodeWithContentDescription("Complete · Tidy the garage").performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription("Done · Tidy the garage").assertExists();shot("instant-01-ticked")
+            leave()
+            assertTrue(gone("Tidy the garage"))
+            assertEquals("active",server("Tidy the garage").state)
+            compose.onNodeWithText("Add").performClick();settle(500)
+            compose.onNodeWithText("What needs doing?").performTextInput("Call the plumber")
+            compose.onNodeWithText("Save").performClick();settle(500)
+            compose.onNodeWithText("Call the plumber").performScrollTo().assertExists()
+            shot("instant-02-added")
+        }
+        settle(2500)
+        assertEquals("done",server("Tidy the garage").state)
+        assertEquals("active",server("Call the plumber").state)
+        assertTrue(gone("Tidy the garage"))
+        compose.onNodeWithText("Call the plumber").assertExists()
+        assertTrue(vm.changes.isEmpty())
+
+        // Someone else is faster. The quest returns with a reason, then the list shows what really happened.
+        slowly {
+            compose.onNodeWithContentDescription("Complete · Do the weekend shopping").performScrollTo().performClick()
+            leave()
+            assertTrue(gone("Do the weekend shopping"))
+            members.first().channel(h).game("complete",server("Do the weekend shopping").id)
+        }
+        settle(2500)
+        compose.onNodeWithText("Undone · Completing a quest · Do the weekend shopping").assertExists()
+        shot("instant-03-refused")
+        assertTrue(vm.changes.isEmpty())
+
+        open("chat");settle(1500)
+        slowly {
+            compose.onNodeWithContentDescription("Message").performTextInput("On my way")
+            compose.onNodeWithContentDescription("Send").performClick();settle(400)
+            shot("instant-04-sending")
+            compose.onNodeWithText("On my way",useUnmergedTree=true).assertExists()
+            compose.onNodeWithContentDescription("Message").performTextInput("Next one")
+        }
+        settle(2500)
+        assertEquals(1,compose.onAllNodesWithText("On my way",useUnmergedTree=true).fetchSemanticsNodes().size)
+        assertTrue(vm.changes.isEmpty())
+        members.last().channel(h).send("","See you soon","","")
+        scenario.onActivity { vm.sendMessage(h,ChatMessage("","Bye","","",null,null)) }
+        settle(2500)
+        compose.onNodeWithText("See you soon",useUnmergedTree=true).assertExists()
+        compose.onNodeWithText("Bye",useUnmergedTree=true).assertExists()
+        shot("instant-05-sent")
+        scenario.close()
+    }
+
     @Test fun tour() {
+        Assume.assumeFalse(wanted.contains("instant"))
         val pl=!wanted.contains("en")
         val lang=if(pl)"pl" else "en"
         fun t(p:String,e:String)=if(pl)p else e

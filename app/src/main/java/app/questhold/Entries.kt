@@ -93,10 +93,10 @@ fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject(),title:Strin
 // The server applies each job once. A rejection while online is thrown instead.
 data class Submission(val job:String,val queued:Boolean)
 
-fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null,replaces:String?=null):Submission {
+fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null,replaces:String?=null,
+                       ref:String=id.ifBlank { UUID.randomUUID().toString() }):Submission {
     val copy=JSONObject().put("kind",args.value("kind")).put("entry",id).put("args",JSONObject(args.toString()))
         .put("clear",JSONObject(clear.toString())).put("replaces",replaces)
-    val ref=id.ifBlank {UUID.randomUUID().toString()}
     val visibility=args.value("visibility")
     val group=directory()
     val audience=args.value("role")

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -62,7 +63,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val roles=audience.roles
     val full=Modifier.fillMaxWidth()
     val scope=rememberCoroutineScope()
-    var entries by remember { mutableStateOf(emptyList<Entry>()) }
+    var fetched by remember { mutableStateOf(emptyList<Entry>()) }
+    val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
+    val entries=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
+    // Completed quests stay in place for a moment, so the tick is visible before the row leaves.
+    val leaving=remember { mutableStateMapOf<String,Boolean>() }
     val links=remember(entries) { EntryLinks(entries) }
     var loaded by remember { mutableStateOf(false) }
     val targetEntry=vm.entryTarget?.takeIf { it.hold==h && it.kind==kind }
@@ -70,13 +75,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     var query by remember(search){mutableStateOf("")}
     var outcome by rememberSaveable(mode){mutableStateOf("")}
     val draftKey=DraftKey(me,h,kind)
-    val draft=vm.drafts[draftKey]
-    fun edit(item:Entry?=null,saved:SavedEdit?=null){vm.drafts.open(EntryDraft(draftKey,item,can("notify"),saved))}
+    // A form being sent is out of the way. It returns if the server refuses.
+    val sending=vm.drafts[draftKey]?.submitting==true
+    val draft=vm.drafts[draftKey]?.takeUnless { it.submitting }
+    fun edit(item:Entry?=null,saved:SavedEdit?=null){if(!sending)vm.drafts.open(EntryDraft(draftKey,item,can("notify"),saved))}
     val savedEdits=vm.savedEdits.filter { it.hold==h && it.kind==kind }
     var expanded by remember { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-    var awaitingRefresh by remember { mutableStateOf(false) }
-    val busy by remember { derivedStateOf { saving || awaitingRefresh } }
     var error by remember { mutableStateOf("") }
     var unsynced by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
@@ -94,35 +98,27 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
     val statuses=mapOf("active" to t("Aktywne","Active"),"done" to t("Wykonano","Done"),"late" to t("Po terminie","Late"),
         "failed" to t("Porażka","Failed"),"cancelled" to t("Anulowano","Cancelled"),"review" to t("Czas na sprzeciw","Under review"),
         "running" to t("W toku","Running"),"executed" to t("Wykonano","Executed"),"redeemed" to t("Zrealizowano","Redeemed"),"expired" to t("Wygasła","Expired"))
-    fun execute(block:Channel.()->Unit) {
-        if(busy)return
-        saving=true;error=""
-        scope.launch {
-            try {
-                vm.channel(h,block)
-                Sync.run(ctx.applicationContext)
-                awaitingRefresh=true;refresh++
-            } catch(e:CancellationException){throw e}
-            catch(e:Exception){error=problemText(e,pl);refresh++}
-            finally{saving=false}
-        }
+    fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
+        error=""
+        vm.change(LocalChange(h,"game",op,item.id,args,title=item.title),{game(op,item.id,args,item.title).getString("job")})
     }
-    LaunchedEffect(refresh,draft==null) {
-        val revision=refresh
+    fun complete(item:Entry) {
+        leaving[item.id]=true
+        if(expanded==item.id)expanded=""
+        act("complete",item)
+        scope.launch{delay(450);leaving.remove(item.id)}
+    }
+    LaunchedEffect(refresh,vm.answered,draft==null) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
-                val previous=entries
+                val previous=fetched
                 try {
-                    entries=vm.channel(h){entries(previous).also { Reminders.reconcile(ctx,this,it) }}
+                    vm.fetch(h,"game",{entries(previous).also { Reminders.reconcile(ctx,this,it) }}) { fetched=it }
                     loaded=true
                     unsynced=false
                 }
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){unsynced=true}
-                if(revision==refresh && awaitingRefresh) {
-                    delay(300)
-                    awaitingRefresh=false
-                }
                 delay(if(vm.relay)3000 else 12000)
             }
         }
@@ -148,13 +144,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 DurationField(t("Nowy łączny czas","New total time"),shorter,pl){shorter=it}
                 if(minutes!=null && minutes>=total)FieldProblem(t("Podaj czas krótszy niż obecny.","Enter less than the current time."))
             }
-        },confirmButton={TextButton(enabled=!busy && minutes!=null && minutes<total,onClick={
+        },confirmButton={TextButton(enabled=minutes!=null && minutes<total,onClick={
             shortening=null
-            execute{game("shorten",item.id,JSONObject().put("minutes",minutes),item.title)}
+            act("shorten",item,JSONObject().put("minutes",minutes))
         }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})
     }
     Column(Modifier.fillMaxSize().padding(horizontal=16.dp)) {
-        if(busy) LinearProgressIndicator(full)
         if(error!="") Text(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=MaterialTheme.colorScheme.error,fontSize=13.sp)
         if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),fontSize=13.sp) }
         if(draft!=null) {
@@ -167,7 +162,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 else vm.closeDraft(draft)
             }
             fun requestExit(latest:Boolean) {
-                if(saving)return
                 reload=latest
                 when(draft.exitAction()) {
                     DraftExit.WAIT -> return
@@ -182,11 +176,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     else t("Odrzucić zmiany?","Discard changes?"))},
                 confirmButton={TextButton(onClick={discard=false;leaveEditor()}){Text(t("Odrzuć","Discard"),color=MaterialTheme.colorScheme.error)}},
                 dismissButton={TextButton(onClick={discard=false}){Text(t("Zachowaj szkic","Keep draft"))}})
-            if(draft.submitting || draft.entryId.isNotBlank() && !loaded) {
+            if(draft.entryId.isNotBlank() && !loaded) {
                 LinearProgressIndicator(full)
-                Text(if(draft.submitting)t("Zapisywanie…","Saving…") else t("Sprawdzanie dostępu…","Checking access…"),
-                    Modifier.padding(vertical=12.dp),fontSize=14.sp)
-                if(!draft.submitting)TextButton(onClick=::closeForm){Text(t("Zamknij","Close"))}
+                Text(t("Sprawdzanie dostępu…","Checking access…"),Modifier.padding(vertical=12.dp),fontSize=14.sp)
+                TextButton(onClick=::closeForm){Text(t("Zamknij","Close"))}
                 return@Column
             }
             if(!draft.readable(current,me,keeper)) {
@@ -210,10 +203,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
             }
             val numbers=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done)
             fun saveEntry() {
-                if(check.ok && !busy) vm.saveDraft(draft,draft.command(personal,ZoneId.systemDefault().id))
+                if(check.ok) vm.saveDraft(draft,draft.command(personal,ZoneId.systemDefault().id))
             }
             Row(full,verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=::closeForm,enabled=!saving,modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close")}
+                IconButton(onClick=::closeForm,modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close")}
                 Text(when {
                     current!=null -> t("Edytuj zadanie","Edit quest")
                     quest -> t("Nowe zadanie","New quest")
@@ -221,8 +214,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     else -> t("Nowa kara","New penalty")
                 },Modifier.weight(1f),fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(check.changed && current!=null && !current.closed)
-                    Action(t("Wczytaj","Reload"),enabled=!busy){requestExit(true)}
-                else Action(t("Zapisz","Save"),enabled=check.ok && !busy){saveEntry()}
+                    Action(t("Wczytaj","Reload")){requestExit(true)}
+                else Action(t("Zapisz","Save"),enabled=check.ok){saveEntry()}
             }
             if(check.changed)FieldProblem(if(current?.closed==true)
                 t("Zadanie jest już w archiwum. Nie można zapisać zmian.","This quest is archived. Changes can no longer be saved.")
@@ -380,15 +373,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                     }
                 }
             }
-            if(create && !search)Action(t("Dodaj","Add"),"plus"){edit()}
+            if(create && !search)Action(t("Dodaj","Add"),"plus",enabled=!sending){edit()}
         }
         ViewTabs(modes-extra.keys,mode,::show)
-        SavedEditsRow(savedEdits,pl,!busy && !vm.busy,{ item ->
+        SavedEditsRow(savedEdits.filter { it.failed },pl,!sending && !vm.busy,{ item ->
             if(item.entry.isBlank())create else entries.any { it.id==item.entry && it.clear!=null && (keeper || it.giver==me) }
         },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
-        val inMode=remember(entries,kind,mode,me) { entries.filter { it.kind==kind && it.matchesFilter(mode,me) } }
+        val staying=leaving.keys.toSet()
+        val inMode=remember(entries,kind,mode,me,staying) { entries.filter { it.kind==kind && (it.matchesFilter(mode,me) || it.id in staying) } }
         if(mode in extra || archived)FlowRow(full,horizontalArrangement=Arrangement.SpaceBetween){
             if(mode in extra)TextButton(onClick={show("active")}) {
                 Text(modes.getValue(mode),Modifier.weight(1f,false))
@@ -510,8 +504,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 val primary=e.primaryAction(me,keeper,retry)
                 // A second action would conflict with the one still waiting for a connection.
                 val waiting=vm.waitingEntries[e.id]
-                val idle=!busy && waiting==null
-                fun doIt(op:String,args:JSONObject=JSONObject()){if(waiting==null)execute{game(op,e.id,args,e.title)}}
+                val idle=waiting==null
+                val finishing=e.id in leaving
+                fun doIt(op:String,args:JSONObject=JSONObject()){if(idle)act(op,e,args)}
                 fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,retry,pl)) { doIt(op) }}
                 fun settle(action:ObligationAction){confirm=Confirmation(action.label(pl)+" · "+e.title+"?",
                     action.effect(e.cfg.optInt("minutes"),retry,reward,pl)) { doIt("start") }}
@@ -541,11 +536,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                 val large=largeText()
                 val inset=if(large)0.dp else 52.dp
                 fun toggle(){expanded=if(open)"" else e.id}
-                Column(full) {
+                Column(full.animateItem()) {
                     if(index>0)HorizontalDivider(Modifier.padding(start=inset),color=colors.outlineVariant)
                     Row(full.clickable(onClickLabel=if(open)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details"),onClick=::toggle).padding(vertical=6.dp),
                         verticalAlignment=if(open)Alignment.Top else Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){doIt("complete")}
+                        if(finishing)CompleteButton(t("Wykonano","Done")+" · "+e.title,false,true){}
+                        else if(completes)CompleteButton(t("Wykonaj","Complete")+" · "+e.title,idle){complete(e)}
                         else Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) {
                             if(quest && e.closed)Glyph(if(e.state=="done")"check" else "close",20,if(e.state=="done")colors.primary else colors.onSurfaceVariant,true)
                             else Initials(people[if(self || e.recipient.isBlank())e.giver else e.recipient] ?: "?",34)
@@ -553,7 +549,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Text(if(more)e.title else t("Oczekiwanie na klucz","Waiting for key"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold,
-                                    fontSize=16.sp,maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
+                                    fontSize=16.sp,maxLines=if(open)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis,
+                                    color=if(finishing)colors.onSurfaceVariant else Color.Unspecified,
+                                    textDecoration=if(finishing)androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
                                 Glyph(if(open)"up" else "down",16,colors.onSurfaceVariant)
                             }
                             @Composable fun facts() {
@@ -621,12 +619,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,kind:String,search:Boolean
                         }
                         FlowRow(full,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             if(quest && !e.closed) {
-                                if(completes)Action(t("Wykonaj","Complete"),"check",idle){doIt("complete")}
-                                if(take)Action(if(me in volunteers)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),enabled=idle,weight=Weight.TONE){doIt("take")}
+                                if(completes)Action(t("Wykonaj","Complete"),"check",idle){complete(e)}
+                                if(take)Action(if(me in volunteers)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),enabled=idle,weight=Weight.TONE){doIt("take",JSONObject().put("on",me !in volunteers))}
                                 if(byMe || keeper) {
                                     // A second edit would conflict with the one still waiting.
-                                    val editing=savedEdits.any { it.entry==e.id && !it.failed }
-                                    Action(if(editing)t("Zmiana czeka na synchronizację","Edit waiting to sync") else t("Edytuj","Edit"),enabled=!editing,weight=Weight.TONE){edit(e)}
+                                    val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
+                                    Action(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),enabled=!editing,weight=Weight.TONE){edit(e)}
                                 }
                                 if(byMe)Action(t("Anuluj zadanie","Cancel quest"),enabled=idle,weight=Weight.PLAIN){ask("cancel",t("Anuluj zadanie","Cancel quest"))}
                                 if(can(if(data.value("creator")==me)"failOwn" else "failAll"))

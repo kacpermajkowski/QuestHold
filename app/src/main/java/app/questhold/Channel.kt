@@ -28,10 +28,10 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
     fun directory(limit:Int=1)=action("list",args=JSONObject().put("limit",limit))
     // Chat and background sync share one cached page. A smaller read would shorten offline history.
     fun recent()=directory(CHAT_WINDOW)
-    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null) {
-        val note=JSONObject().put("role",scope).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker)
-        submit("chat",if(edit.isBlank())"send" else "edit",compose(edit.ifEmpty{UUID.randomUUID().toString()},note),note)
-    }
+    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null)=
+        send(edit.ifEmpty { UUID.randomUUID().toString() },edit.isNotEmpty(),
+            JSONObject().put("role",scope).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker))
+    fun send(id:String,edit:Boolean,note:JSONObject)=submit("chat",if(edit)"edit" else "send",compose(id,note),note)
     // Encrypts for the current audience. A queued message repeats this if the audience changed while it waited.
     internal fun compose(id:String,note:JSONObject):JSONObject {
         val scope=note.value("role")

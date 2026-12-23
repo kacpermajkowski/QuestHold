@@ -37,8 +37,19 @@ internal class Outbox(private val store:JSONObject) {
     // Readable copies of queued messages and entry titles. Like edits, they stay apart from the command.
     fun note(job:String)=store.optJSONObject("notes")?.optJSONObject(job)
 
-    fun waitingEntries()=store.rows("pendingOps").filter { it.value("kind")=="game" && it.value("command")!="new" }
+    fun waitingEntries()=store.rows("pendingOps").filter { it.value("kind")=="game" }
         .associate { it.getJSONObject("data").value("id") to it.value("command") }
+
+    // Queued changes to entries and messages. After a restart, the app shows their results again.
+    fun changes():List<LocalChange> {
+        val edits by lazy { store.rows("edits").associateBy { it.getString("job") } }
+        return store.rows("pendingOps").filter { it.value("kind") in setOf("game","chat") }.map {
+            val job=it.getString("job")
+            val data=it.getJSONObject("data")
+            LocalChange(it.getString("h"),it.value("kind"),it.value("command"),data.value("id"),data,
+                edits[job]?.optJSONObject("clear") ?: note(job),note(job)?.value("title").orEmpty(),job)
+        }
+    }
 
     fun rejections()=store.rows("rejections").map {
         Rejection(it.value("h"),it.value("kind"),it.value("command"),it.value("reason"),it.value("title"))

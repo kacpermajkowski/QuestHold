@@ -173,12 +173,13 @@ internal fun WideButton(label:String,enabled:Boolean=true,modifier:Modifier=Modi
 
 // An outline, because a filled tick reads as a finished quest.
 @Composable
-internal fun CompleteButton(label:String,enabled:Boolean,click:()->Unit) {
+internal fun CompleteButton(label:String,enabled:Boolean,done:Boolean=false,click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val ink=if(enabled)c.primary else c.outline
+    val ink=if(enabled || done)c.primary else c.outline
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=click)
         .semantics{contentDescription=label},contentAlignment=Alignment.Center) {
-        Box(Modifier.size(30.dp).border(2.dp,ink,CircleShape),contentAlignment=Alignment.Center){Glyph("check",16,ink,true)}
+        Box(Modifier.size(30.dp).background(if(done)ink else Color.Transparent,CircleShape).border(2.dp,ink,CircleShape),
+            contentAlignment=Alignment.Center){Glyph("check",16,if(done)c.onPrimary else ink,true)}
     }
 }
 

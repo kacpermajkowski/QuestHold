@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Changes the server refused. Those still waiting already appear in the list.
 @Composable
 internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canReview:(SavedEdit)->Boolean,
                            review:(SavedEdit)->Unit,discard:(SavedEdit)->Unit) {
@@ -17,27 +18,18 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
     fun t(p:String,e:String)=if(pl)p else e
     val colors=MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
-    val failed=edits.count { it.failed }
-    val waiting=edits.size-failed
-    TextButton(onClick={expanded=true}) {
-        Text(listOfNotNull(
-            if(failed>0) t("Nie zapisano","Not saved")+" ($failed)" else null,
-            if(waiting>0) t("W kolejce","Queued")+" ($waiting)" else null
-        ).joinToString(" · "),color=if(failed>0) colors.error else colors.primary)
-    }
+    TextButton(onClick={expanded=true}) { Text(t("Nie zapisano","Not saved")+" (${edits.size})",color=colors.error) }
     if(expanded) AlertDialog(onDismissRequest={expanded=false},
         title={Text(t("Zmiany na tym urządzeniu","Changes on this device"))},
         text={LazyColumn(Modifier.heightIn(max=360.dp)) {
             items(edits,key={it.job}) { item ->
                 Column(Modifier.padding(vertical=6.dp)) {
                     Text(item.title,fontWeight=FontWeight.SemiBold)
-                    if(item.failed) {
-                        Text(problemText(item.reason,pl),fontSize=13.sp,color=colors.error)
-                        Row {
-                            TextButton(enabled=enabled && canReview(item),onClick={expanded=false;review(item)}) { Text(t("Sprawdź","Review")) }
-                            TextButton(enabled=enabled,onClick={expanded=false;discard(item)}) { Text(t("Odrzuć","Discard")) }
-                        }
-                    } else Text(t("Oczekuje na synchronizację","Waiting for sync"),fontSize=13.sp)
+                    Text(problemText(item.reason,pl),fontSize=13.sp,color=colors.error)
+                    Row {
+                        TextButton(enabled=enabled && canReview(item),onClick={expanded=false;review(item)}) { Text(t("Sprawdź","Review")) }
+                        TextButton(enabled=enabled,onClick={expanded=false;discard(item)}) { Text(t("Odrzuć","Discard")) }
+                    }
                 }
             }
         }},

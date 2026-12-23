@@ -32,7 +32,7 @@ Wstecz zamyka kolejno klawiaturę, panel i szczegóły. Edytor ma jeden nagłów
 
 ## Ekrany
 
-**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Podczas wysyłki zablokuj akcję i zatrzymaj wiersz w miejscu. Pokaż wynik serwera przy konflikcie. Potwierdzaj anulowanie.
+**Zadania** — Grupuj według terminu od zaległych przez dzisiaj, jutro i późniejsze po bezterminowe. Pomijaj puste grupy. Pokaż filtr aktywnych, dla mnie, zleconych lub archiwalnych. Po lewej daj uprawnionym akcję wykonania, pozostałym pokaż wykonawcę. Tytuł otwiera szczegóły z deklaracją podjęcia. Pokaż utratę nagrody i naliczenie kary. Pokaż wynik od razu, bez czekania na serwer. Wykonane zadanie zostaje na chwilę z wypełnionym znacznikiem, potem znika. Po odmowie serwera przywróć wpis i podaj powód. Potwierdzaj anulowanie.
 
 **Dodawanie** — Fokus w tytule. Pokaż zleceniodawcę (domyślnie „Ty”), wykonawcę, termin i widoczność. Pozwól zapisać poprawne dane z klawiatury. Zmiana osoby nie rozszerza widoczności. „Więcej opcji” zachowuje szkic i otwiera opis, pliki, nagrodę, karę, odnowienia i przypomnienia. Przy karze wskaż brak terminu lub wykonawcy.
 

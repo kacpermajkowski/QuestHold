@@ -86,5 +86,4 @@ internal class ComposerState(composer:ChatComposer,letters:List<Letter>,access:C
             composer.edit,composer.file,composer.sticker?.code)
 }
 
-internal fun Channel.send(message:ChatMessage)=
-    send(message.role,message.text,message.reply,message.edit,message.file,message.sticker)
+internal val ChatMessage.note get()=JSONObject().put("role",role).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker)

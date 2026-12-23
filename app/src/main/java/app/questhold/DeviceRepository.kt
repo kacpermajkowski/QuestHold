@@ -252,6 +252,20 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(box.edits().any { it.job==job && it.failed } && box.forget(job)) save()
     }
     internal val waitingEntries get()=Outbox(local).waitingEntries()
+    internal val queuedChanges get()=Outbox(local).changes()
+    internal val queuedJobs get()=local.rows("pendingOps").map { it.value("job") }.toSet()
+    // Counts lists that came from the server, not from the copy on this device.
+    internal var refreshes=0L
+        private set
+    // Keeps a message the server refused, so it can be corrected or sent again.
+    internal fun keepUnsent(change:LocalChange,reason:String) {
+        val note=change.content ?: return
+        val item=JSONObject().put("job",UUID.randomUUID().toString()).put("kind","chat").put("h",change.hold).put("command",change.command)
+            .put("data",JSONObject().put("id",change.id).put("role",note.value("role")))
+        Outbox(local).keep(item,note)
+        Outbox(local).reject(item,reason)
+        save()
+    }
     // Versions before 0.8.26 stored only a number.
     val rejected get()=local.optInt("rejected")+rejections.size
     internal val rejections get()=Outbox(local).rejections()
@@ -299,6 +313,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         while(queue.length()>0) {
             val item=queue.getJSONObject(0)
             try {
+                // A message kept after a refusal is encrypted only when it is sent again.
+                if(item.value("kind")=="chat" && item.value("command") in setOf("send","edit") && !item.getJSONObject("data").has("signature")) seal(item)
                 commit(item)
                 Outbox(local).forget(item.getString("job"))
             } catch(e:SessionExpired) { throw e }
@@ -322,14 +338,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     // Someone joined, left or changed devices while the message waited. Encrypt it for the same role again.
     private fun renew(item:JSONObject):Boolean {
-        if(item.value("kind")!="chat") return false
-        val note=Outbox(local).note(item.getString("job")) ?: return false
+        if(item.value("kind")!="chat" || Outbox(local).note(item.getString("job"))==null) return false
+        return try { seal(item);true } catch(e:SessionExpired) { throw e } catch(_:IllegalStateException) { false }
+    }
+    private fun seal(item:JSONObject) {
         val h=item.getString("h")
-        return try {
-            item.put("data",channel(h).compose(item.getJSONObject("data").getString("id"),note).put("h",h))
-            true
-        } catch(e:SessionExpired) { throw e }
-        catch(_:IllegalStateException) { false }
+        val note=checkNotNull(Outbox(local).note(item.getString("job")))
+        item.put("data",channel(h).compose(item.getJSONObject("data").getString("id"),note).put("h",h))
     }
     private fun offlineCall(h:String,name:String,op:String,args:JSONObject,copy:JSONObject?=null):JSONObject {
         val cacheKey="cached:$h:$name"
@@ -383,6 +398,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val quests=if(name=="events") known(h,"game") else null
         if(name=="events") args.put("liveTag",quests?.value("tag").orEmpty())
         val answer=call(name,"list",args)
+        refreshes++
         // Events carry the complete quest list. Keep it once, shared with the quest screen.
         val live=answer.remove("live") as? JSONObject
         val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer

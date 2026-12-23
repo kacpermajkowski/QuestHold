@@ -43,6 +43,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -123,21 +125,65 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         private set(value){
             currentGroups=value
             drafts.retain(value)
-            composers.keys.retainAll(value.rows("holds").map { it.value("id") }.toSet())
+            val ids=value.rows("holds").map { it.value("id") }.toSet()
+            composers.keys.retainAll(ids)
+            changes.removeAll { it.hold !in ids }
         }
     internal fun saveDraft(draft:EntryDraft,command:EntryCommand) {
         if(drafts[draft.key]!==draft || draft.submitting)return
         draft.submitting=true
         draft.failure=null
-        viewModelScope.launch {
+        val id=draft.entryId.ifBlank { java.util.UUID.randomUUID().toString() }
+        // The form closes at once. It returns with the reason if the server refuses.
+        change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear),
+            {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).job},
+            {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
+    }
+    internal val changes=mutableStateListOf<LocalChange>()
+    // Grows when everything sent so far has an answer, so open lists refresh once.
+    var answered by mutableIntStateOf(0)
+        private set
+    internal var refusal by mutableStateOf<Rejection?>(null)
+    // Shows the result immediately and sends it in the background, also after leaving the screen.
+    internal fun change(item:LocalChange,send:Channel.()->String,refused:((Exception)->Unit)?=null,accepted:()->Unit={}) {
+        refusal=null
+        changes.add(item)
+        viewModelScope.launch(NonCancellable) {
             try {
-                channel(draft.key.hold){storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job)}
-                closeDraft(draft)
+                channel(item.hold){item.job=send()}
+                accepted()
+            } catch(e:Exception) {
+                changes.remove(item)
+                if(refused!=null) refused(e)
+                else refusal=Rejection(item.hold,item.kind,item.command,e.reason,item.title)
+            }
+            if(changes.none { it.sending }) {
+                answered++
                 Sync.run(getApplication())
-            } catch(e:CancellationException){throw e}
-            catch(e:Exception){draft.failure=e}
-            finally {draft.submitting=false}
+            }
         }
+    }
+    internal fun sendMessage(h:String,message:ChatMessage) {
+        val item=LocalChange(h,"chat",if(message.edit.isEmpty())"send" else "edit",
+            message.edit.ifEmpty { java.util.UUID.randomUUID().toString() },content=message.note)
+        change(item,{send(item.id,message.edit.isNotEmpty(),message.note).getString("job")},{ problem ->
+            viewModelScope.launch(NonCancellable) {
+                io.withLock { withContext(Dispatchers.IO) { repo.keepUnsent(item,problem.reason) } }
+                counts()
+            }
+        })
+    }
+    // Applies a new list and drops the local changes it already includes in one step, so nothing flickers back.
+    internal suspend fun <T> fetch(h:String,kind:String,read:Channel.()->T,apply:(T)->Unit) {
+        var included=emptyList<LocalChange>()
+        val result=channel(h) {
+            val queued=repo.queuedJobs
+            val done=changes.filter { it.hold==h && it.kind==kind && !it.sending && it.job !in queued }
+            val before=repo.refreshes
+            read().also { if(repo.refreshes!=before) included=done }
+        }
+        apply(result)
+        changes.removeAll(included)
     }
     internal fun upload(h:String,slot:UploadSlot,uri:android.net.Uri,photo:Boolean,onFile:(JSONObject)->Unit) {
         if(slot.busy) return
@@ -171,6 +217,8 @@ class AccountModel(app:Application):AndroidViewModel(app) {
         savedEdits=repo.savedEdits
         rejections=repo.rejections
         waitingEntries=repo.waitingEntries
+        // Also restores queued changes after a restart.
+        if(pendingCount>0) changes.addAll(repo.queuedChanges.filter { queued -> changes.none { it.job==queued.job } })
         if(repo.revoked && !revoked) {
             revoked=true; groups=JSONObject(); active="";detail=""
             viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }
@@ -488,6 +536,18 @@ fun QuestHold(vm:AccountModel) {
                 if(connection.isNotEmpty()) Text(connection.joinToString(" · "),Modifier.fillMaxWidth().background(colors.surfaceContainer)
                     .padding(horizontal=16.dp,vertical=6.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
                 if(vm.rejected>0) RejectedChanges(vm,pl)
+                vm.refusal?.let { item ->
+                    Row(Modifier.fillMaxWidth().background(colors.errorContainer).clickable(onClickLabel=t("Zamknij","Close")){vm.refusal=null}
+                        .padding(horizontal=16.dp,vertical=10.dp).semantics { liveRegion=LiveRegionMode.Polite },
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t("Cofnięto","Undone")+" · "+listOf(commandLabel(item.kind,item.command,pl),item.title).filter { it.isNotBlank() }.joinToString(" · "),
+                                fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.onErrorContainer)
+                            Text(problemText(item.reason,pl),fontSize=13.sp,lineHeight=18.sp,color=colors.onErrorContainer)
+                        }
+                        Glyph("close",18,colors.onErrorContainer)
+                    }
+                }
                 val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || it.kind!=vm.detail) }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
                     vm.home=true;vm.active=elsewhere.first().hold;vm.detail=elsewhere.first().kind

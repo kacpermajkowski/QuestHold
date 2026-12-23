@@ -464,6 +464,110 @@ class RepositoryJourneyTest {
     }
     private fun Channel.titles()=entries(emptyList()).map { it.title }.sorted()
 
+    // The app shows its own prediction before the server answers, so both must agree on every action.
+    @Test fun predictedResultsMatchTheServer() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val owner=user("Keeper")
+        val other=user("Member")
+        val h=owner.holds("create",JSONObject().put("title","Prediction")).value("selected")
+        try {
+            other.holds("join",JSONObject().put("code",owner.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
+            owner.holds("list",JSONObject())
+            val boss=owner.channel(h)
+            val guest=other.channel(h)
+            fun JSONObject.facts()=(listOf("state","giver","recipient","visibility","completed_by").associateWith { value(it) }+
+                listOf("overdue","requested","disputed").associateWith { optBoolean(it) }+mapOf("volunteers" to strings("volunteers"),
+                "minutes" to getJSONObject("config").optInt("minutes"),"closed" to (value("state") !in listOf("active","review","running")),
+                // Both clocks take part, so allow a few seconds.
+                "finish" to value("finish").ifBlank { null }?.let { (instant(it).epochSecond+30)/60 },
+                "deadline" to value("deadline").ifBlank { null }?.let { instant(it).epochSecond }))
+            fun Channel.check(op:String,id:String,args:JSONObject=JSONObject()) {
+                val change=LocalChange(h,"game",op,id,args)
+                val expected=entries(emptyList()).with(listOf(change),me,me==boss.me).find { it.id==id }
+                game(op,id,args)
+                val actual=entries(emptyList()).find { it.id==id }
+                assertEquals("$op as "+(if(me==boss.me)"keeper" else "member"),expected?.row?.facts(),actual?.row?.facts())
+            }
+            fun Channel.make(kind:String,recipient:String="",config:JSONObject=JSONObject(),deadline:String=""):String {
+                val id=java.util.UUID.randomUUID().toString()
+                val args=JSONObject().put("kind",kind).put("giver",me).put("visibility","all").put("recipient",recipient.ifBlank { null })
+                    .put("config",config).put("deadline",deadline.ifBlank { null })
+                val clear=JSONObject().put("title","Entry")
+                val change=LocalChange(h,"game","new",id,args,clear)
+                val expected=emptyList<Entry>().with(listOf(change),me,me==boss.me).single()
+                storeEntry(args,clear,"",ref=id)
+                val actual=entries(emptyList()).single { it.id==id }
+                assertEquals(expected.row.facts(),actual.row.facts())
+                assertEquals(expected.title,actual.title)
+                // A change that already reached the list never adds a second row.
+                assertEquals(1,entries(emptyList()).with(listOf(change),me,me==boss.me).count { it.id==id })
+                return id
+            }
+            val soon=java.time.Instant.now().plusSeconds(3600).toString()
+            val past=java.time.Instant.now().minusSeconds(3600).toString()
+            guest.make("quest",deadline=soon).let { guest.check("take",it,JSONObject().put("on",true));boss.check("take",it,JSONObject().put("on",true))
+                guest.check("take",it,JSONObject().put("on",false));guest.check("complete",it) }
+            val old=boss.make("quest",guest.me)
+            val edit=JSONObject().put("kind","quest").put("giver",boss.me).put("visibility","all").put("recipient",guest.me).put("deadline",past).put("config",JSONObject())
+            boss.entries(emptyList()).single { it.id==old }.let { item ->
+                val expected=listOf(item).with(listOf(LocalChange(h,"game","edit",old,edit,JSONObject().put("title","New name"))),boss.me,true).single()
+                boss.storeEntry(edit,JSONObject().put("title","New name"),old,item.row.getJSONObject("data").value("signature"))
+                assertEquals("New name",expected.title)
+                assertEquals("New name",boss.entries(emptyList()).single { it.id==old }.title)
+            }
+            boss.check("complete",old)
+            boss.check("cancel",boss.make("quest"));boss.check("fail",boss.make("quest"));boss.check("remove",boss.make("quest"))
+            val reward=boss.make("reward",guest.me)
+            guest.check("request",reward);boss.check("start",reward);guest.check("contest",reward);guest.check("start",reward)
+            boss.make("reward",guest.me).let { boss.check("start",it);guest.check("start",it) }
+            for(minutes in listOf(0,90)) {
+                val timed=JSONObject().put("minutes",minutes)
+                boss.check("start",boss.make("penalty",guest.me,timed))
+                boss.make("penalty",guest.me,timed).let { guest.check("start",it);boss.check("contest",it);boss.check("start",it) }
+            }
+            val running=boss.make("penalty",guest.me,JSONObject().put("minutes",90))
+            boss.check("shorten",running,JSONObject().put("minutes",60));boss.check("start",running)
+            boss.check("shorten",running,JSONObject().put("minutes",30));boss.check("finish",running)
+            boss.check("cancel",boss.make("penalty",guest.me))
+            // Giver and recipient are both other people. The Keeper decides at once.
+            val third=user("Third")
+            third.holds("join",JSONObject().put("code",owner.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
+            val toKeeper=boss.make("reward",third.channel(h).me)
+            boss.check("start",toKeeper)
+        } finally { owner.holds("delete",JSONObject().put("h",h)) }
+    }
+
+    @Test fun refusedMessageCanBeSentAgainAfterRestart()=withQuest {
+        val note=JSONObject().put("role","").put("text","Refused once").put("reply","")
+        val change=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=note)
+        phone().keepUnsent(change,"read only")
+        val restarted=phone()
+        val failed=restarted.outgoing.single()
+        assertTrue(failed.failed)
+        assertEquals("read only",failed.reason)
+        restarted.resolveSend(failed.job,true)
+        assertTrue(restarted.outgoing.isEmpty())
+        assertEquals(1,keeper.channel(h).inbox(emptyList(),60,emptySet()).count { it.text=="Refused once" })
+    }
+
+    @Test fun queuedChangesShowTheirResultAfterRestart()=withQuest {
+        online=false
+        val channel=phone().channel(h)
+        val fresh=channel.save("Added offline")
+        channel.game("complete",quest,title="Original")
+        channel.send("","Written offline","","")
+        val restarted=phone()
+        val again=restarted.channel(h)
+        val shown=again.entries(emptyList()).with(restarted.queuedChanges.filter { it.kind=="game" },again.me,false)
+        assertEquals("done",shown.single { it.id==quest }.state)
+        assertEquals("Added offline",shown.single { it.id!=quest }.title)
+        val letters=emptyList<Letter>().with(restarted.queuedChanges.filter { it.kind=="chat" },again.me,"Member",null,true)
+        assertEquals("Written offline",letters.single().text)
+        assertTrue(fresh.queued)
+        // Lists read from this device do not count as an answer from the server.
+        assertEquals(0L,restarted.refreshes)
+    }
+
     @Test fun rejectedQuestEditSurvivesRestartAndCanBeResubmitted()=withQuest {
         online=false
         val sent=phone().channel(h).save("Offline version",quest)

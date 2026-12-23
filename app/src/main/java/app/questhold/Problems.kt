@@ -31,6 +31,7 @@ internal fun problemText(code:String,pl:Boolean):String {
         "rank","denied","self role","self order","self assignment","rule","edit","remove","delete","create","giver","scope",
         "protected denial","protected order","protected assignment","invite denied","role denied" ->
             t("Nie masz uprawnień do tej zmiany.","You don’t have permission for this change.")
+        "offline" -> t("Brak połączenia. Spróbuj ponownie.","No connection. Try again.")
         "Session expired" -> t("Sesja wygasła. Spróbuj ponownie.","The session expired. Try again.")
         else -> when {
             code.startsWith("permission") -> t("Nie masz uprawnień do użytej opcji.","You don’t have permission for one of the options used.")
@@ -40,13 +41,14 @@ internal fun problemText(code:String,pl:Boolean):String {
     }
 }
 
-internal fun problemText(e:Exception,pl:Boolean)=
-    if(e is IOException) (if(pl)"Brak połączenia. Spróbuj ponownie." else "No connection. Try again.")
-    else problemText(e.message.orEmpty(),pl)
+internal val Exception.reason get()=if(this is IOException)"offline" else message.orEmpty()
+internal fun problemText(e:Exception,pl:Boolean)=problemText(e.reason,pl)
 
 internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
     return when("$kind/$command") {
+        "game/new" -> t("Dodanie","Adding")
+        "game/edit" -> t("Edycja","Editing")
         "game/take" -> t("Deklaracja wykonania","Taking a quest")
         "game/complete" -> t("Wykonanie zadania","Completing a quest")
         "game/start" -> t("Realizacja","Redeeming or starting")
