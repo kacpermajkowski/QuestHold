@@ -1,15 +1,15 @@
 # QuestHold · v0.8.33
 
-Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql` (**not deployed**, the cloud has `202612230003`)
+Branch `docs/bloat-audit`, from `codex/holds` · APKs in `app/build/outputs/apk/debug/` · Latest migration `202612230004_lost_keys.sql`, deployed
 
-**Current work** — None claimed. Next: deploy `202612230004_lost_keys.sql` with approval, restart the app on emulator A, open chat on both and confirm that “hejka” opens.
+**Current work** — None claimed.
 
 **Unreadable replies fixed in v0.8.33** — A reply could stay on “Waiting for the key” forever. Seen between the two emulators.
 
 - Cause: one device lost its encryption session and opened a new one. The other read the new message first and an older one after it, which made the old session current again, so its replies used a session that no longer existed. Packet headers from the cloud and a test confirm this. How the emulator lost its session is not confirmed. Starting from an older snapshot is likely.
 - Reading older messages no longer changes the session used for replies.
-- A device discards a packet it cannot open (`lost`). Devices with access share the key again, and the sender opens a new session. This needs the migration. Without it the app works as before and such messages stay locked.
-- Not checked: recovery on the emulators.
+- A device discards a packet it cannot open (`lost`). Devices with access share the key again, and the sender opens a new session. The migration was deployed on 23 December 2026. The function matches the file, and access rights and row counts did not change.
+- On the emulators, the locked message opened on A after an app restart and B showed it as read. New replies after the recovery were not sent there. The integration test covers them.
 
 **Keyboard layout in v0.8.32** — The chat field sits directly above the keyboard and the header stays visible. Before, Android moved the window up and the app also made room, which left a large gap. Checked on the Android 13 emulators in chat and in the new quest form. JVM screen tests have no keyboard, so they cannot catch this.
 
