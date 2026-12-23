@@ -1,10 +1,16 @@
-# QuestHold · v0.8.53
+# QuestHold · v0.8.54
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: clearer links, no words, no dead links (v0.8.52)
+## Last change: sliders for a custom link (v0.8.54)
+
+- “Other” in the New link form has a slider and a small number box, for 1 to 100 people and 1 to 365 days. The box also takes larger numbers. It starts at 20 people and 14 days.
+- Small numbers get more room on the slider than large ones.
+- Gaps: not compiled, built or seen on a screen.
+
+## Earlier: clearer links, no words, no dead links (v0.8.52)
 
 - A link disappears for good when its creator loses any permission it needs, also when a role or the Keeper changes. Triggers call `prune_invites`. Getting the permission back does not restore it. Requests already sent stay.
 - The 16 words are gone, also for joining. `InviteLink` reads a link, a QR code or the bare code. Without the words the card has a Revoke button instead of the dots.

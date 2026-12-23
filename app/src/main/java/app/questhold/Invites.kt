@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,7 +27,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -404,14 +410,30 @@ private fun Segments(options:Map<String,String>,selected:String,choose:(String)-
     }
 }
 
+// A slider for a quick choice and a box for an exact number, which may go past the end of the slider.
+@Composable
+private fun Amount(label:String,value:String,most:Int,digits:Int,change:(String)->Unit) {
+    // Squared, so small numbers get more room than large ones.
+    fun count(place:Float)=1+((most-1)*place*place).roundToInt()
+    val number=value.toIntOrNull() ?: 1
+    var place by remember { mutableFloatStateOf(0f) }
+    // The thumb follows the finger, and the box when a number is typed.
+    val shown=if(count(place)==number)place else sqrt((number.coerceIn(1,most)-1f)/(most-1))
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Slider(shown,{place=it;change(count(it).toString())},Modifier.weight(1f).semantics { contentDescription=label;stateDescription=value })
+        OutlinedTextField(value,{ change(it.filter(Char::isDigit).take(digits)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
+    }
+}
+
 @Composable
 private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObject,(String)->Unit)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
     var uses by rememberSaveable { mutableStateOf("1") }
-    var otherUses by rememberSaveable { mutableStateOf("") }
+    var otherUses by rememberSaveable { mutableStateOf("20") }
     var days by rememberSaveable { mutableStateOf("") }
-    var otherDays by rememberSaveable { mutableStateOf("") }
+    var otherDays by rememberSaveable { mutableStateOf("14") }
     var role by rememberSaveable { mutableStateOf("") }
     var review by rememberSaveable { mutableStateOf(true) }
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -438,19 +460,16 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
             return@Sheet
         }
         SheetTitle(t("Nowy link","New link"))
-        @Composable fun number(label:String,value:String,digits:Int,change:(String)->Unit)=OutlinedTextField(value,{ change(it.filter(Char::isDigit).take(digits)) },
-            Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType=androidx.compose.ui.text.input.KeyboardType.Number,imeAction=androidx.compose.ui.text.input.ImeAction.Done))
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(t("Liczba zaproszeń","Invites"),fontSize=13.sp,color=c.onSurfaceVariant)
             Segments(linkedMapOf("1" to "1","5" to "5","10" to "10","" to t("Bez limitu","No limit"),"other" to t("Inna","Other")),uses){uses=it}
-            if(uses=="other") number(t("Ile osób","How many people"),otherUses,7){otherUses=it}
+            if(uses=="other") Amount(t("Osoby","People"),otherUses,100,7){otherUses=it}
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text(t("Działa przez","Works for"),fontSize=13.sp,color=c.onSurfaceVariant)
             Segments(linkedMapOf("" to t("Bez końca","No end"),"1" to t("1 dzień","1 day"),"7" to t("7 dni","7 days"),"30" to t("30 dni","30 days"),
                 "other" to t("Inny","Other")),days){days=it}
-            if(days=="other") number(t("Ile dni","How many days"),otherDays,4){otherDays=it}
+            if(days=="other") Amount(t("Dni","Days"),otherDays,365,4){otherDays=it}
         }
         if(given.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button){choosing=true},
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
