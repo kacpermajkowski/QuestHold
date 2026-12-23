@@ -332,8 +332,10 @@ object Reminders {
             .setData(Uri.parse("qh-local://quest/$key"))
             .putExtra("hold",state.value("h")).putExtra("quest",state.value("quest")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val builder=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.mark).setContentTitle("QuestHold")
-            .setContentText(state.value("title")).setVisibility(Notification.VISIBILITY_PRIVATE)
+        val builder=Notification.Builder(ctx,channel).setSmallIcon(R.drawable.notice_reminder).setColor(NOTICE_COLOR)
+            .setContentTitle(if(pl)"Przypomnienie o zadaniu" else "Quest reminder").setContentText(state.value("title"))
+            .setStyle(Notification.BigTextStyle().bigText(state.value("title"))).setCategory(Notification.CATEGORY_REMINDER).setShowWhen(!lasting)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOnlyAlertOnce(update).setContentIntent(open).setOngoing(lasting).setAutoCancel(!lasting)
         if(lasting) builder.setDeleteIntent(pending(ctx,key,"dismissed")).addAction(Notification.Action.Builder(null,
             if(pl)"Wycisz na 15 min" else "Mute for 15 min",pending(ctx,key,"mute")).build())

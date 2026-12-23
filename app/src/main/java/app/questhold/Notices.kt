@@ -7,31 +7,31 @@ import android.content.Intent
 import android.net.Uri
 import org.json.JSONObject
 
-internal enum class NoticeGroup(val pl:String,val en:String) {
-    QUESTS("Zadania","Quests"),
-    OUTCOMES("Nagrody i kary","Rewards and penalties"),
-    CHAT("Czat","Chat"),
-    PEOPLE("Hold i członkowie","Hold and members")
+internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
+    QUESTS("task","Zadania","Quests"),
+    OUTCOMES("gift","Nagrody i kary","Rewards and penalties"),
+    CHAT("chat","Czat","Chat"),
+    PEOPLE("people","Hold i członkowie","Hold and members")
 }
 
 // The keys match qh_private.notice_types() on the server.
-internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:String,val en:String) {
+internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:String,val en:String,val plNote:String="",val enNote:String="") {
     ASSIGNED("quest_assigned",NoticeGroup.QUESTS,"Zadania dla mnie","Quests for me"),
     NEW("quest_new",NoticeGroup.QUESTS,"Inne nowe zadania","Other new quests"),
-    CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany, podjęcie i anulowanie","Changes, takers and cancellations"),
+    CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany zadań","Quest changes","Edycja, podjęcie i anulowanie","Edited, taken or cancelled"),
     DONE("quest_done",NoticeGroup.QUESTS,"Wykonane zadania","Completed quests"),
-    MISSED("quest_missed",NoticeGroup.QUESTS,"Przekroczone terminy i porażki","Missed deadlines and failures"),
-    REMINDER("reminder",NoticeGroup.QUESTS,"Przypomnienia ustawione w zadaniach","Reminders set in quests"),
+    MISSED("quest_missed",NoticeGroup.QUESTS,"Niewykonane zadania","Missed quests","Po terminie lub nieudane","Past the deadline or failed"),
+    REMINDER("reminder",NoticeGroup.QUESTS,"Przypomnienia","Reminders","Ustawione w zadaniach","Set in quests"),
     REWARD("reward_new",NoticeGroup.OUTCOMES,"Nowe nagrody","New rewards"),
-    REWARD_PROGRESS("reward_progress",NoticeGroup.OUTCOMES,"Prośby, odbiór i wygaśnięcie nagród","Reward requests, redemption and expiry"),
+    REWARD_PROGRESS("reward_progress",NoticeGroup.OUTCOMES,"Przebieg nagród","Reward progress","Prośby, odbiór i wygaśnięcie","Requests, redemption and expiry"),
     PENALTY("penalty_new",NoticeGroup.OUTCOMES,"Nowe kary","New penalties"),
-    PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg i zakończenie kar","Penalty progress and completion"),
+    PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg kar","Penalty progress","Rozpoczęcie, zmiany i koniec","Start, changes and end"),
     MESSAGE("message",NoticeGroup.CHAT,"Nowe wiadomości","New messages"),
-    REACTION("reaction",NoticeGroup.CHAT,"Reakcje na moje wiadomości","Reactions to my messages"),
+    REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Na moje wiadomości","To my messages"),
     PIN("pin",NoticeGroup.CHAT,"Przypięte wiadomości","Pinned messages"),
-    REQUEST("request",NoticeGroup.PEOPLE,"Prośby o dołączenie, które mogę przyjąć","Join requests I can approve"),
-    MEMBER("member",NoticeGroup.PEOPLE,"Dołączenia, odejścia i nowy Keeper","People joining or leaving, new Keeper"),
-    ACCESS("access",NoticeGroup.PEOPLE,"Moje członkostwo i role","My membership and roles")
+    REQUEST("request",NoticeGroup.PEOPLE,"Prośby o dołączenie","Join requests","Które mogę przyjąć","Ones I can approve"),
+    MEMBER("member",NoticeGroup.PEOPLE,"Członkowie","Members","Dołączenia, odejścia i nowy Keeper","Joining, leaving and a new Keeper"),
+    ACCESS("access",NoticeGroup.PEOPLE,"Mój dostęp","My access","Członkostwo i role","Membership and roles")
 }
 
 // Reads the Holds list, which carries every choice. All three must allow a type.
@@ -43,9 +43,9 @@ internal class NoticeChoices(private val groups:JSONObject,private val h:String=
     fun arrives(key:String)=sent(key) && profile(key) && here(key)
 }
 
-internal fun noticeText(type:String,event:String,subject:String,role:String,title:String,pl:Boolean):String {
+internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
-    val label=when("$type/$event") {
+    return when("$type/$event") {
         "quest_assigned/new" -> t("Zadanie dla Ciebie","Quest for you")
         "quest_new/new" -> t("Nowe zadanie","New quest")
         "quest_changed/edited" -> t("Zmieniono zadanie","Quest edited")
@@ -88,29 +88,31 @@ internal fun noticeText(type:String,event:String,subject:String,role:String,titl
         "access/role_removed" -> t("Odebrano Ci rolę","A role was taken from you")
         else -> t("Nowe zdarzenie","New activity")
     }
-    val detail=title.ifBlank { role }
-    return listOf(if(detail.isBlank())label else "$label: $detail",subject).filter { it.isNotBlank() }.joinToString(" · ")
 }
+
+// The app's accent, for the icon next to the text.
+internal const val NOTICE_COLOR=0xFF106453.toInt()
 
 internal object Notices {
     // News about Holds this person lost. Their content is already gone, so only the name is shown.
     fun lost(ctx:Context,items:List<JSONObject>) {
         val pl=ctx.usesPolish()
         items.forEach { item ->
-            show(ctx,item.value("h")+"/lost",NoticeGroup.PEOPLE,item.value("title"),
-                noticeText(item.value("type"),item.value("event"),"","","",pl),Intent(ctx,MainActivity::class.java))
+            Poster(ctx,item.value("h"),item.value("title"),"").show("lost",NoticeGroup.PEOPLE,R.drawable.notice_people,
+                noticeLabel(item.value("type"),item.value("event"),pl),"",Intent(ctx,MainActivity::class.java))
         }
     }
 
     // The server already applied the settings and access. The titles come from entries this device can open.
     fun show(ctx:Context,hold:JSONObject,items:List<JSONObject>,entries:List<Entry>) {
+        if(items.isEmpty()) return
         val pl=ctx.usesPolish()
         val h=hold.value("id")
-        val name=hold.value("title")
-        val messages=items.count { it.value("type")=="message" }
-        if(messages>0 && Sync.openChat!=h) show(ctx,h,NoticeGroup.CHAT,name,
-            if(messages==1)noticeText("message","new","","","",pl) else if(pl)"Nowe wiadomości: $messages" else "New messages: $messages",
-            open(ctx,h).putExtra("chat",true))
+        val poster=Poster(ctx,h,hold.value("title"),hold.value("icon"))
+        val messages=items.filter { it.value("type")=="message" }
+        if(messages.isNotEmpty() && Sync.openChat!=h) poster.show("",NoticeGroup.CHAT,R.drawable.notice_chat,
+            if(messages.size==1)noticeLabel("message","new",pl) else if(pl)"Nowe wiadomości: ${messages.size}" else "${messages.size} new messages",
+            messages.map { it.value("actor") }.filter { it.isNotBlank() }.distinct().joinToString(", "),open(ctx,h).putExtra("chat",true))
         for(item in items) {
             val type=NoticeType.entries.find { it.key==item.value("type") } ?: continue
             if(type==NoticeType.MESSAGE || type.group==NoticeGroup.CHAT && Sync.openChat==h) continue
@@ -127,24 +129,45 @@ internal object Notices {
                     if(entry!=null) target.putExtra("entry",id)
                 }
             }
+            val symbol=when {
+                type.group==NoticeGroup.CHAT -> R.drawable.notice_chat
+                type.group==NoticeGroup.PEOPLE -> R.drawable.notice_people
+                type==NoticeType.REWARD || type==NoticeType.REWARD_PROGRESS -> R.drawable.notice_reward
+                type==NoticeType.PENALTY || type==NoticeType.PENALTY_PROGRESS -> R.drawable.notice_penalty
+                else -> R.drawable.notice_quest
+            }
             // A newer event about the same item replaces the older one.
-            show(ctx,h+"/"+id.ifBlank { item.value("event")+item.value("subject") },type.group,name,
-                noticeText(type.key,item.value("event"),person,role,entry?.title.orEmpty(),pl),target)
+            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,noticeLabel(type.key,item.value("event"),pl),
+                listOf(entry?.title.orEmpty().ifBlank { role },person).filter { it.isNotBlank() }.joinToString(" · "),target)
         }
     }
     private fun open(ctx:Context,h:String)=Intent(ctx,MainActivity::class.java).putExtra("hold",h)
 
-    @SuppressLint("MissingPermission")
-    private fun show(ctx:Context,tag:String,group:NoticeGroup,title:String,text:String,target:Intent) {
-        val nm=ctx.getSystemService(NotificationManager::class.java)
-        if(!nm.areNotificationsEnabled()) return
-        val channel=if(group==NoticeGroup.CHAT)"chat" else "notice-"+group.name.lowercase()
-        nm.createNotificationChannel(NotificationChannel(channel,if(ctx.usesPolish())group.pl else group.en,NotificationManager.IMPORTANCE_DEFAULT))
-        // The address only keeps the intents of different notifications apart.
-        target.setData(Uri.parse("qh-local://notice/$tag"))
-        val tap=PendingIntent.getActivity(ctx,24,target,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(tag,24,Notification.Builder(ctx,channel).setSmallIcon(R.drawable.mark).setContentTitle(title.ifBlank { "QuestHold" })
-            .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true).setContentIntent(tap).build())
+    // Notifications of one Hold share its name and picture and fold into one group.
+    private class Poster(private val ctx:Context,private val h:String,private val name:String,icon:String) {
+        private val badge by lazy { holdBadge(icon) }
+
+        @SuppressLint("MissingPermission")
+        fun show(item:String,group:NoticeGroup,symbol:Int,title:String,text:String,target:Intent) {
+            val nm=ctx.getSystemService(NotificationManager::class.java)
+            if(!nm.areNotificationsEnabled()) return
+            val channel=if(group==NoticeGroup.CHAT)"chat" else "notice-"+group.name.lowercase()
+            nm.createNotificationChannel(NotificationChannel(channel,if(ctx.usesPolish())group.pl else group.en,NotificationManager.IMPORTANCE_DEFAULT))
+            val tag=if(item.isBlank())h else "$h/$item"
+            // The address only keeps the intents of different notifications apart.
+            target.setData(Uri.parse("qh-local://notice/$tag"))
+            val tap=PendingIntent.getActivity(ctx,24,target,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            fun builder()=Notification.Builder(ctx,channel).setSmallIcon(symbol).setColor(NOTICE_COLOR).setGroup("hold/$h")
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true)
+            // The Hold's name is in the header, or below the title when there is nothing else to say.
+            val body=text.ifBlank { name }
+            val news=builder().setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setSubText(name.takeIf { text.isNotBlank() && it.isNotBlank() }).setLargeIcon(badge).setShowWhen(true).setContentIntent(tap)
+            if(group==NoticeGroup.CHAT) news.setCategory(Notification.CATEGORY_MESSAGE)
+            nm.notify(tag,24,news.build())
+            // Android needs a silent summary to fold the group. It disappears with the last notification.
+            nm.notify(h,25,builder().setSubText(name.takeIf { it.isNotBlank() }).setGroupSummary(true)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN).build())
+        }
     }
 }

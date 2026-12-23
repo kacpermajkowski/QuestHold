@@ -1,10 +1,17 @@
-# QuestHold · v0.8.44
+# QuestHold · v0.8.45
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: one board for quests, rewards and penalties (v0.8.44)
+## Last change: clearer notifications (v0.8.45)
+
+- The title says what happened, the text names the item and the person, and the header names the Hold. The Hold icon is the large picture. Each kind has its own white outline as the small icon, because Android drew the full logo as a white block.
+- Notifications of one Hold fold into a group. Reminders use the same look, without the Hold name and picture.
+- The settings pages have icons for the groups and shorter names with a description.
+- Gaps: not compiled, built or seen on a screen.
+
+## Earlier: one board for quests, rewards and penalties (v0.8.44)
 
 - The bottom bar is Board, Chat, Hold. The board shows all three kinds in one list: decisions first, then quests by deadline, open penalties, rewards to redeem and the rest. The Quests, Rewards and Penalties filters narrow it with one tap, and another tap shows everything again.
 - The views Active, For me, From me and Archive exist once. The extra views behind the filter icon are gone, because the sections show the same. “My archive” is “Only for me” in the archive, now also for quests.
