@@ -1,14 +1,20 @@
-# QuestHold · v0.8.61
+# QuestHold · v0.8.62
 
 Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is still 0.1.0. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: simpler member list and member window (v0.8.61)
+## Last change: role chips and a new role menu (v0.8.62)
+
+- The member list shows each person’s roles as colored chips, at most three and then “+2”. Someone without a role shows “Give a role” to those who can give one.
+- Tapping a person opens a bottom menu of roles with check circles. A role’s page uses the same menu to choose its people. Default is left out, because everyone has it.
+- A tap shows at once. Taps are sent one after another, also after the menu closes, and go back if the server refuses.
+
+## Earlier: simpler member list and member window (v0.8.61)
 
 - The number of devices is gone from the member list and the member window. The server still returns `deviceCounts`, unused.
 - “View permissions” is gone from the member window, which now shows only the roles. The permissions of a role are still on the role’s own page.
-- Gaps: not compiled, built or seen on a screen. A redesign of showing and assigning roles waits for the user’s choice.
+- Gaps: not compiled, built or seen on a screen.
 
 ## Earlier: the Keeper reads role messages at once (v0.8.60)
 

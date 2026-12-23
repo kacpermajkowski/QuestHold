@@ -3,8 +3,6 @@ package app.questhold
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -202,28 +200,19 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="members") {
         var selected by remember(vm.active){ mutableStateOf("") }
-        active.find {it.value("person")==selected}?.let { member ->
-            var search by remember(selected){mutableStateOf("")}
-            AlertDialog(onDismissRequest={selected=""},title={Text(member.value("nickname"))},text={
-                Column {
-                    if(roles.size>8) Field(t("Szukaj roli","Find role"),search){search=it}
-                    key(search) {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-                            if(selected==g.value("keeper")) item {Text(t("Keeper · pełny dostęp","Keeper · full access"))}
-                            val filtered=roles.filter { it.value("title").contains(search.trim(),true) }
-                            if(filtered.isEmpty())item { Text(t("Brak wyników","No matches")) }
-                            items(filtered,key={it.value("id")}) { role ->
-                                val id=role.value("id")
-                                val included=(id in member.strings("roles"))
-                                Toggle(role.value("title"),included,!vm.busy && access.canAssign(role,selected,!included)) {
-                                    send("assign",JSONObject().put("person",selected).put("role",id).put("enabled",it))
-                                }
-                            }
-                        }
+        active.find {it.value("person")==selected}?.let { member -> key(selected) {
+            val person=selected
+            val mine=member.strings("roles")
+            PickSheet(vm,pl,member.value("nickname"),if(person==g.value("keeper"))t("Keeper · pełny dostęp","Keeper · full access") else t("Zmiany zapisują się od razu","Changes save at once"),
+                t("Szukaj roli","Find role"),roles.filter { it.optInt("priority")>0 }.map { role ->
+                    val on=role.value("id") in mine
+                    Pick(role.value("id"),role.value("title"),on,access.canAssign(role,person,!on),roleColor(role)) {
+                        Box(Modifier.size(16.dp).background(roleColor(role),CircleShape))
                     }
-                }
-            },confirmButton={TextButton(onClick={selected=""}){Text(t("Zamknij","Close"))}})
-        }
+                },{Face(person,member.value("nickname"),44)},{ id,on ->
+                    vm.settled("assign",JSONObject().put("person",person).put("role",id).put("enabled",on),h)
+                }){selected=""}
+        } }
         Heading(t("Członkowie","Members")) {
             if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
         }
@@ -244,23 +233,16 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val banned=m.value("status")=="banned"
                 // Everyone has the default role, so naming it says nothing.
                 val own=roles.filter {(it.value("id") in m.strings("roles")) && it.optInt("priority")>0}
-                val role=own.firstOrNull()
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person},verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),34)}
+                Row(full.heightIn(min=64.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),40)}
                     Spacer(Modifier.width(4.dp))
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            if(role!=null) Box(Modifier.padding(end=5.dp).size(8.dp).background(Color(role.optInt("color") or 0xff000000.toInt()),CircleShape))
-                            Text(when {
-                                banned -> t("Zablokowany","Banned")
-                                else -> (listOfNotNull(if(person==g.value("keeper"))"Keeper" else null)+own.map {it.value("title")})
-                                    .joinToString().ifEmpty {t("Członek","Member")}
-                            },fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        if(banned) Text(t("Zablokowany","Banned"),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        else RoleChips(own,person==g.value("keeper"),roles.any { access.canAssign(it,person,true) },pl)
                     }
                     if(!banned && actions.isEmpty()) Icon(Icons.Default.KeyboardArrowRight,t("Role","Roles"),Modifier.size(20.dp))
                     if(actions.isNotEmpty()) Box {
@@ -362,30 +344,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             var showMembers by remember(id){mutableStateOf(false)}
             val label=t("Członkowie roli","Role members")
             MenuRow("people",label,active.count{(id in it.strings("roles"))}.toString()){showMembers=true}
-            if(showMembers) {
-                var search by remember { mutableStateOf("") }
-                val automaticRole=r.optBoolean("automatic")
-                AlertDialog(onDismissRequest={showMembers=false},title={Text(r.value("title"))},text={
-                    Column {
-                        Text(if(automaticRole)t("Wszyscy poza wyłączonymi osobami","Everyone except excluded members")
-                            else t("Tylko wybrane osoby","Selected members only"),Modifier.padding(bottom=8.dp))
-                        if(active.size>8 || search.isNotEmpty())Field(t("Szukaj osoby","Search members"),search){search=it}
-                        val filtered=active.filter { it.matchesMember(search) }
-                        if(filtered.isEmpty()) Text(t("Brak wyników","No matches"))
-                        key(search) {
-                            LazyColumn(Modifier.fillMaxWidth().weight(1f,fill=false)) {
-                                items(filtered,key={it.value("person")}) { m ->
-                                    val person=m.value("person")
-                                    val included=(id in m.strings("roles"))
-                                    Toggle(m.value("nickname"),included,!vm.busy && access.canAssign(r,person,!included)) {
-                                        send("assign",data().put("person",person).put("enabled",it))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },confirmButton={TextButton(onClick={showMembers=false}){Text(t("Zamknij","Close"))}})
-            }
+            if(showMembers) PickSheet(vm,pl,r.value("title"),if(r.optBoolean("automatic"))t("Wszyscy poza wyłączonymi osobami","Everyone except excluded members")
+                else t("Kto ma tę rolę","Who has this role"),t("Szukaj osoby","Search members"),active.map { m ->
+                    val person=m.value("person")
+                    val on=id in m.strings("roles")
+                    Pick(person,m.value("nickname"),on,access.canAssign(r,person,!on),roleColor(r)) { Face(person,m.value("nickname"),36) }
+                },{Box(Modifier.size(44.dp).background(roleColor(r),CircleShape))},{ person,on ->
+                    vm.settled("assign",data().put("person",person).put("enabled",on),h)
+                }){showMembers=false}
         }
         Field(t("Szukaj uprawnienia","Find permission"),query){query=it}
         Text(if(default)t("✓ Tak    × Nie","✓ Yes    × No") else t("✓ Tak    × Nie    — Dziedzicz","✓ Yes    × No    — Inherit"),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)

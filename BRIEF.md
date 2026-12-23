@@ -37,6 +37,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Invitations: requests, links, form for a new link | `Invites` (`Requests` is also used on the Hold and member screens), `InviteLink` |
 | Profile pictures of other people | `Faces` (`Face` draws one by person ID), `syncFaces` in `DeviceRepository`, `sealFace` in `ChatCrypto` |
 | Hold icon: emoji picker, photo crop | `HoldIcons` (an emoji, or `img:` and base64 in the same `icon` field) |
+| Role chips in the member list, menu for giving roles | `MemberRoles` (`PickSheet` also chooses the people of a role) |
 | Role color: palette and custom color | `ColorPicker` |
 | Dragging roles to reorder them | `RoleOrder` (`HoldAccess.reach` limits the places) |
 | Encryption and linking | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |

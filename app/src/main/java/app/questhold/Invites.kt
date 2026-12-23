@@ -52,7 +52,7 @@ import org.json.JSONObject
 private data class Toast(val text:String,val bad:Boolean=false)
 
 // Sends a command and waits for its answer. Empty means that the server accepted it.
-private suspend fun AccountModel.settled(op:String,args:JSONObject,h:String):String {
+internal suspend fun AccountModel.settled(op:String,args:JSONObject,h:String):String {
     snapshotFlow { busy }.first { !it }
     hold(op,args,h)
     snapshotFlow { busy }.first { !it }
