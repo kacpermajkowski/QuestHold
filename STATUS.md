@@ -6,20 +6,20 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 
 ## Last change: startup crash in profile pictures (v0.8.58)
 
-- The first frame could read the picture list while the repository was still being created in the background. The app then closed at startup. It was in every version since v0.8.51 and was seen once, on the emulator.
+- The first frame could read the picture list while the repository was still being created in the background. The app then closed at startup. It was in every version since v0.8.51 and was seen once, on the emulator. The fixed version started 15 times in a row there.
 
 ## Earlier: role drop-down in the New link form (v0.8.56)
 
 - The extra role opens a small menu at its row, with role colors, a check and the number of people. Before, a list replaced the form.
 - No limit for invites is the last place on the slider (∞), like no end for the duration. The chip is gone.
 - Since v0.8.57 the boxes take the same numbers as the sliders: 1 to 32 people and 1 to 30 days. A larger number becomes the largest one.
-- Gaps: not compiled, built or seen on a screen.
+- Gaps: the role menu and the invites slider were not seen on a screen, because the emulator account may not use them.
 
 ## Earlier: sliders in the New link form (v0.8.55)
 
 - Sliders replace the preset buttons, each with a small number box. Invites go from 1 to 32 and start at 1. The duration goes from 1 to 30 days, then no end (∞), and starts at 7 days.
 - An empty box blocks creating.
-- Gaps: not compiled, built or seen on a screen.
+- The duration slider, ∞ and the limit of 30 were seen on the emulator in the dark theme.
 
 ## Earlier: clearer links, no words, no dead links (v0.8.52)
 
@@ -113,9 +113,9 @@ Branch `docs/bloat-audit`, no remote. It contains all work so far; `master` is s
 ## State
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
-- **Tests** — v0.8.53 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.52. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
+- **Tests** — v0.8.58 passes the build and 114 quick JVM tests. All 24 of `RepositoryJourneyTest` last passed on v0.8.52. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
 - **Cloud** — Every migration is deployed, the last being `202612230011_faces.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Devices** — v0.8.53 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
+- **Devices** — v0.8.58 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The emulator is signed in as “Tester A”, a member of the cloud Hold “Majkowscy” with other people. Only look there unless the user says otherwise. If the phone refuses Wi-Fi debugging, `adb mdns` may show an old port. The right one is on the phone’s Wireless debugging screen. The rule in [AGENTS](AGENTS.md) still applies to new installs.
 
 ## Worth knowing
 
