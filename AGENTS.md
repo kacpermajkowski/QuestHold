@@ -7,7 +7,7 @@ Speed and UX come before stability. Make the main path work first and pick the s
 ## Every request
 
 1. `.\q start <name>` makes `feature/<name>` from `dev`. A tweak of an earlier request uses the same name again.
-2. Write the change. It only has to compile: `.\q compile`. No tests, screens, pictures, APK builds or emulator unless the user asks.
+2. Write the change. Do not compile it: GitHub Actions does that on release. Run `.\q compile` only when the user asks to run the app in the emulator. No tests, screens, pictures or APK builds unless the user asks.
 3. If it needs SQL, deploy the migration without asking: `.\scripts\Database.ps1 <migration name>` previews it, `-Apply` deploys it.
 4. `git add` your files, then `.\q ship "What changed for the user"` commits, raises the version, tags and pushes. Push every commit on every branch.
 5. `.\q finish` merges into `dev`, without asking. Report in at most three sentences.
@@ -16,7 +16,7 @@ Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git r
 
 ## Release
 
-**Merge into `main` only when the user says so**, every time. “Deploy”, “release” and “merge to main” mean the same. Do not offer it. `.\q release` pushes `dev` to `main`, GitHub Actions publishes the version and Obtainium installs it. Follow it with `gh run watch` and fix what fails.
+**Merge into `main` only when the user says so**, every time. “Deploy”, “release” and “merge to main” mean the same. Do not offer it. `.\q release` pushes `dev` to `main`, GitHub Actions publishes the version and Obtainium installs it. Then stop: do not wait for the release or watch it. The user says if it fails.
 
 ## Wait for a yes
 

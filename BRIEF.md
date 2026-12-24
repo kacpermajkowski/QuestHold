@@ -25,8 +25,9 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Chat | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages, dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
-| Board: columns, typing, dragging, archive, actions of an entry | `EntryView`, `PeopleBar`, `EntrySearch` |
-| Outcomes tab | `OutcomeDrawers` (uses `EntryView` and `EntrySheet`) |
+| Board: sections, days, dragging, archive, actions of an entry | `EntryView`, `PeopleBar` (whose entries), `BoardBar` (section tabs, colored strip, views), `EntrySearch` |
+| Month calendar | `BoardMonth` |
+| Rewards and Penalties sections | `OutcomeList` |
 | Cards, entry colors | `EntryCard` (`BoardScene` holds what the parts need) |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
 | Moving a quest or handing it over | `QuestMoves` (the rules), `MovePanel` (the interface) |
@@ -80,7 +81,7 @@ Tests are in `app/src/test/` (JVM) and `tests/*.mjs` (SQL). `tests/relay.mjs` is
 - Texts are inline pairs, always both: `t("Polski","English")`.
 - JSON is `org.json` with the helpers in `Json.kt`. Parse server times with `instant()`, because `Instant.parse` crashes on Android 13 and earlier.
 - Use the components in `Design.kt`.
-- `vm.detail` is `board`, `outcomes`, `chat` or empty for the Hold. Open entries with `vm.openBoard` or `vm.openEntry`.
+- `vm.detail` is `board`, `chat` or empty for the Hold, and `vm.entryKind` is the section of the board. Open entries with `vm.openBoard` or `vm.openEntry`.
 - `config.rewardStart` and `penaltyStart` are `now`, `them` (recipient) or `me` (giver), and missing in older entries. Read them with `Entry.starts`, the duration with `Entry.lasts`. `validDays` is the time to redeem, `rewardDays` the time after it (zero for unlimited, missing for one-time).
 - Controls check `can(key)`, but the server decides. `LocalChange` mirrors the server’s rules, so change both together.
 - Give each new refusal code its own text.

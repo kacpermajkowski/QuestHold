@@ -1,0 +1,158 @@
+package app.questhold
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+// Quests due on one day.
+internal class DayCount(val done:Int,val total:Int)
+
+private const val MIDDLE=1200
+private val rowHeight=50.dp
+private fun monthIndex(month:YearMonth)=month.year*12+month.monthValue-1
+private fun monthAt(index:Int)=YearMonth.of(Math.floorDiv(index,12),Math.floorMod(index,12)+1)
+private fun daysBefore(month:YearMonth)=month.atDay(1).dayOfWeek.value-1
+private fun weekRows(month:YearMonth)=(daysBefore(month)+month.lengthOfMonth()+6)/7
+
+// Each month is a page. The selected day decides which one shows, and a swipe selects a day in the next month.
+@Composable
+internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:Map<LocalDate,DayCount>,targets:DropTargets,over:String?,moving:Boolean,
+                           modifier:Modifier=Modifier,choose:(LocalDate)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val month=YearMonth.from(day)
+    val base=rememberSaveable { monthIndex(month) }
+    fun pageOf(of:YearMonth)=(monthIndex(of)-base+MIDDLE).coerceIn(0,2*MIDDLE)
+    fun monthOf(page:Int)=monthAt(base+page-MIDDLE)
+    val pager=rememberPagerState(pageOf(month)) { 2*MIDDLE+1 }
+    val latestDay by rememberUpdatedState(day)
+    val latestToday by rememberUpdatedState(scene.today)
+    val latestChoose by rememberUpdatedState(choose)
+    // The last page that followed the selected day. Only a move away from it is a swipe.
+    var followed by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(month) {
+        val aim=pageOf(month)
+        // A finger can stop the animation. Then the page it leaves behind counts as a swipe.
+        try { pager.animateScrollToPage(aim) } catch(stopped:CancellationException) { ensureActive() }
+        followed=aim
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow {
+            val page=pager.settledPage
+            if(pager.isScrollInProgress || page==followed || followed!=pageOf(YearMonth.from(latestDay)))-1 else page
+        }.collect { page ->
+            if(page>=0) {
+                val next=monthOf(page)
+                latestChoose(if(next==YearMonth.from(latestToday))latestToday else next.atDay(1))
+            }
+        }
+    }
+    val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
+    val names=remember(locale) {
+        val format=DateTimeFormatter.ofPattern("EEE",locale)
+        // Any Monday will do.
+        (0L..6L).map { LocalDate.of(2024,1,1).plusDays(it).format(format).removeSuffix(".").replaceFirstChar { first -> first.titlecase(locale) } }
+    }
+    val spoken=remember(locale){DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",locale)}
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+            for(name in names)Text(name,Modifier.weight(1f),color=c.onSurfaceVariant,fontSize=fixedText(12f),lineHeight=fixedText(20f),textAlign=TextAlign.Center,maxLines=1)
+        }
+        // The pager is always six weeks high. What shows of it follows the swipe and grows early, so that a longer month is not cut off.
+        HorizontalPager(pager,Modifier.fillMaxWidth().clipToBounds().layout { measurable,constraints ->
+            val full=measurable.measure(constraints.copy(minHeight=0,maxHeight=Constraints.Infinity))
+            val place=pager.currentPage+pager.currentPageOffsetFraction
+            val left=floor(place).toInt()
+            val part=place-left
+            val before=weekRows(monthOf(left))
+            val after=weekRows(monthOf(left+1))
+            val rows=if(after>before)before+(after-before)*(part*3).coerceAtMost(1f) else after+(before-after)*((1-part)*3).coerceAtMost(1f)
+            layout(full.width,(rows*rowHeight.toPx()).roundToInt()) { full.place(0,0) }
+        }.height(rowHeight*6),verticalAlignment=Alignment.Top,userScrollEnabled=!moving) { page ->
+            val shown=monthOf(page)
+            val start=shown.atDay(1).minusDays(daysBefore(shown).toLong())
+            val settled=page==pager.settledPage
+            Column(Modifier.fillMaxWidth()) {
+                for(week in 0 until weekRows(shown))Row(Modifier.fillMaxWidth()) {
+                    for(place in 0..6) {
+                        val date=start.plusDays(week*7L+place)
+                        val offset=ChronoUnit.DAYS.between(scene.today,date)
+                        key(offset) {
+                            MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts[date],spoken,
+                                if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
+                      targets:DropTargets?,moving:Boolean,hit:Boolean,modifier:Modifier,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(13.dp)
+    val target="c:d$offset"
+    if(targets!=null)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
+    val total=count?.total ?: 0
+    val done=(count?.done ?: 0).coerceIn(0,total)
+    val fade=if(inside)1f else .5f
+    val track=boardColors().gold.let { it.copy(alpha=.38f*fade) }
+    val arc=c.primary.copy(alpha=fade)
+    Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target)).padding(vertical=2.dp)
+        .alpha(if(moving && offset<0).4f else 1f).clip(shape).background(if(chosen)c.primaryContainer else Color.Transparent)
+        .then(if(hit)Modifier.border(2.dp,c.primary,shape) else Modifier).clickable(role=Role.Button,onClick=click)
+        .clearAndSetSemantics {
+            contentDescription=listOfNotNull(date.format(spoken),if(offset==0L)scene.t("dzisiaj","today") else null,
+                if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null).joinToString(", ")
+            role=Role.Button
+            selected=chosen
+            onClick { click();true }
+        }.drawBehind {
+            if(total>0) {
+                val line=4.dp.toPx()
+                val across=40.dp.toPx()-line
+                val corner=Offset((size.width-across)/2,(size.height-across)/2)
+                val stroke=Stroke(line,cap=StrokeCap.Butt)
+                drawCircle(track,across/2,style=stroke)
+                if(done>0)drawArc(arc,-90f,360f*done/total,false,corner,Size(across,across),style=stroke)
+            }
+        },contentAlignment=Alignment.Center) {
+        Text(date.dayOfMonth.toString(),color=if(inside)c.onSurface else c.outline,fontSize=fixedText(14f),lineHeight=fixedText(18f),
+            fontWeight=if(offset==0L)FontWeight.Bold else FontWeight.Medium,maxLines=1)
+    }
+}

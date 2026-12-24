@@ -346,7 +346,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     }
     data class EntryTarget(val hold:String,val id:String)
     var entryTarget by mutableStateOf<EntryTarget?>(null)
-    // The only kind of entry the board shows, or empty for all of them.
+    // The section of the board. Empty means quests.
     var entryKind by mutableStateOf("")
     fun openBoard(hold:String,kind:String="") {
         active=hold
@@ -356,7 +356,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         entryTarget=null
     }
     fun openEntry(hold:String,kind:String,id:String) {
-        openBoard(hold,entryKind.takeIf { it==kind }.orEmpty())
+        openBoard(hold,kind.takeIf { it in entryKinds }.orEmpty())
         entryTarget=EntryTarget(hold,id)
     }
     var incoming by mutableStateOf("")
@@ -653,13 +653,13 @@ fun QuestHold(vm:AccountModel) {
                         Glyph("close",18,colors.onErrorContainer)
                     }
                 }
-                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board" && vm.detail!="outcomes") }
+                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board") }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
                     vm.openBoard(elsewhere.first().hold)
                 }) {
                     Text(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,color=colors.error)
                 }
-                if(ready && vm.home && (vm.detail=="board" || vm.detail=="outcomes")) {
+                if(ready && vm.home && vm.detail=="board") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
                         EntryView(vm,group,pl,search,{search=false}){editingEntry=it}

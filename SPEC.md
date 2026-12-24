@@ -51,17 +51,20 @@ What the user decided and the code alone does not explain. Undecided points are 
 - The Keeper chooses which notifications a Hold sends, for everyone. Members cannot turn them off for themselves. Never notify the person who acted or someone who cannot see the item.
 - The server never gets titles or text, and push only says that something changed. The server rechecks access for every queued change and accepts it once. Lost access removes the local data.
 
-## Board and outcomes
+## Board
 
-- Quests, rewards and penalties share columns by day: Overdue, Today, Tomorrow, Later (from the day after tomorrow), No deadline and Done. Quests come first.
-- A missed quest stays in Overdue until its giver moves it, and still counts as overdue afterwards.
-- A reward or penalty goes by the day it ends, never in Overdue. One that needs this person’s decision is in Today.
-- A closed entry stays in place until the person changes the column or view. Then a quest is in Done, with an archive by month. A closed reward or penalty leaves the board and is found with search. Done shows nothing about rewards and penalties.
-- All, For me and From me narrow every column. A quest for anyone is also for me.
-- A new quest is typed in its column, not in Overdue or Done. The form then opens. There is no Add button.
-- The people bar shows each person’s quests today and the number overdue. A tap starts a quest for that person. It does not filter.
-- The giver drags a quest to a day or person, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.
-- Outcomes separates Received and Given, each with rewards and penalties. A lock explains who can start an entry.
+- Three sections: Quests, Rewards and Penalties. There is no separate Outcomes tab.
+- The people bar chooses whose entries every section shows. It starts on this person and offers Everyone. A person sees what they get and what they give. A quest for anyone regards each person. The bar also shows the number of overdue quests.
+- Quests have three views, and the last one used is remembered:
+  - **Day** — One day. A swipe or the arrows change it. Today also has the overdue quests first and those without a deadline last.
+  - **Month** — A calendar with a ring for the part of each day’s quests that is done, and the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
+  - **All** — Overdue, Today, Tomorrow, Later and No deadline in one list, then Done with an archive by month.
+- There is no week view.
+- A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.
+- A closed quest stays on its day, or in place until the view changes. It shows nothing about rewards and penalties.
+- Rewards and Penalties list what needs this person’s decision, what runs and what waits, then what is over. For one person they narrow to Received or Given. A lock explains who can start an entry.
+- The round + adds to the open section, for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen it adds only quests, for anyone. A reward or penalty needs another person, so + then asks to pick one.
+- The giver drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.
 
 ## Interface
 
@@ -71,7 +74,7 @@ What the user decided and the code alone does not explain. Undecided points are 
 - Rewards are gold and penalties red, always with a sign too. Overdue also has text or a clock, never color alone.
 - Each person has one color, the same on every device.
 - Explain the effect before confirming. Ask only when the action has one that is not obvious. Warn before unsaved changes are lost.
-- Back closes the keyboard, panel and details first, then returns the board to Today and All.
+- Back closes the keyboard, panel and details first, then returns the board to Quests, Today and this person.
 - The form looks like the finished card. Changing the kind or person keeps what was typed and never widens the audience.
 - Holding Send chooses the audience without sending. A limited audience stays visible while writing and is remembered. After losing the right to it, the person must choose again.
 - Every gesture also works without dragging and in TalkBack.

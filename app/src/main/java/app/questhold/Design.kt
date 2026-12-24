@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 
 // "board" holds quests, rewards and penalties. The empty name is the Hold itself.
-internal val sections = listOf("board","outcomes","chat","")
+internal val sections = listOf("board","chat","")
 
 @Composable
 internal fun SearchField(value:String,hint:String,pl:Boolean,modifier:Modifier=Modifier,change:(String)->Unit) {
@@ -333,8 +333,8 @@ internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
 @Composable
 internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val c=MaterialTheme.colorScheme
-    val labels=if(pl) listOf("Tablica","Efekty","Czat","Hold") else listOf("Board","Outcomes","Chat","Hold")
-    val symbols=listOf("task","gift","chat","people")
+    val labels=if(pl) listOf("Tablica","Czat","Hold") else listOf("Board","Chat","Hold")
+    val symbols=listOf("task","chat","people")
     HorizontalDivider(color=c.outlineVariant)
     Row(Modifier.fillMaxWidth()) {
         sections.forEachIndexed { index,section ->

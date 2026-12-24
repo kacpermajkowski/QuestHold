@@ -3,6 +3,8 @@ package app.questhold
 import org.json.JSONObject
 import java.util.UUID
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 // Quests, rewards and penalties share one section of a Hold.
 internal val entryKinds=listOf("quest","reward","penalty")
@@ -41,12 +43,12 @@ internal val Entry.completed get()=kind=="quest" && (state=="done" || state=="la
 internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_by")==me || row.value("creator")==me) &&
     now<instant(row.value("changed")).plusSeconds(86400)
 
-// The views of the board. A quest for anyone is also for me.
-internal fun Entry.inView(view:String,me:String):Boolean = when(view) {
-    "mine" -> recipient==me || kind=="quest" && recipient.isBlank()
-    "given" -> giver==me
-    else -> true
-}
+// Whether the board shows it for this person, or for everyone when empty. A quest for anyone regards each person.
+internal fun Entry.regards(person:String)=person.isEmpty() || recipient==person || giver==person || kind=="quest" && recipient.isBlank()
+
+// The day of a quest on the board. One without a deadline has none until it is closed.
+internal fun Entry.day(zone:ZoneId):LocalDate? = row.value("deadline").ifBlank { if(closed)row.value("changed") else "" }
+    .takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
 
 internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
     val ruleId=rule.value("id").ifBlank { "legacy-$index" }

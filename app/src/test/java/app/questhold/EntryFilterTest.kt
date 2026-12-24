@@ -9,12 +9,13 @@ class EntryFilterTest {
         .put("id","id").put("kind",kind).put("state",state).put("config",JSONObject())
         .put("giver","giver").put("recipient","recipient").put("requested",true),null,null)
 
-    @Test fun everyKindSharesTheSameViews() {
+    @Test fun aPersonSeesWhatTheyGetAndGive() {
         for((kind,state) in mapOf("quest" to "active","reward" to "review","penalty" to "running")) {
             val item=entry(kind,state)
-            assertTrue(item.inView("all","viewer"))
-            assertTrue(item.inView("mine","recipient") && !item.inView("mine","giver"))
-            assertTrue(item.inView("given","giver") && !item.inView("given","recipient"))
+            for(person in listOf("","recipient","giver"))assertTrue(item.regards(person))
+            assertFalse(item.regards("viewer"))
+            item.row.put("recipient","")
+            assertEquals(kind=="quest",Entry(item.row,null,null).regards("viewer"))
         }
     }
 

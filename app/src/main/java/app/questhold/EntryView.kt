@@ -4,24 +4,18 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -29,8 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.*
@@ -41,13 +34,13 @@ import org.json.JSONObject
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // The card being moved. "at" follows the finger and is null when it was only lifted.
 private class Moving(val id:String) { var at by mutableStateOf<Offset?>(null) }
-private class Goal(val column:BoardColumn)
 
-// The board of a Hold: its quests, rewards and penalties in columns by day, which vm.entryKind can narrow to one kind.
-// Done has only quests.
+// The board of a Hold in three sections: quests by day, rewards and penalties. The people bar chooses whose entries it shows.
 @Composable
 fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
@@ -58,10 +51,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val me=vm.groups.value("me")
     val h=g.value("id")
     val keeper=me==g.value("keeper")
-    val drawers=vm.detail=="outcomes"
-    val kind=if(drawers)"" else vm.entryKind
-    var given by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf("reward") }
+    val section=vm.entryKind.ifEmpty { "quest" }
+    // Whose entries are on the board. Empty for everyone.
+    var person by rememberSaveable { mutableStateOf(me) }
+    // Which outcomes of that person: "any", "to" for received and "from" for given ones.
+    var side by rememberSaveable { mutableStateOf("any") }
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
@@ -91,16 +85,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(!sending(kind))vm.drafts.open(EntryDraft(DraftKey(me,h,kind),item,can("notify"),saved))
     }
     val savedEdits=vm.savedEdits.filter { it.hold==h }
-    var mode by rememberSaveable { mutableStateOf("all") }
-    val pager=rememberPagerState(BoardColumn.TODAY.ordinal){BoardColumn.values().size}
-    // Closed entries stay in their column until the column or the filter changes.
-    val stay=remember(mode,kind,search){mutableStateMapOf<String,BoardColumn>()}
-    LaunchedEffect(pager,stay){snapshotFlow { pager.settledPage }.drop(1).collect { stay.clear() }}
-    // The columns are not on screen under a form or the search, so the scroll waits for them.
-    var goal by remember { mutableStateOf<Goal?>(null) }
-    fun go(column:BoardColumn){goal=Goal(column)}
+    val prefs=remember { ctx.getSharedPreferences("board",0) }
+    var mode by rememberSaveable { mutableStateOf(prefs.getString("view","").let { saved -> BoardMode.values().find { it.key==saved } ?: BoardMode.DAY }) }
+    var dayNumber by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    val day=LocalDate.ofEpochDay(dayNumber)
+    val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
+    // Closed quests keep their place until the view changes.
+    val stay=remember(mode,dayNumber,person,section,search){mutableStateMapOf<String,BoardColumn>()}
     var query by remember(search){mutableStateOf("")}
-    var outcome by rememberSaveable(kind){mutableStateOf("")}
+    var searched by remember(search){mutableStateOf("")}
     var opened by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var unsynced by remember { mutableStateOf(false) }
@@ -123,20 +116,27 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // The server took the change back, so there is nothing left to undo.
     LaunchedEffect(vm.refusal) { vm.refusal?.let { if(it.hold==h && it.kind=="game") { message=null;fresh="" } } }
     fun creates(kind:String)=can(when(kind){"quest"->"quest";"reward"->"giveReward";else->"givePenalty"})
-    // What a new entry is. The form can still switch to another kind.
-    val adds=(if(kind=="")entryKinds else listOf(kind)+entryKinds).firstOrNull(::creates)
-    fun columnOf(e:Entry)=if(e.closed)stay[e.id] ?: BoardColumn.DONE else e.column(me,today,zone)
-    // A closed reward or penalty that has left its column is not on the board.
-    fun onBoard(e:Entry)=e.kind=="quest" || columnOf(e)!=BoardColumn.DONE
-    // Done has only quests, so a filter for another kind does not apply there.
-    val narrowed=kind!="" && (kind=="quest" || pager.currentPage!=BoardColumn.DONE.ordinal)
+    fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(me,today,zone)
+    fun pick(date:LocalDate){dayNumber=date.toEpochDay()}
+    fun step(by:Int)=pick(if(mode==BoardMode.DAY)day.plusDays(by.toLong()) else day.withDayOfMonth(1).plusMonths(by.toLong()).let { if(YearMonth.from(it)==YearMonth.from(today))today else it })
+    fun show(next:BoardMode) {
+        mode=next
+        prefs.edit().putString("view",next.key).apply()
+        message=null;fresh=""
+    }
     // The filters give way to an entry that they would hide.
     fun reveal(e:Entry) {
         if(search)closeSearch()
-        if(!onBoard(e))return
-        if(!e.inView(mode,me))mode="all"
-        if(kind!="" && e.kind!=kind)vm.entryKind=""
-        go(columnOf(e))
+        vm.entryKind=e.kind
+        if(!e.regards(person))person=""
+        if(e.kind!="quest") { side="any";return }
+        val date=e.day(zone)
+        when {
+            mode==BoardMode.ALL -> {}
+            date==null -> { mode=BoardMode.DAY;pick(today) }
+            mode==BoardMode.DAY && scene.late(e) -> pick(today)
+            else -> pick(date)
+        }
     }
     fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper)
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
@@ -146,11 +146,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun undo(item:Entry) {
         fun run() {
-            val back=columnOf(item)==BoardColumn.DONE
+            val away=mode==BoardMode.ALL && item.id !in stay
             act("undo",item)
-            if(back)item.copy(row=JSONObject(item.row.toString()).put("state","active")).let {
-                message=BoardMessage(t("Wróciło do: ","Back in ")+it.column(me,today,zone).label(pl))
-            }
+            if(away)message=BoardMessage(t("Wróciło na tablicę","Back on the board"))
         }
         val effect=item.undoEffect(links.outcome(item,"reward"),Instant.now(),pl)
         if(effect=="")run()
@@ -163,14 +161,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val command=old.command(old.check(before,me,audience).personal,zone.id)
         return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command,passed);fresh="" } }
     }
-    fun revise(quest:Entry,draft:EntryDraft,text:String,column:BoardColumn?) {
+    fun revise(quest:Entry,draft:EntryDraft,text:String,follow:()->Unit) {
         val passed=draft.target!=quest.recipient
         val undo=changed(quest,text,passed)
         vm.revise(quest,draft.command(draft.check(quest,me,audience).personal,zone.id))
-        if(passed && mode=="mine" && draft.target.isNotEmpty() && draft.target!=me)mode="all"
         fresh=quest.id
         message=undo
-        column?.let(::go)
+        follow()
     }
     // Two edits would conflict while the first still waits for its answer.
     fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending }
@@ -196,7 +193,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             "" -> t("Teraz może to zrobić każdy","Anyone can do it now")
             me -> t("Zadanie jest Twoje","Given to you")
             else -> t("Przekazano: ","Given to ")+scene.name(person)
-        },null)
+        }) {}
         val ask=quest.handover(person,links,check.personal,::go)
         if(quest.recipient.isNotEmpty() || ask.own)asking=ask else go()
     }
@@ -209,8 +206,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         // The person stays, so a problem with them is not about this move.
         draft.check(quest,me,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
         val name=day?.let { dayLabel(it,today,pl) }
-        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,
-            when(day) { null -> BoardColumn.UNDATED;today -> BoardColumn.TODAY;today.plusDays(1) -> BoardColumn.TOMORROW;else -> BoardColumn.LATER })
+        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name) {
+            if(day!=null)pick(day) else { pick(today);if(mode==BoardMode.MONTH)mode=BoardMode.DAY }
+        }
     }
     fun drop(quest:Entry,target:String?) = when {
         target==null -> moving=null
@@ -224,34 +222,26 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(e.giver!=me)message=BoardMessage(t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
         else if(!stuck(e,e.recipient))moving=Moving(e.id)
     }
-    fun begin(title:String,person:String,day:LocalDate?) {
-        val kind=adds ?: return
+    fun begin(kind:String,person:String,day:LocalDate) {
         if(sending(kind))return
         message=null;fresh=""
         val next=EntryDraft(DraftKey(me,h,kind),null,can("notify"))
         next.preset {
             if(kind=="quest") {
                 if(can("target"))target=person
-                deadline=day?.let { dueOn(it,null,Instant.now(),zone) }.orEmpty()
+                deadline=dueOn(day,null,Instant.now(),zone)
             } else if(person in audience.recipients(me,me))target=person
         }
-        next.title=title.take(100)
         vm.drafts.open(next)
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
         val quest=draft.key.kind=="quest"
         val item=latest().find { it.id==id }
-        val column=item?.let(::columnOf) ?: BoardColumn.TODAY
         fresh=id
         val remove=can(if(quest)"deleteOwn" else if(draft.giver==me)"removeReward" else "removeAnyReward") || draft.key.kind=="penalty"
-        message=if(before!=null)changed(before,t("Zapisano: ","Saved in ")+column.label(pl),draft.target!=before.recipient)
-            else BoardMessage(t("Dodano: ","Added to ")+column.label(pl),if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
-        if(drawers && quest)vm.openBoard(h) else if(drawers){
-            if(search)closeSearch()
-            given=draft.giver==me
-            expanded=draft.key.kind
-            message=BoardMessage(t("Dodano: ","Added: ")+draft.title,message?.undo)
-        } else if(item!=null)reveal(item) else go(column)
+        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title,draft.target!=before.recipient)
+            else BoardMessage(t("Dodano: ","Added: ")+draft.title,if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
+        if(item!=null)reveal(item) else vm.entryKind=draft.key.kind
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -275,14 +265,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
-    BackHandler(enabled=draft==null && (moving!=null || search || kind!="" || mode!="all" || pager.currentPage!=BoardColumn.TODAY.ordinal)) {
+    val away=mode!=BoardMode.ALL && section=="quest" && day!=today
+    BackHandler(enabled=draft==null && (moving!=null || search || section!="quest" || away || person!=me)) {
         when {
             moving!=null -> moving=null
             search -> closeSearch()
-            outcome!="" && pager.currentPage==BoardColumn.DONE.ordinal -> outcome=""
-            narrowed -> vm.entryKind=""
-            pager.currentPage!=BoardColumn.TODAY.ordinal -> go(BoardColumn.TODAY)
-            else -> mode="all"
+            section!="quest" -> vm.entryKind=""
+            away -> pick(today)
+            else -> person=me
         }
         error=""
     }
@@ -292,7 +282,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(target==null || !loaded)return@LaunchedEffect
         moving=null
         error=""
-        outcome=""
+
         var selected=latest().find { it.id==target.id }
         // The notification can be newer than the list on screen.
         if(selected==null) {
@@ -310,15 +300,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(vm.entryTarget==target)vm.entryTarget=null
     }
-    // Opening the board for one kind shows Today, or the first column that has it. Returning to the tab keeps the column.
-    var shownKind by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(kind,known || loaded) {
-        if(kind==shownKind || kind.isNotEmpty() && !known && !loaded)return@LaunchedEffect
-        shownKind=kind
-        if(kind.isEmpty() || target!=null)return@LaunchedEffect
-        val columns=entries.filter { it.kind==kind && !it.closed }.map { it.column(me,today,zone) }.toSet()
-        if(columns.isNotEmpty())go(if(BoardColumn.TODAY in columns)BoardColumn.TODAY else columns.min())
-    }
+    // Someone who left the Hold can no longer be chosen.
+    LaunchedEffect(people){if(person!="" && person !in people)person=me}
+    // The board that was left on Today opens on the new day.
+    var lastToday by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
     ConfirmDialog(confirm,pl){confirm=null}
     asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
     shortening?.let { item ->
@@ -391,7 +377,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
             if(remove)add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
         }
-        val source=if(drawers)links.source(e) else null
+        val source=links.source(e)
         EntrySheet(vm,h,scene,source ?: e,actions,{opened=""},if(source!=null)e else null){opened=it.id}
     }
 
@@ -408,22 +394,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         },{ item -> edit(item.kind,entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
-        if(drawers) {
-            if(search)SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(horizontal=12.dp)){query=it}
-            Box(Modifier.weight(1f).fillMaxWidth()){
-                OutcomeDrawers(scene,entries,if(search)query else "",given,{given=it},expanded,{expanded=it},
-                    {creates(it) && !sending(it)},{edit(it)},{opened=it.id},{message=BoardMessage(it)}) { e ->
-                    if(vm.outdated)message=BoardMessage(t("Zaktualizuj aplikację.","Update the app.")) else if(scene.idle(e))act("start",e)
-                }
-                message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null} }
-            }
-            return@Column
-        }
+
         // The gesture outlives the composition that started it.
         val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }
         val dropping by rememberUpdatedState<(Entry,String?)->Unit> { quest,place -> drop(quest,place) }
-        @Composable fun card(e:Entry,column:BoardColumn?,modifier:Modifier=Modifier) {
-            val movable=column!=null && e.kind=="quest" && !e.closed && e.clear!=null
+        @Composable fun card(e:Entry,column:BoardColumn?,board:Boolean,modifier:Modifier=Modifier) {
+            val movable=board && e.kind=="quest" && !e.closed && e.clear!=null
             var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
             val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
                 if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
@@ -447,7 +423,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             })
             Box(modifier.onGloballyPositioned { place=it }) {
-                BoardCard(scene,e,CardLook(column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
+                BoardCard(scene,e,CardLook(if(e.closed)BoardColumn.DONE else column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
                     // Letting go after a hold on the check must not complete the quest that was just lifted.
                     {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)}) {opened=e.id}
             }
@@ -456,15 +432,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(search) {
             SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=12.dp,top=6.dp,end=12.dp)){query=it}
             FlowRow(full.padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Chips(kinds,kind){vm.entryKind=if(it==kind)"" else it}
+                Chips(kinds,searched){searched=if(it==searched)"" else it}
             }
-            val found=remember(entries,query,kind,people,links) {
-                entries.filter { (kind=="" || it.kind==kind) && it.matchesSearch(query,people,links) }
+            val found=remember(entries,query,searched,people,links) {
+                entries.filter { (searched=="" || it.kind==searched) && it.matchesSearch(query,people,links) }
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
             if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
             LazyColumn(contentPadding=PaddingValues(start=12.dp,top=6.dp,end=12.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                items(found,key={it.id}) { e -> if(e.closed)PastRow(scene,e){opened=e.id} else card(e,null) }
+                items(found,key={it.id}) { e -> if(e.closed)PastRow(scene,e){opened=e.id} else card(e,null,false) }
             }
             return@Column
         }
@@ -488,49 +464,79 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             }
             Column(Modifier.fillMaxSize()) {
-                PeopleBar(scene,entries,adds,moved,over,bar,targets,{ adds!=null && !sending(adds) && (it=="" || adds!="quest" || can("target")) }) { person ->
-                    if(moved!=null)give(moved,person) else begin("",person,BoardColumn.values()[pager.currentPage].day(today))
-                }
-                if(moved!=null)Box(full.heightIn(min=40.dp).padding(horizontal=14.dp),contentAlignment=Alignment.CenterStart) {
-                    Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=14.sp,color=colors.onSurfaceVariant)
-                } else BoardTabs(pl,mode,pager.currentPage,{mode=it;message=null;fresh=""},::go)
-                if(narrowed)Row(Modifier.padding(start=12.dp).heightIn(min=40.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
-                    .semantics { contentDescription=t("Pokaż wszystko","Show everything") }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(t("Tylko: ","Only: ")+kinds[kind],fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.primary);Glyph("close",14,colors.primary,true)
+                PeopleBar(scene,entries,person,moved,over,bar,targets) { if(moved!=null)give(moved,it) else { person=it;message=null;fresh="" } }
+                SectionTabs(scene,section,remember(entries,person){entries.filter { !it.closed && it.regards(person) }.groupingBy { it.kind }.eachCount()}) { vm.entryKind=it;message=null;fresh="" }
+                when {
+                    moved!=null -> Box(full.background(colors.primary).heightIn(min=52.dp).padding(horizontal=16.dp),contentAlignment=Alignment.CenterStart) {
+                        Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=colors.onPrimary)
+                    }
+                    section=="quest" -> QuestStrip(scene,mode,day,::step,{pick(today)},::show)
+                    else -> OutcomeStrip(scene,section,person=="",side,remember(entries,section,person){
+                        val open=entries.filter { it.kind==section && !it.closed && it.regards(person) }
+                        mapOf("any" to open.size,"to" to open.count { it.recipient==person },"from" to open.count { it.giver==person })
+                    }) { side=it }
                 }
                 if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
-                val placed=remember(entries,mode,kind,stay.toMap(),scene) {
-                    entries.filter { onBoard(it) && (kind=="" || it.kind==kind || columnOf(it)==BoardColumn.DONE) && it.inView(mode,me) }.groupBy(::columnOf)
-                }
-                val quick=rememberSaveable { mutableStateOf("") }
-                var quickColumn by rememberSaveable { mutableIntStateOf(-1) }
-                LaunchedEffect(goal) {
-                    val next=goal ?: return@LaunchedEffect
-                    try { pager.animateScrollToPage(next.column.ordinal) } finally { if(goal===next)goal=null }
-                }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    // The neighbors always show an edge. On a wide screen every column can still reach the center.
-                    val width=min(max(maxWidth-72.dp,260.dp),max(340.dp,maxWidth/2-14.dp))
-                    HorizontalPager(pager,Modifier.fillMaxSize(),PaddingValues(horizontal=10.dp),PageSize.Fixed(width),pageSpacing=10.dp,
-                        snapPosition=SnapPosition.Center,verticalAlignment=Alignment.Top,userScrollEnabled=moving==null) { page ->
-                        val column=BoardColumn.values()[page]
-                        val here=page==pager.currentPage
-                        val list=placed[column].orEmpty()
-                        val drop=when(column){BoardColumn.TODAY->"c:d0";BoardColumn.TOMORROW->"c:d1";BoardColumn.UNDATED->"c:dn";else->null}
-                        if(drop!=null)DisposableEffect(drop){onDispose { targets.forget(drop) }}
-                        Box(Modifier.fillMaxSize().then(if(drop==null)Modifier else Modifier.drop(targets,drop)).alpha(if(moved!=null && !here).4f else 1f)
-                            .clip(RoundedCornerShape(topStart=18.dp,topEnd=18.dp)).background(colors.surfaceContainer)) {
-                            Box(if(here)Modifier else Modifier.clearAndSetSemantics {}) {
-                                ColumnContent(scene,column,list,outcome,{outcome=it},moved==null && column in BoardColumn.TODAY..BoardColumn.UNDATED && adds=="quest",
-                                    if(quickColumn==page)quick.value else "",{quickColumn=page;quick.value=it},{ title ->
-                                        if(!sending("quest")) { quick.value="";begin(title,"",column.day(today)) }
-                                    },{opened=it.id}) { e,modifier -> card(e,column,modifier) }
-                            }
-                            if(!here && moved==null)Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() },null,role=Role.Button){go(column)}
-                                .semantics { contentDescription=(if(page<pager.currentPage)t("Poprzednia kolumna: ","Previous column: ") else t("Następna kolumna: ","Next column: "))+column.label(pl) })
+                if(section!="quest") {
+                    val list=remember(entries,section,person,side){entries.filter { it.kind==section && it.regards(person) && (person=="" || side=="any" || (if(side=="to")it.recipient else it.giver)==person) }}
+                    key(section,person,side) {
+                        OutcomeList(scene,section,list,fresh,Modifier.weight(1f).fillMaxWidth(),{message=null;fresh="";opened=it.id},{message=BoardMessage(it)}) { e,action ->
+                            if(vm.outdated)message=BoardMessage(t("Zaktualizuj aplikację.","Update the app.")) else settle(e,action)
                         }
                     }
+                    return@Column
                 }
+                val quests=remember(entries,person){entries.filter { it.kind=="quest" && it.regards(person) }}
+                val dated=remember(quests,zone){quests.filter { it.state!="cancelled" }.groupBy { it.day(zone) }}
+                val order=compareBy<Entry>({ it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) ?: Instant.MAX },{ instant(it.row.value("created")) })
+                fun overdue(e:Entry)=scene.late(e) || e.closed && stay[e.id]==BoardColumn.OVERDUE
+                fun pageOf(date:LocalDate):List<QuestGroup> {
+                    val here=dated[date].orEmpty()
+                    val now=mode==BoardMode.DAY && date==today
+                    val own=(if(now)here.filterNot(::overdue) else here).sortedWith(order)
+                    val name=when(date) { today -> t("Dzisiaj","Today");today.plusDays(1) -> t("Jutro","Tomorrow");today.minusDays(1) -> t("Wczoraj","Yesterday")
+                        else -> date.format(DateTimeFormatter.ofPattern("EEEE",locale)).replaceFirstChar { it.titlecase(locale) } }
+                    val main=QuestGroup(name,own,date.format(DateTimeFormatter.ofPattern("d MMMM",locale)),column=BoardColumn.TODAY)
+                    if(!now)return listOf(main)
+                    val late=quests.filter(::overdue).sortedWith(order)
+                    val undated=dated[null].orEmpty().sortedWith(order)
+                    return listOfNotNull(QuestGroup(t("Zaległe","Overdue"),late,late=true).takeIf { late.isNotEmpty() },main,
+                        QuestGroup(t("Bez terminu","No deadline"),undated).takeIf { undated.isNotEmpty() })
+                }
+                val open:(Entry)->Unit={opened=it.id}
+                val draw:@Composable (Entry,BoardColumn?,Modifier)->Unit={ e,column,modifier -> card(e,column,true,modifier) }
+                @Composable fun days(modifier:Modifier)=DayPager(day,moving==null,modifier,::pick) { date ->
+                    QuestList(scene,pageOf(date),t("Nic na ten dzień","Nothing for this day"),emptyList(),open,draw)
+                }
+                when(mode) {
+                    BoardMode.DAY -> days(Modifier.weight(1f).fillMaxWidth())
+                    BoardMode.MONTH -> UnderCalendar({
+                        val counts=remember(dated){buildMap<LocalDate,DayCount> { for((date,items) in dated)if(date!=null)put(date,DayCount(items.count { it.completed },items.size)) }}
+                        MonthCalendar(scene,day,counts,targets,over,moved!=null,Modifier.padding(start=8.dp,top=6.dp,end=8.dp),::pick)
+                    }){days(Modifier.weight(1f).fillMaxWidth())}
+                    BoardMode.ALL -> {
+                        val placed=quests.filter { !it.closed || it.id in stay }.groupBy(::columnOf)
+                        QuestList(scene,BoardColumn.values().mapNotNull { column -> placed[column]?.let {
+                            QuestGroup(column.label(pl),it.sortedWith(order),late=column==BoardColumn.OVERDUE,column=column.takeIf { it==BoardColumn.TODAY || it==BoardColumn.TOMORROW })
+                        } },t("Brak zadań","No quests"),quests.filter { it.closed && it.id !in stay },open,draw)
+                    }
+                }
+            }
+            if(moved==null && creates(section)) {
+                val nobody=section!="quest" && (person=="" || person==me)
+                val label=when {
+                    nobody -> t("Najpierw wybierz osobę","Pick a person first")
+                    section=="quest" -> t("Nowe zadanie: ","New quest for ")+(if(person=="")t("dowolny","anyone") else scene.you(person))
+                    section=="reward" -> t("Nowa nagroda: ","New reward for ")+scene.you(person)
+                    else -> t("Nowa kara: ","New penalty for ")+scene.you(person)
+                }
+                val shape=RoundedCornerShape(18.dp)
+                Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).shadow(6.dp,shape).size(56.dp).background(if(nobody)boardColors().high else sectionInk(section),shape)
+                    .clickable(enabled=!sending(section),role=Role.Button) {
+                        if(nobody)message=BoardMessage(if(person=="")t("Wybierz osobę na górze.","Pick a person at the top.")
+                            else t("Nie możesz przyznać tego sobie. Wybierz kogoś innego.","You cannot give this to yourself. Pick someone else."))
+                        else begin(section,person,if(mode==BoardMode.ALL || day<today)today else day)
+                    }.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph("plus",26,if(nobody)colors.onSurfaceVariant else colors.surface,true)}
             }
             if(moved!=null) {
                 MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}
@@ -541,137 +547,104 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         IntOffset((at.x-size.width/2).toInt(),(if(above)at.y-size.height*1.35f else at.y+56.dp.toPx()).toInt())
                     }.onSizeChanged { size=it })
                 }
-            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null;fresh=""} }
+            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter).padding(end=if(creates(section))64.dp else 0.dp)){message=null;fresh=""} }
         }
     }
 }
 
+internal class QuestGroup(val name:String,val items:List<Entry>,val note:String="",val late:Boolean=false,val column:BoardColumn?=null)
+
+// Days as pages. A swipe chooses a day, and a day chosen elsewhere moves the pages.
 @Composable
-private fun BoardTabs(pl:Boolean,mode:String,page:Int,choose:(String)->Unit,go:(BoardColumn)->Unit) {
-    val c=MaterialTheme.colorScheme
-    @Composable fun tab(label:String,on:Boolean,click:()->Unit)=Box(Modifier.heightIn(min=40.dp).selectable(on,role=Role.Tab,onClick=click),contentAlignment=Alignment.Center) {
-        Text(label,Modifier.background(if(on)c.primaryContainer else Color.Transparent,RoundedCornerShape(17.dp)).padding(horizontal=if(pl)8.dp else 10.dp,vertical=5.dp),
-            fontSize=14.sp,lineHeight=20.sp,maxLines=1,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant)
+private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(LocalDate)->Unit,content:@Composable (LocalDate)->Unit) {
+    val first=remember { LocalDate.of(2000,1,1).toEpochDay() }
+    val place=(day.toEpochDay()-first).toInt()
+    val pager=rememberPagerState(place){40000}
+    val current by rememberUpdatedState(place)
+    val pick by rememberUpdatedState(choose)
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    // Only a finger changes the day. An interrupted animation can settle on a page that nobody chose.
+    var byHand by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged){if(dragged)byHand=true}
+    LaunchedEffect(place) {
+        if(pager.currentPage!=place) { if(abs(pager.currentPage-place)==1)pager.animateScrollToPage(place) else pager.scrollToPage(place) }
     }
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-        // With large text each group can take more than one line.
-        FlowRow {
-            tab(if(pl)"Wszystko" else "All",mode=="all"){choose("all")}
-            tab(if(pl)"Dla mnie" else "For me",mode=="mine"){choose("mine")}
-            tab(if(pl)"Ode mnie" else "From me",mode=="given"){choose("given")}
-        }
-        FlowRow {
-            tab(if(pl)"Dziś" else "Today",page==BoardColumn.TODAY.ordinal){go(BoardColumn.TODAY)}
-            tab(if(pl)"Gotowe" else "Done",page==BoardColumn.DONE.ordinal){go(BoardColumn.DONE)}
-        }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.drop(1).collect { if(byHand) { byHand=false;if(it!=current)pick(LocalDate.ofEpochDay(first+it)) } }
+    }
+    HorizontalPager(pager,modifier,userScrollEnabled=swipe,verticalAlignment=Alignment.Top) { content(LocalDate.ofEpochDay(first+it)) }
+}
+
+// The calendar leaves the screen while the quests under it scroll.
+@Composable
+private fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable ColumnScope.()->Unit) {
+    var height by remember { mutableIntStateOf(0) }
+    var shift by remember { mutableFloatStateOf(0f) }
+    val scroll=remember { object:NestedScrollConnection {
+        fun move(by:Float):Offset { val before=shift;shift=(shift+by).coerceIn(-height.toFloat(),0f);return Offset(0f,shift-before) }
+        override fun onPreScroll(available:Offset,source:NestedScrollSource)=if(available.y<0)move(available.y) else Offset.Zero
+        override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource)=if(available.y>0)move(available.y) else Offset.Zero
+    } }
+    Column(Modifier.fillMaxSize().nestedScroll(scroll)) {
+        Box(Modifier.clipToBounds().layout { measurable,limits ->
+            val content=measurable.measure(limits)
+            height=content.height
+            val shown=(content.height+shift.roundToInt()).coerceAtLeast(0)
+            layout(content.width,shown){content.place(0,shown-content.height)}
+        }){calendar()}
+        list()
     }
 }
 
-// One column: its quests, the field for a new one and then rewards and penalties. Done has only quests and also holds the archive.
+// Quests in groups. "past" adds the archive of closed ones underneath.
 @Composable
-private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry>,outcome:String,filter:(String)->Unit,canAdd:Boolean,typed:String,type:(String)->Unit,
-                          add:(String)->Unit,open:(Entry)->Unit,card:@Composable (Entry,Modifier)->Unit) {
+private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,empty:String,past:List<Entry>,open:(Entry)->Unit,card:@Composable (Entry,BoardColumn?,Modifier)->Unit) {
     val c=MaterialTheme.colorScheme
     val pl=scene.pl
-    fun t(p:String,e:String)=if(pl)p else e
-    val done=column==BoardColumn.DONE
-    val recent=remember(entries,scene.today,done){if(!done)emptyList() else entries.filter { instant(it.row.value("changed")).atZone(scene.zone).toLocalDate()==scene.today }
-        .sortedByDescending { instant(it.row.value("changed")) }}
-    val quests=remember(entries,done){if(done)emptyList() else entries.filter { it.kind=="quest" }.sortedWith(compareBy<Entry>(
-        { it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) },{ instant(it.row.value("created")) }))}
-    val others=remember(entries,done){if(done)emptyList() else entries.filter { it.kind!="quest" }.sortedWith(compareBy<Entry>({ !it.awaits(scene.me) },{ it.obligationTime() }))}
-    val earlier=remember(entries,recent,outcome,done){if(!done)emptyList() else archiveMonths((entries-recent.toSet()).filter { outcome=="" || stateLabel(it,false)==outcome },scene.zone)}
-    val count=if(done)recent.size else entries.count { !it.closed }
-    val late=column==BoardColumn.OVERDUE && count>0
-    val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
-    fun date(day:LocalDate)=day.format(DateTimeFormatter.ofPattern("EEE d MMM",locale))
-    val list=rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min=36.dp).padding(horizontal=14.dp).semantics(mergeDescendants=true) { heading() },
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(column.label(pl),fontSize=17.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface,maxLines=1)
-            Text(when(column) { BoardColumn.TODAY -> date(scene.today);BoardColumn.TOMORROW -> date(scene.today.plusDays(1))
-                BoardColumn.LATER -> t("Od: ","From ")+date(scene.today.plusDays(2));else -> "" },Modifier.weight(1f),fontSize=13.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(count>0)Text(count.toString(),fontSize=15.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface)
+    var showPast by rememberSaveable { mutableStateOf(false) }
+    var outcome by rememberSaveable { mutableStateOf("") }
+    val months=remember(past,outcome,showPast){if(!showPast)emptyList() else archiveMonths(past.filter { outcome=="" || stateLabel(it,false)==outcome },scene.zone)}
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=12.dp,top=4.dp,end=12.dp,bottom=96.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+        if(groups.all { it.items.isEmpty() } && groups.none { it.name.isNotEmpty() })item("empty") {
+            Text(empty,Modifier.fillMaxWidth().padding(vertical=28.dp),color=c.onSurfaceVariant,fontSize=15.sp,textAlign=TextAlign.Center)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            val field=48.dp
-            LazyColumn(Modifier.fillMaxSize(),list,PaddingValues(start=6.dp,end=6.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                items(if(done)recent else quests,key={it.id}) { e -> card(e,Modifier.animateItem()) }
-                if(if(done)recent.isEmpty() else quests.isEmpty())item("empty") {
-                    Text(when(column) {
-                        BoardColumn.OVERDUE -> t("Nic zaległego","Nothing overdue")
-                        BoardColumn.TODAY -> t("Nic na dzisiaj","Nothing for today")
-                        BoardColumn.TOMORROW -> t("Nic na jutro","Nothing for tomorrow")
-                        BoardColumn.LATER -> t("Nic na później","Nothing later")
-                        BoardColumn.UNDATED -> t("Brak zadań bez terminu","No quests without a deadline")
-                        BoardColumn.DONE -> t("Dziś nic nie ukończono","Nothing done today")
-                    },Modifier.padding(horizontal=8.dp,vertical=10.dp),fontSize=15.sp,lineHeight=21.sp,color=c.onSurfaceVariant)
+        for(group in groups) {
+            item("group-"+group.name) {
+                Row(Modifier.fillMaxWidth().padding(start=4.dp,top=6.dp,end=4.dp).semantics(mergeDescendants=true) { heading() },horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(group.name,Modifier.alignByBaseline(),fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,color=if(group.late)c.error else c.onSurface)
+                    Text(group.note,Modifier.weight(1f).alignByBaseline(),fontSize=13.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(group.items.isNotEmpty())Text(group.items.size.toString(),Modifier.alignByBaseline(),fontSize=14.sp,fontWeight=FontWeight.Bold,color=if(group.late)c.error else c.onSurface)
                 }
-                // Holds the place of the field for a new quest, which stays on screen while the column scrolls.
-                if(canAdd)item("quick"){Spacer(Modifier.height(field))}
-                if(others.isNotEmpty())item("others") {
-                    Text(t("Nagrody i kary","Rewards and penalties"),Modifier.padding(start=8.dp,top=8.dp).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+            }
+            if(group.items.isEmpty())item("empty-"+group.name) { Text(empty,Modifier.padding(horizontal=4.dp,vertical=4.dp),fontSize=15.sp,color=c.onSurfaceVariant) }
+            items(group.items,key={it.id}) { e -> card(e,group.column,Modifier.animateItem()) }
+        }
+        if(past.isNotEmpty()) {
+            item("past") {
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){showPast=!showPast}.padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text((if(pl)"Gotowe" else "Done")+" ("+past.size+")",Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
+                    Glyph(if(showPast)"up" else "down",16,c.onSurfaceVariant)
                 }
-                items(others,key={it.id}) { e -> card(e,Modifier.animateItem()) }
-                if(done) {
-                    item("earlier") {
-                        Row(Modifier.fillMaxWidth().padding(start=8.dp,top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text(t("Wcześniej","Earlier"),Modifier.weight(1f).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
-                            Box {
-                                var choose by remember { mutableStateOf(false) }
-                                val counts=remember(entries,recent){(entries-recent.toSet()).groupBy { stateLabel(it,false) }}
-                                TextButton(onClick={choose=true}) {
-                                    Text(counts[outcome]?.first()?.let { stateLabel(it,pl) } ?: t("Wszystkie stany","All statuses"),fontSize=13.sp)
-                                    Glyph("down",15)
-                                }
-                                DropdownMenu(choose,{choose=false}) {
-                                    DropdownMenuItem(text={Text(t("Wszystkie stany","All statuses"))},trailingIcon={if(outcome=="")Glyph("check")},onClick={filter("");choose=false})
-                                    for((code,items) in counts)DropdownMenuItem(text={Text(stateLabel(items[0],pl)+" · "+items.size)},
-                                        trailingIcon={if(outcome==code)Glyph("check")},onClick={filter(code);choose=false})
-                                }
-                            }
-                        }
+            }
+            if(showPast)item("states") {
+                Box {
+                    var choose by remember { mutableStateOf(false) }
+                    val counts=remember(past){past.groupBy { stateLabel(it,false) }}
+                    TextButton(onClick={choose=true}) {
+                        Text(counts[outcome]?.first()?.let { stateLabel(it,pl) } ?: if(pl)"Wszystkie stany" else "All statuses",fontSize=13.sp)
+                        Glyph("down",15)
                     }
-                    if(earlier.isEmpty())item("nothing"){Text(t("Pusto","Nothing here"),Modifier.padding(horizontal=8.dp,vertical=4.dp),fontSize=14.sp,color=c.onSurfaceVariant)}
-                    for(month in earlier) {
-                        item("month-${month.month}"){Text(month.label(pl),Modifier.padding(start=8.dp,top=8.dp),fontSize=13.sp,color=c.onSurfaceVariant)}
-                        items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
+                    DropdownMenu(choose,{choose=false}) {
+                        DropdownMenuItem(text={Text(if(pl)"Wszystkie stany" else "All statuses")},trailingIcon={if(outcome=="")Glyph("check")},onClick={outcome="";choose=false})
+                        for((code,items) in counts)DropdownMenuItem(text={Text(stateLabel(items[0],pl)+" · "+items.size)},
+                            trailingIcon={if(outcome==code)Glyph("check")},onClick={outcome=code;choose=false})
                     }
                 }
             }
-            if(canAdd) {
-                val height=constraints.maxHeight
-                QuickField(typed,t("Wpisz nowe zadanie","Type a new quest"),t("Nowe zadanie: ","New quest in ")+column.label(pl),t("Dalej","Continue"),
-                    Modifier.padding(horizontal=6.dp).offset {
-                        val bottom=height-(field+6.dp).roundToPx()
-                        val info=list.layoutInfo
-                        val slot=info.visibleItemsInfo.find { it.key=="quick" }
-                        val hidden=slot==null && (info.visibleItemsInfo.firstOrNull()?.index ?: 0)>quests.size
-                        IntOffset(0,if(hidden)-field.roundToPx()*2 else minOf(slot?.offset ?: bottom,bottom).coerceAtLeast(-field.roundToPx()*2))
-                    },type,add)
+            for(month in months) {
+                item("month-${month.month}"){Text(month.label(pl),Modifier.padding(start=4.dp,top=8.dp),fontSize=13.sp,color=c.onSurfaceVariant)}
+                items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickField(value:String,hint:String,label:String,next:String,modifier:Modifier,change:(String)->Unit,add:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
-    val ready=value.isNotBlank()
-    fun send(){if(ready)add(value.trim())}
-    Row(modifier.fillMaxWidth().height(48.dp).background(c.surfaceContainer,RoundedCornerShape(14.dp)).dashed(c.outline,14.dp).padding(start=14.dp,end=4.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        Glyph("plus",20,c.primary,true)
-        BasicTextField(value,{change(it.take(100))},Modifier.weight(1f).semantics { contentDescription=label },singleLine=true,cursorBrush=SolidColor(c.primary),
-            textStyle=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontWeight=FontWeight.Medium),
-            keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={send()}),
-            decorationBox={ field -> Box(contentAlignment=Alignment.CenterStart) {
-                if(value.isEmpty())Text(hint,color=c.onSurfaceVariant,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                field()
-            } })
-        if(ready)Box(Modifier.size(44.dp,48.dp).clickable(role=Role.Button){send()}.semantics { contentDescription=next },contentAlignment=Alignment.Center) {
-            Box(Modifier.size(36.dp).background(c.primary,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){Glyph("right",20,c.onPrimary,true)}
         }
     }
 }

@@ -201,23 +201,19 @@ class ScreenTest {
         val action=androidx.compose.ui.semantics.SemanticsActions.OnClick
         compose.onNode(SemanticsMatcher("closes the card") { it.config.getOrNull(action)?.label in setOf("Close","Zamknij") }).performSemanticsAction(action);settle(400)
     }
-    // Moves the board to a column through the edges of its neighbors, which name them.
-    private fun column(to:BoardColumn,pl:Boolean=false) {
-        val all=BoardColumn.values()
-        fun side(before:Boolean,at:BoardColumn)=(if(before)(if(pl)"Poprzednia kolumna: " else "Previous column: ") else if(pl)"Następna kolumna: " else "Next column: ")+at.label(pl)
-        fun shown(label:String)=compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
-        repeat(all.size) {
-            val here=all.first { at -> (at==all.first() || shown(side(true,all[at.ordinal-1]))) && (at==all.last() || shown(side(false,all[at.ordinal+1]))) }
-            if(here==to)return
-            tap(side(to<here,all[here.ordinal+if(to<here)-1 else 1]))
-        }
-        error("Column not reached: $to")
+    // Adds an entry of the open section for a person, who stays chosen.
+    private fun add(kind:String,person:String) {
+        if(person!="anyone")tap("Show: $person")
+        tap("New $kind for $person")
     }
-    // Brings the card of an entry on screen, in whichever column it is.
+    // Brings the card of an entry on screen, in its section and for everyone.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
-        if(gone(title)) {
-            val e=vm.shown(h)!!.entries!!.first { it.title==title }
-            column(if(e.closed)BoardColumn.DONE else e.column(vm.groups.value("me"),LocalDate.now(),ZoneId.systemDefault()),pl)
+        val e=vm.shown(h)!!.entries!!.first { it.title==title }
+        if(vm.entryKind.ifEmpty { "quest" }!=e.kind) { scenario.onActivity { vm.entryKind=e.kind };settle(400) }
+        if(gone(title))tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone")
+        if(gone(title) && e.kind=="quest") {
+            compose.onNode(hasClickAction() and SemanticsMatcher("changes the view") { node -> node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("View") || it.startsWith("Widok") } }).performClick();settle(400)
+            compose.onAllNodesWithText(if(pl)"Wszystko" else "All").onLast().performClick();settle()
         }
         compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(title))
         return compose.onNodeWithText(title)
@@ -234,11 +230,10 @@ class ScreenTest {
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Undo completion · Tidy the garage").assertExists();shot("instant-01-ticked")
             assertEquals("active",server("Tidy the garage").state)
-            compose.onNodeWithContentDescription("New quest in No deadline").performTextInput("Call the plumber")
-            tap("Continue")
-            compose.onNodeWithContentDescription("Title").assertTextEquals("Call the plumber")
+            tap("New quest for anyone")
+            compose.onNodeWithContentDescription("Title").performTextInput("Call the plumber")
             tap("Save")
-            compose.onNodeWithText("Added to No deadline").assertExists()
+            compose.onNodeWithText("Added: Call the plumber").assertExists()
             reveal("Call the plumber")
             shot("instant-02-added")
         }
@@ -357,7 +352,7 @@ class ScreenTest {
         reveal("Tidy the garage")
         val card=compose.onNodeWithText("Tidy the garage")
         val from=card.fetchSemanticsNode().positionOnScreen
-        val to=compose.onNodeWithContentDescription("New quest for Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
+        val to=compose.onNodeWithContentDescription("Show: Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
         card.performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(700);settle(200)
         compose.onNodeWithText("Drop it on a person or a day").assertExists()
@@ -421,7 +416,8 @@ class ScreenTest {
         tap("Undo completion · Tidy the garage",2500)
         assertEquals("active",server("Tidy the garage").state)
 
-        tap("Done")
+        tap("Show: Everyone")
+        compose.onNode(hasText("Done (",substring=true) and hasClickAction()).performScrollTo().performClick();settle()
         reveal("Order pizza").performClick();settle()
         compose.onNodeWithText("Close").performClick();settle()
         tap("Search")
@@ -438,7 +434,7 @@ class ScreenTest {
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         fun type(label:String,text:String) { compose.onNodeWithContentDescription(label).performTextReplacement(text);settle(300) }
         open("board")
-        tap("New quest for Marek")
+        add("quest","Marek")
         compose.onNodeWithContentDescription("Who: Marek").assertExists()
         type("Title","Paint the fence")
         tap("Add reward")
@@ -461,7 +457,7 @@ class ScreenTest {
         tap("1 hour before")
         tap("Hide choices")
         tap("Save",2500)
-        compose.onNodeWithText("Added to Tomorrow").assertExists()
+        compose.onNodeWithText("Added: Paint the fence").assertExists()
         val quest=server("Paint the fence")
         assertEquals(people.getValue("Marek"),quest.recipient)
         assertEquals(LocalDate.now().plusDays(1).atTime(18,0),instant(quest.row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDateTime())
@@ -477,7 +473,7 @@ class ScreenTest {
         assertEquals(quest.id,server("Paint the whole fence").id)
 
         // The person moves along to the other kinds.
-        tap("New quest for Ola")
+        add("quest","Ola")
         type("Title","Breakfast in bed")
         // The card of the quest has a part with the same name.
         fun kind(name:String) { compose.onAllNodesWithText(name).onLast().performScrollTo().performClick();settle() }
@@ -485,7 +481,7 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Who: Ola").assertExists()
         tap("Save",2500)
         assertEquals(listOf("reward","active","them"),server("Breakfast in bed").let { listOf(it.kind,it.state,it.cfg.value("rewardStart")) })
-        tap("New quest for Ola")
+        add("quest","Ola")
         type("Title","No sweets")
         kind("Penalty")
         type("Reason","Empty jar")
@@ -673,8 +669,6 @@ class ScreenTest {
                     else -> open(name)
                 }
                 if(path[0]=="chat") settle(1500)
-                // The board remembers its view and column, also from the previous path.
-                if(vm.detail=="board" && path[0]=="board") for(label in if(lang=="pl")listOf("Wszystko","Dziś") else listOf("All","Today")) { compose.onNodeWithText(label).performClick();settle(400) }
                 for(label in path.drop(1)) {
                     val found=listOf(false,true).flatMap { part -> label.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
                         .firstOrNull { compose.onAllNodes(it and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -718,7 +712,6 @@ class ScreenTest {
             compose.onNodeWithContentDescription(label).performScrollTo().performClick();settle(400);save(name)
         }
         tap(t("Anuluj","Cancel"))
-        tap(t("Gotowe","Done"));save("21-done")
         tap(t("Szukaj","Search"));save("30-search")
         tap(t("Zamknij wyszukiwanie","Close search"))
         open("reward");save("07-rewards")
@@ -730,7 +723,7 @@ class ScreenTest {
             tap(t("Skróć","Shorten"));save("22-shorten")
             tap(t("Wróć","Go back"))
         } else { closeCard() }
-        compose.onNodeWithContentDescription(t("Nowa kara: ","New penalty for ")+"Ola").performClick();settle();save("23-penalty-new")
+        tap(t("Pokaż: ","Show: ")+"Ola");tap(t("Nowa kara: ","New penalty for ")+"Ola");settle();save("23-penalty-new")
         tap(t("Anuluj","Cancel"))
         open("chat");settle(1500);save("10-chat")
         compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")
