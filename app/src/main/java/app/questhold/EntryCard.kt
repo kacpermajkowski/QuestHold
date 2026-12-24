@@ -204,8 +204,10 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
     val idle=scene.idle(e)
     val shape=RoundedCornerShape(15.dp)
     val faded=if(off).42f else 1f
-    val win=e.stake("reward",scene.links)
-    val risk=e.stake("penalty",scene.links)
+    // Done says nothing about rewards and penalties.
+    val stakes=look.column!=BoardColumn.DONE
+    val win=if(stakes)e.stake("reward",scene.links) else null
+    val risk=if(stakes)e.stake("penalty",scene.links) else null
     Column(Modifier.fillMaxWidth().graphicsLayer {
         alpha=if(look.dim).35f else 1f
         if(look.held) { rotationZ=-2f;scaleX=1.02f;scaleY=1.02f;shadowElevation=14.dp.toPx();this.shape=shape }

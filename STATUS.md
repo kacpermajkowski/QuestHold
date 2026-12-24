@@ -1,10 +1,16 @@
-# QuestHold · v0.8.65
+# QuestHold · v0.8.66
 
 Released versions are on `main`, finished features on `dev`, and each request has its own `feature/` branch. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: participant capsules (v0.8.65)
+## Last change: only quests in Done (v0.8.66)
+
+- Done shows only quests, without their rewards and penalties. Its counts and status filter follow. A filter for rewards or penalties does not apply there.
+- A closed reward or penalty keeps its place until the column or view changes and then leaves the board. Search still finds it, and notifications and chat events open its card over the current column.
+- Compiled only. Not tested or seen on a screen.
+
+## Earlier: participant capsules (v0.8.65)
 
 - Active quest cards show the assignee or volunteers in a compact capsule. Tap the card for the full list and the existing take or withdraw action.
 - The deadline stays separate. Large text and long dates put it below the capsule.
@@ -12,7 +18,7 @@ Released versions are on `main`, finished features on `dev`, and each request ha
 
 ## Earlier: Outcomes tab (v0.8.64)
 
-- Received and Given separate active rewards and penalties. Open either drawer, tap play to activate, the lock for an explanation or info for the full title and source. The board keeps its archive and shared entries.
+- Received and Given separate active rewards and penalties. Open either drawer, tap play to activate, the lock for an explanation or info for the full title and source. The board keeps shared entries.
 - New recipient-started rewards default to seven days to redeem and one day of use. Each timer can be unlimited. Existing entries keep their rules.
 - Cloud migration 202612240002 applied. APK assembly succeeded during development. No tests requested or run. Next, review the drawers on the emulator before release.
 

@@ -17,10 +17,10 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 ## Board
 
 - Outcomes separates Received and Given, each with reward and penalty drawers. Limit titles to four lines there. The info button shows the full title and the readable source quest. A lock explains who can start the entry.
-- Show quests, rewards and penalties in columns by day: Overdue, Today, Tomorrow, Later, No deadline and Done. Later starts the day after tomorrow. Below the quests of a column show its rewards and penalties.
+- Show quests, rewards and penalties in columns by day: Overdue, Today, Tomorrow, Later, No deadline and Done. Later starts the day after tomorrow. Below the quests of a column show its rewards and penalties, except in Done.
 - A quest goes by its deadline. A missed quest is in Overdue until its giver moves it to a later day. It still counts as overdue for its reward and penalty.
 - A reward or penalty goes by the day it expires or ends, and without one to No deadline. It is never in Overdue. One that needs this person’s decision is always in Today.
-- A closed entry stays in its column until the person changes the column or the filter. Then it is in Done. Done shows what closed today and, under Earlier, the archive by month with a state filter.
+- A closed entry stays in its column until the person changes the column or the filter. Then a quest is in Done, and a reward or penalty leaves the board and is found with search. Done shows only quests, without their rewards and penalties: what closed today and, under Earlier, the archive by month with a state filter.
 - All, For me and From me narrow every column. A quest for anyone is also for me. Search covers all entries, also closed ones.
 - A new quest is typed in its column, in every column except Overdue and Done. The full form then opens with the title and day filled in. Later means the day after tomorrow.
 - The people bar starts with Anyone, then this person and the other members. It shows each one’s quests due today and the number overdue. Tapping a person opens the form for a new quest with that person as questee and the day of the column. In Overdue and Done the day is today. The bar does not filter.

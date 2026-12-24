@@ -47,6 +47,7 @@ private class Moving(val id:String) { var at by mutableStateOf<Offset?>(null) }
 private class Goal(val column:BoardColumn)
 
 // The board of a Hold: its quests, rewards and penalties in columns by day, which vm.entryKind can narrow to one kind.
+// Done has only quests.
 @Composable
 fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
@@ -125,9 +126,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // What a new entry is. The form can still switch to another kind.
     val adds=(if(kind=="")entryKinds else listOf(kind)+entryKinds).firstOrNull(::creates)
     fun columnOf(e:Entry)=if(e.closed)stay[e.id] ?: BoardColumn.DONE else e.column(me,today,zone)
+    // A closed reward or penalty that has left its column is not on the board.
+    fun onBoard(e:Entry)=e.kind=="quest" || columnOf(e)!=BoardColumn.DONE
+    // Done has only quests, so a filter for another kind does not apply there.
+    val narrowed=kind!="" && (kind=="quest" || pager.currentPage!=BoardColumn.DONE.ordinal)
     // The filters give way to an entry that they would hide.
     fun reveal(e:Entry) {
         if(search)closeSearch()
+        if(!onBoard(e))return
         if(!e.inView(mode,me))mode="all"
         if(kind!="" && e.kind!=kind)vm.entryKind=""
         go(columnOf(e))
@@ -274,13 +280,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             moving!=null -> moving=null
             search -> closeSearch()
             outcome!="" && pager.currentPage==BoardColumn.DONE.ordinal -> outcome=""
-            kind!="" -> vm.entryKind=""
+            narrowed -> vm.entryKind=""
             pager.currentPage!=BoardColumn.TODAY.ordinal -> go(BoardColumn.TODAY)
             else -> mode="all"
         }
         error=""
     }
-    // A notification or a chat event opens its entry on top of the right column.
+    // A notification or a chat event opens its entry on top of the right column, or of the current one when no column has it.
     val target=vm.entryTarget?.takeIf { it.hold==h }
     LaunchedEffect(target,loaded) {
         if(target==null || !loaded)return@LaunchedEffect
@@ -488,13 +494,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 if(moved!=null)Box(full.heightIn(min=50.dp).padding(horizontal=18.dp),contentAlignment=Alignment.CenterStart) {
                     Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=14.sp,color=colors.onSurfaceVariant)
                 } else BoardTabs(pl,mode,pager.currentPage,{mode=it;message=null;fresh=""},::go)
-                if(kind!="")Row(Modifier.padding(start=16.dp).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
+                if(narrowed)Row(Modifier.padding(start=16.dp).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
                     .semantics { contentDescription=t("Pokaż wszystko","Show everything") }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(t("Tylko: ","Only: ")+kinds[kind],fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.primary);Glyph("close",14,colors.primary,true)
                 }
                 if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
                 val placed=remember(entries,mode,kind,stay.toMap(),scene) {
-                    entries.filter { (kind=="" || it.kind==kind) && it.inView(mode,me) }.groupBy(::columnOf)
+                    entries.filter { onBoard(it) && (kind=="" || it.kind==kind || columnOf(it)==BoardColumn.DONE) && it.inView(mode,me) }.groupBy(::columnOf)
                 }
                 val quick=rememberSaveable { mutableStateOf("") }
                 var quickColumn by rememberSaveable { mutableIntStateOf(-1) }
@@ -561,7 +567,7 @@ private fun BoardTabs(pl:Boolean,mode:String,page:Int,choose:(String)->Unit,go:(
     }
 }
 
-// One column: its quests, the field for a new one and then rewards and penalties. Done also holds the archive.
+// One column: its quests, the field for a new one and then rewards and penalties. Done has only quests and also holds the archive.
 @Composable
 private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry>,outcome:String,filter:(String)->Unit,canAdd:Boolean,typed:String,type:(String)->Unit,
                           add:(String)->Unit,open:(Entry)->Unit,card:@Composable (Entry,Modifier)->Unit) {
