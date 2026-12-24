@@ -26,7 +26,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Voice messages, dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
 | Board: sections, days, dragging, archive, actions of an entry | `EntryView`, `PeopleBar` (whose entries), `BoardBar` (section tabs, colored strip, views), `EntrySearch` |
-| Month calendar | `BoardMonth` |
+| Month calendar | `BoardMonth` (month paging), `UnderCalendar` in `EntryView` (vertical scrolling) |
 | Rewards and Penalties sections | `OutcomeList` |
 | Cards, entry colors, volunteers | `EntryCard` (`BoardScene` holds what the parts need). Volunteering is the server command `take`. |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |

@@ -3,7 +3,10 @@ package app.questhold
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -91,7 +94,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val prefs=remember { ctx.getSharedPreferences("board",0) }
     var mode by rememberSaveable { mutableStateOf(prefs.getString("view","").let { saved -> BoardMode.values().find { it.key==saved } ?: BoardMode.DAY }) }
     var dayNumber by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
-    val day=LocalDate.ofEpochDay(dayNumber)
+    fun selectedDay()=LocalDate.ofEpochDay(dayNumber)
+    val day=selectedDay()
     val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     // Closed quests keep their place until the view changes.
     val stay=remember(mode,dayNumber,person,section,search){mutableStateMapOf<String,BoardColumn>()}
@@ -121,7 +125,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun creates(kind:String)=can(when(kind){"quest"->"quest";"reward"->"giveReward";else->"givePenalty"})
     fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(me,today,zone)
     fun pick(date:LocalDate){dayNumber=date.toEpochDay()}
-    fun step(by:Int)=pick(if(mode==BoardMode.DAY)day.plusDays(by.toLong()) else day.withDayOfMonth(1).plusMonths(by.toLong()).let { if(YearMonth.from(it)==YearMonth.from(today))today else it })
+    fun step(by:Int) {
+        val selected=selectedDay()
+        val next=if(mode==BoardMode.DAY)selected.plusDays(by.toLong()) else selected.withDayOfMonth(1).plusMonths(by.toLong())
+        pick(if(mode==BoardMode.MONTH && YearMonth.from(next)==YearMonth.from(today))today else next)
+    }
     fun show(next:BoardMode) {
         mode=next
         prefs.edit().putString("view",next.key).apply()
@@ -535,7 +543,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                                 DayCount(items.count { it.completed },items.count { !it.completed && (it.closed || scene.late(it)) },items.size)
                             }
                         }
-                        MonthCalendar(scene,day,counts,targets,over,moved!=null,Modifier.padding(start=8.dp,top=6.dp,end=8.dp),::pick)
+                        MonthCalendar(scene,day,::selectedDay,counts,targets,over,moved!=null,Modifier.padding(start=8.dp,top=6.dp,end=8.dp),::pick)
                     }){days(Modifier.weight(1f).fillMaxWidth())}
                     BoardMode.ALL -> {
                         // Later days would repeat the same quest endlessly, so only the next ones are here.
@@ -601,16 +609,22 @@ private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(Local
 
 // The calendar leaves the screen while the quests under it scroll.
 @Composable
-private fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable ColumnScope.()->Unit) {
+internal fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable ColumnScope.()->Unit) {
     var height by remember { mutableIntStateOf(0) }
     var shift by remember { mutableFloatStateOf(0f) }
     val scroll=remember { object:NestedScrollConnection {
-        fun move(by:Float):Offset { val before=shift;shift=(shift+by).coerceIn(-height.toFloat(),0f);return Offset(0f,shift-before) }
+        fun move(by:Float):Offset {
+            val top=-height.toFloat()
+            val before=shift.coerceIn(top,0f)
+            shift=(before+by).coerceIn(top,0f)
+            return Offset(0f,shift-before)
+        }
         override fun onPreScroll(available:Offset,source:NestedScrollSource)=if(available.y<0)move(available.y) else Offset.Zero
         override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource)=if(available.y>0)move(available.y) else Offset.Zero
     } }
+    val calendarScroll=rememberScrollableState { scroll.move(it).y }
     Column(Modifier.fillMaxSize().nestedScroll(scroll)) {
-        Box(Modifier.clipToBounds().layout { measurable,limits ->
+        Box(Modifier.scrollable(calendarScroll,Orientation.Vertical).clipToBounds().layout { measurable,limits ->
             val content=measurable.measure(limits)
             height=content.height
             val shown=(content.height+shift.roundToInt()).coerceAtLeast(0)

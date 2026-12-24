@@ -23,13 +23,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.ensureActive
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -50,35 +50,40 @@ private fun weekRows(month:YearMonth)=(daysBefore(month)+month.lengthOfMonth()+6
 
 // Each month is a page. The selected day decides which one shows, and a swipe selects a day in the next month.
 @Composable
-internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:(LocalDate)->DayCount?,targets:DropTargets,over:String?,moving:Boolean,
+internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalDate,counts:(LocalDate)->DayCount?,targets:DropTargets,over:String?,moving:Boolean,
                            modifier:Modifier=Modifier,choose:(LocalDate)->Unit) {
     val c=MaterialTheme.colorScheme
     val month=YearMonth.from(day)
     val base=rememberSaveable { monthIndex(month) }
     fun pageOf(of:YearMonth)=(monthIndex(of)-base+MIDDLE).coerceIn(0,2*MIDDLE)
     fun monthOf(page:Int)=monthAt(base+page-MIDDLE)
-    val pager=rememberPagerState(pageOf(month)) { 2*MIDDLE+1 }
-    val latestDay by rememberUpdatedState(day)
+    val pager=rememberPagerState(pageOf(month)){2*MIDDLE+1}
+    val latestDay by rememberUpdatedState(selectedDay)
     val latestToday by rememberUpdatedState(scene.today)
     val latestChoose by rememberUpdatedState(choose)
-    // The last page that followed the selected day. Only a move away from it is a swipe.
-    var followed by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(month) {
-        val aim=pageOf(month)
-        // A finger can stop the animation. Then the page it leaves behind counts as a swipe.
-        try { pager.animateScrollToPage(aim) } catch(stopped:CancellationException) { ensureActive() }
-        followed=aim
-    }
     LaunchedEffect(pager) {
+        var target=pager.settledPage
+        var reached=false
+        // The selected date wins until the pager reaches it. After that, a swipe may select a new date.
         snapshotFlow {
-            val page=pager.settledPage
-            if(pager.isScrollInProgress || page==followed || followed!=pageOf(YearMonth.from(latestDay)))-1 else page
-        }.collect { page ->
-            if(page>=0) {
-                val next=monthOf(page)
+            pageOf(YearMonth.from(latestDay())) to pager.settledPage.takeUnless { pager.isScrollInProgress }
+        }.collect { (selected,settled) ->
+            if(selected!=target) {
+                target=selected
+                reached=settled==target
+                if(!reached)pager.requestScrollToPage(target)
+            } else if(settled==target) {
+                reached=true
+            } else if(reached && settled!=null) {
+                val next=monthOf(settled)
                 latestChoose(if(next==YearMonth.from(latestToday))latestToday else next.atDay(1))
             }
         }
+    }
+    val configuration=LocalViewConfiguration.current
+    val swipeConfiguration=remember(configuration) {
+        // Give the enclosing vertical scroll first chance at diagonal drags.
+        object:ViewConfiguration by configuration { override val touchSlop=configuration.touchSlop*1.75f }
     }
     val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     val names=remember(locale) {
@@ -92,27 +97,29 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:(LocalDate)->Da
             for(name in names)Text(name,Modifier.weight(1f),color=c.onSurfaceVariant,fontSize=fixedText(12f),lineHeight=fixedText(20f),textAlign=TextAlign.Center,maxLines=1)
         }
         // The pager is always six weeks high. What shows of it follows the swipe and grows early, so that a longer month is not cut off.
-        HorizontalPager(pager,Modifier.fillMaxWidth().clipToBounds().layout { measurable,constraints ->
-            val full=measurable.measure(constraints.copy(minHeight=0,maxHeight=Constraints.Infinity))
-            val place=pager.currentPage+pager.currentPageOffsetFraction
-            val left=floor(place).toInt()
-            val part=place-left
-            val before=weekRows(monthOf(left))
-            val after=weekRows(monthOf(left+1))
-            val rows=if(after>before)before+(after-before)*(part*3).coerceAtMost(1f) else after+(before-after)*((1-part)*3).coerceAtMost(1f)
-            layout(full.width,(rows*rowHeight.toPx()).roundToInt()) { full.place(0,0) }
-        }.height(rowHeight*6),verticalAlignment=Alignment.Top,userScrollEnabled=!moving) { page ->
-            val shown=monthOf(page)
-            val start=shown.atDay(1).minusDays(daysBefore(shown).toLong())
-            val settled=page==pager.settledPage
-            Column(Modifier.fillMaxWidth()) {
-                for(week in 0 until weekRows(shown))Row(Modifier.fillMaxWidth()) {
-                    for(place in 0..6) {
-                        val date=start.plusDays(week*7L+place)
-                        val offset=ChronoUnit.DAYS.between(scene.today,date)
-                        key(offset) {
-                            MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts(date),spoken,
-                                if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
+        CompositionLocalProvider(LocalViewConfiguration provides swipeConfiguration) {
+            HorizontalPager(pager,Modifier.fillMaxWidth().clipToBounds().layout { measurable,constraints ->
+                val full=measurable.measure(constraints.copy(minHeight=0,maxHeight=Constraints.Infinity))
+                val place=pager.currentPage+pager.currentPageOffsetFraction
+                val left=floor(place).toInt()
+                val part=place-left
+                val before=weekRows(monthOf(left))
+                val after=weekRows(monthOf(left+1))
+                val rows=if(after>before)before+(after-before)*(part*3).coerceAtMost(1f) else after+(before-after)*((1-part)*3).coerceAtMost(1f)
+                layout(full.width,(rows*rowHeight.toPx()).roundToInt()) { full.place(0,0) }
+            }.height(rowHeight*6),verticalAlignment=Alignment.Top,userScrollEnabled=!moving) { page ->
+                val shown=monthOf(page)
+                val start=shown.atDay(1).minusDays(daysBefore(shown).toLong())
+                val settled=page==pager.settledPage
+                Column(Modifier.fillMaxWidth()) {
+                    for(week in 0 until weekRows(shown))Row(Modifier.fillMaxWidth()) {
+                        for(place in 0..6) {
+                            val date=start.plusDays(week*7L+place)
+                            val offset=ChronoUnit.DAYS.between(scene.today,date)
+                            key(offset) {
+                                MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts(date),spoken,
+                                    if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
+                            }
                         }
                     }
                 }
