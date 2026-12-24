@@ -26,6 +26,7 @@ internal fun problemText(code:String,pl:Boolean):String {
             "You can’t edit this. Only the person who gives a quest can change it, while it is active.")
         "closed","quest action","invalid action" -> t("Stan zmienił się wcześniej. Ta czynność nie jest już możliwa.",
             "The state changed first. This action is no longer possible.")
+        "occurrence" -> t("Harmonogram zmienił się w międzyczasie albo ten dzień jest zbyt odległy.","The schedule has changed in the meantime, or this day is too far ahead.")
         "undo person" -> t("Wykonanie może cofnąć tylko osoba, która je oznaczyła, albo twórca zadania.",
             "Only the person who marked the quest done or its creator can undo this.")
         "undo time" -> t("Minęły 24 godziny od wykonania. Nie można go już cofnąć.","24 hours have passed since completion. It can no longer be undone.")

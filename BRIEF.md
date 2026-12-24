@@ -30,6 +30,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Rewards and Penalties sections | `OutcomeList` |
 | Cards, entry colors | `EntryCard` (`BoardScene` holds what the parts need) |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
+| Upcoming days of repeating quests | `Repeats` (`Upcoming` works them out, `occurrence` and `rescheduled` mirror the server) |
 | Moving a quest or handing it over | `QuestMoves` (the rules), `MovePanel` (the interface) |
 | Which column, who starts an outcome, status and effect texts | `Obligations` (`BoardColumn`, `primaryAction`), `Effects` |
 | Entry form | `EntryEditor` (screen), `EntryDraft` (state), `EntryForm` (checks and command), `EntryPicker`, `Description`, `SavedEdits` |
@@ -49,7 +50,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | `qh_board`, `qh_hold` | Listing, joining and administering Holds |
 | `qh_faces` | Encrypted profile pictures. `qh_board` says when to fetch or share them. |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, keys for older messages, timeline |
-| `qh_game` | Entries. The public wrapper adds `undo`, start choices and handover (`withdrawn` keeps the penalty taken back), the rest is in `qh_private.qh_game`. `tick` settles deadlines, `award` creates outcomes, the triggers `begin_outcome` and `redeem_duration` start them. |
+| `qh_game` | Entries. The public wrapper adds `undo`, start choices and handover (`withdrawn` keeps the penalty taken back), the rest is in `qh_private.qh_game`. `complete` and `cancel` with `occurrence` create the row of an upcoming day, `once` moves one day of a series. `tick` settles deadlines and continues each series from its only row that is not `renewed`, `award` creates outcomes, the triggers `begin_outcome` and `redeem_duration` start them. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachments. Function `media` moves the bytes, `qh_blob` is only for the test server. |
 | `qh_notify` | Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices. |

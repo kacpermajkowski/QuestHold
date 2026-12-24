@@ -18,13 +18,16 @@ internal class LocalChange(val hold:String,val kind:String,val command:String,va
     val sending get()=job.isEmpty()
 }
 
-private fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,keys().asSequence().toList().toTypedArray())
+internal fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,keys().asSequence().toList().toTypedArray())
     .apply { for((key,value) in changes) put(key,value ?: JSONObject.NULL) }
 
 internal fun List<Entry>.with(changes:List<LocalChange>,me:String,keeper:Boolean):List<Entry> {
     // The last penalty taken back from each quest, as in qh_private.withdrawn.
     val withdrawn=mutableMapOf<String,Entry?>()
-    return changes.fold(this) { list,change ->
+    return changes.fold(this) { all,change ->
+        // An upcoming day gets its own row first.
+        val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
+            ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
         if(change.command=="new") { if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list }
         else {
             // The reward for an undone completion goes away, unless it was already redeemed.
@@ -73,7 +76,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     if(closed) return this
     if(kind=="quest") return when(change.command) {
         "edit" -> if(giver!=me) this else Entry(row.with(*change.terms(me),
-            "volunteers" to if(args.value("recipient")==recipient) row.optJSONArray("volunteers") else null),change.content ?: clear,secret)
+            "volunteers" to if(args.value("recipient")==recipient) row.optJSONArray("volunteers") else null,*rescheduled(args)),change.content ?: clear,secret)
         "take" -> {
             val others=row.strings("volunteers")-me
             set("volunteers" to JSONArray(if(args.optBoolean("on")) others+me else others))

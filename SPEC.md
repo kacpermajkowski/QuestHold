@@ -28,6 +28,8 @@ What the user decided and the code alone does not explain. Undecided points are 
 - An overdue quest loses its reward. Its penalty needs a deadline and an assignee and applies once. The quest then stays open or fails, as chosen.
 - Handing a quest over removes a penalty already given for it, and the new questee gets none for the missed deadline. The reward stays lost. Undoing the handover returns the penalty. Other edits do neither.
 - Repeating quests renew on a schedule or after closure, keep their calendar day and time zone, and settle separately.
+- A quest with a fixed schedule shows on every later day at once, for everyone who sees it. An upcoming day can be completed up to a year early, and its giver can skip it. Reminders and penalties begin when the day becomes current. One that renews after closure shows no later days, because they depend on when it is closed.
+- Moving a repeating quest moves only that day. Its form changes the whole series.
 - Nobody can give themselves a reward, also not through delegated or open quests. Personal quests have no reward or penalty.
 
 ## Rewards and penalties

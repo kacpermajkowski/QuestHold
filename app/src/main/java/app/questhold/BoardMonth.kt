@@ -50,7 +50,7 @@ private fun weekRows(month:YearMonth)=(daysBefore(month)+month.lengthOfMonth()+6
 
 // Each month is a page. The selected day decides which one shows, and a swipe selects a day in the next month.
 @Composable
-internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:Map<LocalDate,DayCount>,targets:DropTargets,over:String?,moving:Boolean,
+internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:(LocalDate)->DayCount?,targets:DropTargets,over:String?,moving:Boolean,
                            modifier:Modifier=Modifier,choose:(LocalDate)->Unit) {
     val c=MaterialTheme.colorScheme
     val month=YearMonth.from(day)
@@ -111,7 +111,7 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,counts:Map<LocalDate,D
                         val date=start.plusDays(week*7L+place)
                         val offset=ChronoUnit.DAYS.between(scene.today,date)
                         key(offset) {
-                            MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts[date],spoken,
+                            MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts(date),spoken,
                                 if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
                         }
                     }

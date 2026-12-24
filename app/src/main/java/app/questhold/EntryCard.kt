@@ -63,7 +63,9 @@ internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val re
     fun name(person:String)=if(person.isBlank())t("Dowolny","Anyone") else people[person] ?: t("Były członek","Former member")
     fun you(person:String)=if(person==me)t("Ty","You") else name(person)
     fun idle(e:Entry)=waiting[e.id]==null
-    fun completes(e:Entry)=e.kind=="quest" && !e.closed && e.clear!=null && (e.recipient==me || keeper || e.recipient.isBlank())
+    fun completes(e:Entry)=e.kind=="quest" && !e.closed && e.clear!=null && (e.recipient==me || keeper || e.recipient.isBlank()) &&
+        // The server accepts a repetition up to a year ahead.
+        (e.upcoming.isEmpty() || instant(e.row.value("deadline"))<now.plusSeconds(365*86400L))
     // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
     fun undoable(e:Entry)=e.clear!=null && e.canUndo(me,now) && (idle(e) || waiting[e.id]=="complete")
     fun late(e:Entry)=e.kind=="quest" && !e.closed && e.column(me,today,zone)==BoardColumn.OVERDUE

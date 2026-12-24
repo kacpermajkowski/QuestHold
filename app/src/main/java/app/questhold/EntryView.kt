@@ -34,6 +34,7 @@ import org.json.JSONObject
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -65,6 +66,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
     val entries=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
     val links=remember(entries) { EntryLinks(entries) }
+    val zone=ZoneId.systemDefault()
+    // Later days of repeating quests, which the server has not created yet.
+    val upcoming=remember(entries,zone) { Upcoming(entries,zone) }
     // True after the server answers. Older saved entries can already be on screen.
     var loaded by remember { mutableStateOf(false) }
     var known by remember { mutableStateOf(start!=null) }
@@ -74,7 +78,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // A change made between two ticks must not look like it lies in the future.
     val clock=remember(now,entries){maxOf(now,Instant.now())}
-    val zone=ZoneId.systemDefault()
     val scene=remember(pl,me,keeper,audience,links,clock,zone,vm.waitingEntries,g) {
         BoardScene(pl,me,keeper,g.optBoolean("retry"),people,audience.roles,links,clock,zone,vm.waitingEntries)
     }
@@ -141,8 +144,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper)
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
         error="";message=null;fresh=""
-        if(op in setOf("complete","start","finish") && !item.closed)stay[item.id]=columnOf(item)
-        vm.change(LocalChange(h,"game",op,item.id,args,title=item.title),{game(op,item.id,args,item.title).getString("job")})
+        // An upcoming day becomes a quest of its own with the first thing that happens to it.
+        val id=if(item.upcoming.isEmpty())item.id else UUID.randomUUID().toString()
+        if(id!=item.id)args.put("source",item.upcoming).put("step",item.row.optInt("series_index")).put("occurrence",item.row.value("deadline"))
+        if(op in setOf("complete","start","finish") && !item.closed)stay[id]=columnOf(item)
+        vm.change(LocalChange(h,"game",op,id,args,title=item.title),{game(op,id,args,item.title).getString("job")})
     }
     fun undo(item:Entry) {
         fun run() {
@@ -156,15 +162,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // The latest state of an entry. Buttons in a message can outlive the list they were made from.
     val current=rememberUpdatedState(entries)
-    fun changed(before:Entry,text:String,passed:Boolean):BoardMessage {
+    fun changed(before:Entry,text:String,passed:Boolean,once:Boolean=false):BoardMessage {
         val old=EntryDraft(DraftKey(me,h,"quest"),before,false)
         val command=old.command(old.check(before,me,audience).personal,zone.id)
+        if(once)command.args.put("once",true)
         return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command,passed);fresh="" } }
     }
-    fun revise(quest:Entry,draft:EntryDraft,text:String,follow:()->Unit) {
+    // "once" moves one day of a repeating quest and leaves the others.
+    fun revise(quest:Entry,draft:EntryDraft,text:String,once:Boolean=false,follow:()->Unit) {
         val passed=draft.target!=quest.recipient
-        val undo=changed(quest,text,passed)
-        vm.revise(quest,draft.command(draft.check(quest,me,audience).personal,zone.id))
+        val undo=changed(quest,text,passed,once)
+        val command=draft.command(draft.check(quest,me,audience).personal,zone.id)
+        if(once)command.args.put("once",true)
+        vm.revise(quest,command)
         fresh=quest.id
         message=undo
         follow()
@@ -206,7 +216,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         // The person stays, so a problem with them is not about this move.
         draft.check(quest,me,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
         val name=day?.let { dayLabel(it,today,pl) }
-        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name) {
+        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,quest.steady) {
             if(day!=null)pick(day) else { pick(today);if(mode==BoardMode.MONTH)mode=BoardMode.DAY }
         }
     }
@@ -333,7 +343,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             opened="";act(action.command,e)
         }
     }
-    entries.find { it.id==opened }?.let { e ->
+    (entries.find { it.id==opened } ?: upcoming.find(opened))?.let { e ->
         fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,scene.retry,pl)) { opened="";act(op,e) }}
         fun run(block:()->Unit)={ opened="";block() }
         val idle=scene.idle(e)
@@ -343,7 +353,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val readable=e.clear!=null
         val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
         val actions=buildList {
-            if(quest && !e.closed) {
+            if(e.upcoming.isNotEmpty()) {
+                val series=entries.find { it.id==e.upcoming }
+                if(own && readable && series?.closed==false)add(CardAction(t("Edytuj serię","Edit series"),!busy(series) && !vm.outdated,side=true,run=run { edit("quest",series) }))
+                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
+                if(own && scene.completes(e))add(CardAction(t("Pomiń ten dzień","Skip this day"),idle) {
+                    confirm=Confirmation(t("Pomiń ten dzień","Skip this day")+" · "+e.title+"?",
+                        t("Zadanie nie pojawi się tego dnia. Pozostałe dni zostają.","The quest will not appear on this day. The other days stay.")) { opened="";act("cancel",e) }
+                })
+            } else if(quest && !e.closed) {
                 if(own && readable) {
                     add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit("quest",e) }))
                     add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
@@ -399,7 +417,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }
         val dropping by rememberUpdatedState<(Entry,String?)->Unit> { quest,place -> drop(quest,place) }
         @Composable fun card(e:Entry,column:BoardColumn?,board:Boolean,modifier:Modifier=Modifier) {
-            val movable=board && e.kind=="quest" && !e.closed && e.clear!=null
+            val movable=board && e.kind=="quest" && !e.closed && e.clear!=null && e.upcoming.isEmpty()
             var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
             val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
                 if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
@@ -489,9 +507,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 val quests=remember(entries,person){entries.filter { it.kind=="quest" && it.regards(person) }}
                 val dated=remember(quests,zone){quests.filter { it.state!="cancelled" }.groupBy { it.day(zone) }}
                 val order=compareBy<Entry>({ it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) ?: Instant.MAX },{ instant(it.row.value("created")) })
+                fun ahead(date:LocalDate)=upcoming.on(date).filter { it.regards(person) }
                 fun overdue(e:Entry)=scene.late(e) || e.closed && stay[e.id]==BoardColumn.OVERDUE
                 fun pageOf(date:LocalDate):List<QuestGroup> {
-                    val here=dated[date].orEmpty()
+                    val here=ahead(date)+dated[date].orEmpty()
                     val now=mode==BoardMode.DAY && date==today
                     val own=(if(now)here.filterNot(::overdue) else here).sortedWith(order)
                     val name=when(date) { today -> t("Dzisiaj","Today");today.plusDays(1) -> t("Jutro","Tomorrow");today.minusDays(1) -> t("Wczoraj","Yesterday")
@@ -511,13 +530,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 when(mode) {
                     BoardMode.DAY -> days(Modifier.weight(1f).fillMaxWidth())
                     BoardMode.MONTH -> UnderCalendar({
-                        val counts=remember(dated,scene){buildMap<LocalDate,DayCount> {
-                            for((date,items) in dated)if(date!=null)put(date,DayCount(items.count { it.completed },items.count { !it.completed && (it.closed || scene.late(it)) },items.size))
-                        }}
+                        val counts:(LocalDate)->DayCount? = { date ->
+                            (dated[date].orEmpty()+ahead(date)).takeIf { it.isNotEmpty() }?.let { items ->
+                                DayCount(items.count { it.completed },items.count { !it.completed && (it.closed || scene.late(it)) },items.size)
+                            }
+                        }
                         MonthCalendar(scene,day,counts,targets,over,moved!=null,Modifier.padding(start=8.dp,top=6.dp,end=8.dp),::pick)
                     }){days(Modifier.weight(1f).fillMaxWidth())}
                     BoardMode.ALL -> {
-                        val placed=quests.filter { !it.closed || it.id in stay }.groupBy(::columnOf)
+                        // Later days would repeat the same quest endlessly, so only the next ones are here.
+                        val placed=(quests.filter { !it.closed || it.id in stay }+ahead(today)+ahead(today.plusDays(1))).groupBy(::columnOf)
                         QuestList(scene,BoardColumn.values().mapNotNull { column -> placed[column]?.let {
                             QuestGroup(column.label(pl),it.sortedWith(order),late=column==BoardColumn.OVERDUE,column=column.takeIf { it==BoardColumn.TODAY || it==BoardColumn.TOMORROW })
                         } },t("Brak zadań","No quests"),quests.filter { it.closed && it.id !in stay },open,draw)
