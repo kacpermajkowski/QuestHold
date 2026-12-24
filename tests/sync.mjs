@@ -64,5 +64,14 @@ await assert.rejects(sync(b,'commit',undo),/undo person/)
 await sync(c,'commit',undo)
 assert.equal((await sync(c,'commit',undo)).replayed,true)
 assert.deepEqual((await list()).map(x=>[x.kind,x.state]),[['quest','active']])
-console.log('PASS replay, undo, presence, offline race')
+// A change to something that no longer exists is an ordinary refusal and leaves no record, so the queue moves on.
+const gone={...job,job:randomUUID(),data:{h,id:randomUUID()}}
+const lost={code:'P0001',message:'query returned no rows'}
+await assert.rejects(sync(b,'commit',gone),lost)
+await assert.rejects(sync(b,'commit',gone),lost)
+await assert.rejects(sync(b,'commit',{...gone,command:'nothing'}),{code:'P0001',message:'invalid action'})
+await assert.rejects(db.query("select qh_private.sync_command('presence','{}')"),{code:'42501'})
+await db.exec('reset role')
+assert.equal((await db.query('select from qh_private.operations where job=$1',[gone.job])).rows.length,0)
+console.log('PASS refusal, replay, undo, presence, offline race')
 await db.close()
