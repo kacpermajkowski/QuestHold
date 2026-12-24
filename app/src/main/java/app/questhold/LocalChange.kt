@@ -9,7 +9,9 @@ import java.time.Instant
 // It goes away with the first list that includes it, or when the server refuses it.
 // The arguments and content are copies, because sending changes the originals on another thread.
 internal class LocalChange(val hold:String,val kind:String,val command:String,val id:String,args:JSONObject=JSONObject(),
-                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now()) {
+                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now(),
+                           // The penalty this change returns, when the list no longer has it.
+                           val former:Entry?=null) {
     val args=JSONObject(args.toString())
     val content=content?.let { JSONObject(it.toString()) }
     // The server has not answered yet, and the change is not in the queue either.
@@ -19,22 +21,29 @@ internal class LocalChange(val hold:String,val kind:String,val command:String,va
 private fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,keys().asSequence().toList().toTypedArray())
     .apply { for((key,value) in changes) put(key,value ?: JSONObject.NULL) }
 
-internal fun List<Entry>.with(changes:List<LocalChange>,me:String,keeper:Boolean):List<Entry> =
-    changes.fold(this) { list,change ->
+internal fun List<Entry>.with(changes:List<LocalChange>,me:String,keeper:Boolean):List<Entry> {
+    // The last penalty taken back from each quest, as in qh_private.withdrawn.
+    val withdrawn=mutableMapOf<String,Entry?>()
+    return changes.fold(this) { list,change ->
         if(change.command=="new") { if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list }
         else {
             // The reward for an undone completion goes away, unless it was already redeemed.
             val undone=change.command=="undo" && list.any { it.id==change.id && it.canUndo(me,change.at) }
             // Someone else gets the quest, so a penalty already given for it goes away.
-            val passed=change.command=="edit" && changes.none { it.id==change.id && it.at>=change.at && it.args.optBoolean("restore") } && list.any { it.id==change.id && !it.closed && it.recipient!=change.args.value("recipient") }
+            val target=change.args.value("recipient")
+            val passed=change.command=="edit" && list.any { it.id==change.id && !it.closed && it.giver==me && it.recipient!=target }
+            val back=(if(change.id in withdrawn)withdrawn[change.id] else change.former)
+                ?.takeIf { passed && change.args.optBoolean("restore") && it.recipient==target }
+            if(passed) withdrawn[change.id]=if(back==null)list.find { it.kind=="penalty" && it.row.value("parent")==change.id } else null
             list.mapNotNull {
                 if(it.id==change.id) it.after(change,me,keeper)
                 else if(undone && it.kind=="reward" && it.row.value("parent")==change.id && it.state!="redeemed") null
                 else if(passed && it.kind=="penalty" && it.row.value("parent")==change.id) null
                 else it
-            }
+            }+listOfNotNull(back)
         }
     }
+}
 
 private fun LocalChange.terms(me:String)=arrayOf<Pair<String,Any?>>("giver" to args.value("giver").ifBlank { me },
     "recipient" to args.value("recipient").ifBlank { null },"visibility" to args.value("visibility"),
@@ -63,7 +72,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     if(change.command=="undo" && canUndo(me,now)) return close("active","completed_by" to null,"done_by" to null)
     if(closed) return this
     if(kind=="quest") return when(change.command) {
-        "edit" -> Entry(row.with(*change.terms(me),
+        "edit" -> if(giver!=me) this else Entry(row.with(*change.terms(me),
             "volunteers" to if(args.value("recipient")==recipient) row.optJSONArray("volunteers") else null),change.content ?: clear,secret)
         "take" -> {
             val others=row.strings("volunteers")-me
@@ -82,7 +91,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     val leads=giver==me || keeper && recipient!=me
     val mode=starts()
     return when(change.command) {
-        "request" -> if((reward || mode=="me") && state=="active") set("requested" to true) else this
+        "request" -> if((reward || mode=="me") && state=="active" && recipient==me) set("requested" to true) else this
         "contest" -> if(state!="review") this else close(
             if(reward && row.value("deadline").let { it.isNotBlank() && instant(it)<=now }) "expired" else "active","disputed" to true,"finish" to null)
         "start" -> when {
@@ -106,7 +115,10 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
             val finish=row.value("finish")
             if(shorter>=minutes) this
             else if(state!="running" || finish.isBlank()) set(config)
-            else set(config,"finish" to instant(finish).minus(Duration.ofMinutes((minutes-shorter).toLong())).toString())
+            else {
+                val end=instant(finish).minus(Duration.ofMinutes((minutes-shorter).toLong()))
+                if(end>now) set(config,"finish" to end.toString()) else close("executed",config,"finish" to now.toString())
+            }
         }
         else -> this
     }

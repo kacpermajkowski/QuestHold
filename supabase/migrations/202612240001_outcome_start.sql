@@ -80,10 +80,16 @@ begin
       delete from qh_private.withdrawn where quest=eid;
       if former is not null then
         insert into qh_private.entries select (jsonb_populate_record(null::qh_private.entries,former)).* on conflict do nothing;
-        delete from qh_private.event_history where entry=(former->>'id')::uuid and deleted;
+        -- One that already ended is not news.
+        delete from qh_private.notices n where n.h=g and n.item=(former->>'id')::uuid and n.event='new' and n.at=now()
+          and former->>'state' not in ('active','running');
       else
-        with gone as (delete from qh_private.entries where h=g and parent=eid and kind='penalty' returning *)
-        insert into qh_private.withdrawn(quest,penalty) select eid,to_jsonb(gone) from gone;
+        delete from qh_private.entries e where e.h=g and e.parent=eid and e.kind='penalty' returning to_jsonb(e) into former;
+        if former is not null then
+          insert into qh_private.withdrawn(quest,penalty) values(eid,former);
+          -- Taken back completely, so the chat does not keep it as a deleted penalty either.
+          delete from qh_private.event_history r where r.h=g and r.entry=(former->>'id')::uuid;
+        end if;
       end if;
     end if;
     return '{}'::jsonb;
