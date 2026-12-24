@@ -14,16 +14,36 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 - Custom roles have name, color, priority, inclusion list or automatic membership with exclusions. First explicit Yes or No wins. Unset falls through to Default. Delegated administration only applies to lower priorities. See [permission defaults](UPRAWNIENIA.md).
 - Giver and Keeper see their quest. A delegated creator gets no extra visibility. A questee must be able to see the quest. Never silently widen a selected audience.
 
+## Board
+
+- Show quests, rewards and penalties in columns by day: Overdue, Today, Tomorrow, Later, No deadline and Done. Later starts the day after tomorrow. Below the quests of a column show its rewards and penalties.
+- A quest goes by its deadline. A missed quest is in Overdue until its giver moves it to a later day. It still counts as overdue for its reward and penalty.
+- A reward or penalty goes by the day it expires or ends, and without one to No deadline. It is never in Overdue. One that needs this person’s decision is always in Today.
+- A closed entry stays in its column until the person changes the column or the filter. Then it is in Done. Done shows what closed today and, under Earlier, the archive by month with a state filter.
+- All, For me and From me narrow every column. A quest for anyone is also for me. Search covers all entries, also closed ones.
+- A new quest is typed in its column, in every column except Overdue and Done. The full form then opens with the title and day filled in. Later means the day after tomorrow.
+- The people bar starts with Anyone, then this person and the other members. It shows each one’s quests due today and the number overdue. Tapping a person opens the form for a new quest with that person as questee and the day of the column. In Overdue and Done the day is today. The bar does not filter.
+- The giver moves a quest by dragging it to a day or person, or with Move on the opened card. A new day keeps the time of day. Without one, or when it has already passed, the quest is due by the end of that day. A message offers to undo the move.
+
 ## Quests and obligations
 
-- Require title, giver and audience. Choose Hold, role or assigned questee. Allow optional assignee, deadline, text and media bubbles, links, reward, penalty, reminders and recurrence. Giver edits active quests. Delegated giver selection requires permission.
+- Require title, giver and audience. Choose Hold, role or assigned questee. Allow optional assignee, deadline, text and media bubbles, links, reward, penalty, reminders and recurrence. Delegated giver selection requires permission.
+- Only the giver edits, moves or hands over an active quest, not even the Keeper. Choosing the questee also requires its permission. Ask the giver first when someone already has the quest, or when it becomes a personal quest and loses its reward and penalty.
 - Take is reversible and nonexclusive. The assignee or, when unassigned, anyone with visibility may complete. Accept the first valid completion only. Only the giver can cancel without new consequences. Archive done, late, failed and cancelled separately.
-- A completed quest stays where it is until the person leaves the list. For an hour it then stays in its usual section, below the unfinished quests, and afterwards moves to the archive. For 24 hours only the person who marked it done or its creator can undo this. Undoing withdraws the reward unless it was redeemed, keeps a penalty already given, and applies a deadline that has passed.
-- Award a reward on time or without a deadline. An overdue quest loses its reward. A configured penalty requires a deadline and assignee and applies once on passing the deadline. Edits cannot remove or reapply an incurred penalty. The quest either remains actionable or automatically fails.
+- For 24 hours only the person who marked it done or its creator can undo a completion. Undoing withdraws the reward unless it was redeemed, keeps a penalty already given, and applies a deadline that has passed.
+- Award a reward on time or without a deadline. An overdue quest loses its reward. A configured penalty requires a deadline and assignee and applies once on passing the deadline. The quest either remains actionable or automatically fails.
+- Handing a quest to someone else, or to anyone, removes a penalty already given for it, whatever its state. The new questee gets no penalty for the missed deadline. The reward stays lost. Undoing the handover from the message returns the penalty. Other edits neither remove nor repeat it.
 - Renew on a fixed schedule or after closure. Intervals are 1–167 hours, 1–30 days, 1–53 weeks, 1–11 months or yearly. Preserve the calendar anchor and schedule zone. Settle each instance separately.
-- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Personal penalties are suppressed too, which is an [open question](AMBIGUITIES.md). Generated items inherit visibility. Manual grants default to private. Show active, received, given and archived items.
-- A recipient can redeem immediately or request redemption. A giver reporting delivery starts a 14-day objection window. Unused rewards expire. A timely claim stays under review until resolved. Recheck expiry on objection.
-- Penalties require a reason. Giver starts immediately. A receiver request waits for approval or 14 days without objection before instant execution or the full timer. The giver can shorten, finish early or cancel, never extend or rewrite the reason. Objection restores the previous state. The Hold controls repeat claims.
+- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Personal penalties are suppressed too, which is an [open question](AMBIGUITIES.md). Generated items inherit visibility. Manual grants default to private.
+- Reward and penalty texts are free, without suggestions. Each lasts 1 to 30 days or has no end.
+- Each reward and penalty says who starts it. The choice is separate for the two:
+  - **Right away** — It runs from the moment it is given: when the quest is completed, when the deadline passes, or when it is granted by hand.
+  - **The recipient** — A reward is redeemed within its duration, or expires. Without an end it never expires. A penalty starts when the recipient wants, without a review. Nobody else can start it.
+  - **The giver** — The giver starts it later. The Keeper can do so too, unless they are the recipient. The recipient may ask for the start.
+- A running reward or penalty ends when its time is up. The recipient, the giver or the Keeper can end a running reward earlier, and it then counts as redeemed. Only the giver or the Keeper can end a penalty. Without an end it runs until then.
+- When the recipient decides about a reward, they can redeem it immediately or request redemption. A giver reporting delivery starts a 14-day objection window. A timely claim stays under review until resolved. Recheck expiry on objection.
+- Penalties given by hand require a reason. The giver can shorten, finish early or cancel, never extend or rewrite the reason. Objection restores the previous state. The Hold controls repeat claims.
+- Entries without a start choice, made by older versions, keep the earlier rules. The recipient redeems the reward. The giver starts the penalty at once, and a request from the recipient waits for approval or 14 days without objection. Such a penalty without a duration is executed once.
 
 ## Chat, media and reminders
 

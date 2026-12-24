@@ -22,14 +22,20 @@ Opcje rozszerzone wymagają prawa tworzenia. Nadanie roli wymaga też prawa zarz
 - **Tak** — tworzenie zadań ze sobą jako zleceniodawcą; przypisanie wykonawcy; ograniczenie widoczności; dodanie nagrody; dodanie kary; ustawienie odnawiania; ustawienie zwykłych przypomnień; ustawienie trwałych przypomnień; użycie własnego dźwięku; oznaczenie własnego zadania jako nieudanego.
 - **Nie** — wskazanie innego zleceniodawcy; zapętlenie dźwięku trwałego przypomnienia; oznaczenie cudzego widocznego zadania jako nieudanego; usuwanie własnych zadań; usuwanie cudzych widocznych zadań.
 
-Edytują zleceniodawca i Keeper, z tymi samymi ograniczeniami co przy tworzeniu. Anuluje tylko zleceniodawca. Wykonanie zależy od przypisania i widoczności. Przez 24 godziny może je cofnąć tylko osoba, która je oznaczyła, albo twórca zadania. Keeper i zleceniodawca nie mają tu dodatkowego prawa. Deklaracja zamiaru niczego nie rezerwuje. „Własne” przy oznaczaniu porażki i usuwaniu znaczy utworzone przez tę osobę. Zadanie dla siebie nie daje nagrody ani kary.
+Edytuje, przenosi na inny dzień i przekazuje innej osobie tylko zleceniodawca, z tymi samymi ograniczeniami co przy tworzeniu. Keeper też nie może tego robić w cudzym zadaniu. Przekazanie wymaga prawa przypisania wykonawcy. Anuluje tylko zleceniodawca. Wykonanie zależy od przypisania i widoczności. Przez 24 godziny może je cofnąć tylko osoba, która je oznaczyła, albo twórca zadania. Keeper i zleceniodawca nie mają tu dodatkowego prawa. Deklaracja zamiaru niczego nie rezerwuje. „Własne” przy oznaczaniu porażki i usuwaniu znaczy utworzone przez tę osobę. Zadanie dla siebie nie daje nagrody ani kary.
 
 ## Nagrody i kary
 
 - **Tak** — ręczne przyznawanie nagród; ręczne nakładanie kar.
 - **Nie** — wskazanie innej osoby jako dawcy nagrody; usuwanie własnych przyznanych nagród; usuwanie innych widocznych nagród.
 
-Dawca kary może ją usunąć, anulować, rozpocząć, skrócić lub zakończyć wcześniej. Odbiorca nie może jej usunąć. Realizacja, zgłoszenie i sprzeciw wynikają z udziału w nagrodzie lub karze. Żadna rola nie pomija 14 dni w imieniu uczestnika.
+Przy tworzeniu nagrody lub kary wybiera się, kto ją zaczyna:
+
+- **Od razu** — zaczyna się sama w chwili przyznania.
+- **Odbiorca** — nagrodę odbiera odbiorca. Karę zaczyna tylko on, bez zgody dawcy. Nie może tego zrobić nawet Keeper.
+- **Dawca** — zaczyna dawca albo Keeper, jeśli sam nie jest odbiorcą. Odbiorca może poprosić o rozpoczęcie.
+
+Trwającą nagrodę może zakończyć odbiorca, dawca lub Keeper. Dawca kary i Keeper mogą ją usunąć, anulować, skrócić lub zakończyć wcześniej. Odbiorca nie może jej usunąć. Przekazanie zadania innej osobie usuwa karę, którą już za nie naliczono. Realizacja, zgłoszenie i sprzeciw wynikają z udziału w nagrodzie lub karze. Żadna rola nie pomija 14 dni w imieniu uczestnika.
 
 ## Czat
 
