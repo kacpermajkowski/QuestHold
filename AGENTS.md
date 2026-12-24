@@ -1,24 +1,38 @@
-# QuestHold
+# QuestHold rules
 
-**Start here, in this order:**
+[BRIEF](BRIEF.md) maps tasks to files: use it instead of exploring. [STATUS](STATUS.md) has the current work. Read [SPEC](SPEC.md) for what the app should do and [DEVELOPMENT](docs/DEVELOPMENT.md) for setup, only when needed. Work in English. New user instructions take priority.
 
-1. [BRIEF](BRIEF.md) — what the app is, which file does what, how a change travels. Read it instead of exploring the code.
-2. [STATUS](STATUS.md) — active work, what is deployed, known traps.
-3. [WORKFLOW](WORKFLOW.md) — how to branch, write, commit, migrate and release.
+Speed and UX come before stability. Make the main path work first and pick the simplest option that feels good. Ask first only when a choice is expensive to undo.
 
-Then run `.\q check`, inspect the relevant diff and open only the files BRIEF names for your task. Work in English. New user instructions take priority.
+## Every request
 
-- **Speed and UX come before stability.** Follow [WORKFLOW](WORKFLOW.md): write the change, migrate the cloud if needed, commit it as a new version, and continue with the next task.
-- **One feature branch for each request**, with all its tweaks and fixes: `.\q start <name>`. When it is done, merge it into `dev` with `.\q finish`, without asking. Push every commit on every branch.
-- **Merge into `main` only when the user says so**, with `.\q release`. GitHub Actions then publishes the version and Obtainium installs it. One request covers one release. Do not offer it after each change.
-- **Build only before a release or when the user asks.** Until then, no Gradle, picture or emulator. Say that the change is not built. Do not use ADB on the user’s phone.
-- **App data is disposable for now.** There are no actual users, so changes and migrations may delete or rewrite it without asking.
-- **Commit actively.** Every finished change gets its own commit and version with `.\q ship`, which does not build.
-- **Do not archive APKs.** Never add to `checkpoints/`. Mark versions with Git tags and use the APKs in `app/build/outputs/apk/debug/`.
-- Before editing, claim the task and files with `.\q claim`. Preserve others’ changes and stage only your own work. Coordinate versions, builds, tags and migrations. Run one build at a time. Keep credentials and service keys out of Git.
-- Finish usable flows before polish, normal tests and edge cases. Preserve access checks. Defer encryption redesign.
-- Read only the relevant [requirements](SPEC.md), [permissions](UPRAWNIENIA.md) or [UI rules](design/PLAN-UI.md). Keep UI compact and bilingual.
-- At handoff, replace your claim with changes, checks run, gaps and next step. Keep [backlog](BACKLOG.md) items separate from [open questions](AMBIGUITIES.md). Continue independent work before reviewing questions together.
-- Keep [BRIEF](BRIEF.md) true. A commit that adds, renames or removes a file, RPC or convention also updates its row there.
+1. `.\q start <name>` makes `feature/<name>` from `dev`. A tweak of an earlier request uses the same name again.
+2. Write the change. It only has to compile: `.\q compile`. No tests, screens, pictures, APK builds or emulator unless the user asks.
+3. If it needs SQL, deploy the migration without asking: `.\scripts\Database.ps1 <migration name>` previews it, `-Apply` deploys it.
+4. `git add` your files, then `.\q ship "What changed for the user"` commits, raises the version, tags and pushes. Push every commit on every branch.
+5. `.\q finish` merges into `dev`, without asking. Report in at most three sentences.
 
-Run `.\q` for help. WORKFLOW says when each command is allowed. When you repeat something by hand, add it to `q.ps1`. Logs are in `.tools/`.
+Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git revert`.
+
+## Release
+
+**Merge into `main` only when the user says so**, every time. “Deploy”, “release” and “merge to main” mean the same. Do not offer it. `.\q release` pushes `dev` to `main`, GitHub Actions publishes the version and Obtainium installs it. Follow it with `gh run watch` and fix what fails.
+
+## Wait for a yes
+
+- Merging into `main`
+- Changing a rule or permission in [SPEC](SPEC.md): describe it in one sentence first
+- Force push, or deleting a remote branch, tag or release
+- Deleting credentials, signing keys, Git history or uncommitted work
+
+## Always
+
+- App data is disposable until the user says the app has users. Changes and migrations may delete or rewrite it without asking. Say what was lost.
+- Preserve access checks. Do not redesign the encryption for now.
+- Preserve others’ changes and stage only your own. Other agents may share the folder, so run one Gradle command at a time.
+- Keep credentials and service keys out of Git.
+- No ADB on the user’s phone. The emulator is signed in to a cloud Hold with other people, so only look there unless the user says otherwise.
+- Do not archive APKs or add to `checkpoints/`.
+- When a file, RPC or convention changes, update its line in [BRIEF](BRIEF.md). Do not write history, test counts or progress into documents.
+
+`.\q` lists all commands.
