@@ -90,6 +90,7 @@ internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:
     }
     Row(verticalAlignment=Alignment.CenterVertically) {
         PlainField(draft,t("Dodaj notatkę","Add a note"),t("Notatka","Note"),16,Modifier.weight(1f).heightIn(min=44.dp),change=::write)
+        if(editing>=0 && items.size>1) IconButton(onClick=::reset) { Icon(Icons.Default.Close,t("Anuluj","Cancel")) }
         if(draft.isNotBlank()) IconButton(onClick=::commit) {
             Icon(Icons.Default.Check,t("Zapisz dymek","Save bubble"))
         }

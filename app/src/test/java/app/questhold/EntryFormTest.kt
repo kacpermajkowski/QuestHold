@@ -85,4 +85,56 @@ class EntryFormTest {
         assertEquals("f",clear.getJSONObject("audio").value("id"))
         assertEquals("f",clear.getJSONObject("sounds").getJSONObject("r").value("id"))
     }
+
+    @Test fun eachKindSendsItsLengthAndWhoStartsIt() {
+        fun EntryDraft.config(personal:Boolean=false)=command(personal,"UTC").args.getJSONObject("config")
+        val fresh=draft { target="ann";deadline="2030-01-01T00:00:00Z";prize="Cake";penalty="Dishes" }.config()
+        assertEquals(listOf("them",7,"now",DAY.toInt()),listOf(fresh.value("rewardStart"),fresh.getInt("validDays"),fresh.value("penaltyStart"),fresh.getInt("minutes")))
+        for(mode in listOf("now","them","me")) {
+            val reward=draft("reward") { target="ann";rewardStart=mode;validity="30" }.config()
+            assertEquals(mode to 30,reward.value("rewardStart") to reward.getInt("validDays"))
+            assertFalse(reward.has("penaltyStart") || reward.has("minutes"))
+            val penalty=draft("penalty") { target="ann";penaltyStart=mode;duration="2880" }.config()
+            assertEquals(mode to 2880,penalty.value("penaltyStart") to penalty.getInt("minutes"))
+            assertFalse(penalty.has("rewardStart") || penalty.has("validDays"))
+        }
+        val plain=draft { target="ann" }.config()
+        assertFalse(listOf("rewardStart","penaltyStart","validDays","minutes").any(plain::has))
+        val own=draft { target="me";prize="Cake";penalty="Dishes" }.config(true)
+        assertFalse(listOf("rewardStart","penaltyStart","validDays","minutes").any(own::has))
+    }
+
+    @Test fun noEndIsAChoiceAndAnEmptyBoxIsNot() {
+        val quest=draft { target="ann";deadline="2030-01-01T00:00:00Z";prize="Cake";penalty="Dishes";validity=ENDLESS;duration=ENDLESS }
+        assertTrue(quest.check().ok)
+        val config=quest.command(false,"UTC").args.getJSONObject("config")
+        assertFalse(config.has("validDays") || config.has("minutes"))
+        assertEquals("them" to "now",config.value("rewardStart") to config.value("penaltyStart"))
+        quest.validity=""
+        assertTrue(quest.check().invalidValidity)
+        quest.validity="1";quest.duration=""
+        assertTrue(quest.check().invalidDuration)
+        quest.penalty=""
+        assertTrue(quest.check().ok)
+        assertTrue(draft("reward") { target="ann";validity="" }.check().invalidValidity)
+        assertTrue(draft("penalty") { target="ann";desc="Late";duration="0" }.check().invalidDuration)
+        assertTrue(draft("penalty") { target="ann";desc="Late";duration=ENDLESS }.check().ok)
+        assertTrue(draft { target="me";prize="Cake";validity="" }.check().ok)
+    }
+
+    @Test fun untouchedOlderEntriesKeepTheirRules() {
+        val older=entry(JSONObject().put("reward",true).put("penalty",true).put("minutes",90))
+        val edit=draft(current=older) { target="ann" }
+        assertEquals(listOf(ENDLESS,"90","",""),listOf(edit.validity,edit.duration,edit.rewardStart,edit.penaltyStart))
+        edit.prize="Cake";edit.penalty="Dishes"
+        val config=edit.command(false,"UTC").args.getJSONObject("config")
+        assertEquals(90,config.getInt("minutes"))
+        assertFalse(listOf("rewardStart","penaltyStart","validDays").any(config::has))
+    }
+
+    @Test fun aPenaltyAlreadyGivenNeedsNoPersonOrDay() {
+        val late=entry().apply { row.put("overdue",true) }
+        assertTrue(draft(current=late) { penalty="Dishes" }.check(late).ok)
+        assertTrue(draft { penalty="Dishes" }.check().run { missingPenalty && noPerson })
+    }
 }

@@ -38,4 +38,9 @@ class EntryPickerTest {
         assertEquals(listOf("1023","102","1020","1021","1022","1024"),matchingChoices(values,"1023"," łukASZ 102 "))
         assertTrue(matchingChoices(values,"900","nobody").isEmpty())
     }
+
+    @Test fun numbersStayWithinTheSliderAndNoEndGivesWay() {
+        assertEquals(listOf("30","14","","5"),listOf("99","14","","∞5").map { amountText(it,30) })
+        assertEquals("",amountText(ENDLESS,30))
+    }
 }
