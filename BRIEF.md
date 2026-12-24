@@ -16,7 +16,8 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 
 | Task | Files |
 |---|---|
-| App shell, header, profile, device linking | `MainActivity` (`AccountModel` is the only view model, `QuestHold` the root screen) |
+| App shell, header, first start, linking this device | `MainActivity` (`AccountModel` is the only view model, `QuestHold` the root screen) |
+| Profile: name, photo, language, look, own devices | `ProfilePanel`, over the open screen (`vm.openPanel`, `vm.panelPage`), opened with the picture in the header |
 | Server requests, storage, sign-in, offline queue, saved lists | `DeviceRepository` (`Vault` is the encrypted file), `Outbox`, `Shown` |
 | Calls for one Hold | `Channel` for chat, `Entries` for entries and timeline |
 | Instant results before the server answers | `LocalChange` |

@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,10 +35,8 @@ import org.json.JSONObject
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
@@ -83,7 +79,12 @@ class MainActivity : ComponentActivity() {
 
 class AccountModel(private val app:Application):AndroidViewModel(app) {
     private lateinit var repo:DeviceRepository
-    var state by mutableStateOf<Snapshot?>(null)
+    private var stored by mutableStateOf<Snapshot?>(null)
+    // A language and look just chosen, until they are saved.
+    private var picked by mutableStateOf<Pair<String,Int>?>(null)
+    var state:Snapshot?
+        get()=picked?.let { (lang,theme) -> stored?.copy(lang=lang,theme=theme) } ?: stored
+        set(value) { stored=value }
     var busy by mutableStateOf(false)
     // The saved content is already on screen, so the first refresh needs no loading bar.
     var quiet by mutableStateOf(false)
@@ -94,12 +95,27 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         private set
     private var nextPairCheck=0L
     var confirm by mutableStateOf<Invitation?>(null)
-    var editing by mutableStateOf(false)
     var notice by mutableStateOf("")
     var photo by mutableStateOf<String?>(null)
     val online get() = repo.enabled
     val relay get() = repo.relay
-    var home by mutableStateOf(true)
+    // The profile is a panel over the open screen, not a place of its own.
+    var panel by mutableStateOf(false)
+        private set
+    internal var panelPage by mutableStateOf(PanelPage.TILES)
+        private set
+    var typedName by mutableStateOf("")
+    var saving by mutableStateOf(false)
+        private set
+    internal val unsaved get()=panel && panelPage==PanelPage.NAME && !saving &&
+        state?.let { typedName.trim()!=it.name || (photo ?: it.avatar)!=it.avatar }==true
+    internal fun openPanel(page:PanelPage=PanelPage.TILES) {
+        if(page==PanelPage.NAME) { typedName=state?.name.orEmpty();photo=null }
+        panelPage=page
+        panel=true
+        error=false;notice=""
+    }
+    fun closePanel() { panel=false;error=false;notice="" }
     internal val drafts=EntryDrafts()
     private val composers=mutableMapOf<String,ChatComposer>()
     // Recordings left by a process that ended early.
@@ -288,7 +304,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         // Also restores queued changes after a restart.
         if(pendingCount>0) changes.addAll(repo.queuedChanges.filter { queued -> changes.none { it.job==queued.job } })
         if(repo.revoked && !revoked) {
-            revoked=true; groups=JSONObject(); active="";detail=""
+            revoked=true; panel=false; groups=JSONObject(); active="";detail=""
             viewModelScope.launch(Dispatchers.IO){ Reminders.retain(getApplication(),emptySet()) }
         }
     }
@@ -306,7 +322,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
         if(busy || state?.linked!=true || revoked) return
         val deviceCheck=android.os.SystemClock.elapsedRealtime()>=nextDeviceCheck
-        if(!deviceCheck && ((!relay && pendingCount==0 && !offline) || !home || editing)) return
+        if(!deviceCheck && !relay && pendingCount==0 && !offline) return
         try {
             io.withLock {
                 val fresh = withContext(Dispatchers.IO) {
@@ -336,7 +352,6 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     fun back() {
         error=false; notice=""
         when {
-            !home -> home=true
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
             detail=="invite" -> detail="invites" // Closes the form for a new link.
             detail in sections -> {active="";detail="";entryKind=""}
@@ -351,7 +366,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     fun openBoard(hold:String,kind:String="") {
         active=hold
         detail="board"
-        home=true
+        if(!unsaved) panel=false
         entryKind=kind
         entryTarget=null
     }
@@ -376,13 +391,13 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 entryTarget=null
                 active=it
                 detail=if(intent.getBooleanExtra("chat",false))"chat" else page.orEmpty()
-                home=true
+                if(!unsaved) panel=false
             }
         }
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
             incoming=uri.toString()
-            active=""; detail="join"; home=true
+            active=""; detail="join"; if(!unsaved) panel=false
         }
     }
     fun hold(op:String,args:JSONObject=JSONObject(),h:String=active) {
@@ -453,15 +468,21 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             finally { if(::repo.isInitialized) counts(); busy = false; quiet = false }
         }
     }
-    fun save(name:String, avatar:String) = task {
-        repo.profile(name,avatar)
-        state = repo.snapshot()
-        editing = false
-        photo = null
-        if(online) {
-            repo.sync()
-            groups = repo.holds("list",JSONObject())
-            Sync.start(getApplication())
+    fun save(name:String, avatar:String) {
+        if(busy) return
+        saving = true
+        task {
+            try {
+                repo.profile(name,avatar)
+                state = repo.snapshot()
+                if(panelPage==PanelPage.NAME) panelPage = PanelPage.TILES
+                photo = null
+            } finally { saving = false }
+            if(online) {
+                repo.sync()
+                groups = repo.holds("list",JSONObject())
+                Sync.start(getApplication())
+            }
         }
     }
     // The Keeper’s choices on their way to the server, so a switch moves at once.
@@ -480,9 +501,24 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             finally { if(noticeEdits[key]==on) noticeEdits.remove(key);counts() }
         }
     }
-    fun prefs(lang:String, theme:Int) = task {
-        repo.preferences(lang,theme)
-        getApplication<Application>().rememberLanguage(lang)
+    // Shows at once, also while something else is being sent.
+    fun prefs(lang:String, theme:Int) {
+        val choice=lang to theme
+        picked=choice
+        error=false;notice=""
+        viewModelScope.launch(NonCancellable) {
+            try {
+                io.withLock {
+                    withContext(Dispatchers.IO) {
+                        repo.preferences(lang,theme)
+                        getApplication<Application>().rememberLanguage(lang)
+                    }
+                    stored=repo.snapshot()
+                }
+            } catch(e:CancellationException) { throw e }
+            catch(_:Exception) { error=true }
+            finally { if(picked===choice) picked=null }
+        }
     }
     fun start() = task {
         qr=repo.begin()
@@ -493,7 +529,10 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         repo.cancelPairing()
         qr=null
     }
-    fun scan(value:String) = task { confirm = repo.inspect(value) }
+    fun scan(value:String) {
+        openPanel(PanelPage.DEVICES)
+        task { confirm = repo.inspect(value) }
+    }
     fun approve(data:Invitation) = task { repo.grant(data); confirm = null; notice = "approved" }
     fun refresh() = task { repo.sync() }
     fun remove(device:Device) = task { repo.revoke(device.id) }
@@ -546,32 +585,37 @@ fun QuestHold(vm:AccountModel) {
     val colors = holdColors(dark)
     val scan = rememberLauncherForActivityResult(ScanCode(pl)) { it?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
-    var revoke by remember { mutableStateOf<Device?>(null) }
-    val invitation = vm.qr
-    BackHandler(enabled = (invitation != null || vm.editing) && !vm.busy) {
-        if(invitation!=null) vm.cancelLink()
-        vm.editing = false; vm.photo = null; vm.notice = ""; vm.error = false
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    var asking by remember { mutableStateOf<Confirmation?>(null) }
+    fun leavePanel(leave:()->Unit) {
+        if(vm.unsaved) asking=Confirmation(t("Odrzucić zmiany?","Discard changes?"),yes=t("Odrzuć","Discard"),action=leave)
+        else leave()
     }
+    val invitation = vm.qr
+    BackHandler(enabled = invitation != null && !vm.busy) { vm.cancelLink() }
     CompositionLocalProvider(LocalFaces provides vm.faces) { MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
-            val ready = profile!=null && profile.name.isNotBlank() && !vm.editing && invitation==null
-            val showBack=ready && vm.online && (!vm.home || vm.active.isNotEmpty() || vm.detail.isNotEmpty())
+            val ready = profile!=null && profile.name.isNotBlank() && invitation==null
+            val showBack=ready && vm.online && (vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
-            LaunchedEffect(vm.active,vm.detail,vm.home,vm.editing,profile?.name) { scroll.scrollTo(0) }
+            LaunchedEffect(vm.active,vm.detail,profile?.name) { scroll.scrollTo(0) }
             val chosen=vm.groups.rows("holds").find {it.value("id")==vm.active}
-            val root=ready && vm.home && chosen!=null && vm.detail in sections
-            var search by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
-            var editingEntry by remember(vm.active,vm.detail,vm.home){mutableStateOf(false)}
+            val root=ready && chosen!=null && vm.detail in sections
+            var search by remember(vm.active,vm.detail){mutableStateOf(false)}
+            var editingEntry by remember(vm.active,vm.detail){mutableStateOf(false)}
             val states=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+            // Under the open panel nothing can be tapped or read aloud.
+            val covered=if(vm.panel)Modifier.clearAndSetSemantics {} else Modifier
             Column(Modifier.safeDrawingPadding().imePadding()) {
-              Column(Modifier.weight(1f)) {
                 if(vm.revoked){
                     Text(t("To urządzenie zostało odłączone. Aby połączyć je ponownie, wyczyść dane aplikacji i zeskanuj nowy kod QR.",
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
                 if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=6.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                  Box(Modifier.weight(1f)) {
+                   Row(Modifier.fillMaxWidth().then(covered),verticalAlignment=Alignment.CenterVertically) {
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
@@ -602,30 +646,31 @@ fun QuestHold(vm:AccountModel) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack,t("Wstecz","Back"))
                     } else Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.padding(horizontal=7.dp).size(30.dp))
                     val selected=vm.groups.rows("holds").find {it.optString("id")==vm.active}
-                    if(ready && vm.home && vm.online && selected!=null) {
+                    if(ready && vm.online && selected!=null) {
                         HoldIcon(selected.value("icon"),30)
                         Spacer(Modifier.width(8.dp))
                     }
-                    val label=when {
-                        !ready -> "QuestHold"
-                        !vm.home || !vm.online -> t("Profil","Profile")
-                        selected!=null -> selected.optString("title")
-                        else -> "QuestHold"
-                    }
+                    val label=if(ready && selected!=null) selected.optString("title") else "QuestHold"
                     Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=19.sp,letterSpacing=(-0.5).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(profile!=null && !ready) {
                         TextButton(onClick={vm.prefs(if(pl) "en" else "pl",profile.theme)},enabled=!vm.busy) {
                             Text(if(pl) "English" else "Polski")
                         }
-                    } else if(profile!=null && vm.home && vm.online) {
-                        if(!root) IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
-                            Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
-                        }
-                        IconButton(onClick={vm.home=false;vm.error=false;vm.notice=""}) {
-                            Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,34)}
-                        }
+                    } else if(profile!=null && vm.online && !root) IconButton(onClick={vm.hold("list")},enabled=!vm.busy) {
+                        Icon(Icons.Default.Refresh,t("Odśwież","Refresh"),Modifier.size(21.dp))
                     }
+                   }
+                   if(vm.panel) Box(Modifier.matchParentSize().tapOutside { leavePanel { vm.closePanel() } })
+                  }
+                  if(profile!=null && ready) IconButton(onClick={
+                      if(vm.panel) leavePanel { vm.closePanel() }
+                      else { focus.clearFocus();vm.openPanel() }
+                  }) {
+                      if(vm.panel) Box(Modifier.size(36.dp).background(colors.primaryContainer,CircleShape)
+                          .semantics {contentDescription=t("Zamknij","Close")},contentAlignment=Alignment.Center) {Glyph("close",18,colors.primary)}
+                      else Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,34)}
+                  }
                 }
                 if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else HorizontalDivider(color=colors.outlineVariant)
@@ -640,6 +685,9 @@ fun QuestHold(vm:AccountModel) {
                     if(vm.pendingCount>0)t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount else null)
                 if(connection.isNotEmpty()) Text(connection.joinToString(" · "),Modifier.fillMaxWidth().background(colors.surfaceContainer)
                     .padding(horizontal=16.dp,vertical=6.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
+              Box(Modifier.weight(1f).fillMaxWidth()) {
+               Column(Modifier.fillMaxSize().then(covered)) {
+                Column(Modifier.weight(1f)) {
                 if(vm.rejected>0) RejectedChanges(vm,pl)
                 vm.refusal?.let { item ->
                     Row(Modifier.fillMaxWidth().background(colors.errorContainer).clickable(onClickLabel=t("Zamknij","Close")){vm.refusal=null}
@@ -653,38 +701,38 @@ fun QuestHold(vm:AccountModel) {
                         Glyph("close",18,colors.onErrorContainer)
                     }
                 }
-                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board") }
+                val elsewhere=vm.savedEdits.filter { it.failed && (it.hold!=vm.active || vm.detail!="board") }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
                     vm.openBoard(elsewhere.first().hold)
                 }) {
                     Text(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,color=colors.error)
                 }
-                if(ready && vm.home && vm.detail=="board") {
+                if(ready && vm.detail=="board") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
                         EntryView(vm,group,pl,search,{search=false}){editingEntry=it}
                     }
                     return@Column
                 }
-                if(ready && vm.home && vm.detail=="chat") {
+                if(ready && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) key(vm.active){ ChatView(vm,group,pl,search){search=false} }
                     return@Column
                 }
-                if(ready && vm.home && vm.online && vm.detail in setOf("invites","invite")) {
+                if(ready && vm.online && vm.detail in setOf("invites","invite")) {
                     if(chosen!=null) Invites(vm,chosen,pl)
                     return@Column
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=12.dp,vertical=6.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(vm.error && !vm.finishingLink && invitation==null) {
+                if(vm.error && !vm.panel && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
-                        else if(profile.name.isNotBlank() && vm.home) problemText(vm.notice,pl)
+                        else if(profile.name.isNotBlank()) problemText(vm.notice,pl)
                         else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
                             "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
                     if(profile==null) TextButton(onClick=vm::load) { Text(t("Spróbuj ponownie","Retry")) }
                 }
-                if(vm.home) when(vm.notice) {
+                if(!vm.panel) when(vm.notice) {
                     "queued" -> Text(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
                         "Saved on this device. The change will be sent when you’re back online."),fontSize=14.sp)
                     "update" -> Text(t("Nie zapisano. Najpierw zaktualizuj aplikację.","Not saved. Update the app first."),
@@ -693,7 +741,7 @@ fun QuestHold(vm:AccountModel) {
                         color=colors.error,fontSize=14.sp)
                 }
                 if(profile == null) return@Column
-                if(profile.name.isNotBlank() && (vm.detail=="notices" || !vm.home)) NotificationPrompt(pl)
+                if(profile.name.isNotBlank() && vm.detail=="notices") NotificationPrompt(pl)
                 if(vm.finishingLink) {
                     Heading(t("Kończenie łączenia","Finishing device link"))
                     Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",
@@ -728,92 +776,33 @@ fun QuestHold(vm:AccountModel) {
                     TextButton(onClick=vm::cancelLink,enabled=!vm.busy) { Text(t("Anuluj","Cancel")) }
                     return@Column
                 }
-                val new = profile.name.isEmpty()
-                if(!new && !vm.editing && vm.online) {
-                    if(vm.home) {
+                if(profile.name.isNotEmpty()) {
+                    if(vm.online) {
                         Holds(vm,pl)
                         return@Column
                     }
-                }
-                if(new || vm.editing) {
-                    var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
-                    val avatar = vm.photo ?: profile.avatar
-                    Heading(if(new) t("Witaj w QuestHold","Welcome to QuestHold") else t("Edytuj profil","Edit profile"))
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.clip(CircleShape).clickable(onClickLabel=t("Zmień zdjęcie","Change photo")){picker.launch("image/*")}) {
-                            Avatar(name,avatar,62)
-                            Icon(Icons.Default.Edit,null,Modifier.align(Alignment.BottomEnd).background(colors.primary,CircleShape).padding(4.dp).size(16.dp),tint=colors.onPrimary)
-                        }
-                        OutlinedTextField(name,{ if(it.length<=40) name=it },Modifier.weight(1f),singleLine=true,
-                            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),
-                            keyboardActions=KeyboardActions(onDone={if(name.isNotBlank()) vm.save(name,avatar)}),
-                            label={ Text(t("Pseudonim","Display name")) })
-                    }
+                } else {
+                    var name by rememberSaveable { mutableStateOf("") }
+                    val avatar = vm.photo.orEmpty()
+                    val valid = name.isNotBlank() && !vm.busy
+                    Heading(t("Witaj w QuestHold","Welcome to QuestHold"))
+                    NameAndPhoto(name,avatar,pl,true,{picker.launch("image/*")},{if(valid) vm.save(name,avatar)}) { name=it }
                     if(avatar.isNotEmpty()) TextButton(onClick={vm.photo=""}) { Text(t("Usuń zdjęcie","Remove photo")) }
-                    if(new) Panel {
+                    Panel {
                         Text(t("Bez hasła","No password"),fontWeight=FontWeight.Bold)
                         Text(t("Utrata wszystkich połączonych urządzeń oznacza utratę dostępu do profilu.",
                             "If you lose all linked devices, you lose access to this profile."))
                     }
-                    WideButton(if(new) t("Utwórz profil","Create profile") else t("Zapisz","Save"),name.isNotBlank() && !vm.busy){vm.save(name,avatar)}
-                    if(!new) TextButton(onClick={vm.editing=false; vm.photo=null}) { Text(t("Anuluj","Cancel")) }
-                    else if(vm.online) WideButton(t("Mam już profil","I already have a profile"),!vm.busy,outline=true,click=vm::start)
-                } else {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable{vm.editing=true}.padding(6.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Avatar(profile.name,profile.avatar,54)
-                        Text(profile.name,Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        Icon(Icons.Default.Edit,t("Edytuj profil","Edit profile"),Modifier.size(20.dp))
-                    }
-                    Panel {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text(t("Urządzenia","Devices")+" · "+profile.devices.size,fontWeight=FontWeight.Bold,
-                                fontSize=18.sp,modifier=Modifier.weight(1f))
-                            if(vm.online) IconButton(onClick=vm::refresh,enabled=!vm.busy) {
-                                Icon(Icons.Default.Refresh,t("Odśwież","Refresh"))
-                            }
-                        }
-                        profile.devices.forEach { device ->
-                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(device.name,fontWeight=FontWeight.Medium)
-                                    val seen = if(device.id==profile.id) t("To urządzenie","This device")
-                                        else localTime(device.seen,pl)
-                                    Text(seen,fontSize=13.sp,color=colors.onSurfaceVariant)
-                                }
-                                if(device.id!=profile.id) TextButton(onClick={revoke=device}) { Text(t("Odłącz","Unlink")) }
-                            }
-                        }
-                        if(vm.online && profile.devices.size==1) Text(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
-                            "This is the only device with access to your profile. Link another so you don’t lose it."),fontSize=13.sp,lineHeight=18.sp)
-                        if(profile.linked) WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,outline=true) {
-                            scan.launch(ScanKind.DEVICE)
-                        }
-                        if(vm.notice=="approved") Text(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.",
-                            "Finish linking on the other device, then refresh."))
-                    }
-                    Panel {
-                        Text(t("Język","Language"),fontWeight=FontWeight.Bold,fontSize=18.sp)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            for((code,title) in listOf("pl" to "Polski","en" to "English"))
-                                FilterChip(pl==(code=="pl"),{vm.prefs(code,profile.theme)},{Text(title)},enabled=!vm.busy)
-                        }
-                    }
-                    Panel {
-                        Text(t("Wygląd","Appearance"),fontWeight=FontWeight.Bold,fontSize=18.sp)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            listOf(t("System","System"),t("Jasny","Light"),t("Ciemny","Dark")).forEachIndexed { index,title ->
-                                FilterChip(profile.theme==index,{vm.prefs(profile.lang,index)},{Text(title)})
-                            }
-                        }
-                    }
+                    WideButton(t("Utwórz profil","Create profile"),valid){vm.save(name,avatar)}
+                    if(vm.online) WideButton(t("Mam już profil","I already have a profile"),!vm.busy,outline=true,click=vm::start)
                 }
-                if(!vm.online) Text(t("Wersja lokalna · Bez połączenia z Supabase. Parowanie jest niedostępne.",
-                    "Local build · Supabase is not configured. Pairing is unavailable."),fontSize=13.sp,color=colors.onSurfaceVariant)
-                else if(vm.relay) Text(t("Serwer testowy na komputerze","Local test server"),fontSize=13.sp,color=colors.onSurfaceVariant)
-            }
-              }
+                ServerNote(vm,pl)
+                }
+                }
               if(root && !editingEntry && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
+               }
+               if(profile!=null && ready) ProfilePanel(vm,profile,pl,editingEntry,{picker.launch("image/*")},{scan.launch(ScanKind.DEVICE)}) { leavePanel(it) }
+              }
             }
         }
         var prompted by rememberSaveable { mutableStateOf(false) }
@@ -828,15 +817,7 @@ fun QuestHold(vm:AccountModel) {
                 confirmButton={ TextButton(onClick={vm.approve(data)},enabled=!vm.busy) {Text(t("Połącz","Link"))} },
                 dismissButton={TextButton(onClick={vm.confirm=null}) { Text(t("Anuluj","Cancel")) }})
         }
-        revoke?.let { device ->
-            AlertDialog(onDismissRequest={revoke=null},title={Text(t("Odłączyć urządzenie?","Unlink device?"))},
-                text={Text(device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i Holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
-                    "This device will lose access to your profile and Holds. Linking it again requires another linked device.")+
-                    if(profile!=null && profile.devices.size<=2) "\n\n"+t("To urządzenie zostanie jedynym. Jeśli je utracisz lub wyczyścisz dane aplikacji, stracisz profil na zawsze.",
-                        "This phone will be your only device. If you lose it or clear the app’s data, your profile is lost for good.") else "")},
-                confirmButton={TextButton(onClick={vm.remove(device);revoke=null}) {Text(t("Odłącz","Unlink"))}},
-                dismissButton={TextButton(onClick={revoke=null}) { Text(t("Anuluj","Cancel")) }})
-        }
+        ConfirmDialog(asking,pl) { asking=null }
     } }
 }
 

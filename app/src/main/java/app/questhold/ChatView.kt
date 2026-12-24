@@ -271,7 +271,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
         val rendered by rememberUpdatedState(shown)
-        val obscured by rememberUpdatedState(showPins || pickingSticker || removedEvent.isNotBlank())
+        val obscured by rememberUpdatedState(vm.panel || showPins || pickingSticker || removedEvent.isNotBlank())
         LaunchedEffect(h,me,lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 val sent=mutableMapOf<String,String>()

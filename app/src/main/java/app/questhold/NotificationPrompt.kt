@@ -15,8 +15,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 // Shown only while notifications are off. The permission dialog and system settings both pause the app,
 // so checking on return catches every way of turning them on.
 @Composable
-internal fun NotificationPrompt(pl:Boolean) {
-    if(Build.VERSION.SDK_INT<33) return
+internal fun NotificationPrompt(pl:Boolean,look:@Composable (enable:()->Unit)->Unit={ enable ->
+    TextButton(onClick=enable) { Text(if(pl)"Włącz powiadomienia" else "Enable notifications") }
+}) {
     val activity=LocalActivity.current ?: return
     val manager=remember(activity) { activity.getSystemService(NotificationManager::class.java) }
     var enabled by remember { mutableStateOf(manager.areNotificationsEnabled()) }
@@ -26,19 +27,24 @@ internal fun NotificationPrompt(pl:Boolean) {
         if(enabled && !before) Sync.run(activity.applicationContext)
     }
     var explained by remember { mutableStateOf(false) }
+    fun openSettings()=activity.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,activity.packageName))
     fun canExplain()=activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         check()
         // Android no longer shows the dialog, so the button would do nothing.
-        if(!enabled && !explained && !canExplain()) activity.startActivity(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,activity.packageName))
+        if(!enabled && !explained && !canExplain()) openSettings()
     }
     LifecycleResumeEffect(manager) {
         check()
         onPauseOrDispose {}
     }
-    if(!enabled) TextButton(onClick={
-        explained=canExplain()
-        request.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }) { Text(if(pl)"Włącz powiadomienia" else "Enable notifications") }
+    if(!enabled) look {
+        // Before Android 13 there is no permission to ask for.
+        if(Build.VERSION.SDK_INT<33) openSettings()
+        else {
+            explained=canExplain()
+            request.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }

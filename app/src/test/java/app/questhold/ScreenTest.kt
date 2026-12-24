@@ -174,11 +174,13 @@ class ScreenTest {
         println("SHOT $name ${result.width}x${result.height}")
     }
     // "quest", "reward" and "penalty" open the board with only that kind.
-    private fun open(detail:String,home:Boolean=true) {
+    private fun open(detail:String) {
         val kind=detail.takeIf { it in entryKinds }
-        scenario.onActivity { vm.home=home;vm.active=if(home) h else vm.active;vm.detail=if(kind!=null)"board" else detail;vm.entryKind=kind.orEmpty();vm.notice="";vm.error=false }
+        scenario.onActivity { vm.closePanel();vm.active=h;vm.detail=if(kind!=null)"board" else detail;vm.entryKind=kind.orEmpty();vm.notice="";vm.error=false }
         settle()
     }
+    private fun openProfile() { open("");scenario.onActivity { vm.openPanel() };settle() }
+    private fun openHolds(detail:String="") { scenario.onActivity { vm.closePanel();vm.active="";vm.detail=detail };settle() }
     private fun launch(lang:String,theme:Int,qualifiers:String,font:Float) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
@@ -614,14 +616,14 @@ class ScreenTest {
         val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
         system.setNotificationsEnabled(false)
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
-        open("",home=false)
-        compose.onNodeWithText("Enable notifications").assertExists()
+        openProfile()
+        compose.onNodeWithText("Notifications are off").assertExists()
         // The permission dialog covers the app, which then returns to the same screen.
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         system.setNotificationsEnabled(true)
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         settle()
-        compose.onNodeWithText("Enable notifications").assertDoesNotExist()
+        compose.onNodeWithText("Notifications are off").assertDoesNotExist()
     }
 
     @Test fun scannerAcceptsOnlyMatchingCodes() {
@@ -662,8 +664,8 @@ class ScreenTest {
             launch(lang,if("dark" in options) 2 else 1,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
             paths.forEachIndexed { index,path ->
                 when(val name=path[0]) {
-                    "holds" -> { scenario.onActivity { vm.active="" };open("",home=false);scenario.onActivity { vm.home=true };settle() }
-                    "profile" -> open("",home=false)
+                    "holds" -> openHolds()
+                    "profile" -> openProfile()
                     "hold" -> open("")
                     "role" -> open("role:"+vm.groups.rows("holds").first { it.value("id")==h }.rows("roles").first { it.optInt("priority")>0 }.value("id"))
                     else -> open(name)
@@ -741,9 +743,8 @@ class ScreenTest {
         open("settings");save("18-settings")
         open("join");save("19-join")
         open("createRole");save("24-role-new")
-        scenario.onActivity { vm.active="" };open("create",home=false)
-        scenario.onActivity { vm.home=true };settle();save("25-hold-new")
-        open("",home=false);save("20-profile")
+        openHolds("create");save("25-hold-new")
+        openProfile();save("20-profile")
         mine.hold("create","title" to t("Pusty","Empty"),"icon" to "🧪")
         scenario.close()
         launch(lang,if(dark)2 else 1,size,scale)
