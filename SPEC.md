@@ -1,73 +1,77 @@
-# QuestHold product specification
+# QuestHold product rules
 
-These requirements supersede the [original brief](docs/original-brief.txt). [STATUS](STATUS.md) says what is verified.
+What the user decided and the code alone does not explain. Undecided points are in the [backlog](BACKLOG.md).
 
-## Identity and Holds
+## Holds and devices
 
-- No registration or passwords. Global nickname, optional avatar that members of the shared Holds see, and separate anonymous device sessions. Any linked device can approve another by one-time QR and matching code. Owners can inspect and revoke their own devices. Nobody sees how many devices others have. Phone verification comes before Google Play.
-- Create or join unlimited Holds. Each starts with 8 seats and can grow to 1,024 including the Keeper. Members can leave and return with existing assignments unless banned. The Keeper can transfer ownership or delete the Hold.
-- Up to 256 active invites per Hold. Link and QR share a token. A link is deleted as soon as its creator loses a permission it needs. Support expiry, revocation, one, limited or unlimited uses, optional role and approval. Submitting a request spends a use even if rejected. When the inviter can no longer grant the requested role, only the Keeper can accept or decline. Recheck capacity on admission. Default can issue single-use, approval-required invites without a custom role.
+- No registration or passwords. A linked device approves another with a one-time QR code and a matching code. People see and revoke only their own devices, and nobody sees how many others have.
+- A Hold starts with 8 seats and can grow to 1,024, with at most 256 active invites. People who leave can return to their assignments unless banned.
+- A link disappears for good when its creator loses a permission it needs. A request uses up an invite even if rejected. When the inviter can no longer grant the requested role, only the Keeper can accept or decline.
 
-## Access
+## Permissions
 
-- Keeper has immutable highest-priority Yes for every permission and belongs to Default. Default includes everyone and has only Yes or No. Neither system role can be removed or manually assigned.
-- Custom roles have name, color, priority, inclusion list or automatic membership with exclusions. First explicit Yes or No wins. Unset falls through to Default. Delegated administration only applies to lower priorities. See [permission defaults](UPRAWNIENIA.md).
-- Giver and Keeper see their quest. A delegated creator gets no extra visibility. A questee must be able to see the quest. Never silently widen a selected audience.
+- The Keeper has every permission and belongs to Default. Default includes everyone, is always lowest and has only Yes or No. Neither can be assigned, taken away or deleted.
+- Custom roles start with everything unset. The first explicit Yes or No from the top wins. A role includes chosen people, or everyone except those excluded.
+- [Permissions.kt](app/src/main/java/app/questhold/Permissions.kt) lists every permission with its default. The Keeper can change the defaults.
+- Delegated rights reach only roles below the one that grants the right. Nobody can change their own roles, grant rights they lack, or get around this through order, exclusions, invites or deleting a role. Moderation reaches only people whose highest role is lower.
+- Only the Keeper transfers or deletes the Hold, changes Default, decides about repeated claims after an objection and chooses the notifications. Leaving and one’s own devices do not depend on roles.
+- Extended invite options also need the right to create invites. Granting a role through one also needs the right to assign it.
+- “Own” quests, for failing and deleting, are those the person created.
+- Without the right to send, chat is read-only: no reactions, replies or edits. A role may accept messages from outside, but the sender does not see its other messages. Moderation reveals no content.
 
-## Board
+## Quests
 
-- Outcomes separates Received and Given, each with reward and penalty drawers. Limit titles to four lines there. The info button shows the full title and the readable source quest. A lock explains who can start the entry.
-- Show quests, rewards and penalties in columns by day: Overdue, Today, Tomorrow, Later, No deadline and Done. Later starts the day after tomorrow. Below the quests of a column show its rewards and penalties.
-- A quest goes by its deadline. A missed quest is in Overdue until its giver moves it to a later day. It still counts as overdue for its reward and penalty.
-- A reward or penalty goes by the day it expires or ends, and without one to No deadline. It is never in Overdue. One that needs this person’s decision is always in Today.
-- A closed entry stays in its column until the person changes the column or the filter. Then it is in Done. Done shows what closed today and, under Earlier, the archive by month with a state filter.
-- All, For me and From me narrow every column. A quest for anyone is also for me. Search covers all entries, also closed ones.
-- A new quest is typed in its column, in every column except Overdue and Done. The full form then opens with the title and day filled in. Later means the day after tomorrow.
-- The people bar starts with Anyone, then this person and the other members. It shows each one’s quests due today and the number overdue. Tapping a person opens the form for a new quest with that person as questee and the day of the column. In Overdue and Done the day is today. The bar does not filter.
-- The giver moves a quest by dragging it to a day or person, or with Move on the opened card. A new day keeps the time of day. Without one, or when it has already passed, the quest is due by the end of that day. A message offers to undo the move.
+- The giver, the Keeper and the audience see a quest. A delegated creator gets no extra visibility. The questee must be able to see it. Never silently widen an audience.
+- Only the giver edits, moves, hands over or cancels an active quest, not even the Keeper. Choosing the questee also needs its permission. Ask first when someone already has the quest, or when it becomes personal and loses its reward and penalty.
+- Taking a quest is reversible and reserves nothing. The assignee completes it, or anyone who sees it when nobody is assigned. The first completion counts.
+- For 24 hours only the person who marked it done or its creator can undo that. Undoing withdraws the reward unless redeemed, keeps a penalty and applies a passed deadline.
+- An overdue quest loses its reward. Its penalty needs a deadline and an assignee and applies once. The quest then stays open or fails, as chosen.
+- Handing a quest over removes a penalty already given for it, and the new questee gets none for the missed deadline. The reward stays lost. Undoing the handover returns the penalty. Other edits do neither.
+- Repeating quests renew on a schedule or after closure, keep their calendar day and time zone, and settle separately.
+- Nobody can give themselves a reward, also not through delegated or open quests. Personal quests have no reward or penalty.
 
-## Quests and obligations
+## Rewards and penalties
 
-- Require title, giver and audience. Choose Hold, role or assigned questee. Allow optional assignee, deadline, text and media bubbles, links, reward, penalty, reminders and recurrence. Delegated giver selection requires permission.
-- Only the giver edits, moves or hands over an active quest, not even the Keeper. Choosing the questee also requires its permission. Ask the giver first when someone already has the quest, or when it becomes a personal quest and loses its reward and penalty.
-- Take is reversible and nonexclusive. The assignee or, when unassigned, anyone with visibility may complete. Accept the first valid completion only. Only the giver can cancel without new consequences. Archive done, late, failed and cancelled separately.
-- For 24 hours only the person who marked it done or its creator can undo a completion. Undoing withdraws the reward unless it was redeemed, keeps a penalty already given, and applies a deadline that has passed.
-- Award a reward on time or without a deadline. An overdue quest loses its reward. A configured penalty requires a deadline and assignee and applies once on passing the deadline. The quest either remains actionable or automatically fails.
-- Handing a quest to someone else, or to anyone, removes a penalty already given for it, whatever its state. The new questee gets no penalty for the missed deadline. The reward stays lost. Undoing the handover from the message returns the penalty. Other edits neither remove nor repeat it.
-- Renew on a fixed schedule or after closure. Intervals are 1–167 hours, 1–30 days, 1–53 weeks, 1–11 months or yearly. Preserve the calendar anchor and schedule zone. Settle each instance separately.
-- Rewards and penalties are descriptive obligations. Prevent self-grants including delegated and open quests. Personal quests are allowed without rewards. Personal penalties are suppressed too, which is an [open question](AMBIGUITIES.md). Generated items inherit visibility. Manual grants default to private.
-- Reward and penalty texts are free, without suggestions. Each lasts 1 to 30 days or has no end.
-- Each reward and penalty says who starts it. The choice is separate for the two:
-  - **Right away** — It runs from the moment it is given: when the quest is completed, when the deadline passes, or when it is granted by hand.
-  - **The recipient** — A reward is redeemed within its duration, or expires. Without an end it never expires. New rewards with this choice run for a separate 1 to 30 days or until ended after redemption. Older ones are used once. A penalty starts when the recipient wants, without a review. Nobody else can start it.
-  - **The giver** — The giver starts it later. The Keeper can do so too, unless they are the recipient. The recipient may ask for the start.
-- A running reward or penalty ends when its time is up. The recipient, the giver or the Keeper can end a running reward earlier, and it then counts as redeemed. Only the giver or the Keeper can end a penalty. Without an end it runs until then.
-- When the recipient decides about a reward, they can redeem it immediately or request redemption. A giver reporting delivery starts a 14-day objection window. A timely claim stays under review until resolved. Recheck expiry on objection.
-- Penalties given by hand require a reason. The giver can shorten, finish early or cancel, never extend or rewrite the reason. Objection restores the previous state. The Hold controls repeat claims.
-- Entries without a start choice, made by older versions, keep the earlier rules. The recipient redeems the reward. The giver starts the penalty at once, and a request from the recipient waits for approval or 14 days without objection. Such a penalty without a duration is executed once.
+- They are descriptions in free text, without suggestions. Each lasts 1 to 30 days or has no end. Those from a quest inherit its audience. Those given by hand start private, and such a penalty needs a reason.
+- Each says who starts it:
+  - **Right away** — When it is given.
+  - **The recipient** — Nobody else can, and a penalty needs no review. A reward must be redeemed within its own time limit, and then runs for its duration.
+  - **The giver** — Or the Keeper, unless they are the recipient. The recipient may ask.
+- The recipient, the giver or the Keeper can end a running reward, which counts as redeemed. Only the giver or the Keeper can shorten, end, cancel or delete a penalty. Never extend it or rewrite its reason.
+- A giver reporting delivery of a reward starts 14 days for objection. An objection restores the previous state. A claim made in time stays under review until resolved. No role can skip the 14 days for someone.
+- Entries of older versions have no start choice and keep their earlier rules: the recipient redeems, and a penalty starts at once by the giver, or on the recipient’s request after approval or 14 days without objection.
 
-## Chat, media and reminders
+## Chat, notifications and data
 
-- One chat per Hold. Default means the entire Hold. A custom role requires membership or permission for outside senders. Holding Send chooses the audience. Remember it per Hold and keep a limited one visible while writing. No arbitrary recipient list. Hidden messages show the role requirement. The Keeper reads every role’s messages at once, like a member.
-- Credit delivery once per person after a device receives the message. Count reads only for visible decrypted content. Indicate Keeper reads. Tap for readers, hold for full read and delivery details.
-- Support replies, reactions, edits, deletion, pins, search, typing, voice, pictures, videos, files, GIFs and stickers. Preserve audience restrictions on previews, history and quotes. Show creation, completion, cancellation, failure, lost rewards, penalties and custom reminders in chat.
-- A voice recording is sent as its own message, not as an attachment. Dictation writes words into the message field during speech.
-- Use Signal-based device communication and role access controls. New members gain readable history. Revoke access and rotate keys on removal. Eligible recipients may request missing attachments from sender devices. Show waiting or unavailable states.
-- Allow multiple immediate recurring, before-deadline and persistent notifications for the visible audience or assignee only. Silent, system or custom sound. Looping requires explicit permission, off by default. Mute for 15 minutes. Keep reminders for actionable overdue quests. Clear closed or inaccessible items.
+- One chat per Hold. A message goes to the whole Hold or one role, never to a list of people. Others see only which role it is for. The Keeper reads every role’s messages at once, and the sender sees that they did.
+- Count a read only when decrypted content was visible. Previews, quotes, search and history keep the audience’s limits.
+- A recording is its own message, not an attachment. Dictation writes into the field. Say when speech is recognized outside the phone.
+- New members can read the history. Removal revokes access and rotates keys.
+- Reminders go only to the audience or the assignee. Looping sound needs its permission. Overdue quests that are still open keep their reminders.
+- The Keeper chooses which notifications a Hold sends, for everyone. Members cannot turn them off for themselves. Never notify the person who acted or someone who cannot see the item.
+- The server never gets titles or text, and push only says that something changed. The server rechecks access for every queued change and accepts it once. Lost access removes the local data.
 
-## Notifications
+## Board and outcomes
 
-- Notify about quests, rewards, penalties, chat, members and the person’s own access, in 16 types. Never notify the person who acted or anyone who cannot see the item.
-- Only the Keeper chooses which types a Hold sends, for every member. Everything is on by default. Members see the choices but cannot change them or turn a type off for themselves.
-- The server stores the event type and the people, never titles or text.
+- Quests, rewards and penalties share columns by day: Overdue, Today, Tomorrow, Later (from the day after tomorrow), No deadline and Done. Quests come first.
+- A missed quest stays in Overdue until its giver moves it, and still counts as overdue afterwards.
+- A reward or penalty goes by the day it ends, never in Overdue. One that needs this person’s decision is in Today.
+- A closed entry stays in place until the person changes the column or view. Then it is in Done, with an archive by month.
+- All, For me and From me narrow every column. A quest for anyone is also for me.
+- A new quest is typed in its column, not in Overdue or Done. The form then opens. There is no Add button.
+- The people bar shows each person’s quests today and the number overdue. A tap starts a quest for that person. It does not filter.
+- The giver drags a quest to a day or person, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.
+- Outcomes separates Received and Given, each with rewards and penalties. A lock explains who can start an entry.
 
-## Sync and storage
+## Interface
 
-- Open chat, quests, rewards and penalties with the last saved content and refresh in the background. Show the result of an action at once.
-- Queue offline writes. Recheck access on the server and accept the first valid transaction once. Surface conflicts. Block revoked sessions even with unexpired tokens.
-- Encrypt content, files and sounds on devices. The server uses metadata for access, scheduling and settlement. Purge inaccessible local data on sync. Offline copies cannot be recalled remotely.
-- Send only sync signals through FCM. Catch up on missed events when the app opens.
-
-## Delivery
-
-Kotlin and Compose, compact custom styling, Polish and English, light and dark themes. Follow the [UI rules](design/PLAN-UI.md). Supabase free tier and Firebase push. APK first, Play later. Keep [open decisions](AMBIGUITIES.md) separate from agreed requirements.
+- Compact, in Polish and English, light and dark, with the components, colors and text sizes of `Design.kt`. Works at 320 dp and with 200% text. Touch areas are at least 48 dp, text contrast 4.5:1.
+- Show saved content at once and refresh in the background. A loading bar appears only when nothing is saved. Show the result of an action at once, and after a refusal restore the entry and say why.
+- One filled button for the main action, tinted ones for useful actions, plain text for rare and destructive ones. A dashed outline is an empty place to fill.
+- Rewards are gold and penalties red, always with a sign too. Overdue also has text or a clock, never color alone.
+- Each person has one color, the same on every device.
+- Explain the effect before confirming. Ask only when the action has one that is not obvious. Warn before unsaved changes are lost.
+- Back closes the keyboard, panel and details first, then returns the board to Today and All.
+- The form looks like the finished card. Changing the kind or person keeps what was typed and never widens the audience.
+- Holding Send chooses the audience without sending. A limited audience stays visible while writing and is remembered. After losing the right to it, the person must choose again.
+- Every gesture also works without dragging and in TalkBack.
