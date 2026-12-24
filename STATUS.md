@@ -1,10 +1,16 @@
-# QuestHold · v0.8.63
+# QuestHold · v0.8.64
 
 Released versions are on `main`, finished features on `dev`, and each request has its own `feature/` branch. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: X1 quest board (v0.8.63)
+## Last change: Outcomes tab (v0.8.64)
+
+- Received and Given separate active rewards and penalties. Open either drawer, tap play to activate, the lock for an explanation or info for the full title and source. The board keeps its archive and shared entries.
+- New recipient-started rewards default to seven days to redeem and one day of use. Each timer can be unlimited. Existing entries keep their rules.
+- Cloud migration 202612240002 applied. APK assembly succeeded during development. No tests requested or run. Next, review the drawers on the emulator before release.
+
+## Earlier: X1 quest board (v0.8.63)
 
 - Type a quest in a day column or tap a person to open the form. The giver can drag a quest to a new recipient. Handing it over takes back the penalty and leaves an overdue reward unavailable.
 - Rewards and penalties can start immediately, when the recipient starts them, or when the giver starts them.
@@ -145,8 +151,8 @@ Released versions are on `main`, finished features on `dev`, and each request ha
 
 - **Specification** — No missing requirement is known. Phone verification waits until before Google Play. [Open questions](AMBIGUITIES.md) keep their current behavior.
 - **Tests** — v0.8.62 passes the build, 113 quick JVM tests and all 24 of `RepositoryJourneyTest`. The full integration run and the English screens last passed on v0.8.38. The Polish tour last ran before v0.8.37. All eleven earlier SQL suites pass with migration `202612230008`. All twelve suites also pass with `202612230011`.
-- **Cloud** — Every migration is deployed, the last being `202612240001_outcome_start.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
-- **Release** — v0.8.62 is the first [GitHub release](https://github.com/kacpermajkowski/QuestHold/releases). GitHub signs with the same key as this computer.
+- **Cloud** — Every migration is deployed, the last being `202612240002_reward_duration.sql`. Migrations are deployed with the change that needs them, without asking, also when they delete or rewrite data.
+- **Release** — v0.8.63 is on main. v0.8.62 is the first [GitHub release](https://github.com/kacpermajkowski/QuestHold/releases). GitHub signs with the same key as this computer.
 - **Devices** — v0.8.62 is on the user’s Galaxy S21 (Android 15) and on one Android 13 emulator. The phone gets new versions through Obtainium, not ADB. The emulator is signed in as “Tester A”, a member of a cloud Hold with other people. Only look there unless the user says otherwise.
 
 ## Worth knowing

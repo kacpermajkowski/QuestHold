@@ -57,7 +57,7 @@ private fun LocalChange.entry(me:String):Entry {
     val mode=entry.starts()
     if(entry.kind=="quest" || mode.isEmpty()) return entry
     // Mirrors begin_outcome on the server.
-    val end=entry.lasts().takeIf { it>0 }?.let { at.plusSeconds(it*60L).toString() }
+    val end=(if(entry.kind=="reward" && mode=="them")entry.cfg.optInt("validDays")*DAY.toInt() else entry.lasts()).takeIf { it>0 }?.let { at.plusSeconds(it*60L).toString() }
     return entry.copy(row=entry.row.with("deadline" to end.takeIf { entry.kind=="reward" && mode=="them" },
         "state" to if(mode=="now")"running" else "active","finish" to end.takeIf { mode=="now" }))
 }
@@ -100,6 +100,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
                 else close("running","finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
             // The person who would otherwise decide does not have to wait for anyone.
             if(reward) recipient==me else leads -> when {
+                timedReward() -> close("running","deadline" to null,"finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
                 reward -> close("redeemed","finish" to null)
                 minutes>0 -> close("running","finish" to now.plus(Duration.ofMinutes(minutes.toLong())).toString())
                 else -> close("executed","finish" to null)

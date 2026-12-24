@@ -92,6 +92,11 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     // Minutes and days, or ENDLESS. The choice of who starts them is empty in entries from older versions.
     var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.optInt("minutes").toString() else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
     var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.optInt("validDays").toString() else if(gives.getValue("reward"))ENDLESS else "7")
+    var rewardDays by mutableStateOf(when {
+        cfg.has("rewardDays") -> cfg.optInt("rewardDays").takeIf { it>0 }?.toString() ?: ENDLESS
+        gives.getValue("reward") -> ""
+        else -> "1"
+    })
     var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { if(gives.getValue("penalty"))"" else "now" })
     var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { if(gives.getValue("reward"))"" else "them" })
     var unit by mutableStateOf(cfg.value("unit"))
@@ -101,7 +106,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var tray by mutableStateOf("")
     var tried by mutableStateOf(false)
 
-    private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardStart,penaltyStart,
+    private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardDays,rewardStart,penaltyStart,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
     init { convertExpiry() }
     // Older versions gave a reward an expiry date. Now it is valid for a number of days.
@@ -117,7 +122,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
     private val texts get()=mapOf("title" to ::title,"desc" to ::desc,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
         "role" to ::role,"deadline" to ::deadline,"prize" to ::prize,"penalty" to ::penalty,"duration" to ::duration,
-        "validity" to ::validity,"rewardStart" to ::rewardStart,"penaltyStart" to ::penaltyStart,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
+        "validity" to ::validity,"rewardDays" to ::rewardDays,"rewardStart" to ::rewardStart,"penaltyStart" to ::penaltyStart,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
     private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"alarmPanel" to ::alarmPanel)
     init {
@@ -180,7 +185,7 @@ internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
             EntryField.QUESTEE -> target!=latest.target
             EntryField.VISIBILITY -> visibility!=latest.visibility || visibility=="role" && role!=latest.role
             EntryField.DEADLINE -> time(deadline)!=time(latest.deadline) || deadline.isNotBlank() && fail!=latest.fail
-            EntryField.REWARD -> prize!=latest.prize || prize.isNotBlank() && (validity!=latest.validity || rewardStart!=latest.rewardStart)
+            EntryField.REWARD -> prize!=latest.prize || prize.isNotBlank() && (validity!=latest.validity || rewardDays!=latest.rewardDays || rewardStart!=latest.rewardStart)
             EntryField.PENALTY -> penalty!=latest.penalty || penalty.isNotBlank() && (duration!=latest.duration || penaltyStart!=latest.penaltyStart)
             EntryField.REPEAT -> repeats()!=latest.repeats()
             EntryField.REMINDERS -> reminders()!=latest.reminders()

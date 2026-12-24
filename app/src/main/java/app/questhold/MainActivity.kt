@@ -653,13 +653,13 @@ fun QuestHold(vm:AccountModel) {
                         Glyph("close",18,colors.onErrorContainer)
                     }
                 }
-                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board") }
+                val elsewhere=vm.savedEdits.filter { it.failed && (!vm.home || it.hold!=vm.active || vm.detail!="board" && vm.detail!="outcomes") }
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) TextButton(onClick={
                     vm.openBoard(elsewhere.first().hold)
                 }) {
                     Text(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,color=colors.error)
                 }
-                if(ready && vm.home && vm.detail=="board") {
+                if(ready && vm.home && (vm.detail=="board" || vm.detail=="outcomes")) {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
                     if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
                         EntryView(vm,group,pl,search,{search=false}){editingEntry=it}

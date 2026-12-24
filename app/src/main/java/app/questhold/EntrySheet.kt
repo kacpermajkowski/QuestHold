@@ -81,7 +81,7 @@ private fun ObligationTimer(entry:Entry,pl:Boolean,lifecycle:Lifecycle) {
 
 // The opened card: everything about one entry, with its actions underneath.
 @Composable
-internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,open:(Entry)->Unit) {
+internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,sourceFor:Entry?=null,open:(Entry)->Unit) {
     val c=MaterialTheme.colorScheme
     val board=boardColors()
     val pl=scene.pl
@@ -101,7 +101,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                 Column(Modifier.weight(1f,false).fillMaxWidth().shadow(16.dp,shape).background(board.card).border(1.dp,c.outlineVariant,shape)
                     .clickable(remember { MutableInteractionSource() },null){}.verticalScroll(rememberScrollState()).heightIn(min=300.dp)) {
                     val late=scene.late(e)
-                    val time=scene.time(e).ifEmpty { if(e.closed || e.clear==null)"" else if(quest)t("Bez terminu","No deadline") else t("Bez daty końca","No end date") }
+                    val time=(if(sourceFor!=null && e.row.value("deadline").isNotEmpty())localTime(e.row.value("deadline"),pl) else scene.time(e)).ifEmpty { if(e.closed || e.clear==null)"" else if(quest)t("Bez terminu","No deadline") else t("Bez daty końca","No end date") }
                     @Composable fun time(modifier:Modifier,align:TextAlign)=Text(time,modifier,fontSize=15.sp,lineHeight=20.sp,textAlign=align,
                         color=if(late)c.error else c.onSurface,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
                     if(large) {
@@ -138,6 +138,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                             if(e.state=="active")Text(e.stakeNote(e.kind,scene.me,scene::name,pl),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
                             if(e.state=="running" && !timed)Text(e.endlessNote(scene.me,pl),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
                             if(e.state=="review")Text(when {
+                                e.timedReward() -> t("Nagroda ruszy po akceptacji lub 14 dniach bez sprzeciwu.","The reward starts upon approval or after 14 days without objection.")
                                 reward -> t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
                                 e.lasts()>0 -> t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection.")
                                 else -> t("Kara zostanie wykonana po akceptacji lub 14 dniach bez sprzeciwu.","Executed on approval or after 14 days without objection.")
@@ -148,8 +149,16 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                     // The seals and the bands stay at the bottom of a short card.
                     Spacer(Modifier.weight(1f))
                     if(quest)QuestSeals(e,pl)
-                    val win=e.stake("reward",scene.links)
-                    val risk=e.stake("penalty",scene.links)
+                    if(sourceFor!=null) {
+                        val won=sourceFor.kind=="reward"
+                        Column(Modifier.fillMaxWidth().background(board.band(won)).padding(16.dp)) {
+                            DetailLine(if(won)"gift" else "warn",if(won)t("Nagroda za wykonanie","Reward for completion") else t("Kara za przekroczenie terminu","Penalty for missing the deadline"))
+                            Text(scene.title(sourceFor),fontSize=17.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
+                            Text(sourceFor.stakeNote(sourceFor.kind,scene.me,scene::name,pl),fontSize=13.sp,lineHeight=18.sp)
+                        }
+                    }
+                    val win=if(sourceFor==null)e.stake("reward",scene.links) else null
+                    val risk=if(sourceFor==null)e.stake("penalty",scene.links) else null
                     @Composable fun band(stake:Stake,kind:String,modifier:Modifier) {
                         val issued=stake.issued
                         val note=when {
@@ -169,7 +178,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                     }
                     if(!quest)KindBand(reward,pl)
                 }
-                val shown=actions.filter { it.side || it.main }
+                val shown=actions.filter { sourceFor==null && (it.side || it.main) }
                 val menu=actions-shown.toSet()
                 @Composable fun more() {
                     if(menu.isNotEmpty())Box {

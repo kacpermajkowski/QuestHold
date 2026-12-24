@@ -9,7 +9,7 @@ An Android app for shared quests, rewards, penalties and chat in groups called H
 | Word | Meaning |
 |---|---|
 | Hold | A group. Its owner is the **Keeper**, who has every permission. |
-| Entry | A quest, reward or penalty. All three share one table, class and screen, the board. |
+| Entry | A quest, reward or penalty. All three share one table and class. The board shows all entries. Outcomes groups your active rewards and penalties. |
 | Giver, recipient | Who set the entry, and who does or receives it |
 | Person, device | A person (`owner`) has one or more linked devices. Each device signs in separately. |
 | Default | The system role everyone has. Custom roles are above it, and the first explicit Yes or No wins. |
@@ -32,6 +32,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Voice messages and dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
 | Board: columns, tabs, typing a quest, dragging, archive, actions | `EntryView` (the screen, and the actions each entry offers) |
+| Outcomes tab, Received and Given, reward and penalty drawers, activation and remaining time | `OutcomeDrawers` uses `EntryView` for sync and actions and `EntrySheet` for the readable source quest |
 | Cards, archive rows, person and board colors | `EntryCard` (`BoardScene` holds what the parts need to draw an entry) |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
 | People bar above the columns | `PeopleBar` |
@@ -57,7 +58,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
 | `qh_faces` | Encrypted profile pictures. `qh_board` returns `faces` and `faceWaiting`, so the app knows when to fetch or share. |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
-| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the start choices and the removal of a penalty when a quest is handed over. `qh_private.withdrawn` keeps the last penalty taken back per quest for `restore`. The rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes, and the trigger `begin_outcome` starts them or sets their expiry. |
+| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the start choices and the removal of a penalty when a quest is handed over. `qh_private.withdrawn` keeps the last penalty taken back per quest for `restore`. The rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes, and the trigger `begin_outcome` starts them or sets their expiry. The trigger `redeem_duration` starts timed rewards on redemption. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
 | `qh_notify` | Notification events and the Keeper’s choices. Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices, which `qh_board` returns as `silenced` in each Hold. |
@@ -89,9 +90,9 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 - Texts are inline pairs: `t("Polski","English")`. There are no string resources. Write both every time.
 - JSON is `org.json` with the helpers `value`, `rows`, `strings` and `bytes`. Parse server times with `instant()`.
 - Use the components in `Design.kt`. Sizes, colors and spacing are in the [UI rules](design/PLAN-UI.md).
-- The root screens in `vm.detail` are `board`, `chat` and empty for the Hold. Open the board with `vm.openBoard` or `vm.openEntry`. `vm.entryKind` narrows it to one kind.
+- The root screens in `vm.detail` are `board`, `outcomes`, `chat` and empty for the Hold. Open the board with `vm.openBoard` or `vm.openEntry`. `vm.entryKind` narrows it to one kind.
 - `BoardColumn` in `Obligations` holds the order and titles of the board’s columns, and `Entry.column` places an entry.
-- `config.rewardStart` and `config.penaltyStart` are `now`, `them` (recipient) or `me` (giver). Older entries have neither. Read them with `Entry.starts`, and the duration with `Entry.lasts`.
+- `config.rewardStart` and `config.penaltyStart` are `now`, `them` (recipient) or `me` (giver). Older entries have neither. Read them with `Entry.starts`, and the duration with `Entry.lasts`. For recipient-started rewards, `validDays` sets the redemption window and `rewardDays` the duration after redemption (zero for unlimited, absent for one-time).
 - Controls check permissions with `can(key)`. The server decides.
 - Unknown server codes show a generic sentence, so give a new refusal its own text.
 - Traps found so far are in “Worth knowing” in [STATUS](STATUS.md).

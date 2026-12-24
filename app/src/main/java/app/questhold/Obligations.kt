@@ -58,8 +58,9 @@ internal fun Entry.obligationTime():Instant {
 
 // Who starts a reward or penalty: "now", "them" for the recipient, "me" for the giver. Empty in older entries.
 internal fun Entry.starts(of:String=kind)=cfg.value(of+"Start")
-// How long it runs or stays valid, in minutes. Zero means no end, or a one-time penalty in older entries.
-internal fun Entry.lasts(of:String=kind)=if(of=="reward") cfg.optInt("validDays")*DAY.toInt() else cfg.optInt("minutes")
+internal fun Entry.timedReward(of:String=kind)=of=="reward" && starts(of)=="them" && cfg.has("rewardDays")
+// Older recipient rewards use validDays only as their redemption window.
+internal fun Entry.lasts(of:String=kind)=if(of=="reward") cfg.optInt(if(timedReward(of))"rewardDays" else "validDays")*DAY.toInt() else cfg.optInt("minutes")
 
 internal enum class ObligationAction { REDEEM, CLAIM_REWARD, CLAIM_PENALTY, START, EXECUTE, APPROVE, FINISH;
     val command get()=if(this==FINISH)"finish" else "start"
@@ -167,6 +168,10 @@ internal fun Entry.stakeNote(of:String,me:String,names:(String)->String,pl:Boole
     val span=lasts(of).toLong()
     val expiry=row.value("deadline").takeIf { reward && kind=="reward" }.orEmpty()
     val length=when {
+        timedReward(of) -> (if(expiry.isNotEmpty())t("Odbierz do ","Redeem by ")+localTime(expiry,pl)
+            else if(cfg.optInt("validDays")>0)t("Na odbiór: ","Redeem within ")+daysLabel(cfg.optLong("validDays"),pl)
+            else t("Bez terminu odbioru","No redemption deadline"))+
+            if(span>0)t(". Po odbiorze: ",". Once redeemed: ")+spanLabel(span,pl) else t(". Trwa do zakończenia",". Lasts until ended")
         expiry.isNotEmpty() -> t("Ważna do ","Valid until ")+localTime(expiry,pl)
         span>0 -> if(reward)t("Ważna ","Valid for ")+spanLabel(span,pl) else t("Trwa ","Lasts ")+spanLabel(span,pl)
         reward -> t("Ważna bezterminowo","Valid forever")

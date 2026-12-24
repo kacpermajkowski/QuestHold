@@ -57,7 +57,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val me=vm.groups.value("me")
     val h=g.value("id")
     val keeper=me==g.value("keeper")
-    val kind=vm.entryKind
+    val drawers=vm.detail=="outcomes"
+    val kind=if(drawers)"" else vm.entryKind
+    var given by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf("reward") }
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
@@ -237,7 +240,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val remove=can(if(quest)"deleteOwn" else if(draft.giver==me)"removeReward" else "removeAnyReward") || draft.key.kind=="penalty"
         message=if(before!=null)changed(before,t("Zapisano: ","Saved in ")+column.label(pl),draft.target!=before.recipient)
             else BoardMessage(t("Dodano: ","Added to ")+column.label(pl),if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
-        if(item!=null)reveal(item) else go(column)
+        if(drawers && quest)vm.openBoard(h) else if(drawers){
+            if(search)closeSearch()
+            given=draft.giver==me
+            expanded=draft.key.kind
+            message=BoardMessage(t("Dodano: ","Added: ")+draft.title,message?.undo)
+        } else if(item!=null)reveal(item) else go(column)
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -324,7 +332,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})
     }
     fun settle(e:Entry,action:ObligationAction) {
-        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me || keeper)) {
+        val effect=when {
+            !e.timedReward() -> action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me || keeper)
+            action==ObligationAction.CLAIM_REWARD -> t("Nagroda ruszy po akceptacji lub 14 dniach bez sprzeciwu.","The reward starts upon approval or after 14 days without objection.")
+            else -> ObligationAction.START.effect(e.lasts(),scene.retry,true,pl)
+        }
+        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",effect) {
             opened="";act(action.command,e)
         }
     }
@@ -372,7 +385,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
             if(remove)add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
         }
-        EntrySheet(vm,h,scene,e,actions,{opened=""}){opened=it.id}
+        val source=if(drawers)links.source(e) else null
+        EntrySheet(vm,h,scene,source ?: e,actions,{opened=""},if(source!=null)e else null){opened=it.id}
     }
 
     if(draft!=null) {
@@ -387,6 +401,17 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(item.entry.isBlank())creates(item.kind) else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
         },{ item -> edit(item.kind,entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
+        }
+        if(drawers) {
+            if(search)SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(horizontal=16.dp)){query=it}
+            Box(Modifier.weight(1f).fillMaxWidth()){
+                OutcomeDrawers(scene,entries,if(search)query else "",given,{given=it},expanded,{expanded=it},
+                    {creates(it) && !sending(it)},{edit(it)},{opened=it.id},{message=BoardMessage(it)}) { e ->
+                    if(vm.outdated)message=BoardMessage(t("Zaktualizuj aplikację.","Update the app.")) else if(scene.idle(e))act("start",e)
+                }
+                message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null} }
+            }
+            return@Column
         }
         // The gesture outlives the composition that started it.
         val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }

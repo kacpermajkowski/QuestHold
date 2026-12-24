@@ -30,11 +30,15 @@ Każda osoba ma jeden z dziewięciu kolorów, taki sam na wszystkich urządzenia
 
 Przyciski mają trzy wagi. Wypełnienie dla głównej akcji, ton dla przydatnych, sam tekst dla rzadkich i niszczących. Przerywany obrys oznacza miejsce do wypełnienia: puste pole formularza lub przycisk wykonania. Zakończony wpis ma pieczątkę ze stanem. W archiwum stan inny niż wykonanie podaj słowem. Czas przypomnień i skracanej kary wpisuje się w minutach, godzinach lub dniach.
 
+## Efekty
+
+Otrzymane i Przyznane mają osobne listy. Rozwijane sekcje Nagród i Kar pokazują liczbę oczekujących i trwających wpisów. Po lewej czas na odbiór i długość po rozpoczęciu, po prawej stan i sposób rozpoczęcia. W toku zostaje jeden licznik, mocniejsze tło i pasek. Nazwa do czterech linii, pełna w informacjach. Przycisk startu lub kłódka przed ikoną informacji. Kłódka wyjaśnia u dołu, kto może rozpocząć.
+
 ## Nawigacja
 
 Nagłówek 56 dp zawiera wybór Holdu, profil oraz na Tablicy i czacie wyszukiwanie. Odświeżanie gestem lub z menu Holdu. Zmiana Holdu zachowuje zakładkę i osobne pozycje list. Brak sieci sygnalizuj tylko podczas problemu.
 
-Dolny pasek około 60 dp plus gesty systemowe. Kolejno Tablica, Czat, Hold. Wybór oznacz ikoną, podpisem i kreską. Nazwij aktywną sekcję w TalkBack.
+Dolny pasek około 60 dp plus gesty systemowe. Kolejno Tablica, Efekty, Czat, Hold. Wybór oznacz ikoną, podpisem i kreską. Nazwij aktywną sekcję w TalkBack.
 
 Wstecz zamyka kolejno klawiaturę, panel i szczegóły, a na Tablicy potem przenoszenie, wyszukiwanie, filtr stanu i wybrany rodzaj, wraca do kolumny Dzisiaj i do widoku „Wszystko”. W formularzu najpierw zamyka wybór pod kartą. Edytor ma jeden nagłówek z powrotem i zapisem. Ostrzegaj przed utratą zmian. Link lub powiadomienie otwiera właściwy Hold i obiekt po sprawdzeniu dostępu.
 

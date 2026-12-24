@@ -16,6 +16,7 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 
 ## Board
 
+- Outcomes separates Received and Given, each with reward and penalty drawers. Limit titles to four lines there. The info button shows the full title and the readable source quest. A lock explains who can start the entry.
 - Show quests, rewards and penalties in columns by day: Overdue, Today, Tomorrow, Later, No deadline and Done. Later starts the day after tomorrow. Below the quests of a column show its rewards and penalties.
 - A quest goes by its deadline. A missed quest is in Overdue until its giver moves it to a later day. It still counts as overdue for its reward and penalty.
 - A reward or penalty goes by the day it expires or ends, and without one to No deadline. It is never in Overdue. One that needs this person’s decision is always in Today.
@@ -38,7 +39,7 @@ These requirements supersede the [original brief](docs/original-brief.txt). [STA
 - Reward and penalty texts are free, without suggestions. Each lasts 1 to 30 days or has no end.
 - Each reward and penalty says who starts it. The choice is separate for the two:
   - **Right away** — It runs from the moment it is given: when the quest is completed, when the deadline passes, or when it is granted by hand.
-  - **The recipient** — A reward is redeemed within its duration, or expires. Without an end it never expires. A penalty starts when the recipient wants, without a review. Nobody else can start it.
+  - **The recipient** — A reward is redeemed within its duration, or expires. Without an end it never expires. New rewards with this choice run for a separate 1 to 30 days or until ended after redemption. Older ones are used once. A penalty starts when the recipient wants, without a review. Nobody else can start it.
   - **The giver** — The giver starts it later. The Keeper can do so too, unless they are the recipient. The recipient may ask for the start.
 - A running reward or penalty ends when its time is up. The recipient, the giver or the Keeper can end a running reward earlier, and it then counts as redeemed. Only the giver or the Keeper can end a penalty. Without an end it runs until then.
 - When the recipient decides about a reward, they can redeem it immediately or request redemption. A giver reporting delivery starts a 14-day objection window. A timely claim stays under review until resolved. Recheck expiry on objection.

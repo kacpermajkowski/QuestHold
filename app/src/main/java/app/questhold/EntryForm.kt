@@ -45,6 +45,7 @@ internal fun EntryDraft.command(personal:Boolean,zone:String):EntryCommand {
     val options=JSONObject().put("autoFail",fail && deadline.isNotBlank()).put("reward",rewarded).put("penalty",punished)
         .put("minutes",duration.toIntOrNull()?.takeIf { !personal && (key.kind=="penalty" || punished) })
         .put("validDays",validity.toIntOrNull()?.takeIf { key.kind=="reward" || rewarded })
+        .put("rewardDays",(rewardDays.toIntOrNull() ?: 0).takeIf { rewardStart=="them" && rewardDays.isNotEmpty() && (key.kind=="reward" || rewarded) })
         .put("rewardStart",rewardStart.takeIf { it.isNotEmpty() && (key.kind=="reward" || rewarded) })
         .put("penaltyStart",penaltyStart.takeIf { it.isNotEmpty() && (key.kind=="penalty" || punished) })
     if(alarms.isNotEmpty()) options.put("alarms",JSONArray(alarms))

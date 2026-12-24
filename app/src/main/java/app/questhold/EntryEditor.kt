@@ -89,7 +89,7 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
     // An older penalty can last hours. Its box shows that until the length changes.
     val odd=!reward && minutes!=null && minutes%DAY!=0L
     val days=when { stored==ENDLESS || stored.isEmpty() -> stored;odd -> "";reward -> stored;else -> ((minutes ?: 0)/DAY).toString() }
-    val name=if(reward)t("Ważna przez","Valid for") else t("Trwa","Lasts")
+    val name=if(reward && mode=="them")t("Czas na odbiór","Time to redeem") else t("Trwa","Lasts")
     val endless=t("Bez końca","No end")
     val most=maxOf(MOST_DAYS,days.toIntOrNull() ?: 0)
     Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -105,6 +105,16 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
             }
             Text(if(days==ENDLESS)endless else if(days=="1")t("dzień","day") else t("dni","days"),Modifier.padding(top=2.dp),fontSize=12.sp,lineHeight=16.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)
         }
+    }
+    if(reward && mode=="them") {
+        val label=t("Po odbiorze","After redemption")
+        val span=when(rewardDays) {
+            "" -> t("Jednorazowa","One-time")
+            ENDLESS -> endless
+            else -> daysLabel(rewardDays.toLong(),scene.pl)
+        }
+        Small("$label · $span")
+        AmountSlider(label,rewardDays,MOST_DAYS,endless,Modifier.fillMaxWidth()){settle();rewardDays=it}
     }
     Small(t("Początek","Starts"))
     val mine=giver==scene.me
@@ -131,7 +141,9 @@ private fun EntryDraft.brief(reward:Boolean,scene:BoardScene):String {
     val stored=if(reward)validity else duration
     val mode=(if(reward)rewardStart else penaltyStart).ifEmpty { if(reward)"them" else "me" }
     val length=if(stored.isEmpty())t("Podaj liczbę dni","Enter the days") else stored.toLongOrNull()?.let { spanLabel(if(reward)it*DAY else it,scene.pl) } ?: t("Bez końca","No end")
-    return length+", "+when {
+    val after=if(reward && mode=="them" && rewardDays.isNotEmpty())t(" na odbiór, potem "," to redeem, then ")+
+        (rewardDays.toLongOrNull()?.let { daysLabel(it,scene.pl) } ?: t("bez końca","no end")) else ""
+    return length+after+", "+when {
         mode=="now" -> t("od razu","right away")
         mode=="me" -> if(giver==scene.me)t("Ty wybierasz","you choose") else t("wybiera ","")+scene.name(giver)+t(""," chooses")
         target.isEmpty() -> t("wybiera wykonawca","they choose")
