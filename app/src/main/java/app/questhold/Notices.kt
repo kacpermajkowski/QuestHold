@@ -18,7 +18,7 @@ internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
 internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:String,val en:String,val plNote:String="",val enNote:String="") {
     ASSIGNED("quest_assigned",NoticeGroup.QUESTS,"Przydzielone zadania","Assigned quests","Dla osoby, która je dostała","For the person who got them"),
     NEW("quest_new",NoticeGroup.QUESTS,"Inne nowe zadania","Other new quests"),
-    CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany zadań","Quest changes","Edycja, podjęcie i anulowanie","Edited, taken or cancelled"),
+    CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany zadań","Quest changes","Edycja, zgłoszenia i anulowanie","Edits, volunteers and cancellations"),
     DONE("quest_done",NoticeGroup.QUESTS,"Wykonane zadania","Completed quests"),
     MISSED("quest_missed",NoticeGroup.QUESTS,"Niewykonane zadania","Missed quests","Po terminie lub nieudane","Past the deadline or failed"),
     REMINDER("reminder",NoticeGroup.QUESTS,"Przypomnienia","Reminders","Ustawione w zadaniach","Set in quests"),
@@ -45,7 +45,7 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean,starts:String=""):S
         "quest_assigned/new" -> t("Zadanie dla Ciebie","Quest for you")
         "quest_new/new" -> t("Nowe zadanie","New quest")
         "quest_changed/edited" -> t("Zmieniono zadanie","Quest edited")
-        "quest_changed/taken" -> t("Podjęto zadanie","Quest taken")
+        "quest_changed/taken" -> t("Ktoś zgłosił się do zadania","Someone volunteered for a quest")
         "quest_changed/cancelled" -> t("Anulowano zadanie","Quest cancelled")
         "quest_changed/removed" -> t("Usunięto zadanie","Quest deleted")
         "quest_done/done" -> t("Wykonano zadanie","Quest completed")

@@ -133,6 +133,12 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
                 Glyph(if(reward)"gift" else "warn",19,board.ink(reward,c.error))
                 Text(text,Modifier.weight(1f),fontSize=14.sp,lineHeight=20.sp)
             }
+            val volunteers=ask.quest.volunteers(scene.me)
+            if(volunteers.isNotEmpty())Row(Modifier.fillMaxWidth().background(board.volunteerBand,RoundedCornerShape(12.dp)).padding(horizontal=13.dp,vertical=11.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Glyph("hand",19,board.volunteer)
+                Text(t("Zgłoszenia zostaną usunięte: ","Volunteers are removed: ")+volunteers.joinToString(", ",transform=scene::you),Modifier.weight(1f),fontSize=14.sp,lineHeight=20.sp)
+            }
             ask.penalty?.let { loss(false,when {
                 it.recipient==scene.me -> t("Twoja kara zostanie usunięta: ","Your penalty is removed: ")
                 else -> t("Kara (${scene.name(it.recipient)}) zostanie usunięta: ","${scene.name(it.recipient)}’s penalty is removed: ")

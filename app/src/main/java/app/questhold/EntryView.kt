@@ -150,6 +150,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(op in setOf("complete","start","finish") && !item.closed)stay[id]=columnOf(item)
         vm.change(LocalChange(h,"game",op,id,args,title=item.title),{game(op,id,args,item.title).getString("job")})
     }
+    fun volunteer(item:Entry)=act("take",item,JSONObject().put("on",me !in item.volunteers(me)))
     fun undo(item:Entry) {
         fun run() {
             val away=mode==BoardMode.ALL && item.id !in stay
@@ -205,7 +206,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             else -> t("Przekazano: ","Given to ")+scene.name(person)
         }) {}
         val ask=quest.handover(person,links,check.personal,::go)
-        if(quest.recipient.isNotEmpty() || ask.own)asking=ask else go()
+        if(quest.recipient.isNotEmpty() || ask.own || quest.volunteers(me).isNotEmpty())asking=ask else go()
     }
     fun place(quest:Entry,day:LocalDate?) {
         moving=null
@@ -366,11 +367,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit("quest",e) }))
                     add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
                 }
-                if(e.recipient=="" || e.recipient==me) {
-                    val on=me in e.row.strings("volunteers")
-                    add(CardAction(if(on)t("Wycofaj się","Withdraw") else t("Podejmuję się","Take quest"),idle,side=!own){act("take",e,JSONObject().put("on",!on))})
-                }
-                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
+                // Until this person volunteers, that is the main button of a quest for anyone.
+                val main=!scene.volunteers(e) || me in e.volunteers(me)
+                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=main,side=!main,run=run { act("complete",e) }))
                 if(own)add(CardAction(t("Anuluj zadanie","Cancel quest"),idle){ask("cancel",t("Anuluj zadanie","Cancel quest"))})
                 if(can(if(e.row.value("creator")==me)"failOwn" else "failAll"))add(CardAction(t("Porażka","Fail"),idle){ask("fail",t("Porażka","Fail"))})
             }
@@ -396,7 +395,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(remove)add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
         }
         val source=links.source(e)
-        EntrySheet(vm,h,scene,source ?: e,actions,{opened=""},if(source!=null)e else null){opened=it.id}
+        EntrySheet(vm,h,scene,source ?: e,actions,{opened=""},if(source!=null)e else null,
+            if(source==null && scene.volunteers(e))({ volunteer(e) }) else null){opened=it.id}
     }
 
     if(draft!=null) {
@@ -443,7 +443,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             Box(modifier.onGloballyPositioned { place=it }) {
                 BoardCard(scene,e,CardLook(if(e.closed)BoardColumn.DONE else column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
                     // Letting go after a hold on the check must not complete the quest that was just lifted.
-                    {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)}) {opened=e.id}
+                    {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)},{if(moving==null)volunteer(e)}) {opened=e.id}
             }
         }
         val kinds=linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),"penalty" to t("Kary","Penalties"))

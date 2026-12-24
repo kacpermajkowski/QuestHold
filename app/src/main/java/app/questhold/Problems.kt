@@ -60,7 +60,7 @@ internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
     return when("$kind/$command") {
         "game/new" -> t("Dodanie","Adding")
         "game/edit" -> t("Edycja","Editing")
-        "game/take" -> t("Deklaracja wykonania","Taking a quest")
+        "game/take" -> t("Zgłoszenie się do zadania","Volunteering for a quest")
         "game/complete" -> t("Wykonanie zadania","Completing a quest")
         "game/undo" -> t("Cofnięcie wykonania","Undoing a completion")
         "game/start" -> t("Realizacja lub rozpoczęcie","Redeeming or starting")

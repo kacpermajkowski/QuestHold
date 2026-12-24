@@ -27,14 +27,18 @@ import kotlin.math.sin
 
 // The colors of the board that the shared theme lacks.
 internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val redBand:Color,val high:Color,val card:Color,
-                           val edge:Color,val anyone:Color,val errorSoft:Color) {
+                           val edge:Color,val anyone:Color,val errorSoft:Color,
+                           // Volunteering is blue, so it never looks like being assigned.
+                           val volunteer:Color,val volunteerBand:Color,val onVolunteer:Color) {
     fun ink(reward:Boolean,error:Color)=if(reward)gold else error
     fun band(reward:Boolean)=if(reward)goldBand else redBand
 }
 private val darkBoard=BoardColors(true,Color(0xFFE9C46A),Color(0xFF3A3727),Color(0xFF3E322F),Color(0xFF2A3A34),Color(0xFF2A3A34),
-    Color.Transparent,Color(0xFF3A4C45),Color(0xFF43302C))
+    Color.Transparent,Color(0xFF3A4C45),Color(0xFF43302C),
+    Color(0xFF8FC4F7),Color(0xFF20374B),Color(0xFF151E1C))
 private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFFBF0EE),Color(0xFFE9EFEC),Color(0xFFFFFFFF),
-    Color(0xFFDCE4E0),Color(0xFFE9EFEC),Color(0xFFFAE9E6))
+    Color(0xFFDCE4E0),Color(0xFFE9EFEC),Color(0xFFFAE9E6),
+    Color(0xFF1C64AE),Color(0xFFE6F1FB),Color(0xFFFFFFFF))
 @Composable internal fun boardColors()=if(MaterialTheme.colorScheme.surface.luminance()<.5f)darkBoard else lightBoard
 
 // Each person keeps one color on every device. The deep tone marks people on a light background.
@@ -63,6 +67,22 @@ internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val re
     fun name(person:String)=if(person.isBlank())t("Dowolny","Anyone") else people[person] ?: t("Były członek","Former member")
     fun you(person:String)=if(person==me)t("Ty","You") else name(person)
     fun idle(e:Entry)=waiting[e.id]==null
+    // An upcoming day has no row on the server yet, so nobody can volunteer for it.
+    fun volunteers(e:Entry)=e.openToAll && e.upcoming.isEmpty()
+    fun plan(people:List<String>):String {
+        val mine=me in people
+        val names=when(people.size) {
+            0 -> return t("Dla każdego","Open to anyone")
+            1 -> if(mine)"" else name(people[0])
+            2 -> people.joinToString(t(" i "," and "),transform=::you)
+            else -> you(people[0])+" +"+(people.size-1)
+        }
+        return when {
+            names.isEmpty() -> t("Planujesz to zrobić","You plan to do it")
+            people.size==1 -> t("$names planuje to zrobić","$names plans to do it")
+            else -> names+t(if(mine)" planujecie to zrobić" else " planują to zrobić"," plan to do it")
+        }
+    }
     fun completes(e:Entry)=e.kind=="quest" && !e.closed && e.clear!=null && (e.recipient==me || keeper || e.recipient.isBlank()) &&
         // The server accepts a repetition up to a year ahead.
         (e.upcoming.isEmpty() || instant(e.row.value("deadline"))<now.plusSeconds(365*86400L))
@@ -88,6 +108,10 @@ internal fun stateLabel(e:Entry,pl:Boolean)=when(e.state) {
     "review" -> if(pl)"Czas na sprzeciw" else "Under review"
     else -> if(pl)"Aktywna" else "Active"
 }
+
+internal val Entry.openToAll get()=kind=="quest" && !closed && recipient.isBlank()
+// Volunteering only says who intends to do a quest for anyone. This person comes first.
+internal fun Entry.volunteers(me:String)=if(openToAll)row.strings("volunteers").distinct().sortedBy { it!=me } else emptyList()
 
 // A profile picture where there is one, otherwise the first letter. Nobody is drawn as a group of people.
 @Composable
@@ -172,21 +196,61 @@ internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,not
 @Composable
 private fun QuestPeople(scene:BoardScene,e:Entry,modifier:Modifier) {
     val c=MaterialTheme.colorScheme
-    val volunteers=e.row.strings("volunteers").distinct().sortedBy { it!=scene.me }
-    val people=if(e.recipient.isBlank())volunteers.ifEmpty { listOf("") } else listOf(e.recipient)
-    val label=if(people.size<=2)people.joinToString(", ",transform=scene::you) else scene.you(people.first())+" +"+(people.size-1)
-    val spoken=if(e.recipient.isBlank() && volunteers.isNotEmpty())
-        scene.t("Podjęte przez: ","Taken by ")+volunteers.joinToString(", ",transform=scene::you)
-        else scene.you(e.recipient)
+    val label=scene.you(e.recipient)
     val fill=if(boardColors().dark)Color(0xFF204339) else Color(0xFFE3F2EB)
-    Row(modifier.background(fill,CircleShape).clearAndSetSemantics { contentDescription=spoken }
+    Row(modifier.background(fill,CircleShape).clearAndSetSemantics { contentDescription=label }
         .padding(start=3.dp,end=11.dp,top=2.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically) {
-        Row(horizontalArrangement=Arrangement.spacedBy((-9).dp)) {
-            for(person in people.take(2))PersonMark(scene,person,CircleShape,DpSize(28.dp,28.dp),12f,
-                Modifier.border(2.dp,fill,CircleShape))
-        }
+        PersonMark(scene,e.recipient,CircleShape,DpSize(28.dp,28.dp),12f,Modifier.border(2.dp,fill,CircleShape))
         Text(label,Modifier.weight(1f,false).padding(start=6.dp),color=c.primary,fontSize=14.sp,lineHeight=18.sp,
             fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+
+// The face of a volunteer, with a raised hand on its corner.
+@Composable
+internal fun VolunteerMark(scene:BoardScene,person:String,size:Dp=28.dp) {
+    val board=boardColors()
+    Box(Modifier.padding(end=5.dp,bottom=3.dp)) {
+        PersonMark(scene,person,CircleShape,DpSize(size,size),12f)
+        Box(Modifier.align(Alignment.BottomEnd).offset(5.dp,3.dp).size(17.dp).background(board.volunteer,CircleShape),contentAlignment=Alignment.Center) {
+            Glyph("hand",11,board.onVolunteer,true)
+        }
+    }
+}
+
+// The top of a quest for anyone: who plans to do it, instead of who it is assigned to.
+@Composable
+private fun VolunteerHeader(scene:BoardScene,e:Entry) {
+    val board=boardColors()
+    val people=e.volunteers(scene.me)
+    val label=scene.plan(people)
+    Row(Modifier.heightIn(min=32.dp).clearAndSetSemantics {
+        contentDescription=if(people.isEmpty())label else scene.t("Zgłoszeni: ","Volunteers: ")+people.joinToString(", ",transform=scene::you)
+    },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        if(people.isEmpty())Box(Modifier.padding(start=3.dp)){Glyph("people",18,board.volunteer,true)}
+        for(person in people.take(2))VolunteerMark(scene,person)
+        Text(label,Modifier.weight(1f,false),color=board.volunteer,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,
+            maxLines=2,overflow=TextOverflow.Ellipsis)
+    }
+}
+
+// "strong" is the full button of the opened card.
+@Composable
+internal fun VolunteerButton(scene:BoardScene,e:Entry,modifier:Modifier=Modifier,strong:Boolean=false,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val board=boardColors()
+    val on=scene.me in e.volunteers(scene.me)
+    val idle=scene.idle(e)
+    val label=if(on)scene.t("Wycofaj się","Withdraw") else scene.t("Zgłaszam się","Volunteer")
+    val shape=RoundedCornerShape(if(strong)14.dp else 11.dp)
+    val ink=if(!idle)c.onSurfaceVariant else if(strong && !on)board.onVolunteer else board.volunteer
+    Row(modifier.heightIn(min=if(strong)52.dp else 44.dp).clip(shape)
+        .background(when { on -> Color.Transparent; !strong -> board.volunteerBand; idle -> board.volunteer; else -> board.high })
+        .then(if(strong && on)Modifier.border(1.5.dp,ink,shape) else Modifier)
+        .clickable(enabled=idle,role=Role.Button,onClick=click).semantics { contentDescription=label+" · "+e.title }.padding(horizontal=12.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
+        if(!on)Glyph("hand",if(strong)19 else 16,ink,true)
+        Text(label,color=ink,fontSize=if(strong)16.sp else 14.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold)
     }
 }
 
@@ -194,7 +258,7 @@ internal class CardLook(val column:BoardColumn?=null,val fresh:Boolean=false,val
 
 // One entry in a column. The parent handles taps and dragging through "touch".
 @Composable
-internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tick:()->Unit,undo:()->Unit,settle:(ObligationAction)->Unit,review:()->Unit) {
+internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tick:()->Unit,undo:()->Unit,settle:(ObligationAction)->Unit,volunteer:()->Unit,review:()->Unit) {
     val c=MaterialTheme.colorScheme
     val board=boardColors()
     val pl=scene.pl
@@ -217,13 +281,14 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
         .border(1.5.dp,when { look.held || look.fresh -> c.primary; late -> c.error; else -> board.edge },shape).then(touch)) {
         val time=scene.time(e,look.column)
         val inset=quest && !off
+        val open=e.openToAll
         val below=inset && time.isNotEmpty() && (largeText() || time.length>8)
         @Composable fun due(modifier:Modifier)=Text(time,modifier,fontSize=13.sp,lineHeight=18.sp,
             color=if(late)c.error else c.onSurfaceVariant,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
-        Row(verticalAlignment=if(inset)Alignment.CenterVertically else Alignment.Top) {
+        Row(if(open)Modifier.background(board.volunteerBand) else Modifier,verticalAlignment=if(inset)Alignment.CenterVertically else Alignment.Top) {
             if(inset) {
                 Box(Modifier.weight(1f).padding(start=8.dp,end=5.dp,top=5.dp,bottom=5.dp)) {
-                    QuestPeople(scene,e,Modifier)
+                    if(open)VolunteerHeader(scene,e) else QuestPeople(scene,e,Modifier)
                 }
                 if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e))0.dp else 12.dp))
             } else {
@@ -247,9 +312,10 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
                 }
             }
         }
-        if(below)due(Modifier.padding(horizontal=11.dp))
+        if(below)due(Modifier.padding(start=11.dp,top=if(open)5.dp else 0.dp,end=11.dp))
         val primary=if(look.still)null else e.primaryAction(scene.me,scene.keeper,scene.retry)
         @Composable fun button() {
+            if(open && !look.still && scene.volunteers(e)) { VolunteerButton(scene,e,click=volunteer);return }
             if(quest || off || primary==null && !(e.state=="review" && scene.keeper))return
             val ink=board.ink(reward,c.error)
             val decides=e.state=="review"
@@ -261,7 +327,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
             }
         }
         val large=largeText()
-        Row(Modifier.fillMaxWidth().heightIn(min=34.dp).padding(start=11.dp,top=1.dp,end=11.dp,bottom=7.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min=34.dp).padding(start=11.dp,top=if(open)6.dp else 1.dp,end=if(open && !large)7.dp else 11.dp,bottom=7.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(scene.title(e),Modifier.weight(1f).alpha(faded),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis)
             if(off)Stamp(stateLabel(e,pl))

@@ -387,7 +387,7 @@ class ScreenTest {
         // Only the giver moves a quest.
         reveal("Book the boiler service and check whether the warranty still applies").performClick();settle()
         compose.onNodeWithText("Move").assertDoesNotExist()
-        compose.onNodeWithText("Take quest").assertExists()
+        compose.onNodeWithText("Volunteer").assertExists()
         closeCard()
 
         // Someone already missed it. The question says what goes away, and the penalty is then gone.

@@ -252,7 +252,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
             before?.let { dropSpentPenalty(it) }
             vm.saveDraft(draft,command(personal,scene.zone.id))?.let { saved(it,draft,before) }
         }
-        if(quest && current!=null && current.recipient.isNotEmpty() && current.recipient!=target)handover(current,::send) else send()
+        if(quest && current!=null && current.recipient!=target && (current.recipient.isNotEmpty() || current.volunteers(scene.me).isNotEmpty()))handover(current,::send) else send()
     }
     Column(Modifier.fillMaxSize()) {
         Row(full.heightIn(min=60.dp).padding(start=6.dp,end=16.dp),verticalAlignment=Alignment.CenterVertically) {

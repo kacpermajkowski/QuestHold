@@ -28,7 +28,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Board: sections, days, dragging, archive, actions of an entry | `EntryView`, `PeopleBar` (whose entries), `BoardBar` (section tabs, colored strip, views), `EntrySearch` |
 | Month calendar | `BoardMonth` |
 | Rewards and Penalties sections | `OutcomeList` |
-| Cards, entry colors | `EntryCard` (`BoardScene` holds what the parts need) |
+| Cards, entry colors, volunteers | `EntryCard` (`BoardScene` holds what the parts need). Volunteering is the server command `take`. |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
 | Upcoming days of repeating quests | `Repeats` (`Upcoming` works them out, `occurrence` and `rescheduled` mirror the server) |
 | Moving a quest or handing it over | `QuestMoves` (the rules), `MovePanel` (the interface) |

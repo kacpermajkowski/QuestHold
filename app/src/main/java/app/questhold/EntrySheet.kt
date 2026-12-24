@@ -81,7 +81,7 @@ private fun ObligationTimer(entry:Entry,pl:Boolean,lifecycle:Lifecycle) {
 
 // The opened card: everything about one entry, with its actions underneath.
 @Composable
-internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,sourceFor:Entry?=null,open:(Entry)->Unit) {
+internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,sourceFor:Entry?=null,volunteer:(()->Unit)?=null,open:(Entry)->Unit) {
     val c=MaterialTheme.colorScheme
     val board=boardColors()
     val pl=scene.pl
@@ -104,7 +104,20 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                     val time=(if(sourceFor!=null && e.row.value("deadline").isNotEmpty())localTime(e.row.value("deadline"),pl) else scene.time(e)).ifEmpty { if(e.closed || e.clear==null)"" else if(quest)t("Bez terminu","No deadline") else t("Bez daty końca","No end date") }
                     @Composable fun time(modifier:Modifier,align:TextAlign)=Text(time,modifier,fontSize=15.sp,lineHeight=20.sp,textAlign=align,
                         color=if(late)c.error else c.onSurface,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
-                    if(large) {
+                    if(e.openToAll) {
+                        @Composable fun label(modifier:Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            Glyph("people",20,board.volunteer,true)
+                            Text(scene.plan(emptyList()),color=board.volunteer,fontSize=16.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold)
+                        }
+                        val band=Modifier.fillMaxWidth().background(board.volunteerBand).heightIn(min=52.dp).padding(horizontal=16.dp,vertical=6.dp)
+                        if(large)Column(band,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            label(Modifier)
+                            if(time.isNotEmpty())time(Modifier,TextAlign.Start)
+                        } else Row(band,verticalAlignment=Alignment.CenterVertically) {
+                            label(Modifier)
+                            time(Modifier.weight(1f).padding(start=10.dp),TextAlign.End)
+                        }
+                    } else if(large) {
                         PersonTag(scene,e.recipient)
                         if(time.isNotEmpty())time(Modifier.padding(start=16.dp,top=10.dp,end=16.dp),TextAlign.Start)
                     } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -129,8 +142,6 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                             if(e.closed && !large)Box(Modifier.padding(horizontal=6.dp,vertical=8.dp)){Stamp(stateLabel(e,pl),28)}
                         }
                         if(e.closed && large)Box(Modifier.align(Alignment.End).padding(horizontal=6.dp,vertical=14.dp)){Stamp(stateLabel(e,pl),21)}
-                        val taken=e.row.strings("volunteers")
-                        if(quest && taken.isNotEmpty())DetailLine("flag",t("Podjęte: ","Taken by ")+taken.joinToString { scene.you(it) })
                         if(quest)QuestFacts(e,scene.people,scene.roles,pl)
                         if(timed)ObligationTimer(e,pl,lifecycle)
                         if(!quest && !e.closed && e.clear!=null) {
@@ -149,6 +160,17 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                     // The seals and the bands stay at the bottom of a short card.
                     Spacer(Modifier.weight(1f))
                     if(quest)QuestSeals(e,pl)
+                    if(scene.volunteers(e))Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        val people=e.volunteers(scene.me)
+                        Text(if(people.isEmpty())t("Kto chce to zrobić?","Who wants to do it?") else scene.plan(people),
+                            color=board.volunteer,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
+                        for(person in people)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            VolunteerMark(scene,person,30.dp)
+                            Text(scene.you(person),fontSize=15.sp,lineHeight=20.sp)
+                        }
+                        Text(t("Zadanie nadal może wykonać każdy.","Anyone can still complete it."),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                        if(volunteer!=null)VolunteerButton(scene,e,Modifier.fillMaxWidth(),true,volunteer)
+                    }
                     if(sourceFor!=null) {
                         val won=sourceFor.kind=="reward"
                         Column(Modifier.fillMaxWidth().background(board.band(won)).padding(16.dp)) {
