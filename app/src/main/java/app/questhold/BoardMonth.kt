@@ -38,8 +38,8 @@ import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// Quests due on one day.
-internal class DayCount(val done:Int,val total:Int)
+// Quests of one day. "late" are the overdue and failed ones, and the rest up to "total" is still to do.
+internal class DayCount(val done:Int,val late:Int,val total:Int)
 
 private const val MIDDLE=1200
 private val rowHeight=50.dp
@@ -129,16 +129,19 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
     val target="c:d$offset"
     if(targets!=null)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
     val total=count?.total ?: 0
-    val done=(count?.done ?: 0).coerceIn(0,total)
+    val done=count?.done ?: 0
+    val late=count?.late ?: 0
     val fade=if(inside)1f else .5f
     val track=boardColors().gold.let { it.copy(alpha=.38f*fade) }
-    val arc=c.primary.copy(alpha=fade)
+    val green=c.primary.copy(alpha=fade)
+    val red=c.error.copy(alpha=fade)
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target)).padding(vertical=2.dp)
         .alpha(if(moving && offset<0).4f else 1f).clip(shape).background(if(chosen)c.primaryContainer else Color.Transparent)
         .then(if(hit)Modifier.border(2.dp,c.primary,shape) else Modifier).clickable(role=Role.Button,onClick=click)
         .clearAndSetSemantics {
             contentDescription=listOfNotNull(date.format(spoken),if(offset==0L)scene.t("dzisiaj","today") else null,
-                if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null).joinToString(", ")
+                if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null,
+                if(late>0)scene.t("zaległe: $late","$late overdue") else null).joinToString(", ")
             role=Role.Button
             selected=chosen
             onClick { click();true }
@@ -148,8 +151,12 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
                 val across=40.dp.toPx()-line
                 val corner=Offset((size.width-across)/2,(size.height-across)/2)
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
-                drawCircle(track,across/2,style=stroke)
-                if(done>0)drawArc(arc,-90f,360f*done/total,false,corner,Size(across,across),style=stroke)
+                // Each quest takes an equal part of the ring: done first, then overdue, then the rest.
+                var from=0
+                for((number,color) in listOf(done to green,late to red,total-done-late to track)) {
+                    if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
+                    from+=number
+                }
             }
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),color=if(inside)c.onSurface else c.outline,fontSize=fixedText(14f),lineHeight=fixedText(18f),

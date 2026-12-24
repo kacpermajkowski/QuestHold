@@ -57,7 +57,7 @@ What the user decided and the code alone does not explain. Undecided points are 
 - The people bar chooses whose entries every section shows. It starts on this person and offers Everyone. A person sees what they get and what they give. A quest for anyone regards each person. The bar also shows the number of overdue quests.
 - Quests have three views, and the last one used is remembered:
   - **Day** — One day. A swipe or the arrows change it. Today also has the overdue quests first and those without a deadline last.
-  - **Month** — A calendar with a ring for the part of each day’s quests that is done, and the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
+  - **Month** — A calendar with a ring for each day, split by the number of its quests that are done (green), overdue or failed (red) and still to do (pale yellow), and the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
   - **All** — Overdue, Today, Tomorrow, Later and No deadline in one list, then Done with an archive by month.
 - There is no week view.
 - A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.

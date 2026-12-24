@@ -511,7 +511,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 when(mode) {
                     BoardMode.DAY -> days(Modifier.weight(1f).fillMaxWidth())
                     BoardMode.MONTH -> UnderCalendar({
-                        val counts=remember(dated){buildMap<LocalDate,DayCount> { for((date,items) in dated)if(date!=null)put(date,DayCount(items.count { it.completed },items.size)) }}
+                        val counts=remember(dated,scene){buildMap<LocalDate,DayCount> {
+                            for((date,items) in dated)if(date!=null)put(date,DayCount(items.count { it.completed },items.count { !it.completed && (it.closed || scene.late(it)) },items.size))
+                        }}
                         MonthCalendar(scene,day,counts,targets,over,moved!=null,Modifier.padding(start=8.dp,top=6.dp,end=8.dp),::pick)
                     }){days(Modifier.weight(1f).fillMaxWidth())}
                     BoardMode.ALL -> {
