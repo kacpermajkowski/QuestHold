@@ -111,7 +111,7 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
                 @Composable fun face(id:String)=Column(Modifier.width(92.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     PersonMark(scene,id,RoundedCornerShape(16.dp),DpSize(52.dp,52.dp),19f)
-                    Text(scene.name(id),Modifier.padding(top=7.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(scene.you(id),Modifier.padding(top=7.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 face(now)
                 Box(Modifier.padding(top=15.dp)){Glyph("right",22,c.onSurfaceVariant,true)}
