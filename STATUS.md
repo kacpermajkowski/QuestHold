@@ -1,4 +1,4 @@
-# QuestHold · v0.8.75
+# QuestHold · v0.8.76
 
 **Current work** — None claimed.
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +48,9 @@ private class Moving(val id:String) {
     // Changes once, while "at" changes with every movement. The board reads only this one.
     val carried by derivedStateOf { at!=null }
 }
+
+// The last tap on a person and the filter it replaced.
+private class PersonTap(val id:String,val at:Long,val person:String,val byYou:Boolean)
 
 // The board of a Hold in three sections: quests by day, rewards and penalties. The people bar chooses whose entries it shows.
 @Composable
@@ -501,6 +505,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     delay(16)
                 }
             }
+            // Only Quests shows the chosen day. A new quest from another section is for today.
+            val newDay=if(section!="quest" || mode==BoardMode.ALL || day<today)today else day
+            var tapped by remember { mutableStateOf<PersonTap?>(null) }
+            // Measured between two releases, so it includes the time the finger stays down.
+            val doubleTap=LocalViewConfiguration.current.doubleTapTimeoutMillis+100
             Column(Modifier.fillMaxSize()) {
                 fun selectMember(id:String,created:Boolean=false) {
                     person=id
@@ -508,9 +517,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     message=null
                     fresh=""
                 }
+                val addsQuest=creates("quest") && !sending("quest")
+                // A tap filters at once. The second one takes the filter back and starts a quest for that person.
+                fun tapMember(id:String) {
+                    val first=tapped
+                    val at=android.os.SystemClock.elapsedRealtime()
+                    if(addsQuest && first!=null && first.id==id && at-first.at<=doubleTap) {
+                        tapped=null
+                        person=first.person
+                        byYou=first.byYou
+                        begin("quest",id,newDay)
+                        return
+                    }
+                    tapped=if(id.isEmpty())null else PersonTap(id,at,person,byYou)
+                    selectMember(id)
+                }
                 PeopleBar(scene,entries,person,moved,over,bar,targets,byYou=byYou && section=="quest",
-                    showCreated=if(section=="quest")({selectMember(me,true)}) else null) {
-                    if(moved!=null)give(moved,it) else selectMember(it)
+                    showCreated=if(section=="quest")({selectMember(me,true)}) else null,
+                    create=if(addsQuest)({begin("quest",it,newDay)}) else null) {
+                    if(moved!=null)give(moved,it) else tapMember(it)
                 }
                 SectionTabs(scene,section,remember(entries,person,byYou,me){
                     entries.filter { !it.closed && matchesBoard(it) }.groupingBy { it.kind }.eachCount()
@@ -593,7 +618,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     .clickable(enabled=!sending(section),role=Role.Button) {
                         if(nobody)message=BoardMessage(if(person=="")t("Wybierz osobę na górze.","Pick a person at the top.")
                             else t("Nie możesz przyznać tego sobie. Wybierz kogoś innego.","You cannot give this to yourself. Pick someone else."))
-                        else begin(section,person,if(mode==BoardMode.ALL || day<today)today else day)
+                        else begin(section,person,newDay)
                     }.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph("plus",26,if(nobody)colors.onSurfaceVariant else colors.surface,true)}
             }
             if(moved!=null) {

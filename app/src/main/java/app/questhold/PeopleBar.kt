@@ -44,9 +44,10 @@ private fun Modifier.selectionRing(on:Boolean,color:Color)=drawBehind {
 }
 
 // Only people and Anyone are drop targets. By you is a quest filter.
+// "create" is what a double tap on a person does, offered to screen readers as an action.
 @Composable
 internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
-                       byYou:Boolean=false,showCreated:(()->Unit)?=null,choose:(String)->Unit) {
+                       byYou:Boolean=false,showCreated:(()->Unit)?=null,create:((String)->Unit)?=null,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
     val ids=remember(scene.people,scene.me){listOf("")+scene.people.keys.sortedBy { it!=scene.me }}
@@ -83,6 +84,8 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,moving
                     role=if(moving==null)Role.Tab else Role.Button
                     if(moving==null)selected=on
                     onClick { choose(id);true }
+                    if(create!=null && moving==null && id.isNotEmpty())
+                        customActions=listOf(CustomAccessibilityAction(t("Nowe zadanie: ","New quest for ")+name){create(id);true})
                 }.padding(bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 Box(Modifier.selectionRing(hit || on,c.primary)) {
                     PersonMark(scene,id,shape,DpSize(40.dp,40.dp),17f,Modifier.alpha(if(moving?.recipient==id).4f else 1f).border(1.dp,Color(0x24172C27),shape),deep=true)
