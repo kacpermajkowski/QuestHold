@@ -25,7 +25,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Chat | `ChatView`, `ChatComposer`, `Audience`, `ChatReceipts`, `HistorySearch`, `EventFeed`, `Stickers` |
 | Voice messages, dictation | `Voice`, `MicButton`, `Dictation` |
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
-| Board: sections, days, dragging, archive, actions of an entry | `EntryView`, `PeopleBar` (whose entries), `BoardBar` (section tabs, colored strip, views), `EntrySearch` |
+| Board: sections, days, dragging, archive, actions of an entry | `EntryView`, `PeopleBar` (By you, members and `inQuestFilter`), `BoardBar` (section tabs, colored strip, views), `EntrySearch` |
 | Month calendar | `BoardMonth` (month paging), `UnderCalendar` in `EntryView` (vertical scrolling) |
 | Rewards and Penalties sections | `OutcomeList` |
 | Cards, entry colors, volunteers | `EntryCard` (`BoardScene` holds what the parts need). Volunteering is the server command `take`. |
@@ -38,7 +38,7 @@ Flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from] [to]` print
 | Invitations | `Invites`, `InviteLink`, `Scanner` |
 | Profile pictures of others | `Faces`, `syncFaces` in `DeviceRepository`, `sealFace` in `ChatCrypto` |
 | Encryption and linking | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
-| Shared look, error texts, dates, JSON | `Design`, `ConfirmDialog`, `Problems`, `Json` |
+| Shared look, error texts, dates, JSON | `Design` (theme and glyphs including the By you pen), `ConfirmDialog`, `Problems`, `Json` |
 
 ## Server
 

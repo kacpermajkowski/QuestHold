@@ -56,7 +56,7 @@ What the user decided and the code alone does not explain. Undecided points are 
 ## Board
 
 - Three sections: Quests, Rewards and Penalties. There is no separate Outcomes tab.
-- The people bar chooses whose entries every section shows. It starts on this person and offers Everyone. A person sees what they get and what they give. A quest for anyone regards each person. The bar also shows the number of overdue quests.
+- The people bar starts on You and offers Everyone. In Quests, By you shows assigned quests you created, including those assigned to yourself. These appear only there. Other assigned quests appear under their assignee and Everyone. Quests open to anyone appear only under You and Everyone, whoever created them. Rewards and penalties show what the selected person gets and gives. The bar also shows the number of overdue quests.
 - Quests have three views, and the last one used is remembered:
   - **Day** — One day. A swipe or the arrows change it. Today also has the overdue quests first and those without a deadline last.
   - **Month** — A calendar with a ring for each day, split by the number of its quests that are done (green), overdue or failed (red) and still to do (pale yellow), and the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.

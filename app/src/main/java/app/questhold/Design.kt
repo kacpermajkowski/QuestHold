@@ -93,6 +93,7 @@ internal val holdShapes=Shapes(extraSmall=RoundedCornerShape(10.dp),small=Rounde
 @Composable internal fun largeText()=LocalDensity.current.fontScale>1.3f
 
 private val outlines = mapOf(
+    "squarePen" to "M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 3a2.8 2.8 0 0 1 4 4l-9 9-5 1 1-5zM15 5l4 4",
     "hand" to "M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 5.5v-2a1.5 1.5 0 1 1 3 0V12M14 5.5a1.5 1.5 0 0 1 3 0V12M17 7.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2c-2.1-.3-4-1.4-5-3l-2.7-5.2a1.7 1.7 0 0 1 2.8-2L8 13.5",
     "flag" to "M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0",
     "task" to "M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h9M8 11l4 4L21 5",

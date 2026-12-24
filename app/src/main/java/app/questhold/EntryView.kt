@@ -58,6 +58,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val section=vm.entryKind.ifEmpty { "quest" }
     // Whose entries are on the board. Empty for everyone.
     var person by rememberSaveable { mutableStateOf(me) }
+    var byYou by rememberSaveable { mutableStateOf(false) }
+    fun matchesBoard(e:Entry)=if(e.kind=="quest")e.inQuestFilter(person,me,byYou) else e.regards(person)
     // Which outcomes of that person: "any", "to" for received and "from" for given ones.
     var side by rememberSaveable { mutableStateOf("any") }
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
@@ -98,7 +100,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val day=selectedDay()
     val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     // Closed quests keep their place until the view changes.
-    val stay=remember(mode,dayNumber,person,section,search){mutableStateMapOf<String,BoardColumn>()}
+    val stay=remember(mode,dayNumber,person,byYou,section,search){mutableStateMapOf<String,BoardColumn>()}
     var query by remember(search){mutableStateOf("")}
     var searched by remember(search){mutableStateOf("")}
     var opened by remember { mutableStateOf("") }
@@ -139,7 +141,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun reveal(e:Entry) {
         if(search)closeSearch()
         vm.entryKind=e.kind
-        if(!e.regards(person))person=""
+        if(!matchesBoard(e)) {
+            byYou=e.kind=="quest" && e.inQuestFilter(me,me,true)
+            person=if(byYou || (e.kind=="quest" && e.recipient.isBlank()))me else ""
+        }
         if(e.kind!="quest") { side="any";return }
         val date=e.day(zone)
         when {
@@ -285,13 +290,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     val away=mode!=BoardMode.ALL && section=="quest" && day!=today
-    BackHandler(enabled=draft==null && (moving!=null || search || section!="quest" || away || person!=me)) {
+    BackHandler(enabled=draft==null && (moving!=null || search || section!="quest" || away || person!=me || byYou)) {
         when {
             moving!=null -> moving=null
             search -> closeSearch()
             section!="quest" -> vm.entryKind=""
             away -> pick(today)
-            else -> person=me
+            else -> { person=me;byYou=false }
         }
         error=""
     }
@@ -460,8 +465,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             FlowRow(full.padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Chips(kinds,searched){searched=if(it==searched)"" else it}
             }
-            val found=remember(entries,query,searched,people,links) {
-                entries.filter { (searched=="" || it.kind==searched) && it.matchesSearch(query,people,links) }
+            val found=remember(entries,query,searched,people,links,person,byYou,me) {
+                entries.filter { (searched=="" || it.kind==searched) && (it.kind!="quest" || matchesBoard(it)) && it.matchesSearch(query,people,links) }
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
             if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
@@ -471,6 +476,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             return@Column
         }
         val bar=rememberScrollState()
+        LaunchedEffect(byYou,moving==null,section) {
+            if(byYou && moving==null && section=="quest")bar.scrollTo(0)
+        }
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
             var over by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(moving) {
@@ -490,8 +498,22 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             }
             Column(Modifier.fillMaxSize()) {
-                PeopleBar(scene,entries,person,moved,over,bar,targets) { if(moved!=null)give(moved,it) else { person=it;message=null;fresh="" } }
-                SectionTabs(scene,section,remember(entries,person){entries.filter { !it.closed && it.regards(person) }.groupingBy { it.kind }.eachCount()}) { vm.entryKind=it;message=null;fresh="" }
+                fun selectMember(id:String,created:Boolean=false) {
+                    person=id
+                    byYou=created
+                    message=null
+                    fresh=""
+                }
+                PeopleBar(scene,entries,person,moved,over,bar,targets,byYou=byYou && section=="quest",
+                    showCreated=if(section=="quest")({selectMember(me,true)}) else null) {
+                    if(moved!=null)give(moved,it) else selectMember(it)
+                }
+                SectionTabs(scene,section,remember(entries,person,byYou,me){
+                    entries.filter { !it.closed && matchesBoard(it) }.groupingBy { it.kind }.eachCount()
+                }) {
+                    if(it!="quest")byYou=false
+                    vm.entryKind=it;message=null;fresh=""
+                }
                 when {
                     moved!=null -> Box(full.background(colors.primary).heightIn(min=52.dp).padding(horizontal=16.dp),contentAlignment=Alignment.CenterStart) {
                         Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=colors.onPrimary)
@@ -512,10 +534,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     }
                     return@Column
                 }
-                val quests=remember(entries,person){entries.filter { it.kind=="quest" && it.regards(person) }}
+                val quests=remember(entries,person,byYou,me){entries.filter { it.kind=="quest" && matchesBoard(it) }}
                 val dated=remember(quests,zone){quests.filter { it.state!="cancelled" }.groupBy { it.day(zone) }}
                 val order=compareBy<Entry>({ it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) ?: Instant.MAX },{ instant(it.row.value("created")) })
-                fun ahead(date:LocalDate)=upcoming.on(date).filter { it.regards(person) }
+                fun ahead(date:LocalDate)=upcoming.on(date).filter { matchesBoard(it) }
                 fun overdue(e:Entry)=scene.late(e) || e.closed && stay[e.id]==BoardColumn.OVERDUE
                 fun pageOf(date:LocalDate):List<QuestGroup> {
                     val here=ahead(date)+dated[date].orEmpty()

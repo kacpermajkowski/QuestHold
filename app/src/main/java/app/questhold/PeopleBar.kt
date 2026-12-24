@@ -20,29 +20,59 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
+// An open quest belongs to You and Everyone even when you created it.
+internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean):Boolean {
+    if(recipient.isBlank())return !byYou && (person==me || person.isEmpty())
+    if(row.value("creator")==me)return byYou
+    return !byYou && (person.isEmpty() || recipient==person)
+}
+
 // Quests of one person that are due today, and how many are overdue.
 internal class PersonLoad(val done:Int,val open:Int,val late:Int)
 internal fun personLoad(entries:List<Entry>,person:String,scene:BoardScene):PersonLoad {
-    val own=entries.filter { it.kind=="quest" && it.recipient==person }
+    val own=entries.filter { it.kind=="quest" && it.recipient==person && it.inQuestFilter(person,scene.me,false) }
     val today=own.filter { it.row.value("deadline").let { due -> due.isNotBlank() && instant(due).atZone(scene.zone).toLocalDate()==scene.today } }
     val late=own.count { scene.late(it) }
     return PersonLoad(today.count { it.completed },today.count { !it.closed && !scene.late(it) },late)
 }
 
-// Anyone first, then this person and the others. A tap chooses whose entries the board shows, or hands over the one being moved.
+private fun Modifier.selectionRing(on:Boolean,color:Color)=drawBehind {
+    if(on) {
+        val out=3.5.dp.toPx()
+        drawRoundRect(color,Offset(-out,-out),Size(size.width+2*out,size.height+2*out),CornerRadius(12.dp.toPx()+out),Stroke(3.dp.toPx()))
+    }
+}
+
+// Only people and Anyone are drop targets. By you is a quest filter.
 @Composable
 internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
-                       choose:(String)->Unit) {
+                       byYou:Boolean=false,showCreated:(()->Unit)?=null,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
     val ids=remember(scene.people,scene.me){listOf("")+scene.people.keys.sortedBy { it!=scene.me }}
     val shape=RoundedCornerShape(12.dp)
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start=4.dp,top=7.dp,end=4.dp)) {
+        if(showCreated!=null && moving==null) {
+            Column(Modifier.widthIn(min=57.dp).clickable(role=Role.Tab,onClick=showCreated)
+                .clearAndSetSemantics {
+                    contentDescription=t("Zadania utworzone przez Ciebie","Quests you made")
+                    role=Role.Tab
+                    selected=byYou
+                    onClick { showCreated();true }
+                }.padding(bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Box(Modifier.size(40.dp).selectionRing(byYou,c.primary).background(c.primaryContainer,shape),contentAlignment=Alignment.Center) {
+                    Glyph("squarePen",21,c.primary)
+                }
+                Text(t("Od Ciebie","By you"),fontSize=12.sp,lineHeight=16.sp,maxLines=1,
+                    color=if(byYou)c.primary else c.onSurface,fontWeight=if(byYou)FontWeight.Bold else FontWeight.Medium)
+            }
+            Box(Modifier.align(Alignment.CenterVertically).padding(horizontal=5.dp).size(2.dp,46.dp).background(c.outline,shape))
+        }
         for(id in ids) key(id) {
             val load=remember(entries,scene,id){personLoad(entries,id,scene)}
             val target="p:$id"
             val hit=over==target
-            val on=moving==null && id==chosen
+            val on=moving==null && !byYou && id==chosen
             val name=if(id=="" && moving==null)t("Wszyscy","Everyone") else scene.you(id)
             Column(Modifier.width(57.dp).drop(targets,target).clickable(role=if(moving==null)Role.Tab else Role.Button){choose(id)}
                 .clearAndSetSemantics {
@@ -54,11 +84,7 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,moving
                     if(moving==null)selected=on
                     onClick { choose(id);true }
                 }.padding(bottom=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Box(Modifier.drawBehind {
-                    // Around the square, with a gap, so that it does not cover the picture.
-                    val out=3.5.dp.toPx()
-                    if(hit || on)drawRoundRect(c.primary,Offset(-out,-out),Size(size.width+2*out,size.height+2*out),CornerRadius(12.dp.toPx()+out),Stroke(3.dp.toPx()))
-                }) {
+                Box(Modifier.selectionRing(hit || on,c.primary)) {
                     PersonMark(scene,id,shape,DpSize(40.dp,40.dp),17f,Modifier.alpha(if(moving?.recipient==id).4f else 1f).border(1.dp,Color(0x24172C27),shape),deep=true)
                     if(load.late>0 && moving==null)Box(Modifier.align(Alignment.TopEnd).offset(6.dp,(-6).dp).defaultMinSize(20.dp,20.dp)
                         .background(c.surface,CircleShape).padding(2.dp).background(c.error,CircleShape).padding(horizontal=4.dp),contentAlignment=Alignment.Center) {
