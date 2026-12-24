@@ -42,7 +42,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // The card being moved. "at" follows the finger and is null when it was only lifted.
-private class Moving(val id:String) { var at by mutableStateOf<Offset?>(null) }
+private class Moving(val id:String) {
+    var at by mutableStateOf<Offset?>(null)
+    // Changes once, while "at" changes with every movement. The board reads only this one.
+    val carried by derivedStateOf { at!=null }
+}
 
 // The board of a Hold in three sections: quests by day, rewards and penalties. The people bar chooses whose entries it shows.
 @Composable
@@ -454,7 +458,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             })
             Box(modifier.onGloballyPositioned { place=it }) {
-                BoardCard(scene,e,CardLook(if(e.closed)BoardColumn.DONE else column,fresh==e.id,moving?.let { it.id==e.id && it.at==null }==true,moving!=null && !(moving?.id==e.id && moving?.at==null)),touch,
+                BoardCard(scene,e,CardLook(if(e.closed)BoardColumn.DONE else column,fresh==e.id,moving?.let { it.id==e.id && !it.carried }==true,moving?.let { it.id!=e.id || it.carried }==true),touch,
                     // Letting go after a hold on the check must not complete the quest that was just lifted.
                     {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)},{if(moving==null)volunteer(e)}) {opened=e.id}
             }
@@ -594,13 +598,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
             if(moved!=null) {
                 MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}
-                moving?.at?.let { at ->
-                    var size by remember { mutableStateOf(IntSize.Zero) }
-                    GhostCard(scene,moved,Modifier.offset {
-                        val above=at.y>=260.dp.toPx()
-                        IntOffset((at.x-size.width/2).toInt(),(if(above)at.y-size.height*1.35f else at.y+56.dp.toPx()).toInt())
-                    }.onSizeChanged { size=it })
-                }
+                moving?.takeIf { it.carried }?.let { card -> key(card) { CarriedCard(scene,moved){card.at} } }
             } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter).padding(end=if(creates(section))64.dp else 0.dp)){message=null;fresh=""} }
         }
     }

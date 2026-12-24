@@ -1,5 +1,6 @@
 package app.questhold
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,12 +14,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.time.*
 import kotlin.math.PI
@@ -274,9 +278,15 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
     val stakes=look.column!=BoardColumn.DONE
     val win=if(stakes)e.stake("reward",scene.links) else null
     val risk=if(stakes)e.stake("penalty",scene.links) else null
+    val lift by animateFloatAsState(if(look.held)1f else 0f,tween(160),label="lift")
+    val shown by animateFloatAsState(if(look.dim).35f else 1f,tween(160),label="dim")
     Column(Modifier.fillMaxWidth().graphicsLayer {
-        alpha=if(look.dim).35f else 1f
-        if(look.held) { rotationZ=-2f;scaleX=1.02f;scaleY=1.02f;shadowElevation=14.dp.toPx();this.shape=shape }
+        alpha=shown
+        rotationZ=-2f*lift
+        scaleX=1f+.02f*lift
+        scaleY=scaleX
+        shadowElevation=14.dp.toPx()*lift
+        this.shape=shape
     }.clip(shape).background(if(quest)board.card else board.band(reward))
         .border(1.5.dp,when { look.held || look.fresh -> c.primary; late -> c.error; else -> board.edge },shape).then(touch)) {
         val time=scene.time(e,look.column)
@@ -290,7 +300,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
                 Box(Modifier.weight(1f).padding(start=8.dp,end=5.dp,top=5.dp,bottom=5.dp)) {
                     if(open)VolunteerHeader(scene,e) else QuestPeople(scene,e,Modifier)
                 }
-                if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e))0.dp else 12.dp))
+                if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e) && !look.still)0.dp else 12.dp))
             } else {
                 PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
                 Text(listOf(scene.you(e.recipient),time).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -349,18 +359,46 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
     }
 }
 
-// The card under the finger while it is dragged.
+// The card under the finger while it is dragged. It stays above the finger and glides below it near the top, where
+// it would cover the people. "at" is read only while placing, so following the finger redraws nothing.
 @Composable
-internal fun GhostCard(scene:BoardScene,e:Entry,modifier:Modifier) {
-    val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(15.dp)
-    Column(modifier.width(250.dp).graphicsLayer { rotationZ=-2f }.shadow(16.dp,shape).background(boardColors().card,shape).border(1.5.dp,c.primary,shape).clearAndSetSemantics {}) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f)
-            Text(scene.you(e.recipient),fontSize=14.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+internal fun CarriedCard(scene:BoardScene,e:Entry,at:()->Offset?) {
+    val density=LocalDensity.current
+    var height by remember { mutableIntStateOf(0) }
+    val below=remember { Animatable(0f) }
+    val appear=remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f,tween(140)) }
+    LaunchedEffect(Unit) {
+        var side:Boolean?=null
+        snapshotFlow { at()?.y to height }.collect { (y,tall) ->
+            if(y==null || tall==0)return@collect
+            with(density) {
+                // The two limits differ, so a finger resting between them does not flip the card back and forth.
+                val limit=tall+108.dp.toPx()
+                val next=when(side) { null -> y<limit; true -> y<limit+24.dp.toPx(); false -> y<limit-24.dp.toPx() }
+                if(next!=side) {
+                    val goal=if(next)1f else 0f
+                    val first=side==null
+                    side=next
+                    launch { if(first)below.snapTo(goal) else below.animateTo(goal,spring(Spring.DampingRatioNoBouncy,Spring.StiffnessMediumLow)) }
+                }
+            }
         }
-        Text(e.title,Modifier.padding(start=13.dp,top=2.dp,end=13.dp,bottom=12.dp),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,
-            maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+    Box(Modifier.layout { measurable,limits ->
+        val card=measurable.measure(limits)
+        height=card.height
+        val edge=8.dp.toPx()
+        layout(card.width,card.height) {
+            at()?.let { point ->
+                val x=(point.x-card.width/2f).coerceIn(edge,maxOf(edge,limits.maxWidth-card.width-edge))
+                val above=point.y-card.height-28.dp.toPx()
+                val y=above+(point.y+56.dp.toPx()-above)*below.value
+                card.placeWithLayer(x.toInt(),y.toInt()) { alpha=appear.value;scaleX=.92f+.08f*appear.value;scaleY=scaleX }
+            }
+        }
+    }.width(250.dp).clearAndSetSemantics {}) {
+        BoardCard(scene,e,CardLook(held=true,still=true),Modifier,{},{},{},{}) {}
     }
 }
 
