@@ -6,6 +6,8 @@ Speed and UX come before stability. Make the main path work first and pick the s
 
 ## Every request
 
+**Delegate every request to a subagent** instead of doing it directly in the main session. The subagent does all the steps below itself and does not delegate further. The main session passes on the full request, asks the user whatever needs a yes, and relays the report. Questions that need no change are answered directly.
+
 1. `.\q start <name>` makes `feature/<name>` from `dev`. A tweak of an earlier request uses the same name again.
 2. Write the change. Do not compile it: GitHub Actions does that on release. Run `.\q compile` only when the user asks to run the app in the emulator. No tests, screens, pictures or APK builds unless the user asks.
 3. If it needs SQL, deploy the migration without asking: `.\scripts\Database.ps1 <migration name>` previews it, `-Apply` deploys it.
