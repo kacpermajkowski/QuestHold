@@ -343,8 +343,8 @@ internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
             Column(Modifier.weight(1f).selectable(selected,role=Role.Tab) { vm.detail=section;vm.notice="";vm.error=false },
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Box(Modifier.width(28.dp).height(3.dp).background(if(selected)ink else Color.Transparent))
-                Column(Modifier.heightIn(min=57.dp).padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
+                Column(Modifier.heightIn(min=49.dp).padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(1.dp,Alignment.CenterVertically)) {
                     Glyph(symbols[index],21,ink,selected)
                     Text(labels[index],color=ink,fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                         fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)

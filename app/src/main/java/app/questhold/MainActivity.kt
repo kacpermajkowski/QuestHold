@@ -571,11 +571,11 @@ fun QuestHold(vm:AccountModel) {
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
-                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=6.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
-                            Row(Modifier.heightIn(min=56.dp).clickable{switch=true}.padding(start=8.dp),
+                            Row(Modifier.heightIn(min=50.dp).clickable{switch=true}.padding(start=6.dp),
                                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 HoldIcon(chosen!!.value("icon"))
                                 Text(chosen.value("title"),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
@@ -675,7 +675,7 @@ fun QuestHold(vm:AccountModel) {
                     if(chosen!=null) Invites(vm,chosen,pl)
                     return@Column
                 }
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=12.dp,vertical=6.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")

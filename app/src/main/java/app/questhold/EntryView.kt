@@ -409,7 +409,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
         if(drawers) {
-            if(search)SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(horizontal=16.dp)){query=it}
+            if(search)SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(horizontal=12.dp)){query=it}
             Box(Modifier.weight(1f).fillMaxWidth()){
                 OutcomeDrawers(scene,entries,if(search)query else "",given,{given=it},expanded,{expanded=it},
                     {creates(it) && !sending(it)},{edit(it)},{opened=it.id},{message=BoardMessage(it)}) { e ->
@@ -454,8 +454,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         val kinds=linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),"penalty" to t("Kary","Penalties"))
         if(search) {
-            SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=16.dp,top=8.dp,end=16.dp)){query=it}
-            FlowRow(full.padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=12.dp,top=6.dp,end=12.dp)){query=it}
+            FlowRow(full.padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Chips(kinds,kind){vm.entryKind=if(it==kind)"" else it}
             }
             val found=remember(entries,query,kind,people,links) {
@@ -463,7 +463,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
             if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
-            LazyColumn(contentPadding=PaddingValues(start=16.dp,top=8.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            LazyColumn(contentPadding=PaddingValues(start=12.dp,top=6.dp,end=12.dp,bottom=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 items(found,key={it.id}) { e -> if(e.closed)PastRow(scene,e){opened=e.id} else card(e,null) }
             }
             return@Column
@@ -491,10 +491,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 PeopleBar(scene,entries,adds,moved,over,bar,targets,{ adds!=null && !sending(adds) && (it=="" || adds!="quest" || can("target")) }) { person ->
                     if(moved!=null)give(moved,person) else begin("",person,BoardColumn.values()[pager.currentPage].day(today))
                 }
-                if(moved!=null)Box(full.heightIn(min=50.dp).padding(horizontal=18.dp),contentAlignment=Alignment.CenterStart) {
+                if(moved!=null)Box(full.heightIn(min=40.dp).padding(horizontal=14.dp),contentAlignment=Alignment.CenterStart) {
                     Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=14.sp,color=colors.onSurfaceVariant)
                 } else BoardTabs(pl,mode,pager.currentPage,{mode=it;message=null;fresh=""},::go)
-                if(narrowed)Row(Modifier.padding(start=16.dp).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
+                if(narrowed)Row(Modifier.padding(start=12.dp).heightIn(min=40.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){vm.entryKind=""}
                     .semantics { contentDescription=t("Pokaż wszystko","Show everything") }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(t("Tylko: ","Only: ")+kinds[kind],fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.primary);Glyph("close",14,colors.primary,true)
                 }
@@ -510,8 +510,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     // The neighbors always show an edge. On a wide screen every column can still reach the center.
-                    val width=min(max(maxWidth-88.dp,260.dp),max(302.dp,maxWidth/2-18.dp))
-                    HorizontalPager(pager,Modifier.fillMaxSize(),PaddingValues(horizontal=14.dp),PageSize.Fixed(width),pageSpacing=10.dp,
+                    val width=min(max(maxWidth-72.dp,260.dp),max(340.dp,maxWidth/2-14.dp))
+                    HorizontalPager(pager,Modifier.fillMaxSize(),PaddingValues(horizontal=10.dp),PageSize.Fixed(width),pageSpacing=10.dp,
                         snapPosition=SnapPosition.Center,verticalAlignment=Alignment.Top,userScrollEnabled=moving==null) { page ->
                         val column=BoardColumn.values()[page]
                         val here=page==pager.currentPage
@@ -549,11 +549,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
 @Composable
 private fun BoardTabs(pl:Boolean,mode:String,page:Int,choose:(String)->Unit,go:(BoardColumn)->Unit) {
     val c=MaterialTheme.colorScheme
-    @Composable fun tab(label:String,on:Boolean,click:()->Unit)=Box(Modifier.heightIn(min=46.dp).selectable(on,role=Role.Tab,onClick=click),contentAlignment=Alignment.Center) {
-        Text(label,Modifier.background(if(on)c.primaryContainer else Color.Transparent,RoundedCornerShape(17.dp)).padding(horizontal=if(pl)8.dp else 11.dp,vertical=7.dp),
+    @Composable fun tab(label:String,on:Boolean,click:()->Unit)=Box(Modifier.heightIn(min=40.dp).selectable(on,role=Role.Tab,onClick=click),contentAlignment=Alignment.Center) {
+        Text(label,Modifier.background(if(on)c.primaryContainer else Color.Transparent,RoundedCornerShape(17.dp)).padding(horizontal=if(pl)8.dp else 10.dp,vertical=5.dp),
             fontSize=14.sp,lineHeight=20.sp,maxLines=1,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant)
     }
-    FlowRow(Modifier.fillMaxWidth().padding(start=10.dp,end=10.dp,bottom=4.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal=8.dp),horizontalArrangement=Arrangement.SpaceBetween) {
         // With large text each group can take more than one line.
         FlowRow {
             tab(if(pl)"Wszystko" else "All",mode=="all"){choose("all")}
@@ -587,7 +587,7 @@ private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry
     fun date(day:LocalDate)=day.format(DateTimeFormatter.ofPattern("EEE d MMM",locale))
     val list=rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min=44.dp).padding(horizontal=16.dp).semantics(mergeDescendants=true) { heading() },
+        Row(Modifier.fillMaxWidth().heightIn(min=36.dp).padding(horizontal=14.dp).semantics(mergeDescendants=true) { heading() },
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(column.label(pl),fontSize=17.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface,maxLines=1)
             Text(when(column) { BoardColumn.TODAY -> date(scene.today);BoardColumn.TOMORROW -> date(scene.today.plusDays(1))
@@ -595,8 +595,8 @@ private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry
             if(count>0)Text(count.toString(),fontSize=15.sp,fontWeight=FontWeight.Bold,color=if(late)c.error else c.onSurface)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            val field=52.dp
-            LazyColumn(Modifier.fillMaxSize(),list,PaddingValues(start=8.dp,end=8.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            val field=48.dp
+            LazyColumn(Modifier.fillMaxSize(),list,PaddingValues(start=6.dp,end=6.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 items(if(done)recent else quests,key={it.id}) { e -> card(e,Modifier.animateItem()) }
                 if(if(done)recent.isEmpty() else quests.isEmpty())item("empty") {
                     Text(when(column) {
@@ -606,12 +606,12 @@ private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry
                         BoardColumn.LATER -> t("Nic na później","Nothing later")
                         BoardColumn.UNDATED -> t("Brak zadań bez terminu","No quests without a deadline")
                         BoardColumn.DONE -> t("Dziś nic nie ukończono","Nothing done today")
-                    },Modifier.padding(horizontal=8.dp,vertical=14.dp),fontSize=15.sp,lineHeight=21.sp,color=c.onSurfaceVariant)
+                    },Modifier.padding(horizontal=8.dp,vertical=10.dp),fontSize=15.sp,lineHeight=21.sp,color=c.onSurfaceVariant)
                 }
                 // Holds the place of the field for a new quest, which stays on screen while the column scrolls.
                 if(canAdd)item("quick"){Spacer(Modifier.height(field))}
                 if(others.isNotEmpty())item("others") {
-                    Text(t("Nagrody i kary","Rewards and penalties"),Modifier.padding(start=8.dp,top=12.dp).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+                    Text(t("Nagrody i kary","Rewards and penalties"),Modifier.padding(start=8.dp,top=8.dp).semantics { heading() },fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
                 }
                 items(others,key={it.id}) { e -> card(e,Modifier.animateItem()) }
                 if(done) {
@@ -643,8 +643,8 @@ private fun ColumnContent(scene:BoardScene,column:BoardColumn,entries:List<Entry
             if(canAdd) {
                 val height=constraints.maxHeight
                 QuickField(typed,t("Wpisz nowe zadanie","Type a new quest"),t("Nowe zadanie: ","New quest in ")+column.label(pl),t("Dalej","Continue"),
-                    Modifier.padding(horizontal=8.dp).offset {
-                        val bottom=height-(field+8.dp).roundToPx()
+                    Modifier.padding(horizontal=6.dp).offset {
+                        val bottom=height-(field+6.dp).roundToPx()
                         val info=list.layoutInfo
                         val slot=info.visibleItemsInfo.find { it.key=="quick" }
                         val hidden=slot==null && (info.visibleItemsInfo.firstOrNull()?.index ?: 0)>quests.size
@@ -660,7 +660,7 @@ private fun QuickField(value:String,hint:String,label:String,next:String,modifie
     val c=MaterialTheme.colorScheme
     val ready=value.isNotBlank()
     fun send(){if(ready)add(value.trim())}
-    Row(modifier.fillMaxWidth().height(52.dp).background(c.surfaceContainer,RoundedCornerShape(14.dp)).dashed(c.outline,14.dp).padding(start=14.dp,end=4.dp),
+    Row(modifier.fillMaxWidth().height(48.dp).background(c.surfaceContainer,RoundedCornerShape(14.dp)).dashed(c.outline,14.dp).padding(start=14.dp,end=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Glyph("plus",20,c.primary,true)
         BasicTextField(value,{change(it.take(100))},Modifier.weight(1f).semantics { contentDescription=label },singleLine=true,cursorBrush=SolidColor(c.primary),

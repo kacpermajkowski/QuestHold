@@ -96,7 +96,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
         // Files need the activity, which a dialog replaces with its own context.
         CompositionLocalProvider(LocalContext provides activity) {
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() },null,onClickLabel=t("Zamknij","Close"),onClick=close),contentAlignment=Alignment.BottomCenter) {
-            Column(Modifier.widthIn(max=560.dp).padding(start=16.dp,top=24.dp,end=16.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.widthIn(max=560.dp).padding(start=12.dp,top=20.dp,end=12.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 val shape=RoundedCornerShape(20.dp)
                 Column(Modifier.weight(1f,false).fillMaxWidth().shadow(16.dp,shape).background(board.card).border(1.dp,c.outlineVariant,shape)
                     .clickable(remember { MutableInteractionSource() },null){}.verticalScroll(rememberScrollState()).heightIn(min=300.dp)) {
@@ -106,12 +106,12 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                         color=if(late)c.error else c.onSurface,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
                     if(large) {
                         PersonTag(scene,e.recipient)
-                        if(time.isNotEmpty())time(Modifier.padding(start=18.dp,top=12.dp,end=18.dp),TextAlign.Start)
+                        if(time.isNotEmpty())time(Modifier.padding(start=16.dp,top=10.dp,end=16.dp),TextAlign.Start)
                     } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         PersonTag(scene,e.recipient,Modifier.widthIn(max=170.dp))
                         time(Modifier.weight(1f).padding(start=10.dp,end=16.dp),TextAlign.End)
                     }
-                    Column(Modifier.fillMaxWidth().padding(start=18.dp,top=22.dp,end=18.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(start=16.dp,top=16.dp,end=16.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text(scene.title(e),Modifier.semantics { heading() },fontSize=26.sp,lineHeight=33.sp,fontWeight=FontWeight.Bold)
                         if(e.clear==null)Text(t("Klucz prześle urządzenie osoby, która ma dostęp, gdy połączy się z siecią.",
                             "A device with access will send the key when it comes online."),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)

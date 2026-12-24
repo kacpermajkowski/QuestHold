@@ -134,7 +134,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(requests.isNotEmpty()) {
             SectionLabel(t("Oczekujące prośby","Pending requests"))
             requests.forEach { request ->
-                Row(Modifier.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     HoldIcon(request.value("icon"))
                     Text(listOf(request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Medium)
                 }
@@ -154,7 +154,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
                 Column(full) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(vertical=8.dp),
+                        Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(vertical=6.dp),
                             verticalAlignment=Alignment.CenterVertically) {
                             HoldIcon(row.value("icon"),40)
                             Spacer(Modifier.width(12.dp))
@@ -236,7 +236,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=64.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),40)}
                     Spacer(Modifier.width(4.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {

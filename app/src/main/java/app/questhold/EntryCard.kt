@@ -155,7 +155,7 @@ internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,not
     val board=boardColors()
     val large=note!=null
     Row(modifier.fillMaxHeight().background(board.band(reward)).then(if(open==null)Modifier else Modifier.clickable(role=Role.Button,onClick=open))
-        .padding(horizontal=if(large)14.dp else 10.dp,vertical=if(large)12.dp else 7.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+        .padding(horizontal=if(large)14.dp else 10.dp,vertical=if(large)10.dp else 5.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
         Box(Modifier.padding(top=if(large)2.dp else 1.dp).then(if(label.isEmpty())Modifier else Modifier.semantics { contentDescription=label })){Glyph(if(reward)"gift" else "warn",if(large)18 else 16,board.ink(reward,c.error))}
         Column(Modifier.weight(1f)) {
             Text(stake.text,fontSize=if(large)15.sp else 13.sp,lineHeight=if(large)20.sp else 18.sp,fontWeight=FontWeight.Medium,
@@ -220,7 +220,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
             color=if(late)c.error else c.onSurfaceVariant,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
         Row(verticalAlignment=if(inset)Alignment.CenterVertically else Alignment.Top) {
             if(inset) {
-                Box(Modifier.weight(1f).padding(start=9.dp,end=5.dp,top=6.dp,bottom=6.dp)) {
+                Box(Modifier.weight(1f).padding(start=8.dp,end=5.dp,top=5.dp,bottom=5.dp)) {
                     QuestPeople(scene,e,Modifier)
                 }
                 if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e))0.dp else 12.dp))
@@ -235,7 +235,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
                 off && scene.undoable(e) -> Box(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClick=undo)
                     .semantics { contentDescription=t("Cofnij wykonanie","Undo completion")+" · "+e.title }.padding(horizontal=12.dp),
                     contentAlignment=Alignment.Center){Text(t("Cofnij","Undo"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=c.primary)}
-                scene.completes(e) -> Box(Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled=idle,role=Role.Button,onClick=tick)
+                scene.completes(e) -> Box(Modifier.size(48.dp,42.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled=idle,role=Role.Button,onClick=tick)
                     .semantics { contentDescription=t("Wykonaj","Complete")+" · "+e.title },contentAlignment=Alignment.Center) {
                     val ink=if(idle)c.primary else c.outline
                     Box(Modifier.size(30.dp).dashed(ink,15.dp,2.dp),contentAlignment=Alignment.Center){Glyph("check",15,ink,true)}
@@ -245,7 +245,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
                 }
             }
         }
-        if(below)due(Modifier.padding(horizontal=13.dp))
+        if(below)due(Modifier.padding(horizontal=11.dp))
         val primary=if(look.still)null else e.primaryAction(scene.me,scene.keeper,scene.retry)
         @Composable fun button() {
             if(quest || off || primary==null && !(e.state=="review" && scene.keeper))return
@@ -259,16 +259,16 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
             }
         }
         val large=largeText()
-        Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(start=13.dp,top=2.dp,end=12.dp,bottom=9.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min=34.dp).padding(start=11.dp,top=1.dp,end=11.dp,bottom=7.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text(scene.title(e),Modifier.weight(1f).alpha(faded),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis)
             if(off)Stamp(stateLabel(e,pl))
             else if(quest && e.cfg.value("unit").isNotEmpty())Box(Modifier.semantics { contentDescription=t("Powtarza się","Repeats") }){Seal("repeat",24)}
             if(!large)button()
         }
-        if(large)Box(Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp)){button()}
+        if(large)Box(Modifier.padding(start=11.dp,end=11.dp,bottom=7.dp)){button()}
         scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),
-            Modifier.padding(start=13.dp,end=12.dp,bottom=9.dp),fontSize=13.sp,lineHeight=18.sp,color=c.primary) }
+            Modifier.padding(start=11.dp,end=11.dp,bottom=7.dp),fontSize=13.sp,lineHeight=18.sp,color=c.primary) }
         @Composable fun band(stake:Stake,reward:Boolean,modifier:Modifier)=StakeBand(stake,reward,modifier,
             label=if(!reward)t("Kara","Penalty") else if(stake.lost)t("Nagroda niedostępna","Reward not available") else t("Nagroda","Reward"))
         if(large) {
@@ -301,7 +301,7 @@ internal fun GhostCard(scene:BoardScene,e:Entry,modifier:Modifier) {
 internal fun PastRow(scene:BoardScene,e:Entry,open:()->Unit) {
     val c=MaterialTheme.colorScheme
     val icon=when(e.state) { "done","late","redeemed","executed" -> "check"; else -> "close" }
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(role=Role.Button,onClick=open).padding(horizontal=12.dp,vertical=9.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clickable(role=Role.Button,onClick=open).padding(horizontal=11.dp,vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
         Glyph(if(e.kind=="quest")icon else if(e.kind=="reward")"gift" else "warn",16,c.onSurfaceVariant,true)
         Column(Modifier.weight(1f)) {

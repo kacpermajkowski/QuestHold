@@ -68,7 +68,7 @@ internal fun QuestSeals(e:Entry,pl:Boolean) {
     val alarms=e.cfg.rows("alarms")
     if(repeat.isBlank() && alarms.isEmpty()) return
     var visible by remember(e.id){mutableStateOf(false)}
-    Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             @Composable fun seal(symbol:String,label:String,modifier:Modifier=Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Seal(symbol,44)

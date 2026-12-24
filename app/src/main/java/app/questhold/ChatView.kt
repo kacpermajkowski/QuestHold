@@ -329,7 +329,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             val today=java.time.LocalDate.now(zone)
             val dateStyle=remember(pl){DateTimeFormatter.ofPattern("d MMM yyyy",if(pl)java.util.Locale.forLanguageTag("pl") else java.util.Locale.ENGLISH)}
             val clockStyle=remember{DateTimeFormatter.ofPattern("HH:mm")}
-            LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp),modifier=Modifier.fillMaxSize()) {
+            LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
                     val own=m.author==me
                     val unlocked=m.payload!=null
@@ -344,7 +344,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             today.minusDays(1) -> t("Wczoraj","Yesterday")
                             else -> day.format(dateStyle)
                         }
-                        Row(full.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,
+                        Row(full.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             HorizontalDivider(Modifier.weight(1f),color=colors.outlineVariant)
                             Text(date,fontSize=12.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
@@ -355,7 +355,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         Text(m.text,Modifier.fillMaxWidth().clickable {
                             if(m.raw.optBoolean("removed")) removedEvent=m.id
                             else vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
-                        }.padding(vertical=10.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
+                        }.padding(vertical=7.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
                             maxLines=4,overflow=TextOverflow.Ellipsis,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         return@itemsIndexed
@@ -363,18 +363,18 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
                         older.role==m.role && !older.raw.optBoolean("system") &&
                         !newDay && java.time.Duration.between(preceding,sent).seconds<300
-                    Row(full.padding(top=if(grouped)0.dp else 8.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
+                    Row(full.padding(top=if(grouped)0.dp else 5.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
                         if(!own && unlocked) {
                             if(!grouped) Face(m.author,m.raw.value("name")) else Spacer(Modifier.width(30.dp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Surface(shape=RoundedCornerShape(if(own)14.dp else 4.dp,if(own)4.dp else 14.dp,14.dp,14.dp),
                             color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
-                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=48.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
+                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=40.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
                                 onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
                                 if(unlocked){selected=m.id;actions=false}
                             },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
-                            Column(Modifier.padding(horizontal=12.dp,vertical=7.dp),verticalArrangement=Arrangement.Center) {
+                            Column(Modifier.padding(horizontal=11.dp,vertical=6.dp),verticalArrangement=Arrangement.Center) {
                                 if(!unlocked) {
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     Glyph("lock",16,colors.onSurfaceVariant)
@@ -556,7 +556,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 }
             }
         }
-        else Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.Bottom) {
+        else Row(full.padding(vertical=5.dp),verticalAlignment=Alignment.Bottom) {
             if(can("attach") && composer.edit.isBlank() && !dictation.active)
                 AddFile(vm,h,pl,composer.upload,chat=true){composer.attach(it)}
             val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")

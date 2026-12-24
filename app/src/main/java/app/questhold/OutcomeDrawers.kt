@@ -37,7 +37,7 @@ internal fun OutcomeDrawers(scene:BoardScene,entries:List<Entry>,query:String,gi
     }
     val selected=groups[given].orEmpty()
     val full=Modifier.fillMaxWidth()
-    Column(Modifier.fillMaxSize().padding(horizontal=14.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
         Row(full.heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
             Text(t("Nagrody i kary","Rewards & penalties"),Modifier.weight(1f).semantics { heading() },fontSize=23.sp,lineHeight=29.sp,fontWeight=FontWeight.Bold)
             val allowed=types.keys.filter(creates)
@@ -51,7 +51,7 @@ internal fun OutcomeDrawers(scene:BoardScene,entries:List<Entry>,query:String,gi
                 }
             }
         }
-        Row(full.padding(vertical=10.dp).background(c.surfaceContainer,RoundedCornerShape(16.dp)).padding(4.dp)) {
+        Row(full.padding(vertical=6.dp).background(c.surfaceContainer,RoundedCornerShape(16.dp)).padding(4.dp)) {
             for(sent in listOf(false,true)) {
                 val on=sent==given
                 val label=if(sent)t("Przyznane","Given") else t("Otrzymane","Received")
@@ -73,8 +73,8 @@ internal fun OutcomeDrawers(scene:BoardScene,entries:List<Entry>,query:String,gi
                     val ink=board.ink(reward,c.error)
                     val bg=board.band(reward)
                     item(kind) {
-                        Row(full.padding(top=6.dp).clip(RoundedCornerShape(16.dp,16.dp,if(open)0.dp else 16.dp,if(open)0.dp else 16.dp))
-                            .background(bg).clickable(role=Role.Button){expand(if(open)"" else kind)}.padding(14.dp),
+                        Row(full.padding(top=5.dp).clip(RoundedCornerShape(16.dp,16.dp,if(open)0.dp else 16.dp,if(open)0.dp else 16.dp))
+                            .background(bg).clickable(role=Role.Button){expand(if(open)"" else kind)}.padding(horizontal=12.dp,vertical=10.dp),
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Glyph(if(reward)"gift" else "warn",30,ink)
                             Column(Modifier.weight(1f)){
@@ -86,7 +86,7 @@ internal fun OutcomeDrawers(scene:BoardScene,entries:List<Entry>,query:String,gi
                     }
                     if(open) {
                         if(list.isEmpty())item { Text(if(query.isNotBlank())t("Brak wyników","No matches") else t("Brak aktywnych wpisów","No active entries"),
-                            full.background(bg,RoundedCornerShape(bottomStart=16.dp,bottomEnd=16.dp)).padding(16.dp),color=c.onSurfaceVariant) }
+                            full.background(bg,RoundedCornerShape(bottomStart=16.dp,bottomEnd=16.dp)).padding(12.dp),color=c.onSurfaceVariant) }
                         itemsIndexed(list,key={_,e->e.id}) { index,e ->
                             OutcomeRow(scene,e,index==list.lastIndex,info,notify,start)
                         }
@@ -125,7 +125,7 @@ private fun OutcomeRow(scene:BoardScene,e:Entry,last:Boolean,info:(Entry)->Unit,
         if(live)drawRect(ink,size=Size(4.dp.toPx(),size.height))
     }) {
         HorizontalDivider(color=ink.copy(alpha=.19f))
-        Column(full.padding(horizontal=14.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(full.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 if(!large) {
                     Face(other,scene.name(other),32)
