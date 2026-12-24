@@ -57,7 +57,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | `qh_board`, `qh_hold` | List, create, join and preview Holds, and administration |
 | `qh_faces` | Encrypted profile pictures. `qh_board` returns `faces` and `faceWaiting`, so the app knows when to fetch or share. |
 | `qh_chat`, `qh_history`, `qh_events` | Messages, key sharing for older messages, timeline |
-| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the start choices and the removal of a penalty when a quest is handed over (kept in `withdrawn` for undoing). The rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes, and the trigger `begin_outcome` starts them or sets their expiry. |
+| `qh_game` | Quests, rewards and penalties. The public wrapper adds `undo`, the start choices and the removal of a penalty when a quest is handed over. `qh_private.withdrawn` keeps the last penalty taken back per quest for `restore`. The rest is in `qh_private.qh_game`. `qh_private.tick` settles deadlines, `award` creates outcomes, and the trigger `begin_outcome` starts them or sets their expiry. |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachment access. Function `media` moves the bytes, `qh_blob` serves only the test server. |
 | `qh_notify` | Notification events and the Keeper’s choices. Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices, which `qh_board` returns as `silenced` in each Hold. |

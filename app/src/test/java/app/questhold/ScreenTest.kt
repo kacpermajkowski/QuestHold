@@ -730,7 +730,7 @@ class ScreenTest {
             tap(t("Skróć","Shorten"));save("22-shorten")
             tap(t("Wróć","Go back"))
         } else { closeCard() }
-        compose.onNodeWithContentDescription(t("Nowe zadanie: ","New quest for ")+"Ola").performClick();settle();save("23-penalty-new")
+        compose.onNodeWithContentDescription(t("Nowa kara: ","New penalty for ")+"Ola").performClick();settle();save("23-penalty-new")
         tap(t("Anuluj","Cancel"))
         open("chat");settle(1500);save("10-chat")
         compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")

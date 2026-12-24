@@ -51,11 +51,11 @@ private fun PersonTag(scene:BoardScene,person:String,modifier:Modifier=Modifier)
     Row(modifier.clip(RoundedCornerShape(topStart=18.dp,bottomEnd=17.dp)).background(color?.soft ?: boardColors().anyone).heightIn(min=52.dp)
         .padding(start=if(picture==null)16.dp else 10.dp,top=6.dp,end=16.dp,bottom=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-        val name=scene.name(person)
+        val name=scene.you(person)
         when {
             picture!=null -> Image(picture,null,Modifier.size(32.dp).clip(CircleShape),contentScale=ContentScale.Crop)
             person.isBlank() -> Glyph("people",20,ink,true)
-            else -> Text(name.trim().take(1).uppercase(),Modifier.clearAndSetSemantics {},color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
+            else -> Text(scene.name(person).trim().take(1).uppercase(),Modifier.clearAndSetSemantics {},color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
         }
         Text(name,Modifier.weight(1f,false),color=ink,fontSize=16.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
     }
@@ -158,7 +158,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                             stake.lost -> t("Niedostępna, po terminie","Not available, overdue")
                             else -> e.stakeNote(kind,scene.me,scene::name,pl)
                         }
-                        StakeBand(stake,kind=="reward",modifier,note,issued?.let { { open(it) } })
+                        StakeBand(stake,kind=="reward",modifier,note,issued?.let { { open(it) } },if(kind=="reward")t("Nagroda","Reward") else t("Kara","Penalty"))
                     }
                     if(large) {
                         win?.let { band(it,"reward",Modifier.fillMaxWidth().height(IntrinsicSize.Min)) }

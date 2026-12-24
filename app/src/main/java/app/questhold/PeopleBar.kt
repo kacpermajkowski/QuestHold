@@ -28,9 +28,9 @@ internal fun personLoad(entries:List<Entry>,person:String,scene:BoardScene):Pers
     return PersonLoad(today.count { it.completed },today.count { !it.closed && !scene.late(it) },late)
 }
 
-// Anyone first, then this person and the others. A tap starts a new quest, or hands over the one being moved.
+// Anyone first, then this person and the others. A tap starts a new entry or hands over the one being moved.
 @Composable
-internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
+internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,kind:String?,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
                        usable:(String)->Boolean,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
@@ -47,7 +47,12 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,moving:Entry?,over:S
                 val color=scene.color(id).let { if(it==null)Color(if(boardColors().dark)0xFF93A69E else 0xFF5A6B64) else if(boardColors().dark)it.soft else it.deep }
                 Column(Modifier.width(width).drop(targets,target).clickable(enabled=enabled,role=Role.Button){choose(id)}
                     .clearAndSetSemantics {
-                        contentDescription=(if(moving!=null)t("Przekaż: ","Give to ") else t("Nowe zadanie: ","New quest for "))+name
+                        contentDescription=when {
+                            moving!=null -> t("Przekaż: ","Give to ")
+                            kind=="reward" -> t("Nowa nagroda: ","New reward for ")
+                            kind=="penalty" -> t("Nowa kara: ","New penalty for ")
+                            else -> t("Nowe zadanie: ","New quest for ")
+                        }+name
                         val facts=listOfNotNull(if(load.done+load.open>0)t("Dzisiaj ${load.done} z ${load.done+load.open}","${load.done} of ${load.done+load.open} done today") else null,
                             if(load.late>0)t("Zaległe: ${load.late}","${load.late} overdue") else null)
                         if(facts.isNotEmpty())stateDescription=facts.joinToString(", ")

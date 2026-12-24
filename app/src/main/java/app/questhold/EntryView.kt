@@ -457,7 +457,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             }
             Column(Modifier.fillMaxSize()) {
-                PeopleBar(scene,entries,moved,over,bar,targets,{ adds!=null && !sending(adds) && (it=="" || adds!="quest" || can("target")) }) { person ->
+                PeopleBar(scene,entries,adds,moved,over,bar,targets,{ adds!=null && !sending(adds) && (it=="" || adds!="quest" || can("target")) }) { person ->
                     if(moved!=null)give(moved,person) else begin("",person,BoardColumn.values()[pager.currentPage].day(today))
                 }
                 if(moved!=null)Box(full.heightIn(min=50.dp).padding(horizontal=18.dp),contentAlignment=Alignment.CenterStart) {

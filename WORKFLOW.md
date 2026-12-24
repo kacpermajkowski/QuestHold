@@ -80,7 +80,7 @@ Access checks must still work after every change.
 |---|---|---|
 | `.\q compile` | Compile the app and tests | 10 s |
 | `.\q one RepositoryJourneyTest.saved*` | One class or test, with a temporary server | 10 s to 1 min |
-| `.\q look "chat; quest > Add\|Dodaj" en,pl-dark` | Draw screens, tap labels on the way, join them into one picture | 30 s, or 50 s in two variants |
+| `.\q look "chat; board > New quest for Ola\|Nowe zadanie: Ola" en,pl-dark` | Draw screens, tap labels on the way, join them into one picture | 30 s, or 50 s in two variants |
 | `.\q before …` | The same screens before the change. `look` then pairs them. | the same |
 | `.\q ship "message"` | Commit, next version, tag and push, without a build. If the app did not change, only commit and push. | instant |
 | `.\q start <name>`, `.\q finish` | Feature branch from `dev`, and back into `dev`. Both push. | instant |
@@ -90,7 +90,7 @@ Access checks must still work after every change.
 | `.\q claim ["text"]` | Set or clear the current work in STATUS | instant |
 | `.\q stop` | End a stuck test and its temporary server. Tests also end by themselves after 2 minutes, full screens after 4. | instant |
 
-- **Screens for `look`** — `holds`, `hold`, `board`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `Add|Dodaj`, or draw only `en`.
+- **Screens for `look`** — `holds`, `hold`, `board`, `quest`, `reward`, `penalty`, `chat`, `members`, `roles`, `role`, `invites`, `invite`, `settings`, `join`, `createRole`, `profile`. Separate screens with `;` and taps with `>`. Give both languages as `New quest for Ola|Nowe zadanie: Ola`, or draw only `en`.
 - **Variants** — Join options with `-`: `en` or `pl`, `dark`, `large`, `narrow`. Separate variants with a comma.
 - **`ship`** — A failed commit restores the version. The message may have several lines, ending with any attribution lines.
 - **Undo a version** — `git revert -n v0.8.39`, `git checkout HEAD -- app/build.gradle.kts STATUS.md` to keep the current number, then ship.
