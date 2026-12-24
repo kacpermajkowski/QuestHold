@@ -2,6 +2,7 @@ package app.questhold
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -18,6 +19,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
 // Opens the real app against the temporary relay and saves screenshots to .tools/screens.
 @RunWith(RobolectricTestRunner::class)
@@ -84,9 +88,11 @@ class ScreenTest {
         mine.hold("assign","h" to h,"role" to parents,"person" to people.getValue("Marek"),"enabled" to true)
         for(repo in members) repo.holds("list",JSONObject())
         fun hours(n:Long)=Duration.ofHours(n)
+        // Still today, also when the test runs just before midnight.
+        val soon=minOf(Duration.ofMinutes(50),Duration.between(LocalTime.now(),LocalTime.MAX))
         val home=mine.channel(h)
         home.add("quest",t("Oddać książki do biblioteki","Return the library books"),me,hours(-20))
-        home.add("quest",t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),Duration.ofMinutes(50),
+        home.add("quest",t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),soon,
             json("reward" to true,"penalty" to true,"minutes" to 60),json("reward" to t("Wybór filmu","Pick the film"),"penalty" to t("Zmywanie","Washing up")))
         val shop=home.add("quest",t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),json("reward" to true),
             json("reward" to t("Deser","Dessert"),"bubbles" to JSONArray(listOf(json("text" to t("Chleb, masło, jajka i pomidory","Bread, butter, eggs and tomatoes")),json("text" to t("Rachunek wrzuć na czat","Post the receipt in chat"))))))
@@ -189,6 +195,33 @@ class ScreenTest {
         return try { block() } finally { Sync.lock.unlock() }
     }
     private fun gone(text:String)=compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+    private fun tap(label:String,ms:Long=500) { compose.onNode((hasText(label) or hasContentDescription(label)) and hasClickAction()).performClick();settle(ms) }
+    // A tap next to an opened card closes it.
+    private fun closeCard() {
+        val action=androidx.compose.ui.semantics.SemanticsActions.OnClick
+        compose.onNode(SemanticsMatcher("closes the card") { it.config.getOrNull(action)?.label in setOf("Close","Zamknij") }).performSemanticsAction(action);settle(400)
+    }
+    // Moves the board to a column through the edges of its neighbors, which name them.
+    private fun column(to:BoardColumn,pl:Boolean=false) {
+        val all=BoardColumn.values()
+        fun side(before:Boolean,at:BoardColumn)=(if(before)(if(pl)"Poprzednia kolumna: " else "Previous column: ") else if(pl)"Następna kolumna: " else "Next column: ")+at.label(pl)
+        fun shown(label:String)=compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+        repeat(all.size) {
+            val here=all.first { at -> (at==all.first() || shown(side(true,all[at.ordinal-1]))) && (at==all.last() || shown(side(false,all[at.ordinal+1]))) }
+            if(here==to)return
+            tap(side(to<here,all[here.ordinal+if(to<here)-1 else 1]))
+        }
+        error("Column not reached: $to")
+    }
+    // Brings the card of an entry on screen, in whichever column it is.
+    private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
+        if(gone(title)) {
+            val e=vm.shown(h)!!.entries!!.first { it.title==title }
+            column(if(e.closed)BoardColumn.DONE else e.column(vm.groups.value("me"),LocalDate.now(),ZoneId.systemDefault()),pl)
+        }
+        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(title))
+        return compose.onNodeWithText(title)
+    }
 
     @Test fun resultsAppearBeforeTheServerAnswers() {
         seed("en")
@@ -196,14 +229,17 @@ class ScreenTest {
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         open("quest")
         slowly {
-            compose.onNodeWithContentDescription("Complete · Tidy the garage").performScrollTo().performClick()
+            reveal("Tidy the garage")
+            compose.onNodeWithContentDescription("Complete · Tidy the garage").performClick()
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Undo completion · Tidy the garage").assertExists();shot("instant-01-ticked")
             assertEquals("active",server("Tidy the garage").state)
-            compose.onNodeWithText("Add").performClick();settle(500)
-            compose.onNodeWithText("What needs doing?").performTextInput("Call the plumber")
-            compose.onNodeWithText("Save").performClick();settle(500)
-            compose.onNodeWithText("Call the plumber").performScrollTo().assertExists()
+            compose.onNodeWithContentDescription("New quest in No deadline").performTextInput("Call the plumber")
+            tap("Continue")
+            compose.onNodeWithContentDescription("Title").assertTextEquals("Call the plumber")
+            tap("Save")
+            compose.onNodeWithText("Added to No deadline").assertExists()
+            reveal("Call the plumber")
             shot("instant-02-added")
         }
         settle(2500)
@@ -215,7 +251,8 @@ class ScreenTest {
 
         // Someone else is faster. The quest returns with a reason, then the list shows what really happened.
         slowly {
-            compose.onNodeWithContentDescription("Complete · Do the weekend shopping").performScrollTo().performClick()
+            reveal("Do the weekend shopping")
+            compose.onNodeWithContentDescription("Complete · Do the weekend shopping").performClick()
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Undo completion · Do the weekend shopping").assertExists()
             members.first().channel(h).game("complete",server("Do the weekend shopping").id)
@@ -248,7 +285,7 @@ class ScreenTest {
     @Test fun savedContentOpensWithoutALoadingBar() {
         seed("en")
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
-        val tabs=listOf("board" to "Return the library books","quest" to "Tidy the garage","reward" to "An evening off","penalty" to "No console","chat" to "Who’s cooking tonight?")
+        val tabs=listOf("board" to "Take out the rubbish","quest" to "Take out the rubbish","reward" to "Massage","penalty" to "Wash the car","chat" to "Who’s cooking tonight?")
         fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
         fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
         fun check(stage:String) {
@@ -299,6 +336,166 @@ class ScreenTest {
         offline=true
         restart()
         check("offline")
+        scenario.close()
+    }
+
+    @Test fun questsChangeDayAndPerson() {
+        seed("en")
+        val home=mine.channel(h)
+        val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
+        val (ola,marek)=listOf("Ola","Marek").map(people::getValue)
+        home.add("quest","Fix the gate",marek,Duration.ofHours(-30),json("reward" to true,"penalty" to true,"minutes" to 1440,"rewardStart" to "them","penaltyStart" to "me"),
+            json("reward" to "Ice cream","penalty" to "No dessert"))
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        fun server()=members.first().channel(h).entries(emptyList())
+        fun server(title:String)=server().first { it.title==title }
+        fun due(title:String)=instant(server(title).row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDate()
+        val today=LocalDate.now()
+        open("board")
+
+        // Hold and drop on a person. Nobody had the quest, so there is no question.
+        reveal("Tidy the garage")
+        val card=compose.onNodeWithText("Tidy the garage")
+        val from=card.fetchSemanticsNode().positionOnScreen
+        val to=compose.onNodeWithContentDescription("New quest for Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
+        card.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700);settle(200)
+        compose.onNodeWithText("Drop it on a person or a day").assertExists()
+        card.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f,-60f));moveTo(to-from) }
+        settle(200);shot("move-1-drag")
+        card.performTouchInput { up() }
+        settle(2500)
+        compose.onNodeWithText("Given to Ola").assertExists()
+        assertEquals(ola,server("Tidy the garage").recipient)
+
+        // A hold on the check only lifts the card.
+        reveal("Tidy the garage")
+        val check=compose.onNodeWithContentDescription("Complete · Tidy the garage")
+        check.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700);settle(200)
+        check.performTouchInput { up() }
+        settle()
+        compose.onNodeWithText("Drop it on a person or a day").assertExists()
+        assertTrue(vm.changes.isEmpty())
+        tap("Cancel")
+
+        // The same without dragging, first to a day and back.
+        reveal("Tidy the garage").performClick();settle()
+        tap("Move")
+        tap("Move to Tomorrow",2500)
+        compose.onNodeWithText("Moved to tomorrow").assertExists()
+        compose.onNodeWithText("Tidy the garage").assertExists()
+        assertEquals(today.plusDays(1),due("Tidy the garage"))
+        tap("Undo",2500)
+        assertEquals("",server("Tidy the garage").row.value("deadline"))
+
+        // Only the giver moves a quest.
+        reveal("Book the boiler service and check whether the warranty still applies").performClick();settle()
+        compose.onNodeWithText("Move").assertDoesNotExist()
+        compose.onNodeWithText("Take quest").assertExists()
+        closeCard()
+
+        // Someone already missed it. The question says what goes away, and the penalty is then gone.
+        assertTrue(server().any { it.kind=="penalty" && it.title=="No dessert" })
+        reveal("Fix the gate").performClick();settle()
+        tap("Move")
+        tap("Give to Ola")
+        compose.onNodeWithText("Give it to Ola instead?").assertExists()
+        compose.onNodeWithText("Marek’s penalty is removed: No dessert").assertExists()
+        compose.onNodeWithText("The reward stays unavailable: Ice cream").assertExists()
+        shot("move-2-handover")
+        tap("Cancel")
+        assertEquals(marek,server("Fix the gate").recipient)
+        reveal("Fix the gate").performClick();settle()
+        tap("Move")
+        tap("Give to Ola")
+        tap("Reassign",2500)
+        assertEquals(ola,server("Fix the gate").recipient)
+        assertFalse(server().any { it.kind=="penalty" && it.title=="No dessert" })
+        assertTrue(vm.changes.isEmpty())
+
+        // Completing keeps the card in place, and Undo brings it back.
+        reveal("Tidy the garage")
+        tap("Complete · Tidy the garage",2500)
+        assertEquals("done",server("Tidy the garage").state)
+        tap("Undo completion · Tidy the garage",2500)
+        assertEquals("active",server("Tidy the garage").state)
+
+        tap("Done")
+        reveal("Order pizza").performClick();settle()
+        compose.onNodeWithText("Close").performClick();settle()
+        tap("Search")
+        compose.onNodeWithContentDescription("Title, description or person").performTextInput("receipt in chat");settle()
+        compose.onNodeWithText("Do the weekend shopping").performClick();settle()
+        compose.onNodeWithText("Post the receipt in chat").assertExists()
+        scenario.close()
+    }
+
+    @Test fun formGivesQuestRewardAndPenalty() {
+        seed("en")
+        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
+        fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
+        fun type(label:String,text:String) { compose.onNodeWithContentDescription(label).performTextReplacement(text);settle(300) }
+        open("board")
+        tap("New quest for Marek")
+        compose.onNodeWithContentDescription("Who: Marek").assertExists()
+        type("Title","Paint the fence")
+        tap("Add reward")
+        type("Reward text","Pizza night")
+        type("Number of days","3")
+        tap("Start: Right away")
+        tap("Add penalty")
+        type("Penalty text","No phone")
+        tap("Start: Marek chooses")
+        shot("form-1-penalty")
+        tap("When")
+        tap("18:00")
+        tap("Tomorrow")
+        tap("Set repeat")
+        tap("Every week")
+        tap("Set reminder")
+        tap("1 hour before")
+        compose.onNodeWithContentDescription("1 hour before").assertIsSelected()
+        // Alarms need the key store of a real device, so the saved quest has no reminder.
+        tap("1 hour before")
+        tap("Hide choices")
+        tap("Save",2500)
+        compose.onNodeWithText("Added to Tomorrow").assertExists()
+        val quest=server("Paint the fence")
+        assertEquals(people.getValue("Marek"),quest.recipient)
+        assertEquals(LocalDate.now().plusDays(1).atTime(18,0),instant(quest.row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDateTime())
+        assertEquals(listOf("now","3","them","1440","week"),listOf("rewardStart","validDays","penaltyStart","minutes","unit").map(quest.cfg::value))
+        assertEquals("Pizza night" to "No phone",quest.clear!!.value("reward") to quest.clear!!.value("penalty"))
+        reveal("Paint the fence").performClick();settle()
+        compose.onNodeWithText("Valid for 3 days. Starts right away").assertExists()
+        compose.onNodeWithText("Lasts 1 day. Marek chooses when").assertExists()
+        shot("form-2-card")
+        tap("Edit")
+        type("Title","Paint the whole fence")
+        tap("Save",2500)
+        assertEquals(quest.id,server("Paint the whole fence").id)
+
+        // The person moves along to the other kinds.
+        tap("New quest for Ola")
+        type("Title","Breakfast in bed")
+        // The card of the quest has a part with the same name.
+        fun kind(name:String) { compose.onAllNodesWithText(name).onLast().performScrollTo().performClick();settle() }
+        kind("Reward")
+        compose.onNodeWithContentDescription("Who: Ola").assertExists()
+        tap("Save",2500)
+        assertEquals(listOf("reward","active","them"),server("Breakfast in bed").let { listOf(it.kind,it.state,it.cfg.value("rewardStart")) })
+        tap("New quest for Ola")
+        type("Title","No sweets")
+        kind("Penalty")
+        type("Reason","Empty jar")
+        tap("Start: You choose")
+        tap("Save",2500)
+        reveal("No sweets")
+        tap("Start now · No sweets")
+        tap("Confirm",2500)
+        assertEquals("running",server("No sweets").state)
+        assertTrue(vm.changes.isEmpty())
         scenario.close()
     }
 
@@ -456,7 +653,7 @@ class ScreenTest {
         }
     }
 
-    // Draws only the screens named in QH_LOOK, each followed by the labels to tap: "chat; quest > Add|Dodaj".
+    // Draws only the screens named in QH_LOOK, each followed by the labels to tap: "chat; board > New quest for Ola|Nowe zadanie: Ola".
     @Test fun look() {
         val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
         Assume.assumeTrue(paths.isNotEmpty())
@@ -476,8 +673,8 @@ class ScreenTest {
                     else -> open(name)
                 }
                 if(path[0]=="chat") settle(1500)
-                // The board remembers its view, also from the previous path.
-                if(vm.detail=="board") { compose.onNodeWithText(if(lang=="pl")"Aktywne" else "Active").performClick();settle(400) }
+                // The board remembers its view and column, also from the previous path.
+                if(vm.detail=="board" && path[0]=="board") for(label in if(lang=="pl")listOf("Wszystko","Dziś") else listOf("All","Today")) { compose.onNodeWithText(label).performClick();settle(400) }
                 for(label in path.drop(1)) {
                     val found=listOf(false,true).flatMap { part -> label.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
                         .firstOrNull { compose.onAllNodes(it and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
@@ -513,38 +710,39 @@ class ScreenTest {
         save("01-holds")
         open("board");save("02-board")
         open("quest");save("31-quests")
-        compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performScrollTo().performClick();settle(400);save("03-quest-open")
-        compose.onNodeWithText(t("Zrobić zakupy na weekend","Do the weekend shopping")).performClick()
-        compose.onNodeWithText(t("Dodaj","Add")).performClick();settle();save("04-quest-new")
-        compose.onNodeWithText(t("Więcej opcji","More options"),substring=true).performClick();settle(400);save("05-quest-more")
-        compose.onNodeWithText(t("Więcej opcji","More options"),substring=true).performScrollTo().performClick()
-        compose.onNodeWithText(t("Przypomnienia","Reminders"),substring=true).performScrollTo().performClick();settle(400);save("06-quest-reminders")
-        compose.onNodeWithContentDescription(t("Anuluj","Cancel")).performClick();settle(500)
-        compose.onNodeWithText(t("Archiwum","Archive")).performClick();settle(500);save("21-archive")
-        compose.onNodeWithText(t("Aktywne","Active")).performClick();settle(400)
-        compose.onNodeWithContentDescription(t("Szukaj","Search")).performClick();settle(400);save("30-search")
-        compose.onNodeWithContentDescription(t("Zamknij wyszukiwanie","Close search")).performClick();settle(400)
+        reveal(t("Zrobić zakupy na weekend","Do the weekend shopping"),pl).performClick();settle(400);save("03-quest-open")
+        tap(t("Edytuj","Edit"));save("04-quest-edit")
+        tap(t("Więcej opcji","More options"));save("05-quest-more")
+        tap(t("Ukryj wybór","Hide choices"))
+        for((label,name) in listOf(t("Kiedy","When") to "32-quest-when",t("Ustaw powtarzanie","Set repeat") to "33-quest-repeat",t("Ustaw przypomnienie","Set reminder") to "06-quest-reminders",t("Dodaj nagrodę","Add reward") to "34-quest-reward")) {
+            compose.onNodeWithContentDescription(label).performScrollTo().performClick();settle(400);save(name)
+        }
+        tap(t("Anuluj","Cancel"))
+        tap(t("Gotowe","Done"));save("21-done")
+        tap(t("Szukaj","Search"));save("30-search")
+        tap(t("Zamknij wyszukiwanie","Close search"))
         open("reward");save("07-rewards")
         open("penalty");save("08-penalties")
-        compose.onNodeWithText(t("Odkurzanie salonu","Vacuum the living room")).performScrollTo().performClick();settle(400);save("09-penalty-open")
+        reveal(t("Odkurzanie salonu","Vacuum the living room"),pl).performClick();settle(400);save("09-penalty-open")
         // Without a device, a Material text field inside a dialog never settles on wider screens.
         if(narrow) {
-            compose.onNodeWithText(t("Skróć","Shorten")).performScrollTo().performClick();settle(500);save("22-shorten")
-            compose.onNodeWithText(t("Wróć","Go back")).performClick()
-        }
-        compose.onNodeWithText(t("Dodaj","Add")).performClick();settle();save("23-penalty-new")
-        compose.onNodeWithContentDescription(t("Anuluj","Cancel")).performClick();settle(500)
+            tap(t("Więcej działań","More actions"))
+            tap(t("Skróć","Shorten"));save("22-shorten")
+            tap(t("Wróć","Go back"))
+        } else { closeCard() }
+        compose.onNodeWithContentDescription(t("Nowe zadanie: ","New quest for ")+"Ola").performClick();settle();save("23-penalty-new")
+        tap(t("Anuluj","Cancel"))
         open("chat");settle(1500);save("10-chat")
         compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")
         compose.onNodeWithContentDescription(t("Zamknij","Close")).performClick()
         open("");save("12-hold")
         open("members");save("13-members")
         compose.onNodeWithText("Marek").performClick();settle(400);save("28-member")
-        compose.onNodeWithText(t("Zamknij","Close")).performClick()
         open("roles");save("14-roles")
         val role=vm.groups.rows("holds").single().rows("roles").first { it.optInt("priority")>0 }.value("id")
         open("role:$role");save("15-role")
         open("invites");save("16-invites")
+        compose.onNode(hasText(t("Linki","Links"),substring=true) and hasClickAction()).performClick();settle(400)
         compose.onAllNodesWithText("QR")[0].performClick();settle(500);save("29-qr")
         open("invite");save("17-invite")
         open("settings");save("18-settings")

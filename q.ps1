@@ -57,7 +57,7 @@ try {
         help {
             '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
             '.\q compile | one <Class or Class.test> | stop'
-            '.\q before|look "chat; quest > Add" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
+            '.\q before|look "chat; board > New quest for Ola" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
             '.\q start <name> | finish   Feature branch from dev, and back into dev'
             '.\q release   Only when the user says to merge to main. GitHub then publishes the version'
