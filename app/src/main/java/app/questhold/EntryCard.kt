@@ -2,6 +2,7 @@ package app.questhold
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -166,6 +167,27 @@ internal fun StakeBand(stake:Stake,reward:Boolean,modifier:Modifier=Modifier,not
     }
 }
 
+@Composable
+private fun QuestPeople(scene:BoardScene,e:Entry,modifier:Modifier) {
+    val c=MaterialTheme.colorScheme
+    val volunteers=e.row.strings("volunteers").distinct().sortedBy { it!=scene.me }
+    val people=if(e.recipient.isBlank())volunteers.ifEmpty { listOf("") } else listOf(e.recipient)
+    val label=if(people.size<=2)people.joinToString(", ",transform=scene::you) else scene.you(people.first())+" +"+(people.size-1)
+    val spoken=if(e.recipient.isBlank() && volunteers.isNotEmpty())
+        scene.t("Podjęte przez: ","Taken by ")+volunteers.joinToString(", ",transform=scene::you)
+        else scene.you(e.recipient)
+    val fill=if(boardColors().dark)Color(0xFF204339) else Color(0xFFE3F2EB)
+    Row(modifier.background(fill,CircleShape).clearAndSetSemantics { contentDescription=spoken }
+        .padding(start=3.dp,end=11.dp,top=2.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(horizontalArrangement=Arrangement.spacedBy((-9).dp)) {
+            for(person in people.take(2))PersonMark(scene,person,CircleShape,DpSize(28.dp,28.dp),12f,
+                Modifier.border(2.dp,fill,CircleShape))
+        }
+        Text(label,Modifier.weight(1f,false).padding(start=6.dp),color=c.primary,fontSize=14.sp,lineHeight=18.sp,
+            fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+
 internal class CardLook(val column:BoardColumn?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
 
 // One entry in a column. The parent handles taps and dragging through "touch".
@@ -182,7 +204,6 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
     val idle=scene.idle(e)
     val shape=RoundedCornerShape(15.dp)
     val faded=if(off).42f else 1f
-    val taken=if(quest && !off && (e.recipient.isBlank() || e.recipient==scene.me))e.row.strings("volunteers") else emptyList()
     val win=e.stake("reward",scene.links)
     val risk=e.stake("penalty",scene.links)
     Column(Modifier.fillMaxWidth().graphicsLayer {
@@ -190,18 +211,23 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
         if(look.held) { rotationZ=-2f;scaleX=1.02f;scaleY=1.02f;shadowElevation=14.dp.toPx();this.shape=shape }
     }.clip(shape).background(if(quest)board.card else board.band(reward))
         .border(1.5.dp,when { look.held || look.fresh -> c.primary; late -> c.error; else -> board.edge },shape).then(touch)) {
-        Row(verticalAlignment=Alignment.Top) {
-            PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
-            val time=scene.time(e,look.column)
-            Text(buildAnnotatedString {
-                append(scene.you(e.recipient))
-                if(taken.isNotEmpty())append(t(" · podjęte: "," · taken by ")+taken.joinToString { scene.you(it) })
-                if(time.isNotEmpty()) {
-                    append(" · ")
-                    withStyle(SpanStyle(color=if(late)c.error else c.onSurface,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)){append(time)}
+        val time=scene.time(e,look.column)
+        val inset=quest && !off
+        val below=inset && time.isNotEmpty() && (largeText() || time.length>8)
+        @Composable fun due(modifier:Modifier)=Text(time,modifier,fontSize=13.sp,lineHeight=18.sp,
+            color=if(late)c.error else c.onSurfaceVariant,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
+        Row(verticalAlignment=if(inset)Alignment.CenterVertically else Alignment.Top) {
+            if(inset) {
+                Box(Modifier.weight(1f).padding(start=9.dp,end=5.dp,top=6.dp,bottom=6.dp)) {
+                    QuestPeople(scene,e,Modifier)
                 }
-            },Modifier.weight(1f).padding(start=10.dp,top=9.dp,end=4.dp).alpha(faded),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant,
-                maxLines=2,overflow=TextOverflow.Ellipsis)
+                if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e))0.dp else 12.dp))
+            } else {
+                PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
+                Text(listOf(scene.you(e.recipient),time).filter { it.isNotEmpty() }.joinToString(" · "),
+                    Modifier.weight(1f).padding(start=10.dp,top=9.dp,end=4.dp).alpha(faded),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant,
+                    maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
             when {
                 look.still -> {}
                 off && scene.undoable(e) -> Box(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClick=undo)
@@ -217,6 +243,7 @@ internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tic
                 }
             }
         }
+        if(below)due(Modifier.padding(horizontal=13.dp))
         val primary=if(look.still)null else e.primaryAction(scene.me,scene.keeper,scene.retry)
         @Composable fun button() {
             if(quest || off || primary==null && !(e.state=="review" && scene.keeper))return

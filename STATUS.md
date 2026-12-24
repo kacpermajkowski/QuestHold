@@ -1,10 +1,16 @@
-# QuestHold · v0.8.64
+# QuestHold · v0.8.65
 
 Released versions are on `main`, finished features on `dev`, and each request has its own `feature/` branch. Older notes are in Git, for example `git show v0.8.37:STATUS.md`.
 
 **Current work** — None claimed.
 
-## Last change: Outcomes tab (v0.8.64)
+## Last change: participant capsules (v0.8.65)
+
+- Active quest cards show the assignee or volunteers in a compact capsule. Tap the card for the full list and the existing take or withdraw action.
+- The deadline stays separate. Large text and long dates put it below the capsule.
+- No local tests or screen review. Next, check a shared quest with three or more volunteers.
+
+## Earlier: Outcomes tab (v0.8.64)
 
 - Received and Given separate active rewards and penalties. Open either drawer, tap play to activate, the lock for an explanation or info for the full title and source. The board keeps its archive and shared entries.
 - New recipient-started rewards default to seven days to redeem and one day of use. Each timer can be unlimited. Existing entries keep their rules.

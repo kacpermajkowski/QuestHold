@@ -33,7 +33,7 @@ App code is flat in `app/src/main/java/app/questhold/`. `.\q read <Class> [from]
 | Files, photos, playback | `Media`, `Upload`, `PhotoUpload`, `ImagePreview`, `Playback`, `BlobCache`, `AttachmentLinks` |
 | Board: columns, tabs, typing a quest, dragging, archive, actions | `EntryView` (the screen, and the actions each entry offers) |
 | Outcomes tab, Received and Given, reward and penalty drawers, activation and remaining time | `OutcomeDrawers` uses `EntryView` for sync and actions and `EntrySheet` for the readable source quest |
-| Cards, archive rows, person and board colors | `EntryCard` (`BoardScene` holds what the parts need to draw an entry) |
+| Cards, participant capsules, archive rows, person and board colors | `EntryCard` (`BoardScene` holds what the parts need to draw an entry) |
 | The opened card | `EntrySheet` (its buttons are `CardAction`s from `EntryView`), `QuestDetails` |
 | People bar above the columns | `PeopleBar` |
 | Moving a quest or handing it over | `QuestMoves` (the new draft and what stops it), `MovePanel` (days, drop targets, question before a handover, message with Undo) |
