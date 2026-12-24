@@ -45,9 +45,9 @@ internal fun DetailLine(icon:String,label:String,warning:Boolean=false) {
     }
 }
 
-// What an opened quest shows besides its text: who sees it, repetition, reminders and who completed it.
+// What an opened quest shows besides its text: who sees it, automatic failure and who completed it.
 @Composable
-internal fun QuestDetails(e:Entry,people:Map<String,String>,roles:Map<String,String>,pl:Boolean) {
+internal fun QuestFacts(e:Entry,people:Map<String,String>,roles:Map<String,String>,pl:Boolean) {
     if(e.clear==null) return
     fun t(p:String,en:String)=if(pl)p else en
     when(e.row.value("visibility")) {
@@ -57,23 +57,32 @@ internal fun QuestDetails(e:Entry,people:Map<String,String>,roles:Map<String,Str
     if(!e.closed && e.cfg.optBoolean("autoFail") && e.row.value("deadline").isNotEmpty())
         DetailLine("clock",t("Automatyczna porażka po terminie","Fails automatically at the deadline"))
     people[e.row.value("completed_by")]?.let {DetailLine("check",t("Wykonano","Completed")+" · "+it)}
+}
+
+// Repetition and reminders as seals. A tap on the reminders lists them.
+@Composable
+internal fun QuestSeals(e:Entry,pl:Boolean) {
+    if(e.clear==null) return
+    fun t(p:String,en:String)=if(pl)p else en
     val repeat=e.cfg.repeatLabel(pl)
     val alarms=e.cfg.rows("alarms")
     if(repeat.isBlank() && alarms.isEmpty()) return
     var visible by remember(e.id){mutableStateOf(false)}
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        @Composable fun seal(symbol:String,label:String,modifier:Modifier=Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Seal(symbol,44)
-            Text(label,Modifier.weight(1f,false),fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium)
+    Column(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            @Composable fun seal(symbol:String,label:String,modifier:Modifier=Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Seal(symbol,44)
+                Text(label,Modifier.weight(1f,false),fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium)
+            }
+            if(repeat.isNotBlank())seal("repeat",repeat)
+            if(alarms.isNotEmpty())seal("bell",if(alarms.size==1)alarms[0].reminderLabel(pl) else t("Przypomnienia: ${alarms.size}","${alarms.size} reminders"),
+                Modifier.clickable(role=Role.Button,onClickLabel=if(visible)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){visible=!visible})
         }
-        if(repeat.isNotBlank())seal("repeat",repeat)
-        if(alarms.isNotEmpty())seal("bell",if(alarms.size==1)alarms[0].reminderLabel(pl) else t("Przypomnienia: ${alarms.size}","${alarms.size} reminders"),
-            Modifier.clickable(role=Role.Button,onClickLabel=if(visible)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){visible=!visible})
-    }
-    if(visible)for(alarm in alarms) {
-        Column(Modifier.fillMaxWidth().padding(start=54.dp,bottom=6.dp)) {
-            Text(alarm.reminderLabel(pl),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-            Text(alarm.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(visible)for(alarm in alarms) {
+            Column(Modifier.fillMaxWidth().padding(start=54.dp,bottom=6.dp)) {
+                Text(alarm.reminderLabel(pl),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Text(alarm.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

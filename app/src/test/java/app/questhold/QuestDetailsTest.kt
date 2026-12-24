@@ -29,6 +29,16 @@ class QuestDetailsTest {
         assertNull(quest("active",visible=false).promise("reward"))
     }
 
+    @Test fun buttonsKeepTheirWordsWhole() {
+        val quest=listOf(CardAction("Edytuj",side=true){},CardAction("Przenieś",side=true){},CardAction("Wykonaj",main=true){})
+        fun rows(width:Float,scale:Float)=buttonRows(quest,width,scale).map { it.size }
+        assertEquals(listOf(3),rows(400f,1f))
+        assertEquals(listOf(2,1),rows(268f,1f))
+        assertEquals(listOf(1,1,1),rows(228f,2f))
+        assertEquals(listOf(1),buttonRows(quest.takeLast(1),228f,2f).map { it.size })
+        assertTrue(buttonRows(emptyList(),268f,1f).isEmpty())
+    }
+
     @Test fun recurrenceRespectsPolishFormsAndCalendarZone() {
         val cfg=JSONObject().put("zone","Europe/Warsaw").put("schedule","after")
         fun label(unit:String,n:Int,pl:Boolean=true)=cfg.put("unit",unit).put("every",n)

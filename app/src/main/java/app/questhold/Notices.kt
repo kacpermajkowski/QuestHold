@@ -23,9 +23,9 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
     MISSED("quest_missed",NoticeGroup.QUESTS,"Niewykonane zadania","Missed quests","Po terminie lub nieudane","Past the deadline or failed"),
     REMINDER("reminder",NoticeGroup.QUESTS,"Przypomnienia","Reminders","Ustawione w zadaniach","Set in quests"),
     REWARD("reward_new",NoticeGroup.OUTCOMES,"Nowe nagrody","New rewards"),
-    REWARD_PROGRESS("reward_progress",NoticeGroup.OUTCOMES,"Przebieg nagród","Reward progress","Prośby, odbiór i wygaśnięcie","Requests, redemption and expiry"),
+    REWARD_PROGRESS("reward_progress",NoticeGroup.OUTCOMES,"Przebieg nagród","Reward progress","Prośby, rozpoczęcie, odbiór i koniec","Requests, start, redemption and end"),
     PENALTY("penalty_new",NoticeGroup.OUTCOMES,"Nowe kary","New penalties"),
-    PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg kar","Penalty progress","Rozpoczęcie, zmiany i koniec","Start, changes and end"),
+    PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg kar","Penalty progress","Prośby, rozpoczęcie, zmiany i koniec","Requests, start, changes and end"),
     MESSAGE("message",NoticeGroup.CHAT,"Nowe wiadomości","New messages"),
     REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Dla autora wiadomości","For the message author"),
     PIN("pin",NoticeGroup.CHAT,"Przypięte wiadomości","Pinned messages"),
@@ -38,7 +38,8 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
 internal fun holdSends(groups:JSONObject,h:String,type:NoticeType)=
     type.key !in groups.rows("holds").find { it.value("id")==h }?.strings("silenced").orEmpty()
 
-internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
+// "starts" is the choice of who starts the reward. One that runs is started and ended, not redeemed.
+internal fun noticeLabel(type:String,event:String,pl:Boolean,starts:String=""):String {
     fun t(p:String,e:String)=if(pl)p else e
     return when("$type/$event") {
         "quest_assigned/new" -> t("Zadanie dla Ciebie","Quest for you")
@@ -52,10 +53,11 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
         "quest_missed/overdue" -> t("Minął termin zadania","Quest deadline missed")
         "quest_missed/failed" -> t("Zadanie nieudane","Quest failed")
         "reward_new/new" -> t("Nowa nagroda","New reward")
-        "reward_progress/requested" -> t("Prośba o realizację nagrody","Reward redemption requested")
+        "reward_progress/requested" -> if(starts=="me")t("Prośba o rozpoczęcie nagrody","Request to start a reward")
+            else t("Prośba o realizację nagrody","Reward redemption requested")
         "reward_progress/review" -> t("Nagroda oznaczona jako przekazana","Reward marked as delivered")
         "reward_progress/started" -> t("Nagroda rozpoczęta","Reward started")
-        "reward_progress/redeemed" -> t("Nagroda zrealizowana","Reward redeemed")
+        "reward_progress/redeemed" -> if(starts=="me" || starts=="now")t("Nagroda zakończona","Reward ended") else t("Nagroda zrealizowana","Reward redeemed")
         "reward_progress/contested" -> t("Sprzeciw w sprawie nagrody","Reward objection")
         "reward_progress/expired" -> t("Nagroda wygasła","Reward expired")
         "reward_progress/removed" -> t("Usunięto nagrodę","Reward deleted")
@@ -136,7 +138,7 @@ internal object Notices {
                 else -> if(type==NoticeType.MISSED)NoticeTone.PENALTY else NoticeTone.PLAIN
             }
             // A newer event about the same item replaces the older one.
-            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl),
+            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl,entry?.starts().orEmpty()),
                 entry?.title.orEmpty().ifBlank { role },person,target)
         }
     }
