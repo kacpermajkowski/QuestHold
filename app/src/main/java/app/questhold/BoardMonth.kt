@@ -3,6 +3,7 @@ package app.questhold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -61,22 +65,32 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
     val latestDay by rememberUpdatedState(selectedDay)
     val latestToday by rememberUpdatedState(scene.today)
     val latestChoose by rememberUpdatedState(choose)
+    val held by pager.interactionSource.collectIsDraggedAsState()
+    // The pager is on its way to a month chosen elsewhere, so the pages it passes mean nothing.
+    var gliding by remember { mutableStateOf(false) }
     LaunchedEffect(pager) {
-        var target=pager.settledPage
-        var reached=false
-        // The selected date wins until the pager reaches it. After that, a swipe may select a new date.
+        var aim=pager.currentPage
+        var glide:Job?=null
+        var wasHeld=false
+        var before=latestDay()
+        // A new selected month always moves the pager. Any other page in the middle comes from a swipe
+        // and is selected as soon as the finger is up, while the page still slides into place.
         snapshotFlow {
-            pageOf(YearMonth.from(latestDay())) to pager.settledPage.takeUnless { pager.isScrollInProgress }
-        }.collect { (selected,settled) ->
-            if(selected!=target) {
-                target=selected
-                reached=settled==target
-                if(!reached)pager.requestScrollToPage(target)
-            } else if(settled==target) {
-                reached=true
-            } else if(reached && settled!=null) {
-                val next=monthOf(settled)
-                latestChoose(if(next==YearMonth.from(latestToday))latestToday else next.atDay(1))
+            Triple(pageOf(YearMonth.from(latestDay())),pager.currentPage.takeUnless { held || gliding },held)
+        }.collect { (selected,swiped,holding) ->
+            if(holding && !wasHeld)before=latestDay()
+            wasHeld=holding
+            if(selected!=aim) {
+                aim=selected
+                before=latestDay()
+                glide?.cancelAndJoin()
+                gliding=!holding
+                if(!holding)glide=launch { try { pager.animateScrollToPage(selected) } finally { gliding=false } }
+            } else if(swiped!=null && swiped!=aim) {
+                aim=swiped
+                val next=monthOf(swiped)
+                // A swipe that turns back at the last moment keeps the day it started from.
+                latestChoose(when(next) { YearMonth.from(before) -> before;YearMonth.from(latestToday) -> latestToday;else -> next.atDay(1) })
             }
         }
     }

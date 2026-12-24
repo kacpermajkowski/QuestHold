@@ -619,6 +619,8 @@ private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(Local
     var byHand by remember { mutableStateOf(false) }
     LaunchedEffect(dragged){if(dragged)byHand=true}
     LaunchedEffect(place) {
+        // A day chosen elsewhere wins over a swipe that is still settling.
+        if(pager.currentPage!=place && !dragged)byHand=false
         if(pager.currentPage!=place) { if(abs(pager.currentPage-place)==1)pager.animateScrollToPage(place) else pager.scrollToPage(place) }
     }
     LaunchedEffect(pager) {
