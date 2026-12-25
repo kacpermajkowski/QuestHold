@@ -20,10 +20,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-// An open quest belongs to You and Everyone even when you created it.
+// An open quest belongs to You and Everyone even when you created it. One you assigned to yourself is under both By you and You.
 internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean):Boolean {
     if(recipient.isBlank())return !byYou && (person==me || person.isEmpty())
-    if(row.value("creator")==me)return byYou
+    if(row.value("creator")==me)return byYou || (person==me && recipient==me)
     return !byYou && (person.isEmpty() || recipient==person)
 }
 
