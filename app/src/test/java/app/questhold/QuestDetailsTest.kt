@@ -6,29 +6,6 @@ import org.junit.Test
 import java.time.ZoneId
 
 class QuestDetailsTest {
-    private fun quest(state:String,overdue:Boolean=false,visible:Boolean=true):Entry {
-        val row=JSONObject().put("id","q").put("kind","quest").put("state",state)
-            .put("deadline","2099-03-01T10:00Z").put("overdue",overdue).put("config",JSONObject())
-        val clear=JSONObject().put("reward","Coffee").put("penalty","Dishes")
-        return Entry(row,clear.takeIf { visible },null)
-    }
-
-    private fun Entry.promise(kind:String)=stake(kind,EntryLinks(listOf(this)))?.let { it.text to it.lost }
-
-    @Test fun noPromisesAfterCancellationOrMissedDeadlines() {
-        val active=quest("active")
-        assertEquals("Coffee" to false,active.promise("reward"))
-        assertEquals("Dishes" to false,active.promise("penalty"))
-        for(state in listOf("active","failed","late")) {
-            val late=quest(state,true)
-            assertEquals("Coffee" to true,late.promise("reward"))
-            assertNull(late.promise("penalty"))
-        }
-        for(state in listOf("done","failed","cancelled"))
-            for(kind in listOf("reward","penalty")) assertNull(quest(state).promise(kind))
-        assertNull(quest("active",visible=false).promise("reward"))
-    }
-
     @Test fun buttonsKeepTheirWordsWhole() {
         val quest=listOf(CardAction("Edytuj",side=true){},CardAction("Przenieś",side=true){},CardAction("Wykonaj",main=true){})
         fun rows(width:Float,scale:Float)=buttonRows(quest,width,scale).map { it.size }

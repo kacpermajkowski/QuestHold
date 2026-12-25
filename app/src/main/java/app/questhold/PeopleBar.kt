@@ -30,7 +30,7 @@ internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean):Boolean 
 // Quests of one person that are due today, and how many are overdue.
 internal class PersonLoad(val done:Int,val open:Int,val late:Int)
 internal fun personLoad(entries:List<Entry>,person:String,scene:BoardScene):PersonLoad {
-    val own=entries.filter { it.kind=="quest" && it.recipient==person && it.inQuestFilter(person,scene.me,false) }
+    val own=entries.filter { it.recipient==person && it.inQuestFilter(person,scene.me,false) }
     val today=own.filter { it.row.value("deadline").let { due -> due.isNotBlank() && instant(due).atZone(scene.zone).toLocalDate()==scene.today } }
     val late=own.count { scene.late(it) }
     return PersonLoad(today.count { it.completed },today.count { !it.closed && !scene.late(it) },late)

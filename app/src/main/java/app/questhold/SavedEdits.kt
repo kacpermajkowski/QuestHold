@@ -41,11 +41,6 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                            units:Map<String,String>,pl:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
     val none=t("brak","none")
-    fun starts(mode:String)=when(mode) {
-        "now" -> t(" · od razu"," · right away")
-        "them" -> t(" · zaczyna odbiorca"," · the recipient starts it")
-        else -> t(" · zaczyna dawca"," · the giver starts it")
-    }
     val changes=draft.differences(latest)
     Panel {
         Text(if(changes.isEmpty())t("Zmiany są już w najnowszej wersji.","The latest version already has these changes.")
@@ -66,10 +61,6 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                 }
                 EntryField.DEADLINE -> t("Termin","Deadline") to localTime(latest.deadline,pl)+
                     if(latest.deadline.isNotBlank() && latest.fail)t(" · automatyczna porażka"," · fails automatically") else ""
-                EntryField.REWARD -> t("Nagroda","Reward") to latest.prize+
-                    if(latest.prize.isNotBlank())" · "+(latest.validity.toLongOrNull()?.let { daysLabel(it,pl) } ?: t("bez końca","no end"))+starts(latest.rewardStart) else ""
-                EntryField.PENALTY -> t("Kara","Penalty") to latest.penalty+
-                    if(latest.penalty.isNotBlank())" · "+(latest.duration.toLongOrNull()?.let { spanLabel(it,pl) } ?: t("bez końca","no end"))+starts(latest.penaltyStart) else ""
                 EntryField.REPEAT -> t("Powtarzaj","Repeat") to if(latest.unit.isBlank())units.getValue("")
                     else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("O stałej porze","On a fixed schedule")
                 EntryField.REMINDERS -> t("Przypomnienia","Reminders") to latest.alarms.joinToString { it.reminderLabel(pl) }

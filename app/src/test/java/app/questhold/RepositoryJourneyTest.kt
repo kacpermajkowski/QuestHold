@@ -108,8 +108,8 @@ class RepositoryJourneyTest {
             member.holds("join",JSONObject().put("code",invite.value("code")))
             val a=owner.channel(h)
             val b=member.channel(h)
-            a.storeEntry(JSONObject().put("giver",a.me).put("kind","quest").put("visibility","all")
-                .put("config",JSONObject().put("reward",true).put("rewardStart","them")),JSONObject().put("title","Do it").put("reward","Prize"),"")
+            a.storeEntry(JSONObject().put("giver",a.me).put("visibility","all")
+                .put("config",JSONObject()),JSONObject().put("title","Do it"),"")
             val id=b.entries(emptyList()).single().id
             b.inbox(emptyList(),60)
             online=false
@@ -135,7 +135,6 @@ class RepositoryJourneyTest {
             assertTrue(resumed.outgoing.isEmpty() && resumed.waitingEntries.isEmpty())
             assertFalse(store.data.contains("Pending message"))
             assertEquals("Pending message",a.inbox(emptyList(),60).single().text)
-            assertEquals(0,a.entries(emptyList()).count {it.kind=="reward"})
         } finally {owner.holds("delete",JSONObject().put("h",h))}
     }
     @Test fun pairingCountdownRoundsUpAndStopsAtZero() {
@@ -549,7 +548,7 @@ class RepositoryJourneyTest {
     private fun Channel.save(title:String,id:String="",replaces:String?=null,args:JSONObject=JSONObject()):Submission {
         val current=if(id.isBlank())null else entries(emptyList()).single { it.id==id }
         val base=current?.row?.getJSONObject("data")?.value("signature")
-        for((key,value) in listOf("kind" to "quest","visibility" to "all","giver" to (current?.giver ?: me))) if(!args.has(key)) args.put(key,value)
+        for((key,value) in listOf("visibility" to "all","giver" to (current?.giver ?: me))) if(!args.has(key)) args.put(key,value)
         return storeEntry(args.put("config",JSONObject()),JSONObject().put("title",title),id,base,replaces)
     }
     private fun Channel.titles()=entries(emptyList()).map { it.title }.sorted()
@@ -565,127 +564,70 @@ class RepositoryJourneyTest {
             owner.holds("list",JSONObject())
             val boss=owner.channel(h)
             val guest=other.channel(h)
-            fun JSONObject.facts()=(listOf("state","giver","recipient","visibility","completed_by","done_by").associateWith { value(it) }+
-                listOf("overdue","requested","disputed").associateWith { optBoolean(it) }+mapOf("volunteers" to strings("volunteers"),
-                "minutes" to getJSONObject("config").optInt("minutes"),"closed" to (value("state") !in listOf("active","review","running")),
-                "times" to listOf("finish","deadline").filter { value(it).isNotBlank() }))
+            fun JSONObject.facts()=listOf("state","giver","recipient","visibility","completed_by","done_by").associateWith { value(it) }+
+                mapOf("overdue" to optBoolean("overdue"),"volunteers" to strings("volunteers"),"closed" to (value("state")!="active"),"due" to value("deadline").isNotBlank())
             fun same(what:String,expected:JSONObject?,actual:JSONObject?) {
                 assertEquals(what,expected?.facts(),actual?.facts())
                 // Both clocks take part, so allow a few seconds.
-                if(expected!=null && actual!=null) for(key in listOf("finish","deadline")) if(expected.value(key).isNotBlank())
-                    assertEquals("$what: $key",instant(expected.value(key)).epochSecond.toDouble(),instant(actual.value(key)).epochSecond.toDouble(),20.0)
+                if(expected!=null && actual!=null) if(expected.value("deadline").isNotBlank())
+                    assertEquals("$what: deadline",instant(expected.value("deadline")).epochSecond.toDouble(),instant(actual.value("deadline")).epochSecond.toDouble(),20.0)
             }
             fun Channel.check(op:String,id:String,args:JSONObject=JSONObject()) {
                 val change=LocalChange(h,"game",op,id,args)
-                val expected=entries(emptyList()).with(listOf(change),me,me==boss.me).find { it.id==id }
+                val expected=entries(emptyList()).with(listOf(change),me).find { it.id==id }
                 game(op,id,args)
                 val actual=entries(emptyList()).find { it.id==id }
                 same("$op as "+(if(me==boss.me)"keeper" else "member"),expected?.row,actual?.row)
             }
-            fun Channel.refused(op:String,id:String) {
-                val before=entries(emptyList())
-                assertThrows(IllegalStateException::class.java){game(op,id)}
-                same("$op refused",before.with(listOf(LocalChange(h,"game",op,id)),me,me==boss.me).single { it.id==id }.row,before.single { it.id==id }.row)
-            }
-            fun Channel.make(kind:String,recipient:String="",config:JSONObject=JSONObject(),deadline:String=""):String {
+            fun Channel.make(recipient:String="",config:JSONObject=JSONObject(),deadline:String=""):String {
                 val id=java.util.UUID.randomUUID().toString()
-                val args=JSONObject().put("kind",kind).put("giver",me).put("visibility","all").put("recipient",recipient.ifBlank { null })
+                val args=JSONObject().put("giver",me).put("visibility","all").put("recipient",recipient.ifBlank { null })
                     .put("config",config).put("deadline",deadline.ifBlank { null })
                 val clear=JSONObject().put("title","Entry")
                 val change=LocalChange(h,"game","new",id,args,clear)
-                val expected=emptyList<Entry>().with(listOf(change),me,me==boss.me).single()
+                val expected=emptyList<Entry>().with(listOf(change),me).single()
                 storeEntry(args,clear,"",ref=id)
                 val actual=entries(emptyList()).single { it.id==id }
-                same("new $kind $config",expected.row,actual.row)
+                same("new $config",expected.row,actual.row)
                 assertEquals(expected.title,actual.title)
                 // A change that already reached the list never adds a second row.
-                assertEquals(1,entries(emptyList()).with(listOf(change),me,me==boss.me).count { it.id==id })
+                assertEquals(1,entries(emptyList()).with(listOf(change),me).count { it.id==id })
                 return id
             }
             val soon=java.time.Instant.now().plusSeconds(3600).toString()
             val past=java.time.Instant.now().minusSeconds(3600).toString()
-            guest.make("quest",deadline=soon).let { guest.check("take",it,JSONObject().put("on",true));boss.check("take",it,JSONObject().put("on",true))
+            guest.make(deadline=soon).let { guest.check("take",it,JSONObject().put("on",true));boss.check("take",it,JSONObject().put("on",true))
                 guest.check("take",it,JSONObject().put("on",false));guest.check("complete",it);guest.check("undo",it);guest.check("complete",it) }
-            val old=boss.make("quest",guest.me)
-            val edit=JSONObject().put("kind","quest").put("giver",boss.me).put("visibility","all").put("recipient",guest.me).put("deadline",past).put("config",JSONObject())
+            val old=boss.make(guest.me)
+            val edit=JSONObject().put("giver",boss.me).put("visibility","all").put("recipient",guest.me).put("deadline",past).put("config",JSONObject())
             boss.entries(emptyList()).single { it.id==old }.let { item ->
-                val expected=listOf(item).with(listOf(LocalChange(h,"game","edit",old,edit,JSONObject().put("title","New name"))),boss.me,true).single()
+                val expected=listOf(item).with(listOf(LocalChange(h,"game","edit",old,edit,JSONObject().put("title","New name"))),boss.me).single()
                 boss.storeEntry(edit,JSONObject().put("title","New name"),old,item.row.getJSONObject("data").value("signature"))
                 assertEquals("New name",expected.title)
                 assertEquals("New name",boss.entries(emptyList()).single { it.id==old }.title)
             }
             boss.check("complete",old);boss.check("undo",old)
-            boss.check("cancel",boss.make("quest"));boss.check("fail",boss.make("quest"));boss.check("remove",boss.make("quest"))
-            val redeemable=JSONObject().put("rewardStart","them")
-            val startable=JSONObject().put("penaltyStart","me").put("minutes",90)
-            val reward=boss.make("reward",guest.me,redeemable)
-            guest.check("request",reward);boss.check("start",reward);guest.check("contest",reward);guest.check("start",reward)
-            boss.make("reward",guest.me,redeemable).let { boss.check("start",it);guest.check("start",it) }
-            val running=boss.make("penalty",guest.me,startable)
-            boss.check("shorten",running,JSONObject().put("minutes",60));boss.check("start",running)
-            boss.check("shorten",running,JSONObject().put("minutes",30));boss.check("finish",running)
-            boss.check("cancel",boss.make("penalty",guest.me,startable))
-            // Giver and recipient are both other people. The Keeper decides at once.
+            boss.check("cancel",boss.make());boss.check("fail",boss.make());boss.check("remove",boss.make())
             val third=user("Third")
             third.holds("join",JSONObject().put("code",owner.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
-            val toKeeper=boss.make("reward",third.channel(h).me,redeemable)
-            boss.check("start",toKeeper)
-
-            // Every choice of who starts a reward or penalty, with and without an end.
-            for(kind in listOf("reward","penalty")) for(days in listOf(0,3)) {
-                val reward=kind=="reward"
-                fun given(mode:String)=boss.make(kind,guest.me,JSONObject().put(kind+"Start",mode).apply {
-                    if(days>0) { if(reward) put("validDays",days) else put("minutes",days*1440) }
-                })
-                given("now").let {
-                    guest.refused("start",it)
-                    if(!reward && days>0) boss.check("shorten",it,JSONObject().put("minutes",1440))
-                    (if(reward)guest else boss).check("finish",it)
-                }
-                given("me").let { guest.refused("start",it);guest.check("request",it);boss.check("start",it);boss.check("finish",it) }
-                given("them").let {
-                    if(reward) { guest.check("request",it);boss.check("start",it);guest.check("contest",it);guest.check("start",it) }
-                    else {
-                        boss.refused("start",it);guest.refused("request",it);guest.check("start",it)
-                        // Shorter than the time already served.
-                        if(days>0) boss.check("shorten",it,JSONObject().put("minutes",0)) else boss.check("cancel",it)
-                    }
-                }
-            }
             val outsider=third.channel(h).me
-            for(kind in listOf("reward","penalty")) {
-                boss.check("start",guest.make(kind,outsider,JSONObject().put(kind+"Start","me")))
-                boss.refused("start",guest.make(kind,boss.me,JSONObject().put(kind+"Start","me")))
-            }
 
-            // Handing over an overdue quest takes its penalty back, and undoing returns the same one. The reward stays lost.
-            val stakes=JSONObject().put("reward",true).put("penalty",true).put("rewardStart","them").put("penaltyStart","now").put("minutes",1440).put("validDays",7)
+            // An overdue quest changes hands and stays overdue, also when both edits are still on their way.
             val passed=java.util.UUID.randomUUID().toString()
-            fun terms(person:String,restore:Boolean=false)=JSONObject().put("kind","quest").put("giver",boss.me).put("visibility","all")
-                .put("recipient",person.ifBlank { null }).put("deadline",past).put("config",if(person.isBlank())JSONObject() else JSONObject(stakes.toString())).apply { if(restore)put("restore",true) }
-            val text=JSONObject().put("title","Passed on").put("reward","Prize").put("penalty","Dishes")
+            fun terms(person:String)=JSONObject().put("giver",boss.me).put("visibility","all").put("recipient",person.ifBlank { null }).put("deadline",past).put("config",JSONObject())
+            val text=JSONObject().put("title","Passed on")
             boss.storeEntry(terms(guest.me),text,"",ref=passed)
-            fun family(list:List<Entry>)=list.filter { it.id==passed || it.row.value("parent")==passed }.sortedBy { it.kind }
-            fun hand(vararg steps:LocalChange):List<Entry> {
+            fun hand(vararg people:String) {
+                val steps=people.map { LocalChange(h,"game","edit",passed,terms(it),text) }
                 val before=boss.entries(emptyList())
-                val expected=family(before.with(steps.toList(),boss.me,true))
+                val expected=before.with(steps,boss.me).single { it.id==passed }
                 var base=before.single { it.id==passed }.row.getJSONObject("data").value("signature")
                 for(step in steps) base=boss.storeEntry(JSONObject(step.args.toString()),text,passed,base).signature
-                val actual=family(boss.entries(emptyList()))
-                assertEquals(expected.map { it.id },actual.map { it.id })
-                expected.zip(actual).forEach { (one,two) -> same("handed over: "+one.kind,one.row,two.row) }
-                return actual
+                same("handed over",expected.row,boss.entries(emptyList()).single { it.id==passed }.row)
             }
-            fun step(person:String,former:Entry?=null,restore:Boolean=false)=LocalChange(h,"game","edit",passed,terms(person,restore),text,former=former)
-            val penalty=family(boss.entries(emptyList())).single { it.kind=="penalty" }
-            assertEquals("running",penalty.state)
-            assertEquals(1,hand(step(outsider)).size)
-            assertEquals(penalty.id,hand(step(guest.me,penalty,true)).single { it.kind=="penalty" }.id)
-            // Both still on their way.
-            assertEquals(penalty.id,hand(step(outsider),step(guest.me,restore=true)).single { it.kind=="penalty" }.id)
-            assertEquals(1,hand(step(outsider),step(""),step(outsider,restore=true)).size)
+            hand(outsider);hand(guest.me);hand("",outsider)
             boss.check("complete",passed)
-            assertEquals("late",family(boss.entries(emptyList())).single().state)
+            assertEquals("late",boss.entries(emptyList()).single { it.id==passed }.state)
         } finally { owner.holds("delete",JSONObject().put("h",h)) }
     }
 
@@ -725,7 +667,7 @@ class RepositoryJourneyTest {
         channel.send("","Written offline","","")
         val restarted=phone()
         val again=restarted.channel(h)
-        val shown=again.entries(emptyList()).with(restarted.queuedChanges.filter { it.kind=="game" },again.me,false)
+        val shown=again.entries(emptyList()).with(restarted.queuedChanges.filter { it.kind=="game" },again.me)
         assertEquals("done",shown.single { it.id==quest }.state)
         assertEquals("Added offline",shown.single { it.id!=quest }.title)
         val letters=emptyList<Letter>().with(restarted.queuedChanges.filter { it.kind=="chat" },again.me,"Member",null,true)
@@ -817,7 +759,7 @@ class RepositoryJourneyTest {
     @Test fun movesFollowEachOtherAndAConflictGoesBack()=withQuest {
         val tablet=linked(phone(),"Tablet").channel(h)
         fun Channel.version()=entries(emptyList()).single().row.getJSONObject("data").value("signature")
-        fun Channel.move(title:String,base:String)=storeEntry(JSONObject().put("kind","quest").put("visibility","all").put("giver",me)
+        fun Channel.move(title:String,base:String)=storeEntry(JSONObject().put("visibility","all").put("giver",me)
             .put("config",JSONObject()),JSONObject().put("title",title),quest,base)
         val first=phone().channel(h)
         val start=first.version()
@@ -830,7 +772,7 @@ class RepositoryJourneyTest {
         val fourth=phone().channel(h).run { move("Fourth",move("Third",second.signature).signature) }
         assertTrue(fourth.queued)
         val waiting=phone()
-        assertEquals("Fourth",waiting.channel(h).entries(emptyList()).with(waiting.queuedChanges,first.me,false).single().title)
+        assertEquals("Fourth",waiting.channel(h).entries(emptyList()).with(waiting.queuedChanges,first.me).single().title)
         online=true
         phone().holds("list",JSONObject())
         assertEquals(0,phone().queued)

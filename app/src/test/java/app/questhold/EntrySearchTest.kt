@@ -7,34 +7,20 @@ import java.time.ZoneId
 
 class EntrySearchTest {
     private val people=mapOf("a" to "Maja","b" to "Piotr","c" to "Łukasz")
-    private fun item(id:String,changed:String="",parent:String="",readable:Boolean=true):Entry {
-        val row=JSONObject().put("id",id).put("kind",if(parent=="") "quest" else "reward")
-            .put("parent",parent).put("state","done").put("config",JSONObject()).put("changed",changed)
+    private fun item(id:String,changed:String="",readable:Boolean=true):Entry {
+        val row=JSONObject().put("id",id).put("state","done").put("config",JSONObject()).put("changed",changed)
             .put("giver","a").put("recipient","b").put("completed_by","c")
-        val payload=JSONObject().put("title",if(parent=="") "Groceries" else "Old list")
-            .put("reward","Coffee")
+        val payload=JSONObject().put("title","Groceries")
         payload.putDescription(listOf(Bubble("Kupić jabłka"),Bubble(file=JSONObject().put("name","przepis.pdf"))))
         return Entry(row,payload.takeIf { readable },null)
     }
 
     @Test fun searchesVisibleContentAndPeople() {
         val quest=item("q")
-        val links=EntryLinks(listOf(quest))
         for(term in listOf(" GROCER ","jabŁka","pis.PDF","maja","piotr","łuk","  "))
-            assertTrue(term,quest.matchesSearch(term,people,links))
-        assertFalse(quest.matchesSearch("Coffee",people,links))
-        assertFalse(item("q",readable=false).matchesSearch("maja",people,links))
-    }
-
-    @Test fun generatedRewardsNeverSearchAnObsoleteSnapshot() {
-        val reward=item("r",parent="q")
-        val links=EntryLinks(listOf(reward,item("q")))
-        assertTrue(reward.matchesSearch("coffee",people,links))
-        assertTrue(reward.matchesSearch("groceries",people,links))
-        for(term in listOf("Old list","jabłka","pdf","Łukasz"))
-            assertFalse(term,reward.matchesSearch(term,people,links))
-        val hidden=EntryLinks(listOf(reward,item("q",readable=false)))
-        assertFalse(reward.matchesSearch("Groceries",people,hidden))
+            assertTrue(term,quest.matchesSearch(term,people))
+        assertFalse(quest.matchesSearch("Coffee",people))
+        assertFalse(item("q",readable=false).matchesSearch("maja",people))
     }
 
     @Test fun archiveUsesLocalMonthsAndSortsByActualTime() {

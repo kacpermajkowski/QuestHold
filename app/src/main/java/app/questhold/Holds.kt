@@ -103,7 +103,6 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var icon by remember { mutableStateOf(g?.value("icon") ?: "🏠") }
         var info by remember { mutableStateOf(g?.value("description").orEmpty()) }
         var limit by remember { mutableStateOf((g?.optInt("capacity") ?: 8).toString()) }
-        var retry by remember { mutableStateOf(g?.optBoolean("retry") ?: true) }
         var opened by remember { mutableStateOf(g) }
         // After a conflict, saving again replaces the latest values.
         LaunchedEffect(vm.notice,g) { if(vm.notice=="changed") opened=g }
@@ -116,10 +115,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             OutlinedTextField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
         }
         if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od 8 do 1024","From 8 to 1024"),true){limit=it.filter(Char::isDigit).take(4)}
-        if(boss) Toggle(t("Ponawianie zgłoszeń po sprzeciwie","Allow resubmission after objection"),retry){retry=it}
-        val form=HoldForm(title,icon,info,limit,retry)
+        val form=HoldForm(title,icon,info,limit)
         if(create || can("edit") || can("limit")) WideButton(if(create)t("Utwórz","Create") else t("Zapisz","Save"),!vm.busy && form.valid) {
-            send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity","retry")))
+            send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity")))
         }
         if(!create) leave()
         return

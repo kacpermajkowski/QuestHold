@@ -158,26 +158,17 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         draft.failure=null
         val id=draft.entryId.ifBlank { java.util.UUID.randomUUID().toString() }
         // The form closes at once. It returns with the reason if the server refuses.
-        change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear,former=former(draft.key.hold,id,command.args)),
+        change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear),
             {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).also { signatures[id]=it.signature }.job},
             {draft.failure=it;draft.submitting=false}) {closeDraft(draft);draft.submitting=false}
         return id
     }
     // Versions sent from here that no list includes yet. The next edit of the same entry builds on them.
     private val signatures=java.util.concurrent.ConcurrentHashMap<String,String>()
-    // Penalties taken back from here, so undoing shows them again before the server answers.
-    private val withdrawn=mutableMapOf<String,Entry>()
-    private fun former(h:String,quest:String,args:JSONObject):Entry? {
-        val target=args.value("recipient")
-        if(withdrawn[quest]?.recipient==target) return withdrawn.remove(quest).takeIf { args.optBoolean("restore") }
-        shown(h)?.entries?.find { it.kind=="penalty" && it.row.value("parent")==quest && it.recipient!=target }?.let { withdrawn[quest]=it }
-        return null
-    }
-    // Changes a quest without its form. "restore" also returns the penalty taken back a moment ago.
-    internal fun revise(item:Entry,command:EntryCommand,restore:Boolean=false) {
-        if(restore) command.args.put("restore",true)
+    // Changes a quest without its form.
+    internal fun revise(item:Entry,command:EntryCommand) {
         val h=item.row.value("h").ifBlank { active }
-        change(LocalChange(h,"game","edit",item.id,command.args,command.clear,item.title,former=former(h,item.id,command.args)),{
+        change(LocalChange(h,"game","edit",item.id,command.args,command.clear,item.title),{
             val base=signatures[item.id] ?: item.row.optJSONObject("data")?.value("signature")?.ifEmpty { null }
             storeEntry(command.args,command.clear,item.id,base).also { signatures[item.id]=it.signature }.job
         })
@@ -354,24 +345,21 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         when {
             detail.startsWith("role:") || detail=="createRole" -> detail="roles"
             detail=="invite" -> detail="invites" // Closes the form for a new link.
-            detail in sections -> {active="";detail="";entryKind=""}
+            detail in sections -> {active="";detail=""}
             detail.isNotEmpty() -> detail=""
             else -> active=""
         }
     }
     data class EntryTarget(val hold:String,val id:String)
     var entryTarget by mutableStateOf<EntryTarget?>(null)
-    // The section of the board. Empty means quests.
-    var entryKind by mutableStateOf("")
-    fun openBoard(hold:String,kind:String="") {
+    fun openBoard(hold:String) {
         active=hold
         detail="board"
         if(!unsaved) panel=false
-        entryKind=kind
         entryTarget=null
     }
-    fun openEntry(hold:String,kind:String,id:String) {
-        openBoard(hold,kind.takeIf { it in entryKinds }.orEmpty())
+    fun openEntry(hold:String,id:String) {
+        openBoard(hold)
         entryTarget=EntryTarget(hold,id)
     }
     var incoming by mutableStateOf("")
@@ -382,11 +370,9 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     fun link(intent:android.content.Intent) {
         intent.getStringExtra("hold")?.takeIf{it.matches(Regex("[0-9a-f-]{36}"))}?.let {
             val quest=intent.getStringExtra("quest")
-            val page=intent.getStringExtra("page")?.takeIf { page -> page in sections || page in entryKinds || page=="members" }
-            val entry=intent.getStringExtra("entry")?.takeIf { id -> id.matches(Regex("[0-9a-f-]{36}")) }
-            if(quest!=null && quest.matches(Regex("[0-9a-f-]{36}"))) openEntry(it,"quest",quest)
-            else if(entry!=null && page in entryKinds) openEntry(it,page!!,entry)
-            else if(!intent.getBooleanExtra("chat",false) && (page==null || page in entryKinds)) openBoard(it,page.orEmpty())
+            val page=intent.getStringExtra("page")?.takeIf { page -> page in sections || page=="members" }
+            if(quest!=null && quest.matches(Regex("[0-9a-f-]{36}"))) openEntry(it,quest)
+            else if(!intent.getBooleanExtra("chat",false) && page==null) openBoard(it)
             else {
                 entryTarget=null
                 active=it

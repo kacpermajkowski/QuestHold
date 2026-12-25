@@ -52,7 +52,7 @@ private class Moving(val id:String) {
 // The last tap on a person and the filter it replaced.
 private class PersonTap(val id:String,val at:Long,val person:String,val byYou:Boolean)
 
-// The board of a Hold in three sections: quests by day, rewards and penalties. The people bar chooses whose entries it shows.
+// The board of a Hold: its quests by day. The people bar chooses whose quests it shows.
 @Composable
 fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit,onEditing:(Boolean)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
@@ -63,13 +63,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val me=vm.groups.value("me")
     val h=g.value("id")
     val keeper=me==g.value("keeper")
-    val section=vm.entryKind.ifEmpty { "quest" }
-    // Whose entries are on the board. Empty for everyone.
+    // Whose quests are on the board. Empty for everyone.
     var person by rememberSaveable { mutableStateOf(me) }
     var byYou by rememberSaveable { mutableStateOf(false) }
-    fun matchesBoard(e:Entry)=if(e.kind=="quest")e.inQuestFilter(person,me,byYou) else e.regards(person)
-    // Which outcomes of that person: "any", "to" for received and "from" for given ones.
-    var side by rememberSaveable { mutableStateOf("any") }
+    fun matchesBoard(e:Entry)=e.inQuestFilter(person,me,byYou)
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
@@ -77,8 +74,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val start=remember { vm.shown(h)?.entries }
     var fetched by remember { mutableStateOf(start.orEmpty()) }
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
-    val entries=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
-    val links=remember(entries) { EntryLinks(entries) }
+    val entries=remember(fetched,changes,me) { fetched.with(changes,me) }
     val zone=ZoneId.systemDefault()
     // Later days of repeating quests, which the server has not created yet.
     val upcoming=remember(entries,zone) { Upcoming(entries,zone) }
@@ -91,14 +87,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // A change made between two ticks must not look like it lies in the future.
     val clock=remember(now,entries){maxOf(now,Instant.now())}
-    val scene=remember(pl,me,keeper,audience,links,clock,zone,vm.waitingEntries,g) {
-        BoardScene(pl,me,keeper,g.optBoolean("retry"),people,audience.roles,links,clock,zone,vm.waitingEntries)
+    val scene=remember(pl,me,keeper,audience,clock,zone,vm.waitingEntries) {
+        BoardScene(pl,me,keeper,people,audience.roles,clock,zone,vm.waitingEntries)
     }
     val today=scene.today
     val draft=vm.drafts.current(me,h)
-    fun sending(kind:String)=vm.drafts[DraftKey(me,h,kind)]?.submitting==true
-    fun edit(kind:String,item:Entry?=null,saved:SavedEdit?=null){
-        if(!sending(kind))vm.drafts.open(EntryDraft(DraftKey(me,h,kind),item,can("notify"),saved))
+    fun sending()=vm.drafts[DraftKey(me,h)]?.submitting==true
+    fun edit(item:Entry?=null,saved:SavedEdit?=null){
+        if(!sending())vm.drafts.open(EntryDraft(DraftKey(me,h),item,can("notify"),saved))
     }
     val savedEdits=vm.savedEdits.filter { it.hold==h }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
@@ -108,14 +104,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val day=selectedDay()
     val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     // Closed quests keep their place until the view changes.
-    val stay=remember(mode,dayNumber,person,byYou,section,search){mutableStateMapOf<String,BoardColumn>()}
+    val stay=remember(mode,dayNumber,person,byYou,search){mutableStateMapOf<String,BoardColumn>()}
     var query by remember(search){mutableStateOf("")}
-    var searched by remember(search){mutableStateOf("")}
     var opened by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var unsynced by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirmation?>(null) }
-    var shortening by remember { mutableStateOf<Entry?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var rounds by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<BoardMessage?>(null) }
@@ -132,8 +126,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // The server took the change back, so there is nothing left to undo.
     LaunchedEffect(vm.refusal) { vm.refusal?.let { if(it.hold==h && it.kind=="game") { message=null;fresh="" } } }
-    fun creates(kind:String)=can(when(kind){"quest"->"quest";"reward"->"giveReward";else->"givePenalty"})
-    fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(me,today,zone)
+    fun creates()=can("quest")
+    fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(today,zone)
     fun pick(date:LocalDate){dayNumber=date.toEpochDay()}
     fun step(by:Int) {
         val selected=selectedDay()
@@ -145,15 +139,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         prefs.edit().putString("view",next.key).apply()
         message=null;fresh=""
     }
-    // The filters give way to an entry that they would hide.
+    // The filters give way to a quest that they would hide.
     fun reveal(e:Entry) {
         if(search)closeSearch()
-        vm.entryKind=e.kind
         if(!matchesBoard(e)) {
-            byYou=e.kind=="quest" && e.inQuestFilter(me,me,true)
-            person=if(byYou || (e.kind=="quest" && e.recipient.isBlank()))me else ""
+            byYou=e.inQuestFilter(me,me,true)
+            person=if(byYou || e.recipient.isBlank())me else ""
         }
-        if(e.kind!="quest") { side="any";return }
         val date=e.day(zone)
         when {
             mode==BoardMode.ALL -> {}
@@ -162,13 +154,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             else -> pick(date)
         }
     }
-    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper)
+    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me)
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
         error="";message=null;fresh=""
         // An upcoming day becomes a quest of its own with the first thing that happens to it.
         val id=if(item.upcoming.isEmpty())item.id else UUID.randomUUID().toString()
         if(id!=item.id)args.put("source",item.upcoming).put("step",item.row.optInt("series_index")).put("occurrence",item.row.value("deadline"))
-        if(op in setOf("complete","start","finish") && !item.closed)stay[id]=columnOf(item)
+        if(op=="complete" && !item.closed)stay[id]=columnOf(item)
         vm.change(LocalChange(h,"game",op,id,args,title=item.title),{game(op,id,args,item.title).getString("job")})
     }
     fun volunteer(item:Entry)=act("take",item,JSONObject().put("on",me !in item.volunteers(me)))
@@ -178,23 +170,22 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             act("undo",item)
             if(away)message=BoardMessage(t("Wróciło na tablicę","Back on the board"))
         }
-        val effect=item.undoEffect(links.outcome(item,"reward"),Instant.now(),pl)
+        val effect=item.undoEffect(Instant.now(),pl)
         if(effect=="")run()
         else confirm=Confirmation(t("Cofnij wykonanie","Undo completion")+" · "+item.title+"?",effect) { run() }
     }
     // The latest state of an entry. Buttons in a message can outlive the list they were made from.
     val current=rememberUpdatedState(entries)
-    fun changed(before:Entry,text:String,passed:Boolean,once:Boolean=false):BoardMessage {
-        val old=EntryDraft(DraftKey(me,h,"quest"),before,false)
-        val command=old.command(old.check(before,me,audience).personal,zone.id)
+    fun changed(before:Entry,text:String,once:Boolean=false):BoardMessage {
+        val old=EntryDraft(DraftKey(me,h),before,false)
+        val command=old.command(zone.id)
         if(once)command.args.put("once",true)
-        return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command,passed);fresh="" } }
+        return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command);fresh="" } }
     }
     // "once" moves one day of a repeating quest and leaves the others.
     fun revise(quest:Entry,draft:EntryDraft,text:String,once:Boolean=false,follow:()->Unit) {
-        val passed=draft.target!=quest.recipient
-        val undo=changed(quest,text,passed,once)
-        val command=draft.command(draft.check(quest,me,audience).personal,zone.id)
+        val undo=changed(quest,text,once)
+        val command=draft.command(zone.id)
         if(once)command.args.put("once",true)
         vm.revise(quest,command)
         fresh=quest.id
@@ -219,15 +210,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         moving=null
         if(quest.recipient==person || stuck(quest,person))return
         val draft=quest.handedTo(person,me)
-        val check=draft.check(quest,me,audience)
-        check.moveProblem()?.let { return refuse(it) }
+        draft.check(quest,audience).moveProblem()?.let { return refuse(it) }
         fun go()=revise(quest,draft,when(person) {
             "" -> t("Teraz może to zrobić każdy","Anyone can do it now")
             me -> t("Zadanie jest Twoje","Given to you")
             else -> t("Przekazano: ","Given to ")+scene.name(person)
         }) {}
-        val ask=quest.handover(person,links,check.personal,::go)
-        if(quest.recipient.isNotEmpty() || ask.own || quest.volunteers(me).isNotEmpty())asking=ask else go()
+        if(quest.recipient.isNotEmpty() || quest.volunteers(me).isNotEmpty())asking=Handover(quest,person,::go) else go()
     }
     fun place(quest:Entry,day:LocalDate?) {
         moving=null
@@ -236,7 +225,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(before==day && !(day==today && scene.late(quest)) || stuck(quest,quest.recipient))return
         val draft=quest.movedTo(day,me,Instant.now(),zone)
         // The person stays, so a problem with them is not about this move.
-        draft.check(quest,me,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
+        draft.check(quest,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
         val name=day?.let { dayLabel(it,today,pl) }
         revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,quest.steady) {
             if(day!=null)pick(day) else { pick(today);if(mode==BoardMode.MONTH)mode=BoardMode.DAY }
@@ -254,26 +243,21 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(e.giver!=me)message=BoardMessage(t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
         else if(!stuck(e,e.recipient))moving=Moving(e.id)
     }
-    fun begin(kind:String,person:String,day:LocalDate) {
-        if(sending(kind))return
+    fun begin(person:String,day:LocalDate) {
+        if(sending())return
         message=null;fresh=""
-        val next=EntryDraft(DraftKey(me,h,kind),null,can("notify"))
+        val next=EntryDraft(DraftKey(me,h),null,can("notify"))
         next.preset {
-            if(kind=="quest") {
-                if(can("target"))target=person
-                deadline=defaultDue(day,LocalDateTime.now(zone)).atZone(zone).toInstant().toString()
-            } else if(person in audience.recipients(me,me))target=person
+            if(can("target"))target=person
+            deadline=defaultDue(day,LocalDateTime.now(zone)).atZone(zone).toInstant().toString()
         }
         vm.drafts.open(next)
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
-        val quest=draft.key.kind=="quest"
-        val item=latest().find { it.id==id }
         fresh=id
-        val remove=can(if(quest)"deleteOwn" else if(draft.giver==me)"removeReward" else "removeAnyReward") || draft.key.kind=="penalty"
-        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title,draft.target!=before.recipient)
-            else BoardMessage(t("Dodano: ","Added: ")+draft.title,if(!remove)null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
-        if(item!=null)reveal(item) else vm.entryKind=draft.key.kind
+        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title)
+            else BoardMessage(t("Dodano: ","Added: ")+draft.title,if(!can("deleteOwn"))null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
+        latest().find { it.id==id }?.let(::reveal)
     }
     LaunchedEffect(Unit) {
         val saved=vm.shown(h) { it.entries }
@@ -297,12 +281,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
-    val away=mode!=BoardMode.ALL && section=="quest" && day!=today
-    BackHandler(enabled=draft==null && (moving!=null || search || section!="quest" || away || person!=me || byYou)) {
+    val away=mode!=BoardMode.ALL && day!=today
+    BackHandler(enabled=draft==null && (moving!=null || search || away || person!=me || byYou)) {
         when {
             moving!=null -> moving=null
             search -> closeSearch()
-            section!="quest" -> vm.entryKind=""
             away -> pick(today)
             else -> { person=me;byYou=false }
         }
@@ -339,52 +322,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
     ConfirmDialog(confirm,pl){confirm=null}
     asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
-    shortening?.let { item ->
-        val total=item.cfg.optInt("minutes")
-        var shorter by remember(item.id) { mutableStateOf("") }
-        val minutes=shorter.toIntOrNull()
-        AlertDialog(onDismissRequest={shortening=null},title={Text(t("Skróć karę","Shorten penalty"))},text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(item.title+" · "+spanLabel(total.toLong(),pl))
-                DurationField(t("Nowy łączny czas","New total time"),shorter,pl){shorter=it}
-                if(minutes!=null && minutes>=total)FieldProblem(t("Podaj czas krótszy niż obecny.","Enter less than the current time."))
-            }
-        },confirmButton={TextButton(enabled=minutes!=null && minutes in 1 until total,onClick={
-            shortening=null
-            act("shorten",item,JSONObject().put("minutes",minutes))
-        }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})
-    }
-    fun settle(e:Entry,action:ObligationAction) {
-        val effect=when {
-            !e.timedReward() -> action.effect(e.lasts(),scene.retry,e.kind=="reward",pl,e.giver==me || keeper)
-            action==ObligationAction.CLAIM_REWARD -> t("Nagroda ruszy po akceptacji lub 14 dniach bez sprzeciwu.","The reward starts upon approval or after 14 days without objection.")
-            else -> ObligationAction.START.effect(e.lasts(),scene.retry,true,pl)
-        }
-        confirm=Confirmation(action.label(pl)+" · "+e.title+"?",effect) {
-            opened="";act(action.command,e)
-        }
-    }
     (entries.find { it.id==opened } ?: upcoming.find(opened))?.let { e ->
-        fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,scene.retry,pl)) { opened="";act(op,e) }}
+        fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,pl)) { opened="";act(op,e) }}
         fun run(block:()->Unit)={ opened="";block() }
         val idle=scene.idle(e)
         val own=e.giver==me
-        val quest=e.kind=="quest"
-        val reward=e.kind=="reward"
         val readable=e.clear!=null
         val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
         val actions=buildList {
             if(e.upcoming.isNotEmpty()) {
                 val series=entries.find { it.id==e.upcoming }
-                if(own && readable && series?.closed==false)add(CardAction(t("Edytuj serię","Edit series"),!busy(series) && !vm.outdated,side=true,run=run { edit("quest",series) }))
+                if(own && readable && series?.closed==false)add(CardAction(t("Edytuj serię","Edit series"),!busy(series) && !vm.outdated,side=true,run=run { edit(series) }))
                 if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
                 if(own && scene.completes(e))add(CardAction(t("Pomiń ten dzień","Skip this day"),idle) {
                     confirm=Confirmation(t("Pomiń ten dzień","Skip this day")+" · "+e.title+"?",
                         t("Zadanie nie pojawi się tego dnia. Pozostałe dni zostają.","The quest will not appear on this day. The other days stay.")) { opened="";act("cancel",e) }
                 })
-            } else if(quest && !e.closed) {
+            } else if(!e.closed) {
                 if(own && readable) {
-                    add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit("quest",e) }))
+                    add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
                     add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
                 }
                 // Until this person volunteers, that is the main button of a quest for anyone.
@@ -393,43 +349,23 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 if(own)add(CardAction(t("Anuluj zadanie","Cancel quest"),idle){ask("cancel",t("Anuluj zadanie","Cancel quest"))})
                 if(can(if(e.row.value("creator")==me)"failOwn" else "failAll"))add(CardAction(t("Porażka","Fail"),idle){ask("fail",t("Porażka","Fail"))})
             }
-            if(quest && scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
-            if(!quest && !e.closed && readable) {
-                val primary=e.primaryAction(me,keeper,scene.retry)
-                if(e.state=="review" && (primary!=null || keeper))
-                    add(CardAction(t("Sprzeciw","Contest"),idle,side=true){ask("contest",t("Sprzeciw","Contest"))})
-                if(e.canRequest(me))add(CardAction(if(reward && e.starts()!="me")t("Poproś o realizację","Request redemption") else t("Poproś o rozpoczęcie","Ask to start"),
-                    idle,side=true,run=run { act("request",e) }))
-                if(primary!=null)add(CardAction(primary.label(pl),idle,main=true){settle(e,primary)})
-                if(reward && e.state=="running" && (own || keeper || e.recipient==me))add(CardAction(t("Zakończ nagrodę","End reward"),idle){ask("finish",t("Zakończ nagrodę","End reward"))})
-                if(!reward && (own || keeper)) {
-                    if(e.cfg.optInt("minutes")>0)add(CardAction(t("Skróć","Shorten"),idle){shortening=e;opened=""})
-                    add(CardAction(t("Anuluj karę","Cancel penalty"),idle){ask("cancel",t("Anuluj karę","Cancel penalty"))})
-                }
-            }
-            val remove=when(e.kind) {
-                "quest" -> can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll")
-                "reward" -> can(if(own)"removeReward" else "removeAnyReward")
-                else -> own || keeper
-            }
-            if(remove)add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
+            if(scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
+            if(can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll"))add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
         }
-        val source=links.source(e)
-        EntrySheet(vm,h,scene,source ?: e,actions,{opened=""},if(source!=null)e else null,
-            if(source==null && scene.volunteers(e))({ volunteer(e) }) else null){opened=it.id}
+        EntrySheet(vm,h,scene,e,actions,{opened=""},if(scene.volunteers(e))({ volunteer(e) }) else null)
     }
 
     if(draft!=null) {
-        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,{ error=it },{ edit(draft.key.kind,it) },
-            { quest,confirm -> asking=quest.handover(draft.target,links,draft.check(quest,me,audience).personal,confirm) },::saved)
+        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,{ error=it },{ edit(it) },
+            { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved)
         return
     }
     Column(Modifier.fillMaxSize()) {
         if(error!="") Text(error,full.padding(horizontal=16.dp,vertical=4.dp).clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
         if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),fontSize=13.sp) }
-        SavedEditsRow(savedEdits.filter { it.failed },pl,entryKinds.none(::sending) && !vm.busy,{ item ->
-            if(item.entry.isBlank())creates(item.kind) else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
-        },{ item -> edit(item.kind,entries.find { it.id==item.entry },item) }) { item ->
+        SavedEditsRow(savedEdits.filter { it.failed },pl,!sending() && !vm.busy,{ item ->
+            if(item.entry.isBlank())creates() else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
+        },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
 
@@ -437,7 +373,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }
         val dropping by rememberUpdatedState<(Entry,String?)->Unit> { quest,place -> drop(quest,place) }
         @Composable fun card(e:Entry,column:BoardColumn?,board:Boolean,modifier:Modifier=Modifier) {
-            val movable=board && e.kind=="quest" && !e.closed && e.clear!=null && e.upcoming.isEmpty()
+            val movable=board && !e.closed && e.clear!=null && e.upcoming.isEmpty()
             var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
             val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
                 if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
@@ -463,17 +399,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             Box(modifier.onGloballyPositioned { place=it }) {
                 BoardCard(scene,e,CardLook(if(e.closed)BoardColumn.DONE else column,fresh==e.id,moving?.let { it.id==e.id && !it.carried }==true,moving?.let { it.id!=e.id || it.carried }==true),touch,
                     // Letting go after a hold on the check must not complete the quest that was just lifted.
-                    {if(moving==null)act("complete",e)},{undo(e)},{settle(e,it)},{if(moving==null)volunteer(e)}) {opened=e.id}
+                    {if(moving==null)act("complete",e)},{undo(e)}) {if(moving==null)volunteer(e)}
             }
         }
-        val kinds=linkedMapOf("quest" to t("Zadania","Quests"),"reward" to t("Nagrody","Rewards"),"penalty" to t("Kary","Penalties"))
         if(search) {
             SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=12.dp,top=6.dp,end=12.dp)){query=it}
-            FlowRow(full.padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Chips(kinds,searched){searched=if(it==searched)"" else it}
-            }
-            val found=remember(entries,query,searched,people,links,person,byYou,me) {
-                entries.filter { (searched=="" || it.kind==searched) && (it.kind!="quest" || matchesBoard(it)) && it.matchesSearch(query,people,links) }
+            val found=remember(entries,query,people,person,byYou,me) {
+                entries.filter { matchesBoard(it) && it.matchesSearch(query,people) }
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
             if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
@@ -483,8 +415,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             return@Column
         }
         val bar=rememberScrollState()
-        LaunchedEffect(byYou,moving==null,section) {
-            if(byYou && moving==null && section=="quest")bar.scrollTo(0)
+        LaunchedEffect(byYou,moving==null) {
+            if(byYou && moving==null)bar.scrollTo(0)
         }
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
             var over by remember { mutableStateOf<String?>(null) }
@@ -504,8 +436,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     delay(16)
                 }
             }
-            // Only Quests shows the chosen day. A new quest from another section is for today.
-            val newDay=if(section!="quest" || mode==BoardMode.ALL || day<today)today else day
+            val newDay=if(mode==BoardMode.ALL || day<today)today else day
             var tapped by remember { mutableStateOf<PersonTap?>(null) }
             // Measured between two releases, so it includes the time the finger stays down.
             val doubleTap=LocalViewConfiguration.current.doubleTapTimeoutMillis+100
@@ -516,7 +447,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     message=null
                     fresh=""
                 }
-                val addsQuest=creates("quest") && !sending("quest")
+                val addsQuest=creates() && !sending()
                 // A tap filters at once. The second one takes the filter back and starts a quest for that person, or for nobody in particular on Everyone.
                 fun tapMember(id:String) {
                     val first=tapped
@@ -525,44 +456,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         tapped=null
                         person=first.person
                         byYou=first.byYou
-                        begin("quest",id,newDay)
+                        begin(id,newDay)
                         return
                     }
                     tapped=PersonTap(id,at,person,byYou)
                     selectMember(id)
                 }
-                PeopleBar(scene,entries,person,moved,over,bar,targets,byYou=byYou && section=="quest",
-                    showCreated=if(section=="quest")({selectMember(me,true)}) else null,
-                    create=if(addsQuest)({begin("quest",it,newDay)}) else null) {
+                PeopleBar(scene,entries,person,moved,over,bar,targets,byYou=byYou,
+                    showCreated={selectMember(me,true)},
+                    create=if(addsQuest)({begin(it,newDay)}) else null) {
                     if(moved!=null)give(moved,it) else tapMember(it)
-                }
-                SectionTabs(scene,section,remember(entries,person,byYou,me){
-                    entries.filter { !it.closed && matchesBoard(it) }.groupingBy { it.kind }.eachCount()
-                }) {
-                    if(it!="quest")byYou=false
-                    vm.entryKind=it;message=null;fresh=""
                 }
                 when {
                     moved!=null -> Box(full.background(colors.primary).heightIn(min=52.dp).padding(horizontal=16.dp),contentAlignment=Alignment.CenterStart) {
                         Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=colors.onPrimary)
                     }
-                    section=="quest" -> QuestStrip(scene,mode,day,::step,{pick(today)},::show)
-                    else -> OutcomeStrip(scene,section,person=="",side,remember(entries,section,person){
-                        val open=entries.filter { it.kind==section && !it.closed && it.regards(person) }
-                        mapOf("any" to open.size,"to" to open.count { it.recipient==person },"from" to open.count { it.giver==person })
-                    }) { side=it }
+                    else -> QuestStrip(scene,mode,day,::step,{pick(today)},::show)
                 }
                 if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
-                if(section!="quest") {
-                    val list=remember(entries,section,person,side){entries.filter { it.kind==section && it.regards(person) && (person=="" || side=="any" || (if(side=="to")it.recipient else it.giver)==person) }}
-                    key(section,person,side) {
-                        OutcomeList(scene,section,list,fresh,Modifier.weight(1f).fillMaxWidth(),{message=null;fresh="";opened=it.id},{message=BoardMessage(it)}) { e,action ->
-                            if(vm.outdated)message=BoardMessage(t("Zaktualizuj aplikację.","Update the app.")) else settle(e,action)
-                        }
-                    }
-                    return@Column
-                }
-                val quests=remember(entries,person,byYou,me){entries.filter { it.kind=="quest" && matchesBoard(it) }}
+                val quests=remember(entries,person,byYou,me){entries.filter { matchesBoard(it) }}
                 val dated=remember(quests,zone){quests.filter { it.state!="cancelled" }.groupBy { it.day(zone) }}
                 val order=compareBy<Entry>({ it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) ?: Instant.MAX },{ instant(it.row.value("created")) })
                 fun ahead(date:LocalDate)=upcoming.on(date).filter { matchesBoard(it) }
@@ -604,26 +516,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     }
                 }
             }
-            if(moved==null && creates(section)) {
-                val nobody=section!="quest" && (person=="" || person==me)
-                val label=when {
-                    nobody -> t("Najpierw wybierz osobę","Pick a person first")
-                    section=="quest" -> t("Nowe zadanie: ","New quest for ")+(if(person=="")t("dowolny","anyone") else scene.you(person))
-                    section=="reward" -> t("Nowa nagroda: ","New reward for ")+scene.you(person)
-                    else -> t("Nowa kara: ","New penalty for ")+scene.you(person)
-                }
+            if(moved==null && creates()) {
+                val label=t("Nowe zadanie: ","New quest for ")+(if(person=="")t("dowolny","anyone") else scene.you(person))
                 val shape=RoundedCornerShape(18.dp)
-                Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).shadow(6.dp,shape).size(56.dp).background(if(nobody)boardColors().high else sectionInk(section),shape)
-                    .clickable(enabled=!sending(section),role=Role.Button) {
-                        if(nobody)message=BoardMessage(if(person=="")t("Wybierz osobę na górze.","Pick a person at the top.")
-                            else t("Nie możesz przyznać tego sobie. Wybierz kogoś innego.","You cannot give this to yourself. Pick someone else."))
-                        else begin(section,person,newDay)
-                    }.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph("plus",26,if(nobody)colors.onSurfaceVariant else colors.surface,true)}
+                Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).shadow(6.dp,shape).size(56.dp).background(colors.primary,shape)
+                    .clickable(enabled=!sending(),role=Role.Button){begin(person,newDay)}.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph("plus",26,colors.surface,true)}
             }
             if(moved!=null) {
                 MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}
                 moving?.takeIf { it.carried }?.let { card -> key(card) { CarriedCard(scene,moved){card.at} } }
-            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter).padding(end=if(creates(section))64.dp else 0.dp)){message=null;fresh=""} }
+            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter).padding(end=if(creates())64.dp else 0.dp)){message=null;fresh=""} }
         }
     }
 }

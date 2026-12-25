@@ -27,7 +27,7 @@ import java.time.*
 class EntryEditorTest {
     @get:Rule val compose=createEmptyComposeRule()
     private val now=Instant.parse("2026-12-25T12:00:00Z")
-    private val draft=EntryDraft(DraftKey("me","h","quest"),null,true)
+    private val draft=EntryDraft(DraftKey("me","h"),null,true)
     private fun json(vararg pairs:Pair<String,Any?>)=JSONObject().also { for((k,v) in pairs)it.put(k,v) }
     private fun form(qualifiers:String="w360dp-h800dp-xhdpi",font:Float=1f,pl:Boolean=false,draft:EntryDraft=this.draft,denied:Set<String> = emptySet(),block:()->Unit) {
         RuntimeEnvironment.setQualifiers(qualifiers)
@@ -36,7 +36,7 @@ class EntryEditorTest {
             json("person" to id,"nickname" to name,"status" to "active","roles" to JSONArray(if(id=="ola")listOf("kids") else emptyList<String>())) }),
             "roles" to JSONArray(listOf(json("id" to "d","title" to "Default","priority" to 0),json("id" to "kids","title" to "Kids","priority" to 1,"color" to 0xF2C14E))))
         val audience=EntryAudience(group)
-        val scene=BoardScene(pl,"me",true,false,audience.people,audience.roles,EntryLinks(emptyList()),now,ZoneOffset.UTC,emptyMap())
+        val scene=BoardScene(pl,"me",true,audience.people,audience.roles,now,ZoneOffset.UTC,emptyMap())
         val vm=AccountModel(RuntimeEnvironment.getApplication())
         val activity=Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
@@ -138,10 +138,11 @@ class EntryEditorTest {
         assertTrue(draft.tried)
         compose.onNodeWithContentDescription("Title").assertIsFocused().performTextInput("Clean")
         node("Save").assertExists()
-        compose.runOnIdle { draft.penalty="Dishes" }
-        tap("Penalty needs a person and a day")
+        compose.runOnIdle { draft.visibility="private" }
+        tap("A private quest needs a person")
         tap("Ola")
-        tap("Penalty needs a day")
+        compose.runOnIdle { draft.alarms=listOf(json("id" to "a","type" to "before","min" to 60)) }
+        tap("A reminder needs a deadline")
         wheel("Day").assertExists()
     }
 
@@ -153,14 +154,14 @@ class EntryEditorTest {
 
     @Test fun everyTrayFitsNarrowScreensAndLargeText() {
         for((size,font) in listOf("w320dp-h640dp-xhdpi" to 1f,"w320dp-h640dp-xhdpi" to 2f,"w360dp-h800dp-xhdpi" to 1f)) {
-            val full=EntryDraft(DraftKey("me","h","quest"),null,true).apply {
-                title="Wynieść śmieci";target="ola";prize="Film";penalty="Zmywanie"
+            val full=EntryDraft(DraftKey("me","h"),null,true).apply {
+                title="Wynieść śmieci";target="ola"
                 setDueDay(LocalDate.parse("2028-09-30"),now.atZone(ZoneOffset.UTC));setRepeat("month",11,now.atZone(ZoneOffset.UTC));fail=true
                 for(min in listOf(1440,60,10)){ reminding=null;putReminder(min,now.atZone(ZoneOffset.UTC)) }
             }
             form(size,font,true,full) {
                 val wide=compose.onRoot().getUnclippedBoundsInRoot().right
-                for((tray,view) in listOf("who" to 0,"when" to 0,"repeat" to 0,"remind" to 0,"remind" to 1,"remind" to 2,"reward" to 0,"penalty" to 0)) {
+                for((tray,view) in listOf("who" to 0,"when" to 0,"repeat" to 0,"remind" to 0,"remind" to 1,"remind" to 2)) {
                     compose.runOnIdle { full.remindView=RemindView.values()[view];full.reminding=if(view==1)full.alarms.first() else null;full.tray=tray }
                     compose.waitForIdle()
                     for(item in compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()) {

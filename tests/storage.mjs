@@ -95,7 +95,7 @@ const game=async(op,args={})=>{
   return (await db.query('select public.qh_game($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
 }
 const quest=randomUUID()
-await game('new',{id:quest,kind:'quest',visibility:'all',
+await game('new',{id:quest,visibility:'all',
   config:{unit:'day',every:1,repeat:true,schedule:'fixed'},
   deadline:new Date(Date.now()-60000).toISOString(),
   payload:{ref:quest,source:a,key:a,fileIds:[id],signature,body,packets:{}}})

@@ -18,14 +18,14 @@ class TransferTest {
         assertEquals("Zoë",to.receive(a,envelope).getString("name"))
         assertThrows(IllegalStateException::class.java) { to.receive(a,envelope) }
     }
-    @Test fun rewardBeforeRecipientKnown() {
+    @Test fun contentIsBoundToItsAddress() {
         val key = randomKey()
         val content = "Nagroda".toByteArray()
-        val data = Box.seal(javax.crypto.spec.SecretKeySpec(key,"AES"),content,"reward/1")
+        val data = Box.seal(javax.crypto.spec.SecretKeySpec(key,"AES"),content,"quest/1")
         val received = to.receive(a,send(JSONObject().put("key",key.b64())))
         val secret = javax.crypto.spec.SecretKeySpec(received.bytes("key"),"AES")
-        assertArrayEquals(content,Box.open(secret,data,"reward/1"))
-        assertThrows(Exception::class.java) { Box.open(secret,data,"reward/2") }
+        assertArrayEquals(content,Box.open(secret,data,"quest/1"))
+        assertThrows(Exception::class.java) { Box.open(secret,data,"quest/2") }
     }
     @Test fun rejectReplacedBundle() {
         assertThrows(IllegalArgumentException::class.java) { from.send(to.bundle,"bad",JSONObject()) }

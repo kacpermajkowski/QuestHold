@@ -29,7 +29,7 @@ const size=value=>JSON.stringify(value).length
 
 const packets=Object.fromEntries([a,b].map(d=>[d,{packet:'p'.repeat(400),origin:a,originKey:a}]))
 const payload=(ref,signature,extra={})=>({ref,source:a,key:a,signature,body:'x'.repeat(600),packets,...extra})
-const save=(op,id,signature,options={})=>call(a,'game',op,{h,id,kind:'quest',visibility:'all',config:{},payload:payload(id,signature),...options})
+const save=(op,id,signature,options={})=>call(a,'game',op,{h,id,visibility:'all',config:{},payload:payload(id,signature),...options})
 const open=randomUUID(), team=randomUUID(), secret=randomUUID()
 await save('new',open,'0')
 await save('new',team,'team',{visibility:'role',role})
@@ -89,7 +89,7 @@ await assert.rejects(commit(a,'delete',{}),/invalid action/)
 const was={title:'Helper',color:2,automatic:false,outside:false}
 await commit(a,'editRole',{role:helper,...was,title:'Aide',was})
 await assert.rejects(commit(a,'editRole',{role:helper,...was,was}),/changed/)
-const settings={title:'Alpha',icon:'🏠',description:'',capacity:8,retry:true}
+const settings={title:'Alpha',icon:'🏠',description:'',capacity:8}
 await commit(a,'settings',{...settings,capacity:12,was:settings})
 await assert.rejects(commit(a,'settings',{...settings,was:settings}),/changed/)
 

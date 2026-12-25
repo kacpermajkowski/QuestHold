@@ -11,8 +11,7 @@ import java.time.Instant
 
 internal enum class NoticeTone(val ink:Int,val pill:Int) {
     PLAIN(R.color.notice_plain,R.drawable.notice_pill_plain),
-    REWARD(R.color.notice_reward,R.drawable.notice_pill_reward),
-    PENALTY(R.color.notice_penalty,R.drawable.notice_pill_penalty)
+    ALERT(R.color.notice_alert,R.drawable.notice_pill_alert)
 }
 
 // The label says what happened, the text names the item. A deadline adds a countdown.

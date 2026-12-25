@@ -1,8 +1,8 @@
 # QuestHold
 
-Shared quests, rewards, penalties and chat for families, couples and friends. An Android app in English and Polish.
+Shared quests and chat for families, couples and friends. An Android app in English and Polish.
 
-You form a group called a **Hold**. Its members give each other quests with deadlines, promise rewards, set penalties for missed ones and talk about it all in one chat, with voice messages, photos and files. The Hold’s owner, the Keeper, decides with roles who can do what. The app also works offline and needs no email, phone number or password.
+You form a group called a **Hold**. Its members give each other quests with deadlines and talk about it all in one chat, with voice messages, photos and files. The Hold’s owner, the Keeper, decides with roles who can do what. The app also works offline and needs no email, phone number or password.
 
 > **Early test version.** An update may delete app data. Do not rely on it for anything important yet.
 

@@ -39,10 +39,10 @@ const game=async (user,op,args={})=>{
 const list=async (who=a)=>(await game(who,'list')).entries
 const create=async (config={},opts={})=>{
  const id=randomUUID()
- await game(a,'new',{kind:'quest',visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
+ await game(a,'new',{visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
  return id
 }
-const id=await create({reward:true,rewardStart:'them'})
+const id=await create()
 
 const sync=async(user,op,args={})=>{
  await db.query("select set_config('qh.user',$1,false)",[user])
@@ -57,13 +57,13 @@ assert.equal((await sync(b,'presence')).names.length,1)
 const done={...job,command:'complete',job:randomUUID()}
 await sync(c,'commit',done)
 await assert.rejects(sync(b,'commit',done))
-assert.equal((await list()).filter(x=>x.kind==='reward').length,1)
+assert.equal((await list())[0].state,'done')
 // Undo travels through the same queue, with the same checks.
 const undo={...job,command:'undo',job:randomUUID()}
 await assert.rejects(sync(b,'commit',undo),/undo person/)
 await sync(c,'commit',undo)
 assert.equal((await sync(c,'commit',undo)).replayed,true)
-assert.deepEqual((await list()).map(x=>[x.kind,x.state]),[['quest','active']])
+assert.deepEqual((await list()).map(x=>x.state),['active'])
 // A change to something that no longer exists is an ordinary refusal and leaves no record, so the queue moves on.
 const gone={...job,job:randomUUID(),data:{h,id:randomUUID()}}
 const lost={code:'P0001',message:'query returned no rows'}

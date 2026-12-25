@@ -50,7 +50,7 @@ const carol=(await hold(c,'join',{code:ask})).me
 await admin("insert into qh_private.members(h,person,nickname,status) select $1,gen_random_uuid(),'x','active' from generate_series(1,6)",[h])
 await assert.rejects(hold(a,'approve',{h,person:carol}),/full/)
 assert.equal(await status(carol),'pending')
-await hold(a,'settings',{h,title:'Rules',icon:'',description:'',capacity:9,retry:true})
+await hold(a,'settings',{h,title:'Rules',icon:'',description:'',capacity:9})
 await hold(a,'approve',{h,person:carol})
 assert.equal(await status(carol),'active')
 
@@ -66,7 +66,7 @@ assert.equal(seen.access,false)
 assert.equal(seen.role,team)
 assert.ok(!('body' in seen) && !('author' in seen))
 
-const quest=(user,op,options={},id=randomUUID())=>call(user,'game',op,{h,id,kind:'quest',visibility:'all',config:{},
+const quest=(user,op,options={},id=randomUUID())=>call(user,'game',op,{h,id,visibility:'all',config:{},
   payload:{source:user,key:user,ref:id,packets:{},signature:randomUUID()},...options}).then(()=>id)
 const entries=async user=>(await call(user,'game','list',{h})).entries
 const find=async(user,id)=>(await entries(user)).find(e=>e.id===id)
@@ -83,28 +83,6 @@ await assert.rejects(quest(b,'edit',{giver:carol,recipient:keeper,visibility:'pr
 await assert.rejects(quest(a,'new',{recipient:carol,visibility:'role',role:team}),/role/)
 await assert.rejects(quest(a,'new',{visibility:'private'}),/recipient/)
 
-// Once applied, a penalty survives every edit and never repeats. A lost reward stays lost.
-const stakes={penalty:true,reward:true,penaltyStart:'now',rewardStart:'them'}
-const incurred=await quest(a,'new',{recipient:bob,deadline:'2020-01-01',config:stakes})
-const penalties=async()=>(await entries(a)).filter(e=>e.parent===incurred)
-assert.deepEqual((await penalties()).map(e=>e.kind),['penalty'])
-const later=new Date(Date.now()+86400000).toISOString()
-await quest(a,'edit',{recipient:bob,deadline:later,config:{reward:true,rewardStart:'them'}},incurred)
-assert.equal((await penalties()).length,1)
-await quest(a,'edit',{recipient:bob,deadline:'2021-01-01',config:stakes},incurred)
-assert.equal((await penalties()).length,1)
-await call(b,'game','complete',{h,id:incurred})
-assert.equal((await find(a,incurred)).state,'late')
-assert.equal((await penalties()).length,1)
-await assert.rejects(quest(a,'edit',{recipient:bob},incurred))
-
-// A penalty's terms cannot be rewritten, and its receiver cannot remove, cancel or shorten it.
-const penalty=await quest(c,'new',{kind:'penalty',recipient:bob,visibility:'private',config:{penaltyStart:'me',minutes:60}})
-await assert.rejects(quest(c,'edit',{kind:'penalty',recipient:bob,visibility:'private',config:{penaltyStart:'me',minutes:90}},penalty),/edit/)
-for(const op of ['remove','cancel','finish']) await assert.rejects(call(b,'game',op,{h,id:penalty}))
-await assert.rejects(call(b,'game','shorten',{h,id:penalty,minutes:5}))
-await assert.rejects(call(c,'game','shorten',{h,id:penalty,minutes:60}),/duration/)
-
 // Taking is reversible and reserves nothing. An assigned quest belongs to its questee.
 const open=await quest(a,'new')
 for(const user of [b,c]) await call(user,'game','take',{h,id:open})
@@ -116,15 +94,6 @@ assert.equal((await find(a,open)).completed_by,bob)
 const assigned=await quest(a,'new',{recipient:bob})
 await assert.rejects(call(c,'game','complete',{h,id:assigned}))
 await assert.rejects(call(c,'game','take',{h,id:assigned}))
-
-// Generated items keep the quest's audience.
-const secret=await quest(a,'new',{recipient:bob,visibility:'private',config:{reward:true,rewardStart:'them',validDays:2}})
-await call(b,'game','complete',{h,id:secret})
-const reward=(await entries(b)).find(e=>e.parent===secret)
-assert.equal(reward.visibility,'private')
-assert.equal((await entries(c)).some(e=>e.parent===secret),false)
-assert.ok(Math.abs(Date.parse(reward.deadline)-Date.now()-2*86400000)<60000)
-await assert.rejects(call(b,'game','remove',{h,id:reward.id}))
 
 // Losing a role closes its quests at once, including actions sent later.
 const scoped=await quest(a,'new',{visibility:'role',role:team})
@@ -149,5 +118,5 @@ for(const [name,op,args] of [...endpoints,['sync','commit',{job:randomUUID(),kin
   await assert.rejects(call(b2,name,op,{h,...args}),/no rows|revoked/i,name+' accepted a revoked device')
 assert.ok(await call(b,'game','list',{h}))
 assert.ok(def)
-console.log('PASS requests, returns, capacity on approval, outside senders, delegated givers, lasting penalties, fixed terms, take, inherited audience, role loss and revoked sessions')
+console.log('PASS requests, returns, capacity on approval, outside senders, delegated givers, take, role loss and revoked sessions')
 await db.close()

@@ -1,8 +1,8 @@
 # QuestHold brief
 
-Android app (Kotlin, Compose, one module) for shared quests, rewards, penalties and chat, on Supabase with Firebase push. Content is end-to-end encrypted, so the server sees only metadata.
+Android app (Kotlin, Compose, one module) for shared quests and chat, on Supabase with Firebase push. Content is end-to-end encrypted, so the server sees only metadata.
 
-A **Hold** is a group and its owner is the **Keeper**. An **entry** is a quest, reward or penalty, all one table and class. A person (`owner`) can have several devices. **Default** is the role everyone has.
+A **Hold** is a group and its owner is the **Keeper**. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
 
 ## App
 
@@ -16,11 +16,10 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `SyncCoordinator`, `Notices` |
 | Chat | `ChatView`, `ChatComposer`, `EventFeed` |
-| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView`, `BoardBar` (section tabs, views), `PeopleBar`, `BoardMonth` |
-| Rewards and Penalties sections | `OutcomeList` |
+| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView`, `BoardBar` (views), `PeopleBar`, `BoardMonth` |
 | Card, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
-| Board column, who starts an outcome, status texts | `Obligations`, `Effects` |
+| Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
 | Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state), `EntryForm` (checks and command) |
 | Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
@@ -39,7 +38,6 @@ Optional: [SERVER](SERVER.md) says what each function does and what to touch for
 - To change a quest without its form, build an `EntryDraft` and pass its command to `vm.revise`, as `QuestMoves` does.
 - Texts are inline pairs, always both: `t("Polski","English")`. Give each new refusal code its own text in `problemText`.
 - Parse server times with `instant()`, because `Instant.parse` crashes on Android 13 and earlier.
-- Read when an outcome starts with `Entry.starts` and its duration with `Entry.lasts`, not from the fields.
 - Every saved change rewrites the whole vault, so an unchanged poll must save nothing.
 - Repository state may be read before it is ready at startup. This has crashed the app once.
 

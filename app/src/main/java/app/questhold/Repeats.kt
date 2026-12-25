@@ -11,7 +11,7 @@ internal val Entry.root get()=row.value("series").ifBlank { id }
 internal val Entry.slot get()=row.value("series_slot").ifBlank { row.value("deadline") }
 // The row an upcoming day comes from. Empty for everything the server stores.
 internal val Entry.upcoming get()=row.value("upcoming")
-internal val Entry.steady get()=kind=="quest" && cfg.value("unit").isNotEmpty() && cfg.value("schedule")=="fixed" && slot.isNotEmpty()
+internal val Entry.steady get()=cfg.value("unit").isNotEmpty() && cfg.value("schedule")=="fixed" && slot.isNotEmpty()
 private val Entry.anchor get()=row.value("series_anchor").ifBlank { row.value("deadline") }
 private fun Entry.scheduleZone():ZoneId=runCatching { ZoneId.of(cfg.value("zone").ifBlank { "UTC" }) }.getOrDefault(ZoneOffset.UTC)
 
@@ -87,7 +87,7 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         }
     }
     private val series:List<Series> by lazy {
-        val groups=entries.filter { it.kind=="quest" }.groupBy { it.root }
+        val groups=entries.groupBy { it.root }
         entries.filter { it.steady && it.clear!=null && !it.row.optBoolean("renewed") && it.anchor.isNotBlank() }.map { Series(it,groups[it.root].orEmpty()) }
     }
     private val days=HashMap<LocalDate,List<Entry>>()

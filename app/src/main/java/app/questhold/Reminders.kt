@@ -210,7 +210,7 @@ object Reminders {
         val enabled=ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
         val stale=all.keys().asSequence().filter{all.getJSONObject(it).value("h")==ch.h}.toMutableSet()
         // Reminders that are turned off count as stale and are cancelled below.
-        for(e in entries.filter{wanted && it.kind=="quest" && !it.closed && it.clear!=null}) {
+        for(e in entries.filter{wanted && !it.closed && it.clear!=null}) {
             for(rule in e.cfg.rows("alarms")) {
                 if(rule.optBoolean("only") && ch.me!=e.recipient)continue
                 val key=e.reminderKey(rule)

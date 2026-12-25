@@ -17,6 +17,7 @@ class LocalIntegrationTest {
             conn.doOutput=true
             conn.readTimeout=16000
             conn.setRequestProperty("Content-Type","application/json")
+            conn.setRequestProperty("X-QuestHold-Version",BuildConfig.VERSION_CODE.toString())
             if(token!="")conn.setRequestProperty("Authorization","Bearer "+token)
             conn.outputStream.use{it.write(body.toString().toByteArray())}
             if(conn.responseCode!=200)error(conn.errorStream.bufferedReader().readText())
@@ -95,21 +96,12 @@ class LocalIntegrationTest {
             val sent=recipient.inbox(emptyList(),10).single()
             sender.send("","Removed file","",sent.id)
             assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
-            val old=upload()
-            val directory=sender.directory()
-            val oldMessage=a.crypto.encrypt(h,"",java.util.UUID.randomUUID().toString(),"Legacy","",
-                a.crypto.recipients(directory,""),old,directory.value("epoch"))
-            sender.action("send",args=oldMessage)
-            assertThrows(IllegalStateException::class.java){recipient.read(old)}
-            sender.inbox(emptyList(),10)
-            assertEquals(cipher,recipient.read(old))
-
             val photo=upload()
             val audio=upload()
             val unused=upload()
             val rule=JSONObject().put("id","sound").put("type","cycle").put("min",15).put("sound","custom")
             val config=JSONObject().put("notify",true).put("sound",true).put("alarms",org.json.JSONArray().put(rule))
-            val data=JSONObject().put("kind","quest").put("visibility","private").put("recipient",b.owner)
+            val data=JSONObject().put("visibility","private").put("recipient",b.owner)
                 .put("giver",a.owner).put("config",config)
             val clear=JSONObject().put("title","Private quest").put("audio",unused)
                 .put("sounds",JSONObject().put("sound",audio).put("obsolete",unused))
@@ -164,7 +156,7 @@ class LocalIntegrationTest {
                 author.rpc("history","pending",JSONObject().put("epoch",granted.value("epoch")))
             }
             fun post(title:String,id:String="",restricted:Boolean=true) {
-                val args=JSONObject().put("giver",a.owner).put("kind","quest").put("config",JSONObject())
+                val args=JSONObject().put("giver",a.owner).put("config",JSONObject())
                     .put("visibility",if(restricted)"role" else "all")
                 if(restricted) args.put("role",role)
                 author.storeEntry(args,JSONObject().put("title",title),id)
@@ -228,23 +220,12 @@ class LocalIntegrationTest {
             }
             val read=first.inbox(emptyList(),5).first { it.id==older.id }
             assertTrue(read.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
-            first.storeEntry(JSONObject().put("giver",a.owner).put("kind","quest").put("visibility","all")
-                .put("config",JSONObject().put("reward",true).put("rewardStart","them")),JSONObject().put("title","task").put("reward","prize"),"")
+            first.storeEntry(JSONObject().put("giver",a.owner).put("visibility","all")
+                .put("config",JSONObject()),JSONObject().put("title","task"),"")
             val task=second.entries(emptyList()).single()
             assertEquals("task",task.title)
             second.game("complete",task.id)
-            val entries=first.entries(emptyList())
-            val prize=entries.first {it.kind=="reward"}
-            val links=EntryLinks(entries)
-            val archived=links.source(prize)!!
-            assertEquals(task.id,archived.id)
-            assertTrue(archived.closed)
-            assertEquals(prize.id,links.outcome(archived,"reward")?.id)
-            assertEquals("prize",prize.title)
-            first.game("start",prize.id)
-            second.game("contest",prize.id)
-            second.game("start",prize.id)
-            assertEquals("redeemed",first.entries(emptyList()).first {it.kind=="reward"}.state)
+            assertEquals("done",first.entries(emptyList()).single().state)
         } finally { a.hold("delete",JSONObject().put("h",h)) }
     }
 }

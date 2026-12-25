@@ -2,8 +2,6 @@
 <resources>
     <color name="notice_plain">#8DDCC1</color>
     <color name="notice_plain_soft">#204339</color>
-    <color name="notice_reward">#F0C674</color>
-    <color name="notice_reward_soft">#453816</color>
-    <color name="notice_penalty">#FFAB9D</color>
-    <color name="notice_penalty_soft">#4D2B26</color>
+    <color name="notice_alert">#FFAB9D</color>
+    <color name="notice_alert_soft">#4D2B26</color>
 </resources>

@@ -3,8 +3,6 @@
     <!-- Android draws notifications outside the app, so their colors are resources. Text first, then its background. -->
     <color name="notice_plain">#106453</color>
     <color name="notice_plain_soft">#E3F2EB</color>
-    <color name="notice_reward">#805300</color>
-    <color name="notice_reward_soft">#FFF0D2</color>
-    <color name="notice_penalty">#A23629</color>
-    <color name="notice_penalty_soft">#FBE6E3</color>
+    <color name="notice_alert">#A23629</color>
+    <color name="notice_alert_soft">#FBE6E3</color>
 </resources>

@@ -32,7 +32,7 @@ class BoardMonthTest {
     @get:Rule val compose=createEmptyComposeRule()
 
     @Test fun verticalDragsScrollAndHorizontalSwipesAndArrowsChangeMonth() {
-        val scene=BoardScene(false,"",false,false,emptyMap(),emptyMap(),EntryLinks(emptyList()),
+        val scene=BoardScene(false,"",false,emptyMap(),emptyMap(),
             Instant.parse("2026-01-15T12:00:00Z"),ZoneOffset.UTC,emptyMap())
         var day by mutableStateOf(scene.today)
         val targets=DropTargets()

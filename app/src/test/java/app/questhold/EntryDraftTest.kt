@@ -5,9 +5,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EntryDraftTest {
-    private val key=DraftKey("alice","home","quest")
+    private val key=DraftKey("alice","home")
     private fun quest(signature:String="original",visible:Boolean=true,giver:String="alice"):Entry {
-        val row=JSONObject().put("id","q").put("kind","quest").put("giver",giver).put("state","active")
+        val row=JSONObject().put("id","q").put("giver",giver).put("state","active")
             .put("config",JSONObject()).put("data",JSONObject().put("signature",signature))
         val clear=JSONObject().put("title","Walk").put("reminderText",JSONObject().put("alarm","Shoes"))
         return Entry(row,clear.takeIf { visible },null)
@@ -31,20 +31,17 @@ class EntryDraftTest {
         assertEquals("private",resumed.visibility)
         assertNull(drafts[key.copy(person="bob")])
         assertNull(drafts[key.copy(hold="work")])
-        assertNull(drafts[key.copy(kind="reward")])
         drafts.close(resumed)
         assertNull(drafts[key])
     }
 
     @Test fun storedDraftReturnsAfterRestart() {
         val drafts=EntryDrafts()
-        drafts.open(EntryDraft(key.copy(kind="reward"),null,true))
         val source=quest()
         val draft=EntryDraft(key,source,true)
         drafts.open(draft)
         assertTrue(drafts.unsaved().isEmpty())
         draft.title="Long walk"
-        draft.prize="Cake"
         draft.unit="week"
         draft.fail=true
         draft.alarms=listOf(JSONObject().put("id","r").put("type","cycle"))
@@ -56,8 +53,8 @@ class EntryDraftTest {
         val stored=drafts.unsaved().map { JSONObject(it.toString()) }
         val resumed=EntryDrafts().apply { restore(stored,emptyList()) }[key]!!
         assertTrue(resumed.dirty())
-        assertEquals(draft.command(false,"UTC").args.toString(),resumed.command(false,"UTC").args.toString())
-        assertEquals(draft.command(false,"UTC").clear.toString(),resumed.command(false,"UTC").clear.toString())
+        assertEquals(draft.command("UTC").args.toString(),resumed.command("UTC").args.toString())
+        assertEquals(draft.command("UTC").clear.toString(),resumed.command("UTC").clear.toString())
         assertFalse(resumed.stale(source))
         assertTrue(resumed.stale(quest("newer")))
         assertFalse(resumed.readable(quest(giver="bob"),"alice"))
@@ -107,23 +104,19 @@ class EntryDraftTest {
         assertNull(drafts[key])
     }
 
-    @Test fun aRefusedFormWaitsBehindTheOneOpenedLater() {
+    @Test fun aFormBeingSavedHidesUntilItIsRefused() {
         val drafts=EntryDrafts()
-        val reward=EntryDraft(key.copy(kind="reward"),null,true).apply { submitting=true }
-        drafts.open(reward)
-        assertNull(drafts.current("alice","home"))
-        val quest=EntryDraft(key,null,true)
+        val quest=EntryDraft(key,null,true).apply { submitting=true }
         drafts.open(quest)
-        reward.submitting=false
+        assertNull(drafts.current("alice","home"))
+        quest.submitting=false
         assertSame(quest,drafts.current("alice","home"))
-        drafts.close(quest)
-        assertSame(reward,drafts.current("alice","home"))
         assertNull(drafts.current("alice","work"))
     }
 
     @Test fun reviewedEditStartsFromSavedTextAndTargetsTheLatestRevision() {
         val alarm=JSONObject().put("id","alarm").put("type","lasting")
-        val saved=SavedEdit("job","home","quest","q",
+        val saved=SavedEdit("job","home","q",
             JSONObject().put("giver","alice").put("recipient","bob").put("visibility","all").put("deadline","2026-12-24T10:00:00Z")
                 .put("config",JSONObject().put("alarms",org.json.JSONArray().put(alarm))).toString(),
             JSONObject().put("title","Walk the dog").put("desc","Park")
@@ -148,7 +141,7 @@ class EntryDraftTest {
     }
 
     @Test fun rejectedNewQuestReopensAsANewDraft() {
-        val saved=SavedEdit("job","home","quest","",JSONObject().put("giver","alice").put("visibility","private")
+        val saved=SavedEdit("job","home","",JSONObject().put("giver","alice").put("visibility","private")
             .put("recipient","bob").put("config",JSONObject()).toString(),JSONObject().put("title","Tea").toString(),true,"role")
         val draft=EntryDraft(key,null,true,saved)
         assertEquals("",draft.entryId)
@@ -158,12 +151,6 @@ class EntryDraftTest {
         assertTrue(draft.readable(null,"alice"))
         assertFalse(draft.stale(null))
         assertFalse(saved.conflict)
-    }
-
-    @Test fun storedDraftKeepsNoEndAndWhoStarts() {
-        val draft=EntryDraft(key,null,true).apply { prize="Cake";validity=ENDLESS;rewardStart="me";penalty="Dishes";duration="";penaltyStart="them" }
-        val resumed=EntryDrafts().apply { restore(listOf(JSONObject(draft.store().toString())),emptyList()) }[key]!!
-        assertEquals(listOf(ENDLESS,"me","","them"),listOf(resumed.validity,resumed.rewardStart,resumed.duration,resumed.penaltyStart))
     }
 
     @Test fun aPersonTappedOnTheBoardIsNoUnsavedChange() {

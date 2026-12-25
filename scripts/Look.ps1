@@ -1,5 +1,5 @@
 # Draws chosen screens without a device and joins them into one picture for approval.
-param([string]$Screens='board; chat; reward; penalty',[string]$Variants='en,pl-dark',[switch]$Before)
+param([string]$Screens='board; chat',[string]$Variants='en,pl-dark',[switch]$Before)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {

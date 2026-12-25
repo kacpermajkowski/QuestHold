@@ -2,16 +2,13 @@ package app.questhold
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Duration
 import java.time.Instant
 
 // Something the person just did. The app shows its result at once, on top of the last list from the server.
 // It goes away with the first list that includes it, or when the server refuses it.
 // The arguments and content are copies, because sending changes the originals on another thread.
 internal class LocalChange(val hold:String,val kind:String,val command:String,val id:String,args:JSONObject=JSONObject(),
-                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now(),
-                           // The penalty this change returns, when the list no longer has it.
-                           val former:Entry?=null) {
+                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now()) {
     val args=JSONObject(args.toString())
     val content=content?.let { JSONObject(it.toString()) }
     // The server has not answered yet, and the change is not in the queue either.
@@ -21,31 +18,12 @@ internal class LocalChange(val hold:String,val kind:String,val command:String,va
 internal fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,keys().asSequence().toList().toTypedArray())
     .apply { for((key,value) in changes) put(key,value ?: JSONObject.NULL) }
 
-internal fun List<Entry>.with(changes:List<LocalChange>,me:String,keeper:Boolean):List<Entry> {
-    // The last penalty taken back from each quest, as in qh_private.withdrawn.
-    val withdrawn=mutableMapOf<String,Entry?>()
-    return changes.fold(this) { all,change ->
-        // An upcoming day gets its own row first.
-        val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
-            ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
-        if(change.command=="new") { if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list }
-        else {
-            // The reward for an undone completion goes away, unless it was already redeemed.
-            val undone=change.command=="undo" && list.any { it.id==change.id && it.canUndo(me,change.at) }
-            // Someone else gets the quest, so a penalty already given for it goes away.
-            val target=change.args.value("recipient")
-            val passed=change.command=="edit" && list.any { it.id==change.id && !it.closed && it.giver==me && it.recipient!=target }
-            val back=(if(change.id in withdrawn)withdrawn[change.id] else change.former)
-                ?.takeIf { passed && change.args.optBoolean("restore") && it.recipient==target }
-            if(passed) withdrawn[change.id]=if(back==null)list.find { it.kind=="penalty" && it.row.value("parent")==change.id } else null
-            list.mapNotNull {
-                if(it.id==change.id) it.after(change,me,keeper)
-                else if(undone && it.kind=="reward" && it.row.value("parent")==change.id && it.state!="redeemed") null
-                else if(passed && it.kind=="penalty" && it.row.value("parent")==change.id) null
-                else it
-            }+listOfNotNull(back)
-        }
-    }
+internal fun List<Entry>.with(changes:List<LocalChange>,me:String):List<Entry> = changes.fold(this) { all,change ->
+    // An upcoming day gets its own row first.
+    val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
+        ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
+    if(change.command!="new") list.mapNotNull { if(it.id==change.id) it.after(change,me) else it }
+    else if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list
 }
 
 private fun LocalChange.terms(me:String)=arrayOf<Pair<String,Any?>>("giver" to args.value("giver").ifBlank { me },
@@ -53,20 +31,11 @@ private fun LocalChange.terms(me:String)=arrayOf<Pair<String,Any?>>("giver" to a
     "audience" to args.value("role").ifBlank { null },"deadline" to args.value("deadline").ifBlank { null },
     "config" to (args.optJSONObject("config") ?: JSONObject()))
 
-private fun LocalChange.entry(me:String):Entry {
-    val row=JSONObject().put("id",id).put("h",hold).put("kind",args.value("kind")).put("state","active").put("creator",me)
-        .put("created",at.toString()).put("changed",at.toString()).put("data",JSONObject())
-    val entry=Entry(row.with(*terms(me)),content,null)
-    val mode=entry.starts()
-    if(entry.kind=="quest") return entry
-    // Mirrors begin_outcome on the server.
-    val end=(if(entry.kind=="reward" && mode=="them")entry.cfg.optInt("validDays")*DAY.toInt() else entry.lasts()).takeIf { it>0 }?.let { at.plusSeconds(it*60L).toString() }
-    return entry.copy(row=entry.row.with("deadline" to end.takeIf { entry.kind=="reward" && mode=="them" },
-        "state" to if(mode=="now")"running" else "active","finish" to end.takeIf { mode=="now" }))
-}
+private fun LocalChange.entry(me:String)=Entry(JSONObject().put("id",id).put("h",hold).put("state","active").put("creator",me)
+    .put("created",at.toString()).put("changed",at.toString()).put("data",JSONObject()).with(*terms(me)),content,null)
 
 // Mirrors qh_game on the server. Null means the entry is gone. A change the server would refuse has no effect here.
-internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
+internal fun Entry.after(change:LocalChange,me:String):Entry? {
     val now=change.at
     val args=change.args
     fun set(vararg changes:Pair<String,Any?>)=copy(row=row.with(*changes))
@@ -74,7 +43,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     if(change.command=="remove") return null
     if(change.command=="undo" && canUndo(me,now)) return close("active","completed_by" to null,"done_by" to null)
     if(closed) return this
-    if(kind=="quest") return when(change.command) {
+    return when(change.command) {
         "edit" -> if(giver!=me) this else Entry(row.with(*change.terms(me),
             "volunteers" to if(args.value("recipient")==recipient) row.optJSONArray("volunteers") else null,*rescheduled(args)),change.content ?: clear,secret)
         "take" -> {
@@ -87,39 +56,6 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
         }
         "cancel" -> close("cancelled")
         "fail" -> close("failed")
-        else -> this
-    }
-    val reward=kind=="reward"
-    val minutes=cfg.optInt("minutes")
-    val leads=giver==me || keeper && recipient!=me
-    val mode=starts()
-    return when(change.command) {
-        "request" -> if((reward || mode=="me") && state=="active" && recipient==me) set("requested" to true) else this
-        "contest" -> if(state!="review") this else close(
-            if(row.value("deadline").let { it.isNotBlank() && instant(it)<=now }) "expired" else "active","disputed" to true,"finish" to null)
-        "start" -> when {
-            state=="running" -> this
-            state=="active" && !(reward && mode=="them") -> if(if(mode=="them")recipient!=me else !leads) this
-                else close("running","finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
-            // The person who would otherwise decide does not have to wait for anyone.
-            recipient==me -> if(timedReward()) close("running","deadline" to null,"finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
-                else close("redeemed","finish" to null)
-            state=="active" -> close("review","finish" to now.plus(Duration.ofDays(14)).toString())
-            else -> this
-        }
-        "cancel" -> close("cancelled","finish" to null)
-        "finish" -> if(!reward) close("executed","finish" to null) else if(state=="running") close("redeemed","finish" to null) else this
-        "shorten" -> {
-            val shorter=args.optInt("minutes",minutes)
-            val config="config" to cfg.with("minutes" to shorter)
-            val finish=row.value("finish")
-            if(shorter>=minutes) this
-            else if(state!="running" || finish.isBlank()) set(config)
-            else {
-                val end=instant(finish).minus(Duration.ofMinutes((minutes-shorter).toLong()))
-                if(end>now) set(config,"finish" to end.toString()) else close("executed",config,"finish" to now.toString())
-            }
-        }
         else -> this
     }
 }

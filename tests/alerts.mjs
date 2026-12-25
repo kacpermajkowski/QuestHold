@@ -41,7 +41,7 @@ const game=async (user,op,args={})=>{
 const list=async (who=a)=>(await game(who,'list')).entries
 const create=async (config={},opts={})=>{
  const id=randomUUID()
- await game(a,'new',{kind:'quest',visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
+ await game(a,'new',{visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
  return id
 }
 
@@ -49,7 +49,7 @@ await game(b,'list')
 await db.query("select public.qh_register_push('btoken')")
 function memberQuest(alarm) {
   const q=randomUUID()
-  return game(b,'new',{kind:'quest',visibility:'all',config:{alarms:[alarm]},id:q,
+  return game(b,'new',{visibility:'all',config:{alarms:[alarm]},id:q,
     payload:{source:b,key:b,ref:q,packets:{}}})
 }
 const looping={type:'lasting',loop:true,sound:'default'}
@@ -67,7 +67,7 @@ const lasting={id:'lasting',type:'lasting',loop:true,started:'2000-01-01'}
 const task=await create({alarms:[lasting]})
 const original=(await list()).find(row=>row.id===task)
 assert.equal(original.config.alarms[0].started,original.created)
-const edit=alarms=>game(a,'edit',{id:task,kind:'quest',visibility:'all',config:{alarms},
+const edit=alarms=>game(a,'edit',{id:task,visibility:'all',config:{alarms},
   payload:{source:a,key:a,ref:task,packets:{},signature:randomUUID()}})
 await assert.rejects(edit([lasting,lasting]),/duplicate reminder/)
 await edit([{id:'repeat',type:'cycle',min:10},lasting])

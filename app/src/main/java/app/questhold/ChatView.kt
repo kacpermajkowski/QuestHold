@@ -354,7 +354,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     if(m.raw.optBoolean("system") && unlocked) {
                         Text(m.text,Modifier.fillMaxWidth().clickable {
                             if(m.raw.optBoolean("removed")) removedEvent=m.id
-                            else vm.openEntry(h,m.raw.getString("kind"),m.raw.getString("entry"))
+                            else vm.openEntry(h,m.raw.getString("entry"))
                         }.padding(vertical=7.dp,horizontal=6.dp),color=colors.primary,fontSize=13.sp,lineHeight=17.sp,
                             maxLines=4,overflow=TextOverflow.Ellipsis,
                             textAlign=androidx.compose.ui.text.style.TextAlign.Center)

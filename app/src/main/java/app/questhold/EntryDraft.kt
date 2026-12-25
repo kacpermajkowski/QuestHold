@@ -3,7 +3,7 @@ package app.questhold
 import androidx.compose.runtime.*
 import org.json.JSONObject
 
-internal data class DraftKey(val person:String,val hold:String,val kind:String)
+internal data class DraftKey(val person:String,val hold:String)
 internal enum class DraftExit { WAIT, CONFIRM, LEAVE }
 
 internal class EntryDrafts {
@@ -15,13 +15,13 @@ internal class EntryDrafts {
     // A form being sent is out of the way. It returns if the server refuses.
     fun current(person:String,hold:String):EntryDraft? {
         val open=drafts.values.filter { it.key.person==person && it.key.hold==hold && !it.submitting }
-        return open.find { it.key==front[hold] } ?: open.minByOrNull { it.key.kind }
+        return open.find { it.key==front[hold] } ?: open.firstOrNull()
     }
     fun close(draft:EntryDraft){if(drafts[draft.key]===draft)drafts.remove(draft.key)}
     fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }
     fun restore(items:List<JSONObject>,edits:List<SavedEdit>) {
-        for(item in items) if(item.value("kind")!="chat") {
-            val key=DraftKey(item.value("person"),item.value("h"),item.value("kind"))
+        for(item in items) if(item.value("kind")=="quest") {
+            val key=DraftKey(item.value("person"),item.value("h"))
             if(key !in drafts) open(EntryDraft(key,null,true,edits.find { it.job==item.value("job") },item))
         }
     }
@@ -60,11 +60,10 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var loop by mutableStateOf(false)
     var only by mutableStateOf(false)
     var title by mutableStateOf(old.value("title"))
-    var desc by mutableStateOf(old.value("desc"))
     val description=DescriptionDraft(old)
     var giver by mutableStateOf(args?.value("giver") ?: current?.giver ?: key.person)
     var target by mutableStateOf(args?.value("recipient") ?: current?.recipient.orEmpty())
-    var visibility by mutableStateOf(args?.value("visibility") ?: current?.row?.value("visibility") ?: if(key.kind=="quest")"all" else "private")
+    var visibility by mutableStateOf(args?.value("visibility") ?: current?.row?.value("visibility") ?: "all")
     var role by mutableStateOf(args?.value("role") ?: current?.row?.value("audience").orEmpty())
     var deadline by mutableStateOf(args?.value("deadline") ?: current?.row?.value("deadline").orEmpty())
     // Until the hour is chosen it follows the day. The wanted time and day of the month survive days they do not fit.
@@ -74,20 +73,6 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var wantedDay=0
     var wantedEvery=0
     var fail by mutableStateOf(cfg.optBoolean("autoFail"))
-    var prize by mutableStateOf(old.value("reward"))
-    var penalty by mutableStateOf(old.value("penalty"))
-    // Whether the entry already has a reward or penalty. A stored draft knows it from the entry's own settings.
-    private val gives=listOf("reward","penalty").associateWith { cfg.optBoolean(it) || key.kind==it && (current!=null || args!=null) }
-    // Minutes and days, or ENDLESS.
-    var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.optInt("minutes").toString() else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
-    var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.optInt("validDays").toString() else if(gives.getValue("reward"))ENDLESS else "7")
-    var rewardDays by mutableStateOf(when {
-        cfg.has("rewardDays") -> cfg.optInt("rewardDays").takeIf { it>0 }?.toString() ?: ENDLESS
-        gives.getValue("reward") -> ""
-        else -> "1"
-    })
-    var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { "now" })
-    var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { "them" })
     var unit by mutableStateOf(cfg.value("unit"))
     var every by mutableStateOf(cfg.optInt("every",1).toString())
     var schedule by mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"})
@@ -101,14 +86,12 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     // The reminder being edited, or null for a new one.
     var reminding by mutableStateOf<JSONObject?>(null)
 
-    private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardDays,rewardStart,penaltyStart,
-        unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
+    private fun snapshot()=listOf(title,giver,target,visibility,role,deadline,fail,unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
-    private val texts get()=mapOf("title" to ::title,"desc" to ::desc,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
-        "role" to ::role,"deadline" to ::deadline,"prize" to ::prize,"penalty" to ::penalty,"duration" to ::duration,
-        "validity" to ::validity,"rewardDays" to ::rewardDays,"rewardStart" to ::rewardStart,"penaltyStart" to ::penaltyStart,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
+    private val texts get()=mapOf("title" to ::title,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
+        "role" to ::role,"deadline" to ::deadline,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
     private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only)
     init {
@@ -129,7 +112,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         }
     }
     fun store():JSONObject {
-        val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind",key.kind).put("entry",entryId)
+        val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind","quest").put("entry",entryId)
             .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms)).put("aside",org.json.JSONArray(aside))
             .put("messages",messages).put("audio",audio).put("sounds",soundsByRule)
             .put("description",JSONObject().apply { putDescription(description.snapshot()) })
@@ -150,7 +133,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         entry.closed || entry.row.optJSONObject("data")?.value("signature")!=original)
 }
 
-internal enum class EntryField { TITLE, DESCRIPTION, GIVER, QUESTEE, VISIBILITY, DEADLINE, REWARD, PENALTY, REPEAT, REMINDERS }
+internal enum class EntryField { TITLE, DESCRIPTION, GIVER, QUESTEE, VISIBILITY, DEADLINE, REPEAT, REMINDERS }
 
 // Lists what saving this draft would change in the latest revision, including fields the author never touched.
 internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
@@ -169,8 +152,6 @@ internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
             EntryField.QUESTEE -> target!=latest.target
             EntryField.VISIBILITY -> visibility!=latest.visibility || visibility=="role" && role!=latest.role
             EntryField.DEADLINE -> time(deadline)!=time(latest.deadline) || deadline.isNotBlank() && fail!=latest.fail
-            EntryField.REWARD -> prize!=latest.prize || prize.isNotBlank() && (validity!=latest.validity || rewardDays!=latest.rewardDays || rewardStart!=latest.rewardStart)
-            EntryField.PENALTY -> penalty!=latest.penalty || penalty.isNotBlank() && (duration!=latest.duration || penaltyStart!=latest.penaltyStart)
             EntryField.REPEAT -> repeats()!=latest.repeats()
             EntryField.REMINDERS -> reminders()!=latest.reminders()
         }

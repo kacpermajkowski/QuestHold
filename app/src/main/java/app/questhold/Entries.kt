@@ -6,45 +6,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// Quests, rewards and penalties share one section of a Hold.
-internal val entryKinds=listOf("quest","reward","penalty")
-
 data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?) {
     val id=row.getString("id")
-    val kind=row.getString("kind")
     val state=row.getString("state")
-    val closed=state !in listOf("active","review","running")
+    val closed=state!="active"
     val giver=row.value("giver")
     val recipient=row.value("recipient")
     val cfg=row.getJSONObject("config")
-    val title=clear?.value(if(row.value("parent").isBlank())"title" else kind).orEmpty()
+    val title=clear?.value("title").orEmpty()
 }
-// Build links only from entries readable in the current Hold. Child payloads
-// contain an older quest snapshot, which may no longer be visible.
-internal class EntryLinks(entries:List<Entry>) {
-    private val readable=entries.filter { it.clear!=null }
-    private val quests=readable.filter { it.kind=="quest" }.associateBy { it.id }
-    private val issued=readable.filter { it.kind!="quest" && it.row.value("parent").isNotBlank() }
-        .associateBy { it.row.value("parent") to it.kind }
-
-    fun source(item:Entry)=quests[item.row.value("parent")]
-    fun outcome(quest:Entry,kind:String)=issued[quest.id to kind]
-
-    fun penaltyContext(item:Entry,pl:Boolean):String {
-        if(item.kind!="penalty" || item.clear==null) return ""
-        if(item.row.value("parent").isBlank()) return item.clear.value("desc").trim()
-        val reason=if(pl)"Przekroczony termin" else "Missed deadline"
-        return source(item)?.let { reason+" · "+it.title } ?: reason
-    }
-}
-
-internal val Entry.completed get()=kind=="quest" && (state=="done" || state=="late")
+internal val Entry.completed get()=state=="done" || state=="late"
 // Mirrors 'undo' in qh_game. completed_by is the questee, done_by the person who marked the quest.
 internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_by")==me || row.value("creator")==me) &&
     now<instant(row.value("changed")).plusSeconds(86400)
-
-// Whether the board shows it for this person, or for everyone when empty. A quest for anyone regards each person.
-internal fun Entry.regards(person:String)=person.isEmpty() || recipient==person || giver==person || kind=="quest" && recipient.isBlank()
 
 // The day of a quest on the board. One without a deadline has none until it is closed.
 internal fun Entry.day(zone:ZoneId):LocalDate? = row.value("deadline").ifBlank { if(closed)row.value("changed") else "" }
@@ -99,7 +73,7 @@ data class Submission(val job:String,val queued:Boolean,val signature:String="")
 
 fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:String?=null,replaces:String?=null,
                        ref:String=id.ifBlank { UUID.randomUUID().toString() }):Submission {
-    val copy=JSONObject().put("kind",args.value("kind")).put("entry",id).put("args",JSONObject(args.toString()))
+    val copy=JSONObject().put("entry",id).put("args",JSONObject(args.toString()))
         .put("clear",JSONObject(clear.toString())).put("replaces",replaces)
     val visibility=args.value("visibility")
     val group=directory()
@@ -111,7 +85,7 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     val source=JSONObject(crypto.bundle)
     val payload=crypto.encrypt(h,"entry",ref,clear.toString(),"",targets)
         .put("ref",ref).put("source",source.value("device")).put("key",source.value("identity"))
-    if(args.value("kind")=="quest") payload.put("fileIds",org.json.JSONArray(clear.questFiles(args.optJSONObject("config") ?: JSONObject())))
+    payload.put("fileIds",org.json.JSONArray(clear.questFiles(args.optJSONObject("config") ?: JSONObject())))
     if(id.isNotBlank() && baseSignature!=null) payload.put("baseSignature",baseSignature)
     val packets=payload.getJSONObject("packets")
     for(recipient in targets) {

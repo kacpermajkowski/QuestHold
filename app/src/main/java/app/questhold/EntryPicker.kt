@@ -31,7 +31,6 @@ internal class EntryAudience(group:JSONObject) {
         return members.filter { it.value("person")==keeper || role in it.strings("roles") }
             .associate { it.value("person") to it.value("nickname") }
     }
-    fun recipients(me:String,giver:String)=people-me-giver
 }
 
 internal fun matchingChoices(values:Map<String,String>,current:String,query:String):List<String> {

@@ -61,9 +61,9 @@ class HoldAccessTest {
     }
 
     @Test fun formsBuildCommands() {
-        assertFalse(HoldForm("Home","","","7",true).valid)
-        assertFalse(HoldForm(" ","","","8",true).valid)
-        assertEquals("Home",HoldForm(" Home ","","","1024",true).args().value("title"))
+        assertFalse(HoldForm("Home","","","7").valid)
+        assertFalse(HoldForm(" ","","","8").valid)
+        assertEquals("Home",HoldForm(" Home ","","","1024").args().value("title"))
         assertFalse(InviteForm("0","",true,"").valid)
         val unlimited=InviteForm("","",true,"").args()
         assertEquals(-1,unlimited.getInt("uses"))

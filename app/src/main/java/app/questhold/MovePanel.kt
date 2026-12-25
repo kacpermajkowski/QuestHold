@@ -97,7 +97,7 @@ internal fun MovePanel(scene:BoardScene,quest:Entry,over:String?,targets:DropTar
     }
 }
 
-// Asks before a quest changes hands, and says what goes away with it.
+// Asks before a quest changes hands, and names the volunteers who lose their place.
 @Composable
 internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
     val c=MaterialTheme.colorScheme
@@ -128,23 +128,12 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
                 now==scene.me -> t("$title jest teraz u Ciebie.","You have “${ask.quest.title}” now.")
                 else -> t("${scene.name(now)} ma teraz $title.","${scene.name(now)} has “${ask.quest.title}” now.")
             },Modifier.fillMaxWidth(),fontSize=15.sp,lineHeight=21.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)
-            @Composable fun loss(reward:Boolean,text:String)=Row(Modifier.fillMaxWidth().background(board.band(reward),RoundedCornerShape(12.dp)).padding(horizontal=13.dp,vertical=11.dp),
-                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Glyph(if(reward)"gift" else "warn",19,board.ink(reward,c.error))
-                Text(text,Modifier.weight(1f),fontSize=14.sp,lineHeight=20.sp)
-            }
             val volunteers=ask.quest.volunteers(scene.me)
             if(volunteers.isNotEmpty())Row(Modifier.fillMaxWidth().background(board.volunteerBand,RoundedCornerShape(12.dp)).padding(horizontal=13.dp,vertical=11.dp),
                 horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Glyph("hand",19,board.volunteer)
                 Text(t("Zgłoszenia zostaną usunięte: ","Volunteers are removed: ")+volunteers.joinToString(", ",transform=scene::you),Modifier.weight(1f),fontSize=14.sp,lineHeight=20.sp)
             }
-            ask.penalty?.let { loss(false,when {
-                it.recipient==scene.me -> t("Twoja kara zostanie usunięta: ","Your penalty is removed: ")
-                else -> t("Kara (${scene.name(it.recipient)}) zostanie usunięta: ","${scene.name(it.recipient)}’s penalty is removed: ")
-            }+it.title) }
-            if(ask.own)loss(true,t("Własne zadanie nie ma nagrody ani kary, więc zostaną usunięte.","A personal quest has no reward or penalty, so they are removed."))
-            else if(ask.reward.isNotEmpty())loss(true,t("Nagroda pozostaje niedostępna: ","The reward stays unavailable: ")+ask.reward)
             Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 BigButton(t("Anuluj","Cancel"),Modifier.weight(1f),false,click=close)
                 BigButton(if(now.isBlank())t("Przekaż","Assign") else t("Przekaż","Reassign"),Modifier.weight(1.4f)) { close();ask.confirm() }

@@ -9,7 +9,6 @@ import org.json.JSONObject
 
 internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
     QUESTS("task","Zadania","Quests"),
-    OUTCOMES("gift","Nagrody i kary","Rewards and penalties"),
     CHAT("chat","Czat","Chat"),
     PEOPLE("people","Hold i członkowie","Hold and members")
 }
@@ -22,10 +21,6 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
     DONE("quest_done",NoticeGroup.QUESTS,"Wykonane zadania","Completed quests"),
     MISSED("quest_missed",NoticeGroup.QUESTS,"Niewykonane zadania","Missed quests","Po terminie lub nieudane","Past the deadline or failed"),
     REMINDER("reminder",NoticeGroup.QUESTS,"Przypomnienia","Reminders","Ustawione w zadaniach","Set in quests"),
-    REWARD("reward_new",NoticeGroup.OUTCOMES,"Nowe nagrody","New rewards"),
-    REWARD_PROGRESS("reward_progress",NoticeGroup.OUTCOMES,"Przebieg nagród","Reward progress","Prośby, rozpoczęcie, odbiór i koniec","Requests, start, redemption and end"),
-    PENALTY("penalty_new",NoticeGroup.OUTCOMES,"Nowe kary","New penalties"),
-    PENALTY_PROGRESS("penalty_progress",NoticeGroup.OUTCOMES,"Przebieg kar","Penalty progress","Prośby, rozpoczęcie, zmiany i koniec","Requests, start, changes and end"),
     MESSAGE("message",NoticeGroup.CHAT,"Nowe wiadomości","New messages"),
     REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Dla autora wiadomości","For the message author"),
     PIN("pin",NoticeGroup.CHAT,"Przypięte wiadomości","Pinned messages"),
@@ -38,8 +33,7 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
 internal fun holdSends(groups:JSONObject,h:String,type:NoticeType)=
     type.key !in groups.rows("holds").find { it.value("id")==h }?.strings("silenced").orEmpty()
 
-// "starts" is the choice of who starts the reward. One that runs is started and ended, not redeemed.
-internal fun noticeLabel(type:String,event:String,pl:Boolean,starts:String=""):String {
+internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
     return when("$type/$event") {
         "quest_assigned/new" -> t("Zadanie dla Ciebie","Quest for you")
@@ -52,22 +46,6 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean,starts:String=""):S
         "quest_done/undone" -> t("Cofnięto wykonanie zadania","Quest completion undone")
         "quest_missed/overdue" -> t("Minął termin zadania","Quest deadline missed")
         "quest_missed/failed" -> t("Zadanie nieudane","Quest failed")
-        "reward_new/new" -> t("Nowa nagroda","New reward")
-        "reward_progress/requested" -> if(starts=="me")t("Prośba o rozpoczęcie nagrody","Request to start a reward")
-            else t("Prośba o realizację nagrody","Reward redemption requested")
-        "reward_progress/review" -> t("Nagroda oznaczona jako przekazana","Reward marked as delivered")
-        "reward_progress/started" -> t("Nagroda rozpoczęta","Reward started")
-        "reward_progress/redeemed" -> if(starts=="me" || starts=="now")t("Nagroda zakończona","Reward ended") else t("Nagroda zrealizowana","Reward redeemed")
-        "reward_progress/contested" -> t("Sprzeciw w sprawie nagrody","Reward objection")
-        "reward_progress/expired" -> t("Nagroda wygasła","Reward expired")
-        "reward_progress/removed" -> t("Usunięto nagrodę","Reward deleted")
-        "penalty_new/new" -> t("Nowa kara","New penalty")
-        "penalty_progress/requested" -> t("Prośba o rozpoczęcie kary","Request to start a penalty")
-        "penalty_progress/started" -> t("Kara rozpoczęta","Penalty started")
-        "penalty_progress/finished" -> t("Kara zakończona","Penalty finished")
-        "penalty_progress/cancelled" -> t("Anulowano karę","Penalty cancelled")
-        "penalty_progress/shortened" -> t("Skrócono karę","Penalty shortened")
-        "penalty_progress/removed" -> t("Usunięto karę","Penalty deleted")
         "message/new" -> t("Nowa wiadomość","New message")
         "reaction/new" -> t("Reakcja na Twoją wiadomość","Reaction to your message")
         "pin/pinned" -> t("Przypięto wiadomość","Message pinned")
@@ -118,25 +96,16 @@ internal object Notices {
             when(type.group) {
                 NoticeGroup.CHAT -> target.putExtra("chat",true)
                 NoticeGroup.PEOPLE -> target.putExtra("page",if(type==NoticeType.ACCESS)"" else "members")
-                else -> {
-                    target.putExtra("page",type.key.substringBefore('_'))
-                    if(entry!=null) target.putExtra("entry",id)
-                }
+                NoticeGroup.QUESTS -> if(entry!=null) target.putExtra("quest",id)
             }
             val symbol=when {
                 type.group==NoticeGroup.CHAT -> R.drawable.notice_chat
                 type.group==NoticeGroup.PEOPLE -> R.drawable.notice_people
-                type==NoticeType.REWARD || type==NoticeType.REWARD_PROGRESS -> R.drawable.notice_reward
-                type==NoticeType.PENALTY || type==NoticeType.PENALTY_PROGRESS -> R.drawable.notice_penalty
                 else -> R.drawable.notice_quest
             }
-            val tone=when(symbol) {
-                R.drawable.notice_reward -> NoticeTone.REWARD
-                R.drawable.notice_penalty -> NoticeTone.PENALTY
-                else -> if(type==NoticeType.MISSED)NoticeTone.PENALTY else NoticeTone.PLAIN
-            }
+            val tone=if(type==NoticeType.MISSED)NoticeTone.ALERT else NoticeTone.PLAIN
             // A newer event about the same item replaces the older one.
-            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl,entry?.starts().orEmpty()),
+            poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl),
                 entry?.title.orEmpty().ifBlank { role },person,target)
         }
     }

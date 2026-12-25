@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 
-// "board" holds quests, rewards and penalties. The empty name is the Hold itself.
+// "board" holds the quests. The empty name is the Hold itself.
 internal val sections = listOf("board","chat","")
 
 @Composable
@@ -100,7 +100,6 @@ private val outlines = mapOf(
     "chat" to "M21 11a9 8.5 0 0 1-9 8.5 11 11 0 0 1-4-.8L3 21l1.5-5A9 8.5 0 1 1 21 11ZM8 10h8m-8 4h5",
     "info" to "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20ZM12 11v6M12 7v.5",
     "instant" to "M14 2 4 14h7l-1 8 10-12h-7z",
-    "gift" to "M3 8h18v5H3zM5 13v8h14v-8M12 8v13M12 8C1 8 6-4 12 8c6-12 11 0 0 0",
     "time" to "M5 3h14M5 21h14M7 3v3q0 3 5 6-5 3-5 6v3m10-18v3q0 3-5 6 5 3 5 6v3M9 17h6",
     "people" to "M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M9 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8Zm7 1a4 4 0 0 1 0 7m2 3q4 1 4 6",
     "down" to "m6 9 6 6 6-6",
@@ -304,24 +303,6 @@ internal fun Initials(name:String,size:Int=30) {
 internal fun SectionLabel(label:String) {
     Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
         fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-// Optional filters or choices. The outline sets them apart from the views. Place them in a row that can wrap.
-@Composable
-internal fun Chips(options:Map<String,String>,selected:String,enabled:(String)->Boolean={true},choose:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(10.dp)
-    options.forEach { (key,label) ->
-        val on=key==selected
-        val usable=enabled(key)
-        Box(Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp).clip(shape).toggleable(on,enabled=usable,role=Role.Checkbox){choose(key)},
-            contentAlignment=Alignment.Center) {
-            Text(label,Modifier.background(if(on)c.surfaceVariant else Color.Transparent,shape)
-                .border(1.dp,if(on)c.primary else c.outlineVariant,shape).padding(horizontal=9.dp,vertical=6.dp),
-                fontSize=14.sp,fontWeight=if(on)FontWeight.SemiBold else FontWeight.Medium,maxLines=1,
-                color=if(on)c.primary else if(usable)c.onSurface else c.onSurfaceVariant)
-        }
-    }
 }
 
 @Composable

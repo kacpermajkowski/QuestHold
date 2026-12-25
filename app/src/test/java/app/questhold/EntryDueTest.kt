@@ -9,7 +9,7 @@ import java.time.*
 class EntryDueTest {
     private val zone=ZoneId.of("Europe/Warsaw")
     private val now=ZonedDateTime.of(2026,12,25,12,0,0,0,zone)
-    private fun draft(edit:EntryDraft.()->Unit={})=EntryDraft(DraftKey("me","h","quest"),null,true).apply(edit)
+    private fun draft(edit:EntryDraft.()->Unit={})=EntryDraft(DraftKey("me","h"),null,true).apply(edit)
     private fun EntryDraft.due()=dueAt(zone).toString()
     private fun day(text:String)=LocalDate.parse(text)
     private fun before(id:String,min:Int)=JSONObject().put("id",id).put("type","before").put("min",min).put("sound","default")
@@ -79,16 +79,16 @@ class EntryDueTest {
         draft.messages=JSONObject().put("day","Pack")
         draft.setDueDay(day("2026-12-25"),now)
         assertEquals(setOf("ten","cycle"),draft.ids().toSet())
-        assertFalse(draft.command(false,"UTC").clear.getJSONObject("reminderText").has("day"))
+        assertFalse(draft.command("UTC").clear.getJSONObject("reminderText").has("day"))
         val stored=EntryDrafts().apply { restore(listOf(JSONObject(draft.store().toString())),emptyList()) }[draft.key]!!
         for(one in listOf(draft,stored)) {
             one.setDueDay(day("2026-12-28"),now)
             assertEquals(setOf("day","ten","cycle"),one.ids().toSet())
-            assertEquals("Pack",one.command(false,"UTC").clear.getJSONObject("reminderText").value("day"))
+            assertEquals("Pack",one.command("UTC").clear.getJSONObject("reminderText").value("day"))
         }
         draft.clearDue(now)
         assertEquals(listOf("cycle"),draft.ids())
-        assertFalse(draft.check(null,"me",EntryAudience(JSONObject())).invalidReminder)
+        assertFalse(draft.check(null,EntryAudience(JSONObject())).invalidReminder)
     }
 
     @Test fun aRepeatingQuestKeepsRemindersForItsLaterDays() {
@@ -146,11 +146,11 @@ class EntryDueTest {
         draft.setRepeat("day",2,now)
         assertEquals("2027-02-02",days().first())
         // A series that began on the 31st still remembers it in February.
-        val row=JSONObject().put("id","q").put("kind","quest").put("giver","me").put("state","active").put("deadline","2027-02-28T17:00:00Z")
+        val row=JSONObject().put("id","q").put("giver","me").put("state","active").put("deadline","2027-02-28T17:00:00Z")
             .put("series_anchor","2027-01-31T17:00:00Z").put("series_index",1).put("series_slot","2027-02-28T17:00:00Z")
             .put("config",JSONObject().put("unit","month").put("every",1).put("schedule","fixed").put("zone","Europe/Warsaw"))
         val quest=Entry(row,JSONObject().put("title","Rent"),null)
-        val edit=EntryDraft(DraftKey("me","h","quest"),quest,true)
+        val edit=EntryDraft(DraftKey("me","h"),quest,true)
         assertEquals("2027-03-31",edit.coming(quest,zone).first().atZone(zone).toLocalDate().toString())
     }
 

@@ -26,12 +26,6 @@ class EntryPickerTest {
         assertEquals(setOf("k"),EntryAudience(group).questees("x").keys)
     }
 
-    @Test fun manualObligationsExcludeBothCreatorAndGiver() {
-        val audience=EntryAudience(group)
-        assertEquals(setOf("b"),audience.recipients("k","a").keys)
-        assertEquals(setOf("a","b"),audience.recipients("k","k").keys)
-    }
-
     @Test fun largeListsKeepSelectionAndAnyoneReachableWithoutHidingOtherMatches() {
         val values=(1..1024).associate { it.toString() to "Łukasz $it" }+("" to "Anyone")
         assertEquals(listOf("900","","1"),matchingChoices(values,"900","").take(3))

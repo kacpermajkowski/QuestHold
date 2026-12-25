@@ -11,9 +11,9 @@ internal data class Outgoing(val job:String,val hold:String,val role:String,val 
 // A queued change the server did not accept.
 internal data class Rejection(val hold:String,val kind:String,val command:String,val reason:String,val title:String)
 
-// Content of a queued or rejected quest, reward or penalty. It stays in the encrypted vault, apart
+// Content of a queued or rejected quest. It stays in the encrypted vault, apart
 // from the queued command, so plaintext never reaches the server.
-internal data class SavedEdit(val job:String,val hold:String,val kind:String,val entry:String,
+internal data class SavedEdit(val job:String,val hold:String,val entry:String,
                               val args:String,val clear:String,val failed:Boolean,val reason:String) {
     val title get()=JSONObject(clear).value("title")
     val conflict get()=reason=="quest changed"
@@ -30,7 +30,7 @@ internal class Outbox(private val store:JSONObject) {
     }
 
     fun edits()=store.rows("edits").map {
-        SavedEdit(it.getString("job"),it.getString("h"),it.getString("kind"),it.value("entry"),
+        SavedEdit(it.getString("job"),it.getString("h"),it.value("entry"),
             it.getJSONObject("args").toString(),it.getJSONObject("clear").toString(),it.optBoolean("failed"),it.value("reason"))
     }
 

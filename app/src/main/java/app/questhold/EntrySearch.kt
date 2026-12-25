@@ -5,15 +5,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal fun Entry.matchesSearch(query:String,people:Map<String,String>,links:EntryLinks):Boolean {
+internal fun Entry.matchesSearch(query:String,people:Map<String,String>):Boolean {
     val term=query.trim()
     if(term.isEmpty())return true
     val payload=clear ?: return false
     fun match(value:String?)=value?.contains(term,ignoreCase=true)==true
     if(match(title) || match(people[giver]) || match(people[recipient]))return true
-    // An obligation may reuse an old quest payload. Only search a currently readable source.
-    if(row.value("parent").isNotBlank())return match(links.source(this)?.title)
-    if(kind=="quest" && match(people[row.value("completed_by")]))return true
+    if(match(people[row.value("completed_by")]))return true
     return payload.description().any { match(it.text) || match(it.file?.value("name")) }
 }
 

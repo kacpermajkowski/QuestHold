@@ -8,7 +8,7 @@ import org.junit.Test
 class ReminderTimelineTest {
     @Test fun addingRuleLaterDoesNotBackfillAndEditsPreserveIdentity() {
         val row=JSONObject("""{
-            "id":"quest","kind":"quest","state":"active",
+            "id":"quest","state":"active",
             "created":"2026-01-01T10:00:00Z","deadline":"2026-01-02T10:00:00Z",
             "config":{"alarms":[{"type":"cycle","min":15,"id":"a","started":"2026-01-01T11:00:00Z"}]}
         }""")
@@ -27,7 +27,7 @@ class ReminderTimelineTest {
 
     @Test fun limitsHistoryToRecipientAndStopsAtClosure() {
         val row=JSONObject("""{
-            "id":"quest","kind":"quest","state":"done","recipient":"member",
+            "id":"quest","state":"done","recipient":"member",
             "created":"2026-01-01T10:00:00+00:00","changed":"2026-01-01T11:01:00Z",
             "config":{"alarms":[{"type":"cycle","min":15,"only":true,"id":"a"}]}
         }""")

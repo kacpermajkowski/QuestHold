@@ -111,25 +111,24 @@ try {
   const payload=(id,extra={})=>({source:a,key:a,ref:id,packets:{},signature:randomUUID(),...extra})
   const quest=async(config={},options={})=>{
     const id=randomUUID()
-    await call(a,'game','new',{h,id,kind:'quest',visibility:'all',config,payload:payload(id),...options})
+    await call(a,'game','new',{h,id,visibility:'all',config,payload:payload(id),...options})
     return id
   }
   const act=(user,op,id,extra={})=>as(user,'game',op,{h,id,...extra})
   const count=where=>admin(`select count(*) from qh_private.entries where h=${text(h)} and ${where}`).then(Number)
   const state=id=>admin(`select state from qh_private.entries where id=${text(id)}`)
 
-  // Only the first completion counts and earns the reward.
-  const prize=await quest({reward:true,rewardStart:'them'})
+  // Only the first completion counts.
+  const prize=await quest()
   const done=await race(h,others.map(user=>act(user,'complete',prize)))
   assert.equal(wins(done),1)
-  assert.equal(await count(`parent=${text(prize)}`),1)
-  assert.equal(await admin(`select r.recipient=q.completed_by from qh_private.entries r join qh_private.entries q on q.id=r.parent where q.id=${text(prize)}`),'t')
+  assert.equal(await state(prize),'done')
 
-  // Cancelling and completing at once leaves one result and no stray reward.
-  const contested=await quest({reward:true,rewardStart:'them'})
+  // Cancelling and completing at once leaves one result.
+  const contested=await quest()
   const outcome=await race(h,[act(a,'cancel',contested),...others.map(user=>act(user,'complete',contested))])
   assert.equal(wins(outcome),1)
-  assert.equal(await count(`parent=${text(contested)}`),await state(contested)==='done'?1:0)
+  assert.ok(['done','cancelled'].includes(await state(contested)))
 
   // A retried command runs once. Take switches on and off, so a second run would undo it.
   const taken=await quest()
@@ -139,25 +138,25 @@ try {
   assert.equal(retried.filter(r=>r.out.includes('replayed')).length,4)
   assert.equal(await admin(`select cardinality(volunteers) from qh_private.entries where id=${text(taken)}`),'1')
 
-  // Readers settle a deadline together: one penalty and one new instance. The push job does not wait.
-  const due=await quest({penalty:true,penaltyStart:'now'},{recipient:ids[0],deadline:new Date(Date.now()+3600000)})
+  // Readers settle a deadline together: one overdue mark and one new instance. The push job does not wait.
+  const due=await quest({},{recipient:ids[0],deadline:new Date(Date.now()+3600000)})
   const series=await quest({repeat:true,unit:'day',every:1,schedule:'fixed'},{deadline:new Date(Date.now()+3600000)})
   await admin(`update qh_private.entries set deadline=now()-interval '1 minute' where id in (${text(due)},${text(series)})`)
   const settled=await race(h,[...others.map(user=>as(user,'game','list',{h})),'select public.qh_dispatch();'],others.length)
   assert.equal(wins(settled),7)
-  assert.equal(await count(`parent=${text(due)}`),1)
+  assert.equal(await count(`id=${text(due)} and overdue`),1)
   assert.equal(await count(`payload->>'ref'=${text(series)}`),2)
 
   // Edits based on the same version: the first one wins.
   const text1=await quest()
   const base=await admin(`select payload->>'signature' from qh_private.entries where id=${text(text1)}`)
   const edits=await race(h,Array.from({length:4},()=>act(a,'edit',text1,
-    {kind:'quest',visibility:'all',config:{},payload:payload(text1,{baseSignature:base})})))
+    {visibility:'all',config:{},payload:payload(text1,{baseSignature:base})})))
   assert.equal(wins(edits),1)
   assert.deepEqual(reasons(edits),['quest changed'])
 
   // Administration based on the same values: the first change wins.
-  const was={title:'Quests',icon:'🏠',description:'',capacity:1024,retry:JSON.parse(await admin(`select to_jsonb(retry) from qh_private.holds where id=${text(h)}`))}
+  const was={title:'Quests',icon:'🏠',description:'',capacity:1024}
   const settings=await race(h,['One','Two','Three'].map(title=>as(a,'sync','commit',{h,job:randomUUID(),kind:'hold',
     command:'settings',data:{...was,h,nick:'a',title,was}})))
   assert.equal(wins(settings),1,JSON.stringify(settings))
@@ -169,30 +168,30 @@ try {
   const holds=[h,limited]
   for(const g of holds) for(let i=0;i<3;i++) {
     const id=randomUUID()
-    await call(a,'game','new',{h:g,id,kind:'quest',visibility:'all',config:{repeat:true,unit:'day',every:1,schedule:'after'},payload:payload(id)})
+    await call(a,'game','new',{h:g,id,visibility:'all',config:{repeat:true,unit:'day',every:1,schedule:'after'},payload:payload(id)})
   }
   const tally={}, late=[]
   for(let round=0;round<Number(process.env.QH_ROUNDS??15);round++) {
     const marks=await admin("select coalesce(jsonb_agg(jsonb_build_object('device',device,'marked',marked)),'[]') from qh_private.push_queue")
-    late.push(await quest({penalty:true,penaltyStart:'now'},{recipient:ids[0],deadline:'2020-01-01'}))
+    late.push(await quest({},{recipient:ids[0],deadline:'2020-01-01'}))
     const jobs=holds.flatMap(g=>[1,2,3].map(()=>{
       const id=randomUUID()
-      return as(a,'game','new',{h:g,id,kind:'quest',visibility:'all',config:{},payload:payload(id)})
+      return as(a,'game','new',{h:g,id,visibility:'all',config:{},payload:payload(id)})
     }))
     for(const r of await Promise.all([...jobs,...Array(2).fill(`select public.qh_dispatch(${text(marks)});`)].map(session)))
       tally[r.ok?'ok':r.state]=(tally[r.ok?'ok':r.state]??0)+1
   }
   console.log('Push job against actions: '+JSON.stringify(tally))
   await admin('select public.qh_dispatch()')
-  const settledOnce=await admin(`select count(*)=count(distinct parent) and count(*)=${late.length} from qh_private.entries where kind='penalty' and parent in (${late.map(text).join()})`)
+  const settledOnce=await admin(`select count(*)=${late.length} from qh_private.entries where overdue and id in (${late.map(text).join()})`)
   assert.equal(settledOnce,'t')
   // Force the order that random timing rarely hits: the action holds the Hold, the job holds the queue row.
-  const second=await admin(`select max(h::text) from qh_private.entries where kind='quest' and not renewed and config ? 'unit'`)
+  const second=await admin(`select max(h::text) from qh_private.entries where not renewed and config ? 'unit'`)
   await admin(`insert into qh_private.push_queue(device) select device from qh_private.push_devices on conflict do nothing`)
   const marks=await admin("select jsonb_agg(jsonb_build_object('device',device,'marked',marked)) from qh_private.push_queue")
   const id=randomUUID()
   const action=session(`begin; select 1 from qh_private.holds where id=${text(second)} for update; select pg_sleep(2);
-    ${as(a,'game','new',{h:second,id,kind:'quest',visibility:'all',config:{},payload:payload(id)})} commit;`)
+    ${as(a,'game','new',{h:second,id,visibility:'all',config:{},payload:payload(id)})} commit;`)
   await sleep(700)
   const [acted,sent]=await Promise.all([action,session(`select public.qh_dispatch(${text(marks)});`)])
   console.log(`Forced order: action ${acted.ok?'ok':acted.state}, push job ${sent.ok?'ok':sent.state}`)

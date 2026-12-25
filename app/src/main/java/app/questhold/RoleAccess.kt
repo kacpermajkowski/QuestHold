@@ -8,7 +8,6 @@ internal enum class PermissionGroup(val pl:String,val en:String) {
     INVITES("Zaproszenia","Invitations"),
     QUESTS("Zadania","Quests"),
     ALERTS("Przypomnienia","Reminders"),
-    OUTCOMES("Nagrody i kary","Rewards and penalties"),
     CHAT("Czat","Chat")
 }
 
@@ -17,7 +16,6 @@ internal val Permission.group:PermissionGroup get()=when(key) {
     "createRole","editRole","rules","reorder","deleteRole","assign" -> PermissionGroup.ROLES
     "invite","multi","instant","inviteRole","cancelInvite","manageInvites","review" -> PermissionGroup.INVITES
     "notify","lasting","sound","loop" -> PermissionGroup.ALERTS
-    "giveReward","otherGiver","removeReward","removeAnyReward","givePenalty" -> PermissionGroup.OUTCOMES
     "send","sendRole","attach","react","editMessage","removeMessage","moderate","pin" -> PermissionGroup.CHAT
     else -> PermissionGroup.QUESTS
 }

@@ -53,11 +53,11 @@ class ScreenTest {
         profile(name,"");sync();holds("list",JSONObject())
     }
     private fun DeviceRepository.hold(op:String,vararg pairs:Pair<String,Any?>)=holds(op,json(*pairs))
-    private fun Channel.add(kind:String,title:String,recipient:String="",due:Duration?=null,config:JSONObject=JSONObject(),
+    private fun Channel.add(title:String,recipient:String="",due:Duration?=null,config:JSONObject=JSONObject(),
                             extra:JSONObject=JSONObject(),visibility:String="all",role:String?=null):String {
         val clear=json("title" to title)
         extra.keys().forEach { clear.put(it,extra.get(it)) }
-        val args=json("kind" to kind,"visibility" to visibility,"role" to role,"giver" to me,"recipient" to recipient.ifBlank { null },
+        val args=json("visibility" to visibility,"role" to role,"giver" to me,"recipient" to recipient.ifBlank { null },
             "deadline" to due?.let { Instant.now().plus(it).toString() },"config" to config)
         val before=entries(emptyList()).map { it.id }.toSet()
         storeEntry(args,clear,"")
@@ -91,31 +91,18 @@ class ScreenTest {
         // Still today, also when the test runs just before midnight.
         val soon=minOf(Duration.ofMinutes(50),Duration.between(LocalTime.now(),LocalTime.MAX))
         val home=mine.channel(h)
-        home.add("quest",t("Oddać książki do biblioteki","Return the library books"),me,hours(-20))
-        home.add("quest",t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),soon,
-            json("reward" to true,"penalty" to true,"minutes" to 1440,"rewardStart" to "them","penaltyStart" to "now"),json("reward" to t("Wybór filmu","Pick the film"),"penalty" to t("Zmywanie","Washing up")))
-        val shop=home.add("quest",t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),json("reward" to true,"rewardStart" to "them"),
-            json("reward" to t("Deser","Dessert"),"bubbles" to JSONArray(listOf(json("text" to t("Chleb, masło, jajka i pomidory","Bread, butter, eggs and tomatoes")),json("text" to t("Rachunek wrzuć na czat","Post the receipt in chat"))))))
-        ola.channel(h).add("quest",t("Umówić przegląd pieca i sprawdzić, czy gwarancja jeszcze obowiązuje","Book the boiler service and check whether the warranty still applies"),me,hours(24*6),
+        home.add(t("Oddać książki do biblioteki","Return the library books"),me,hours(-20))
+        home.add(t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),soon)
+        val shop=home.add(t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),extra=json("bubbles" to JSONArray(listOf(json("text" to t("Chleb, masło, jajka i pomidory","Bread, butter, eggs and tomatoes")),json("text" to t("Rachunek wrzuć na czat","Post the receipt in chat"))))))
+        ola.channel(h).add(t("Umówić przegląd pieca i sprawdzić, czy gwarancja jeszcze obowiązuje","Book the boiler service and check whether the warranty still applies"),me,hours(24*6),
             json("repeat" to true,"unit" to "month","every" to 6,"schedule" to "fixed"))
-        home.add("quest",t("Posprzątać garaż","Tidy the garage"))
-        val done=marek.channel(h).add("quest",t("Podlać kwiaty","Water the plants"),me,hours(5),json("reward" to true,"rewardStart" to "them"),json("reward" to t("Kawa do łóżka","Coffee in bed")))
+        home.add(t("Posprzątać garaż","Tidy the garage"))
+        val done=marek.channel(h).add(t("Podlać kwiaty","Water the plants"),me,hours(5))
         home.game("complete",done)
         ola.channel(h).game("take",shop)
-        home.game("complete",home.add("quest",t("Oddać kurtkę do pralni","Take the coat to the cleaners"),"",hours(-30)))
-        home.game("cancel",home.add("quest",t("Zamówić pizzę","Order pizza")))
-        home.game("fail",home.add("quest",t("Kupić bilety","Buy the tickets"),"",hours(-3)))
-        ola.channel(h).add("reward",t("Wieczór bez obowiązków","An evening off"),me,config=json("rewardStart" to "them","validDays" to 9),visibility="private")
-        home.add("reward",t("Wspólne wyjście do kina","A trip to the cinema"),people.getValue("Ola"),config=json("rewardStart" to "them","validDays" to 3),visibility="private")
-        val asked=home.add("reward",t("Masaż","Massage"),people.getValue("Marek"),config=json("rewardStart" to "them"),visibility="private")
-        marek.channel(h).game("request",asked)
-        val given=home.add("reward",t("Śniadanie","Breakfast"),people.getValue("Ola"),config=json("rewardStart" to "them"),visibility="private")
-        home.game("start",given)
-        marek.channel(h).add("penalty",t("Zakaz konsoli","No console"),me,config=json("penaltyStart" to "now","minutes" to 1440),extra=json("desc" to t("Głośna gra po 22:00","Loud games after 10 pm")),visibility="private")
-        val chores=home.add("penalty",t("Odkurzanie salonu","Vacuum the living room"),people.getValue("Marek"),config=json("penaltyStart" to "me","minutes" to 1440),extra=json("desc" to t("Buty na dywanie","Shoes on the carpet")),visibility="private")
-        home.game("start",chores)
-        val asks=home.add("penalty",t("Mycie auta","Wash the car"),people.getValue("Ola"),config=json("penaltyStart" to "me"),extra=json("desc" to t("Pusty bak","Empty tank")),visibility="private")
-        ola.channel(h).game("request",asks)
+        home.game("complete",home.add(t("Oddać kurtkę do pralni","Take the coat to the cleaners"),"",hours(-30)))
+        home.game("cancel",home.add(t("Zamówić pizzę","Order pizza")))
+        home.game("fail",home.add(t("Kupić bilety","Buy the tickets"),"",hours(-3)))
         home.recent()
         ola.channel(h).send("",t("Kto dziś gotuje?","Who’s cooking tonight?"),"","")
         marek.channel(h).send("",t("Mogę zrobić makaron. Będę około 18:30, tylko muszę jeszcze odebrać paczkę.","I can make pasta. I’ll be home around 6:30, I just need to collect a parcel first."),"","")
@@ -172,10 +159,8 @@ class ScreenTest {
         File(folder,"$name.png").outputStream().use { result.compress(Bitmap.CompressFormat.PNG,100,it) }
         println("SHOT $name ${result.width}x${result.height}")
     }
-    // "quest", "reward" and "penalty" open the board with only that kind.
     private fun open(detail:String) {
-        val kind=detail.takeIf { it in entryKinds }
-        scenario.onActivity { vm.closePanel();vm.active=h;vm.detail=if(kind!=null)"board" else detail;vm.entryKind=kind.orEmpty();vm.notice="";vm.error=false }
+        scenario.onActivity { vm.closePanel();vm.active=h;vm.detail=detail;vm.notice="";vm.error=false }
         settle()
     }
     private fun openProfile() { open("");scenario.onActivity { vm.openPanel() };settle() }
@@ -202,17 +187,15 @@ class ScreenTest {
         val action=androidx.compose.ui.semantics.SemanticsActions.OnClick
         compose.onNode(SemanticsMatcher("closes the card") { it.config.getOrNull(action)?.label in setOf("Close","Zamknij") }).performSemanticsAction(action);settle(400)
     }
-    // Adds an entry of the open section for a person, who stays chosen.
-    private fun add(kind:String,person:String) {
+    // Starts a quest for a person, who stays chosen.
+    private fun add(person:String) {
         if(person!="anyone")tap("Show: $person")
-        tap("New $kind for $person")
+        tap("New quest for $person")
     }
-    // Brings the card of an entry on screen, in its section and for everyone.
+    // Brings the card of a quest on screen, for everyone if needed.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
-        val e=vm.shown(h)!!.entries!!.first { it.title==title }
-        if(vm.entryKind.ifEmpty { "quest" }!=e.kind) { scenario.onActivity { vm.entryKind=e.kind };settle(400) }
         if(gone(title))tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone")
-        if(gone(title) && e.kind=="quest") {
+        if(gone(title)) {
             compose.onNode(hasClickAction() and SemanticsMatcher("changes the view") { node -> node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("View") || it.startsWith("Widok") } }).performClick();settle(400)
             compose.onAllNodesWithText(if(pl)"Wszystko" else "All").onLast().performClick();settle()
         }
@@ -224,7 +207,7 @@ class ScreenTest {
         seed("en")
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
-        open("quest")
+        open("board")
         slowly {
             reveal("Tidy the garage")
             compose.onNodeWithContentDescription("Complete · Tidy the garage").performClick()
@@ -281,7 +264,7 @@ class ScreenTest {
     @Test fun savedContentOpensWithoutALoadingBar() {
         seed("en")
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
-        val tabs=listOf("board" to "Take out the rubbish","quest" to "Take out the rubbish","reward" to "Massage","penalty" to "Wash the car","chat" to "Who’s cooking tonight?")
+        val tabs=listOf("board" to "Take out the rubbish","chat" to "Who’s cooking tonight?")
         fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
         fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
         fun check(stage:String) {
@@ -340,8 +323,7 @@ class ScreenTest {
         val home=mine.channel(h)
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         val (ola,marek)=listOf("Ola","Marek").map(people::getValue)
-        home.add("quest","Fix the gate",marek,Duration.ofHours(-30),json("reward" to true,"penalty" to true,"minutes" to 1440,"rewardStart" to "them","penaltyStart" to "me"),
-            json("reward" to "Ice cream","penalty" to "No dessert"))
+        home.add("Fix the gate",marek,Duration.ofHours(-30))
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
         fun server()=members.first().channel(h).entries(emptyList())
         fun server(title:String)=server().first { it.title==title }
@@ -391,14 +373,11 @@ class ScreenTest {
         compose.onNodeWithText("Volunteer").assertExists()
         closeCard()
 
-        // Someone already missed it. The question says what goes away, and the penalty is then gone.
-        assertTrue(server().any { it.kind=="penalty" && it.title=="No dessert" })
+        // Someone already has it, so the app asks first.
         reveal("Fix the gate").performClick();settle()
         tap("Move")
         tap("Give to Ola")
         compose.onNodeWithText("Give it to Ola instead?").assertExists()
-        compose.onNodeWithText("Marek’s penalty is removed: No dessert").assertExists()
-        compose.onNodeWithText("The reward stays unavailable: Ice cream").assertExists()
         shot("move-2-handover")
         tap("Cancel")
         assertEquals(marek,server("Fix the gate").recipient)
@@ -407,7 +386,6 @@ class ScreenTest {
         tap("Give to Ola")
         tap("Reassign",2500)
         assertEquals(ola,server("Fix the gate").recipient)
-        assertFalse(server().any { it.kind=="penalty" && it.title=="No dessert" })
         assertTrue(vm.changes.isEmpty())
 
         // Completing keeps the card in place, and Undo brings it back.
@@ -428,24 +406,16 @@ class ScreenTest {
         scenario.close()
     }
 
-    @Test fun formGivesQuestRewardAndPenalty() {
+    @Test fun formCreatesAndEditsAQuest() {
         seed("en")
         launch("en",1,"w360dp-h800dp-xhdpi",1f)
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         fun type(label:String,text:String) { compose.onNodeWithContentDescription(label).performTextReplacement(text);settle(300) }
         open("board")
-        add("quest","Marek")
+        add("Marek")
         compose.onNodeWithContentDescription("Who: Marek").assertExists()
         type("Title","Paint the fence")
-        tap("Add reward")
-        type("Reward text","Pizza night")
-        type("Number of days","3")
-        tap("Start: Right away")
-        tap("Add penalty")
-        type("Penalty text","No phone")
-        tap("Start: Marek chooses")
-        shot("form-1-penalty")
         fun turn(wheel:String,value:Int) { compose.onNodeWithContentDescription(wheel).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(value.toFloat()) };settle(400) }
         tap("When")
         turn("Day",LocalDate.now().plusDays(1).toEpochDay().toInt())
@@ -465,33 +435,14 @@ class ScreenTest {
         val quest=server("Paint the fence")
         assertEquals(people.getValue("Marek"),quest.recipient)
         assertEquals(LocalDate.now().plusDays(1).atTime(18,0),instant(quest.row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDateTime())
-        assertEquals(listOf("now","3","them","1440","week"),listOf("rewardStart","validDays","penaltyStart","minutes","unit").map(quest.cfg::value))
-        assertEquals("Pizza night" to "No phone",quest.clear!!.value("reward") to quest.clear!!.value("penalty"))
+        assertEquals("week",quest.cfg.value("unit"))
         reveal("Paint the fence").performClick();settle()
-        compose.onNodeWithText("Valid for 3 days. Starts right away").assertExists()
-        compose.onNodeWithText("Lasts 1 day. Marek chooses when").assertExists()
-        shot("form-2-card")
+        shot("form-1-card")
         tap("Edit")
         type("Title","Paint the whole fence")
         tap("Save",2500)
         assertEquals(quest.id,server("Paint the whole fence").id)
 
-        open("reward")
-        add("reward","Ola")
-        type("Title","Breakfast in bed")
-        compose.onNodeWithContentDescription("Who: Ola").assertExists()
-        tap("Save",2500)
-        assertEquals(listOf("reward","active","them"),server("Breakfast in bed").let { listOf(it.kind,it.state,it.cfg.value("rewardStart")) })
-        open("penalty")
-        add("penalty","Ola")
-        type("Title","No sweets")
-        type("Reason","Empty jar")
-        tap("Start: You choose")
-        tap("Save",2500)
-        reveal("No sweets")
-        tap("Start now · No sweets")
-        tap("Confirm",2500)
-        assertEquals("running",server("No sweets").state)
         assertTrue(vm.changes.isEmpty())
         scenario.close()
     }
@@ -704,28 +655,16 @@ class ScreenTest {
         fun save(name:String)=shot("$tag-$name")
         save("01-holds")
         open("board");save("02-board")
-        open("quest");save("31-quests")
         reveal(t("Zrobić zakupy na weekend","Do the weekend shopping"),pl).performClick();settle(400);save("03-quest-open")
         tap(t("Edytuj","Edit"));save("04-quest-edit")
         tap(t("Widzi: Wszyscy","Seen by: Everyone"));save("05-quest-seen-by")
         tap(t("Prywatne","Private"));tap(t("Widzi: Prywatne","Seen by: Private"));tap(t("Wszyscy","Everyone"))
-        for((label,name) in listOf(t("Kiedy","When") to "32-quest-when",t("Dodaj przypomnienie","Add a reminder") to "06-quest-reminders",t("Dodaj nagrodę","Add reward") to "34-quest-reward")) {
+        for((label,name) in listOf(t("Kiedy","When") to "32-quest-when",t("Dodaj przypomnienie","Add a reminder") to "06-quest-reminders")) {
             compose.onNodeWithContentDescription(label).performScrollTo().performClick();settle(400);save(name)
         }
         tap(t("Anuluj","Cancel"))
         tap(t("Szukaj","Search"));save("30-search")
         tap(t("Zamknij wyszukiwanie","Close search"))
-        open("reward");save("07-rewards")
-        open("penalty");save("08-penalties")
-        reveal(t("Odkurzanie salonu","Vacuum the living room"),pl).performClick();settle(400);save("09-penalty-open")
-        // Without a device, a Material text field inside a dialog never settles on wider screens.
-        if(narrow) {
-            tap(t("Więcej działań","More actions"))
-            tap(t("Skróć","Shorten"));save("22-shorten")
-            tap(t("Wróć","Go back"))
-        } else { closeCard() }
-        tap(t("Pokaż: ","Show: ")+"Ola");tap(t("Nowa kara: ","New penalty for ")+"Ola");settle();save("23-penalty-new")
-        tap(t("Anuluj","Cancel"))
         open("chat");settle(1500);save("10-chat")
         compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")
         compose.onNodeWithContentDescription(t("Zamknij","Close")).performClick()
