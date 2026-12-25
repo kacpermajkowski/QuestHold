@@ -93,13 +93,18 @@ class QuestMovesTest {
     }
 
     @Test fun ringCountsTodayAndBadgeCountsOverdue() {
-        val entries=listOf(quest(),quest(state="done"),quest(due="2026-12-25T18:00:00Z"),quest(due="2026-12-23T18:00:00Z"),
-            quest(due="2026-12-24T09:00:00Z") { put("overdue",true).put("overdue_at","2026-12-24T09:00:00Z") },quest("bob"),quest(""))
-        val scene=BoardScene(false,"me",true,true,audience.people,audience.roles,EntryLinks(entries),now,ZoneOffset.UTC,emptyMap())
-        fun load(person:String)=personLoad(entries,person,scene).let { listOf(it.done,it.open,it.late) }
+        // The board compares deadlines with the real clock, so this day must stay in the future.
+        fun given(person:String="ann",due:String="2126-12-24T18:00:00Z",state:String="active",edit:JSONObject.()->Unit={})=
+            quest(person,due,state=state) { put("creator","cid");edit() }
+        val entries=listOf(given(),given(state="done"),given(due="2126-12-25T18:00:00Z"),given(due="2026-12-23T18:00:00Z"),
+            given(due="2126-12-24T09:00:00Z") { put("overdue",true).put("overdue_at","2126-12-24T09:00:00Z") },given("bob"),given(""))
+        val scene=BoardScene(false,"me",true,true,audience.people,audience.roles,EntryLinks(entries),Instant.parse("2126-12-24T12:00:00Z"),ZoneOffset.UTC,emptyMap())
+        fun load(person:String,all:List<Entry> =entries)=personLoad(all,person,scene).let { listOf(it.done,it.open,it.late) }
         assertEquals(listOf(1,1,2),load("ann"))
         assertEquals(listOf(0,1,0),load("bob"))
         assertEquals(listOf(0,1,0),load(""))
         assertEquals(listOf(0,0,0),load("me"))
+        // An assigned quest you created is only under By you.
+        assertEquals(listOf(0,0,0),load("ann",listOf(quest(due="2126-12-24T18:00:00Z"))))
     }
 }
