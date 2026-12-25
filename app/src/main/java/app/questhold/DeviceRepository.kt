@@ -356,7 +356,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             try {
                 // A message kept after a refusal is encrypted only when it is sent again.
                 if(item.value("kind")=="chat" && item.value("command") in setOf("send","edit") && !item.getJSONObject("data").has("signature")) seal(item)
-                commit(item)
+                call("sync","commit",item)
                 Outbox(local).forget(item.getString("job"))
             } catch(e:SessionExpired) { throw e }
             catch(e:IllegalStateException) {
@@ -598,7 +598,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             .put("command",op).put("data",args.put("nick",local.getString("name")))
         try {
             flush()
-            commit(item)
+            call("sync","commit",item)
         } catch(_:IOException) {
             if(outdated) throw UpdateRequired()
             enqueue(item)
@@ -606,14 +606,6 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
         // The change is saved even if the refresh fails.
         return try { requestHolds("list",JSONObject()) } catch(_:IOException) { cachedHolds() }
-    }
-    // Servers without the offline administration migration accept these commands only directly.
-    private fun commit(item:JSONObject) {
-        try { call("sync","commit",item) }
-        catch(e:IllegalStateException) {
-            if(item.value("kind")!="hold" || e.message!="invalid action") throw e
-            call("hold",item.getString("command"),item.getJSONObject("data"))
-        }
     }
     private fun requestHolds(op:String,args:JSONObject):JSONObject {
         if(!local.has("owner")) sync()

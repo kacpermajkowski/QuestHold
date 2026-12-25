@@ -13,19 +13,10 @@ internal class BlobCache(private val root:File,private val capacity:Long=200L*10
 
     private fun name(id:String)=UUID.fromString(id).toString()
     private fun folder(h:String)=base.resolve(name(h))
-    // Earlier versions kept every copy in one folder without its Hold.
-    private fun legacy(id:String)=root.resolve("blob-"+name(id))
-    private fun unclaimed()=root.listFiles { file -> file.isFile && file.name.startsWith("blob-") }.orEmpty()
-        .map { it.name.removePrefix("blob-") }
     private fun files(h:String)=folder(h).listFiles { file -> file.isFile && !file.name.endsWith(".part") }.orEmpty().toList()
 
-    private fun claim(h:String,id:String) {
-        val target=folder(h).apply { mkdirs() }.resolve(name(id))
-        if(!target.exists()) legacy(id).renameTo(target)
-    }
     fun read(h:String,id:String):ByteArray? {
         val file=folder(h).resolve(name(id))
-        if(!file.exists() && legacy(id).exists()) claim(h,id)
         if(!file.exists()) return null
         file.setLastModified(now())
         return file.readBytes()
@@ -43,15 +34,13 @@ internal class BlobCache(private val root:File,private val capacity:Long=200L*10
     // Asks which copies this person may keep. Files added during the request are left alone.
     fun sweep(h:String,check:(List<String>)->Pair<Set<String>,Set<String>>) {
         val owned=files(h).map { it.name }
-        val loose=unclaimed()
         val visible=mutableSetOf<String>()
         val recover=mutableSetOf<String>()
-        for(batch in (owned+loose).distinct().chunked(500)) {
+        for(batch in owned.chunked(500)) {
             val (readable,uploaded)=check(batch)
             visible+=readable
             recover+=uploaded
         }
-        loose.filter { it in visible || it in recover }.forEach { claim(h,it) }
         owned.filter { it !in visible && it !in recover }.forEach { folder(h).resolve(it).delete() }
         recovery[name(h)]=recover
         trim()
@@ -65,14 +54,9 @@ internal class BlobCache(private val root:File,private val capacity:Long=200L*10
             if(file.delete()) size-=length
         }
     }
-    // Call only after every current Hold has claimed its files.
-    fun dropUnclaimed() { unclaimed().forEach { legacy(it).delete() } }
     fun retain(holds:Set<String>) {
         recovery.keys.retainAll(holds)
         base.listFiles().orEmpty().filter { it.name !in holds }.forEach { it.deleteRecursively() }
     }
-    fun clear() {
-        retain(emptySet())
-        dropUnclaimed()
-    }
+    fun clear()=retain(emptySet())
 }

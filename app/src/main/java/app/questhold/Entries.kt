@@ -169,7 +169,6 @@ private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):Li
     val old=previous.associateBy {it.id to it.row.getJSONObject("data").value("signature")}
     val directory by lazy {directory().rows("devices")}
     var budget=if(saved) 0 else 8
-    val legacy=LegacyFiles()
     val entries=rows.map { row ->
         val data=row.getJSONObject("data")
         val prior=old[row.value("id") to data.value("signature")]
@@ -182,13 +181,6 @@ private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):Li
                 Entry(row,JSONObject(body.getString("text")),key)
             }.getOrElse { Entry(row,null,null) }
         }
-        if(result.kind=="quest" && result.clear!=null && !row.has("revision") && !data.has("fileIds")) {
-            val unlinked=result.clear.questFiles(result.cfg)-row.strings("file_ids")
-            if(unlinked.isNotEmpty() && (row.value("creator")==me || result.giver==me ||
-                directory.any { it.value("id")==data.value("source") && it.value("owner")==me })) {
-                for(fid in unlinked) legacy.add("quest",result.id,data.value("signature"),fid)
-            }
-        }
         if(result.secret!=null && missing.isNotEmpty() && budget>0) {
             val sig=data.getString("signature")
             val packets=crypto.wrap(directory.filter{it.value("id") in missing},result.secret,sig)
@@ -200,6 +192,5 @@ private fun Channel.decodeEntries(previous:List<Entry>,rows:List<JSONObject>):Li
         }
         result
     }
-    if(!saved) legacy.register(this)
     return entries
 }

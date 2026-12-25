@@ -34,13 +34,13 @@ Optional: [SERVER](SERVER.md) says what each function does and what to touch for
 
 ## Traps
 
-- Never edit a deployed migration, add one with the next number. **If it breaks older app versions, it must also redefine `qh_private.minimum_app()`** with the version code that `.\q ship` will give the new app.
+- Never edit a deployed migration, add one with the next number. Do not support older app versions in it. **If it breaks them, it must also redefine `qh_private.minimum_app()`** with the version code that `.\q ship` will give the new app, so they ask for an update.
 - Changes go through `vm.change(LocalChange(…), { … })`, which shows the result at once and queues it offline. `LocalChange` mirrors the server’s rules, so change both together.
 - To change a quest without its form, build an `EntryDraft` and pass its command to `vm.revise`, as `QuestMoves` does.
 - Texts are inline pairs, always both: `t("Polski","English")`. Give each new refusal code its own text in `problemText`.
 - Parse server times with `instant()`, because `Instant.parse` crashes on Android 13 and earlier.
-- Read when an outcome starts with `Entry.starts` and its duration with `Entry.lasts`, because older entries lack the fields.
+- Read when an outcome starts with `Entry.starts` and its duration with `Entry.lasts`, not from the fields.
 - Every saved change rewrites the whole vault, so an unchanged poll must save nothing.
 - Repository state may be read before it is ready at startup. This has crashed the app once.
 
-Skip `build/`, `.tools/`, `checkpoints/`, `AGENTS/original-brief.txt` and `design/`. They are generated, archived or outdated.
+Skip `build/` and `.tools/`. They are generated.

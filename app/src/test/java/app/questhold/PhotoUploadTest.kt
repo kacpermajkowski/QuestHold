@@ -1,6 +1,5 @@
 package app.questhold
 
-import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 

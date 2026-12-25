@@ -108,15 +108,6 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
 
     private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardDays,rewardStart,penaltyStart,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
-    init { convertExpiry() }
-    // Older versions gave a reward an expiry date. Now it is valid for a number of days.
-    private fun convertExpiry() {
-        if(key.kind!="reward" || deadline.isEmpty())return
-        val minutes=java.time.Duration.between(java.time.Instant.now(),instant(deadline)).toMinutes()
-        validity=((minutes+DAY-1)/DAY).coerceIn(1,3650).toString()
-        if(rewardStart.isEmpty())rewardStart="them"
-        deadline=""
-    }
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
@@ -127,12 +118,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"alarmPanel" to ::alarmPanel)
     init {
         if(stored!=null) {
-            // A draft stored by an older version lacks some fields.
-            texts.forEach { (name,field) -> if(stored.has(name)) field.set(stored.value(name)) }
-            // An empty length meant no end there.
-            if(validity.isEmpty() && !stored.has("rewardStart")) validity=if(key.kind=="reward" || prize.isNotBlank())ENDLESS else "7"
-            if(duration.isEmpty() && !stored.has("penaltyStart")) duration=if(key.kind=="penalty" || penalty.isNotBlank())ENDLESS else DAY.toString()
-            convertExpiry()
+            texts.forEach { (name,field) -> field.set(stored.value(name)) }
             flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
             alarms=stored.rows("alarms")
             messages=stored.getJSONObject("messages")

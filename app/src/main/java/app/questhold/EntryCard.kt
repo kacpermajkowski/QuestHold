@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.time.*
 import kotlin.math.PI
 import kotlin.math.cos

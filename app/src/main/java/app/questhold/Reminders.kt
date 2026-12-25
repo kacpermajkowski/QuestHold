@@ -81,7 +81,6 @@ object Sync {
             Reminders.retain(c,holds)
             nextSweep.keys.retainAll(holds)
             c.blobs().retain(holds)
-            if(holds.isNotEmpty() && nextSweep.keys.containsAll(holds)) c.blobs().dropUnclaimed()
         }
         // Access may have changed since the Holds were listed.
         private fun channel(hold:String):Channel? {
@@ -215,8 +214,7 @@ object Reminders {
             for((index,rule) in e.cfg.rows("alarms").withIndex()) {
                 if(rule.optBoolean("only") && ch.me!=e.recipient)continue
                 val key=e.reminderKey(rule,index)
-                val legacy=fingerprint(e.id+"/"+index+"/"+e.row.getJSONObject("data").value("signature"))
-                val previous=all.optJSONObject(key) ?: all.optJSONObject(legacy)
+                val previous=all.optJSONObject(key)
                 val now=System.currentTimeMillis()
                 val deadline=e.row.value("deadline").takeIf{it!=""}?.let{OffsetDateTime.parse(it).toInstant().toEpochMilli()}
                 val delay=rule.optLong("min")*60000L
@@ -231,7 +229,7 @@ object Reminders {
                     e.clear?.optJSONObject("sounds")?.optJSONObject(rule.value("id")) ?: e.clear?.optJSONObject("audio")
                     else null
                 val soundId=file?.value("id").orEmpty()
-                if(previous!=null && all.has(key) && previous.value("title")==title && previous.cutoff()==state.cutoff()
+                if(previous!=null && previous.value("title")==title && previous.cutoff()==state.cutoff()
                     && previous.has("quest") && previous.value("sound")==rule.value("sound")
                     && previous.optBoolean("loop")==rule.optBoolean("loop")
                     // A persistent one is on screen, so a new deadline replaces it silently.
@@ -261,7 +259,7 @@ object Reminders {
                 state.put("when",next)
                 if(muted>0L)state.put("mutedUntil",muted)
                 if(previous?.optBoolean("blocked")==true)state.put("blocked",true)
-                fire(ctx,key,state,update=previous!=null && lasting && !all.has(legacy) && muted==0L)
+                fire(ctx,key,state,update=previous!=null && lasting && muted==0L)
             }
         }
         stale.forEach{cancel(ctx,it);all.remove(it)}

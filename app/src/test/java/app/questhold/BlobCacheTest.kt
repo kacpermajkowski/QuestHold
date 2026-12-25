@@ -47,18 +47,4 @@ class BlobCacheTest {
         assertThrows(java.io.IOException::class.java) { cache.sweep(h) { throw java.io.IOException("Offline") } }
         assertNotNull(cache.read(h,file))
     }
-
-    @Test fun earlierCopiesMoveToTheirHold() {
-        val (mine,theirs,lost)=List(3) { id() }
-        for(file in listOf(mine,theirs,lost)) root.resolve("blob-$file").writeBytes(ByteArray(4))
-        cache.sweep(h) { ids -> ids.filter { it==mine }.toSet() to emptySet() }
-        assertNotNull(cache.read(h,mine))
-        assertTrue(root.resolve("blob-$theirs").exists())
-        assertNotNull(cache.read(other,theirs))
-        cache.dropUnclaimed()
-        assertFalse(root.resolve("blob-$lost").exists())
-        assertNotNull(cache.read(h,mine))
-        cache.clear()
-        assertNull(cache.read(h,mine))
-    }
 }

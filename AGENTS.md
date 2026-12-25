@@ -25,7 +25,7 @@ Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git r
 
 ## Always
 
-- App data is disposable until the user says the app has users. Say what was lost.
+- The app is in active development and has no real users. Until the user says otherwise, do not keep compatibility with older app versions, drafts or data: delete old code instead of keeping it. App data is disposable, but say what was lost.
 - Preserve access checks. Do not redesign the encryption for now.
 - Other agents may share the folder: preserve their changes and run one Gradle command at a time.
 - Keep credentials and service keys out of Git.

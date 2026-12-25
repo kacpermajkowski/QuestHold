@@ -107,8 +107,6 @@ fun Channel.restoreFiles(ctx:Context) {
 }
 internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
     val answer=rpc("files","check",JSONObject().put("ids",org.json.JSONArray(ids)))
-    // An older server cannot answer. Keep the copies.
-    check(answer.has("visible"))
     answer.strings("visible") to answer.strings("recover")
 }
 

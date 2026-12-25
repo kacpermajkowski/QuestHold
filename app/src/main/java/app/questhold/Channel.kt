@@ -61,7 +61,6 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             rows.addAll(page)
             if(page.size<count) break
         }
-        val legacy=LegacyFiles()
         val messages=rows.map { source ->
             // The repository caches these rows. Annotate copies so an unchanged response still matches.
             val row=JSONObject(source,source.keys().asSequence().toList().toTypedArray())
@@ -76,12 +75,6 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             if(!allowed) return@map Letter(row,null,null)
             val (key,body)=if(prior?.key!=null && prior.raw.value("signature")==row.value("signature"))
                 prior.key to prior.payload else runCatching { crypto.open(h,row) }.onFailure { reportLost(row,it) }.getOrNull() ?: return@map Letter(row,null,null)
-            if(row.value("author")==me && (prior?.raw?.value("signature")!=row.value("signature") ||
-                    !prior.raw.optBoolean("fileLinked"))) {
-                body?.optJSONObject("file")?.takeUnless { it.optBoolean("routed") }?.let {
-                    legacy.add("chat",id,row.value("signature"),it.value("id"))
-                }
-            }
             if(budget>0) {
                 val covered=row.strings("covered")
                 val missing=crypto.recipients(data,role).filter { it.value("id") !in covered }
@@ -95,9 +88,6 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
             Letter(row,body,key)
         }
         sendReceipts("delivered",delivered)
-        if(!saved && legacy.register(this)) {
-            messages.filter { it.author==me && it.payload?.has("file")==true }.forEach { it.raw.put("fileLinked",true) }
-        }
         return messages
     }
 
