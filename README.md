@@ -8,13 +8,7 @@ You form a group called a **Hold**. Its members give each other quests with dead
 
 ## Install
 
-You need Android 9 or newer. Add this address in [Obtainium](https://github.com/ImranR98/Obtainium), which also installs updates:
-
-```
-https://github.com/kacpermajkowski/QuestHold
-```
-
-Or download the APK from [Releases](https://github.com/kacpermajkowski/QuestHold/releases/latest). Most phones need `arm64-v8a`.
+You need Android 9 or newer. Download the APK from [Releases](https://github.com/kacpermajkowski/QuestHold/releases/latest). Most phones need `arm64-v8a`.
 
 - **Install updates over the old version.** Uninstalling or clearing data deletes your keys and unsent changes.
 - **Link a second device early.** If you lose all your devices, your profile cannot be recovered.
