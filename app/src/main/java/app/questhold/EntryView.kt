@@ -261,7 +261,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         next.preset {
             if(kind=="quest") {
                 if(can("target"))target=person
-                deadline=dueOn(day,null,Instant.now(),zone)
+                deadline=defaultDue(day,LocalDateTime.now(zone)).atZone(zone).toInstant().toString()
             } else if(person in audience.recipients(me,me))target=person
         }
         vm.drafts.open(next)
@@ -420,7 +420,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
 
     if(draft!=null) {
-        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,::creates,{ error=it },{ edit(draft.key.kind,it) },
+        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,{ error=it },{ edit(draft.key.kind,it) },
             { quest,confirm -> asking=quest.handover(draft.target,links,draft.check(quest,me,audience).personal,confirm) },::saved)
         return
     }

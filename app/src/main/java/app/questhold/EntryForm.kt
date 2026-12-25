@@ -55,13 +55,17 @@ internal fun EntryDraft.command(personal:Boolean,zone:String):EntryCommand {
     val args=JSONObject().put("kind",key.kind).put("visibility",visibility).put("giver",giver)
         .put("recipient",target.ifBlank{null}).put("role",if(visibility=="role")role else null)
         .put("deadline",deadline.ifBlank{null}).put("config",options)
+    // Reminders that no longer fit before the deadline are not saved.
+    val left=aside.map { it.value("id") }.toSet()
+    val notes=JSONObject(messages.toString()).apply { left.forEach { remove(it) } }
     val clear=JSONObject().put("title",title.trim()).put("desc",desc).put("reward",if(personal) "" else prize)
-        .put("penalty",if(personal) "" else penalty).put("audio",audio).put("reminderText",messages)
+        .put("penalty",if(personal) "" else penalty).put("audio",audio).put("reminderText",notes)
     if(key.kind=="quest") {
         clear.putDescription(description.snapshot())
         // Older quests share one sound between all custom reminders.
         val shared=old.optJSONObject("audio")
         val sounds=JSONObject(soundsByRule.toString())
+        left.forEach { sounds.remove(it) }
         val custom=alarms.filter { it.value("sound")=="custom" }.map { it.value("id") }
         clear.put("audio",if(custom.any { it.isBlank() }) shared
             else custom.firstOrNull()?.let { sounds.optJSONObject(it) ?: shared })

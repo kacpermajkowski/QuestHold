@@ -8,8 +8,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,9 +62,10 @@ internal class DescriptionDraft(original:JSONObject) {
 }
 
 @Composable
-internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:Boolean) {
+internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:Boolean,compact:Boolean,focused:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
-    items.forEachIndexed { index,item ->
+    // While choices are open below, the list makes room for them and only its size stays.
+    if(!compact)items.forEachIndexed { index,item ->
         if(index!=editing)Row(verticalAlignment=Alignment.CenterVertically) {
             Surface(modifier=Modifier.weight(1f),shape=RoundedCornerShape(14.dp),
                 color=MaterialTheme.colorScheme.surfaceVariant) {
@@ -89,12 +93,15 @@ internal fun DescriptionDraft.Editor(vm:AccountModel,h:String,pl:Boolean,attach:
         }
     }
     Row(verticalAlignment=Alignment.CenterVertically) {
-        PlainField(draft,t("Dodaj notatkę","Add a note"),t("Notatka","Note"),16,Modifier.weight(1f).heightIn(min=44.dp),change=::write)
+        PlainField(draft,t("Dodaj opis","Add a description"),t("Opis","Description"),16,Modifier.weight(1f).heightIn(min=40.dp).onFocusChanged { if(it.isFocused)focused() },
+            most=if(compact)1 else 6,change=::write)
         if(editing>=0 && items.size>1) IconButton(onClick=::reset) { Icon(Icons.Default.Close,t("Anuluj","Cancel")) }
         if(draft.isNotBlank()) IconButton(onClick=::commit) {
             Icon(Icons.Default.Check,t("Zapisz dymek","Save bubble"))
         }
-        if(attach) AddFile(vm,h,pl,upload,onFile=::addFile)
+        val hidden=if(compact)items.indices.count { it!=editing } else 0
+        if(hidden>0)Text(hidden.toString(),fontSize=13.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+        if(attach) AddFile(vm,h,pl,upload,clip=true,onFile=::addFile)
     }
     FailedUploadRow(vm,h,pl,upload,::addFile)
 }

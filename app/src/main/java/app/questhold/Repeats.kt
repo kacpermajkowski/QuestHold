@@ -33,6 +33,30 @@ internal fun Entry.rescheduled(args:JSONObject):Array<Pair<String,Any?>> {
     }
 }
 
+private fun Instant.later(unit:String,n:Long,zone:ZoneId):Instant {
+    val local=atZone(zone).toLocalDateTime()
+    return when(unit) {
+        "hour" -> return plusSeconds(n*3600)
+        "day" -> local.plusDays(n)
+        "week" -> local.plusWeeks(n)
+        "month" -> local.plusMonths(n)
+        else -> local.plusYears(n)
+    }.atZone(zone).toInstant()
+}
+
+// The next days a quest in the form would come back on. An unchanged schedule keeps counting from its first date.
+internal fun EntryDraft.coming(current:Entry?,zone:ZoneId,count:Int=3):List<Instant> {
+    val n=every.toLongOrNull() ?: return emptyList()
+    if(unit.isEmpty() || deadline.isBlank())return emptyList()
+    val due=instant(deadline)
+    val same=current?.takeIf { it.steady && schedule=="fixed" && unit==it.cfg.value("unit") && n==it.cfg.optLong("every",1) &&
+        it.row.value("deadline").isNotBlank() && instant(it.row.value("deadline"))==due }
+    val from=same?.let { instant(it.anchor) } ?: due
+    val done=same?.row?.optInt("series_index") ?: 0
+    val own=runCatching { ZoneId.of(cfg.value("zone")) }.getOrDefault(zone)
+    return (1..count).map { from.later(unit,(done+it)*n,own) }
+}
+
 internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
     private class Series(val tail:Entry,rows:List<Entry>) {
         val every=tail.cfg.optInt("every",1).coerceAtLeast(1).toLong()
@@ -47,14 +71,7 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         private fun mark(time:Instant):Any=if(unit=="hour")time.epochSecond/60 else time.atZone(zone).toLocalDate()
         // Counted from the first date, so February does not shift March.
         fun at(step:Long):Instant {
-            val n=step*every
-            return when(unit) {
-                "hour" -> return anchor.plusSeconds(n*3600)
-                "day" -> local.plusDays(n)
-                "week" -> local.plusWeeks(n)
-                "month" -> local.plusMonths(n)
-                else -> local.plusYears(n)
-            }.atZone(zone).toInstant()
+            return anchor.later(unit,step*every,zone)
         }
         fun free(time:Instant)=mark(time) !in taken
         fun steps(day:LocalDate,shown:ZoneId):LongRange {

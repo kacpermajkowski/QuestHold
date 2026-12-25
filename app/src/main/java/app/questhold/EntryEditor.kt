@@ -1,8 +1,8 @@
 package app.questhold
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,15 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -34,23 +30,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import org.json.JSONObject
-import java.time.*
-import java.util.UUID
 
 // The choices under the form. Empty when none is open.
-private object Tray { const val WHO="who";const val WHEN="when";const val REPEAT="repeat";const val REMIND="remind";const val REWARD="reward";const val PENALTY="penalty";const val MORE="more" }
-private class Problem(val text:String,val button:String="",val tray:String="",val fix:(()->Unit)?=null)
+private object Tray { const val WHO="who";const val WHEN="when";const val REPEAT="repeat";const val REMIND="remind";const val REWARD="reward";const val PENALTY="penalty" }
+// "person" and "day" mark the parts of the card that need a choice.
+private class Problem(val text:String,val person:Boolean=false,val day:Boolean=false,val fix:(()->Unit)?=null)
 
 // A text without a frame, as if written on the card.
 @Composable
 internal fun PlainField(value:String,hint:String,label:String,size:Int,modifier:Modifier=Modifier,bold:Boolean=false,single:Boolean=false,
+                       hintColor:Color=MaterialTheme.colorScheme.onSurfaceVariant,most:Int=6,
                        options:KeyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),actions:KeyboardActions=KeyboardActions.Default,change:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     val style=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontSize=size.sp,fontWeight=if(bold)FontWeight.Bold else FontWeight.Normal)
-    BasicTextField(value,change,modifier.semantics { contentDescription=label },textStyle=style,singleLine=single,maxLines=if(single)1 else 6,cursorBrush=SolidColor(c.primary),
+    BasicTextField(value,change,modifier.semantics { contentDescription=label },textStyle=style,singleLine=single,maxLines=if(single)1 else most,cursorBrush=SolidColor(c.primary),
         keyboardOptions=options,keyboardActions=actions,decorationBox={ field ->
             Box(Modifier.padding(vertical=6.dp),contentAlignment=Alignment.CenterStart) {
-                if(value.isEmpty())Text(hint,style=style.copy(color=c.onSurfaceVariant),maxLines=if(single)1 else 2,overflow=TextOverflow.Ellipsis)
+                if(value.isEmpty())Text(hint,style=style.copy(color=hintColor),maxLines=if(single)1 else 2,overflow=TextOverflow.Ellipsis)
                 field()
             }
         })
@@ -130,37 +126,109 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
     },Modifier.padding(top=8.dp),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
 }
 
+// Two short lines: how long it lasts and who starts it.
 private fun EntryDraft.brief(reward:Boolean,scene:BoardScene):String {
     fun t(p:String,e:String)=if(scene.pl)p else e
     val stored=if(reward)validity else duration
     val mode=if(reward)rewardStart else penaltyStart
-    val length=if(stored.isEmpty())t("Podaj liczbę dni","Enter the days") else stored.toLongOrNull()?.let { spanLabel(if(reward)it*DAY else it,scene.pl) } ?: t("Bez końca","No end")
-    val after=if(reward && mode=="them" && rewardDays.isNotEmpty())t(" na odbiór, potem "," to redeem, then ")+
-        (rewardDays.toLongOrNull()?.let { daysLabel(it,scene.pl) } ?: t("bez końca","no end")) else ""
-    return length+after+", "+when {
-        mode=="now" -> t("od razu","right away")
-        mode=="me" -> if(giver==scene.me)t("Ty wybierasz","you choose") else t("wybiera ","")+scene.name(giver)+t(""," chooses")
-        target.isEmpty() -> t("wybiera wykonawca","they choose")
-        else -> t("wybiera ","")+scene.name(target)+t(""," chooses")
+    if(stored.isEmpty())return t("Podaj liczbę dni","Enter the days")
+    val length=stored.toLongOrNull()?.let { spanLabel(if(reward)it*DAY else it,scene.pl) }
+    if(reward && mode=="them")return (length?.plus(t(" na odbiór"," to redeem")) ?: t("Odbiór bez terminu","Redeem any time"))+"\n"+when(rewardDays) {
+        "" -> t("Jednorazowa","One-time")
+        ENDLESS -> t("Potem bez końca","Then no end")
+        else -> t("Potem trwa ","Then lasts ")+daysLabel(rewardDays.toLong(),scene.pl)
+    }
+    return (length?.let { t("Trwa ","Lasts ")+it } ?: t("Bez końca","No end"))+"\n"+when {
+        mode=="now" -> t("Zaczyna się od razu","Starts right away")
+        mode=="me" -> if(giver==scene.me)t("Ty ją zaczynasz","You start it") else t("Zaczyna: ","Started by ")+scene.name(giver)
+        target.isEmpty() -> t("Wybiera wykonawca","They pick when")
+        else -> t("Wybiera ","")+scene.name(target)+t(""," picks when")
     }
 }
+
+private const val PAGE_CLOSED=0
+private const val PAGE_MAIN=1
+private const val PAGE_ROLES=2
+
+@Composable
+private fun RoleDot(color:Color?)=Box(Modifier.size(11.dp).background(color ?: MaterialTheme.colorScheme.outline,CircleShape))
+
+@Composable
+private fun SheetMenu(open:Boolean,close:()->Unit,content:@Composable ColumnScope.()->Unit) {
+    val c=MaterialTheme.colorScheme
+    DropdownMenu(open,close,Modifier.width(216.dp),offset=DpOffset(0.dp,4.dp),shape=RoundedCornerShape(15.dp),containerColor=if(boardColors().dark)boardColors().high else c.surface,
+        border=BorderStroke(1.dp,c.outlineVariant),content=content)
+}
+@Composable
+private fun SheetRow(label:String,chosen:Boolean,mark:@Composable ()->Unit,end:String=if(chosen)"check" else "",detail:String="",click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal=5.dp).clip(RoundedCornerShape(11.dp)).background(if(chosen)c.primaryContainer else Color.Transparent)
+        .clickable(role=Role.Button,onClick=click).semantics { selected=chosen }.heightIn(min=46.dp).padding(horizontal=12.dp,vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+        Box(Modifier.width(19.dp),contentAlignment=Alignment.Center){mark()}
+        Text(label,Modifier.weight(1f),fontSize=15.sp,lineHeight=20.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
+        if(detail.isNotEmpty())Text(detail,Modifier.widthIn(max=76.dp),fontSize=13.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(end.isNotEmpty())Glyph(end,17,if(end=="check")c.primary else c.onSurfaceVariant,true)
+    }
+}
+
+// Who sees the entry: the current choice, and its menu underneath. The roles are its second page.
+@Composable
+private fun EntryDraft.SeenBy(audience:EntryAudience,pl:Boolean,usable:Boolean,page:Int,turn:(Int)->Unit) {
+    val c=MaterialTheme.colorScheme
+    fun t(p:String,e:String)=if(pl)p else e
+    val everyone=t("Wszyscy","Everyone")
+    val private=t("Prywatne","Private")
+    val now=when(visibility){"all"->everyone;"private"->private;else->audience.roles[role] ?: t("Wybierz rolę","Choose a role")}
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        if(!largeText())Text(t("Widzi","Seen by"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+        Box {
+            Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled=usable,role=Role.DropdownList){turn(PAGE_MAIN)}
+                .semantics { contentDescription=t("Widzi: ","Seen by: ")+now },contentAlignment=Alignment.Center) {
+                Row(Modifier.heightIn(min=36.dp).background(boardColors().high,RoundedCornerShape(10.dp)).padding(horizontal=9.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(visibility=="role")RoleDot(audience.colors[role]) else Glyph(if(visibility=="private")"lock" else "people",16,c.primary,true)
+                    Text(now,Modifier.widthIn(max=118.dp),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+            SheetMenu(page!=PAGE_CLOSED,{turn(PAGE_CLOSED)}) {
+                if(page==PAGE_ROLES) {
+                    SheetRow(t("Rola","Role"),false,{Glyph("left",17,c.onSurfaceVariant,true)}){turn(PAGE_MAIN)}
+                    HorizontalDivider(Modifier.padding(horizontal=13.dp,vertical=5.dp),color=c.outlineVariant)
+                    for((id,name) in audience.roles)SheetRow(name,visibility=="role" && role==id,{RoleDot(audience.colors[id])}){visibility="role";role=id;turn(PAGE_CLOSED)}
+                } else {
+                    SheetRow(everyone,visibility=="all",{Glyph("people",18,if(visibility=="all")c.primary else c.onSurfaceVariant)}){visibility="all";turn(PAGE_CLOSED)}
+                    SheetRow(private,visibility=="private",{Glyph("lock",18,if(visibility=="private")c.primary else c.onSurfaceVariant)}){visibility="private";turn(PAGE_CLOSED)}
+                    if(audience.roles.isNotEmpty())SheetRow(t("Rola","Role"),visibility=="role",{Glyph("shield",18,if(visibility=="role")c.primary else c.onSurfaceVariant)},"right",
+                        if(visibility=="role")audience.roles[role].orEmpty() else ""){turn(PAGE_ROLES)}
+                }
+            }
+        }
+    }
+}
+
+// What is missing is marked only after an attempt to save, in a quiet red.
+private class MissingColors(val edge:Color,val hint:Color)
+@Composable private fun missingColors()=if(boardColors().dark)MissingColors(Color(0xFF94736D),Color(0xFFB08F88)) else MissingColors(Color(0xFFBE8F87),Color(0xFF96635A))
 
 // The form of a quest, reward or penalty. It looks like the finished card, and each part opens its choices underneath.
 @Composable
 internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:EntryDraft,entries:List<Entry>,audience:EntryAudience,loaded:Boolean,
-                         can:(String)->Boolean,creates:(String)->Boolean,report:(String)->Unit,reload:(Entry)->Unit,
+                         can:(String)->Boolean,report:(String)->Unit,reload:(Entry)->Unit,
                          handover:(Entry,()->Unit)->Unit,saved:(String,EntryDraft,Entry?)->Unit) {
     val pl=scene.pl
     val me=scene.me
     val h=g.value("id")
     val c=MaterialTheme.colorScheme
     val board=boardColors()
+    val missing=missingColors()
     val full=Modifier.fillMaxWidth()
     fun t(p:String,e:String)=if(pl)p else e
     val quest=draft.key.kind=="quest"
     val reward=draft.key.kind=="reward"
     val current=entries.find { it.id==draft.entryId }
     val manager=LocalFocusManager.current
+    val wheels=remember(draft) { WheelGroup() }
     var discard by remember(draft) { mutableStateOf(false) }
     var latestWanted by remember(draft) { mutableStateOf(false) }
     fun leave() {
@@ -175,7 +243,12 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
             DraftExit.LEAVE -> leave()
         }
     }
-    BackHandler { if(draft.tray.isNotEmpty())draft.tray="" else exit(false) }
+    BackHandler { when {
+        draft.tray==Tray.REPEAT -> draft.tray=Tray.WHEN
+        draft.tray==Tray.REMIND && draft.reminderBack() -> Unit
+        draft.tray.isNotEmpty() -> draft.tray=""
+        else -> exit(false)
+    } }
     if(discard)AlertDialog(onDismissRequest={discard=false},
         title={Text(if(latestWanted)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?") else t("Odrzucić zmiany?","Discard changes?"))},
         confirmButton={TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}},
@@ -202,44 +275,61 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     val chooses=!quest || can("target")
     val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),"week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
     val latest=remember(draft,current) { current?.takeIf { draft.saved!=null }?.let { EntryDraft(key,it,false) } }
+    // Nobody gives a penalty in another person's name.
+    val gives=quest && can("giver") || reward && can("otherGiver")
+    val limitsView=!quest || can("visibility")
+    var seenPage by remember(draft) { mutableIntStateOf(PAGE_CLOSED) }
+    var posting by remember(draft) { mutableStateOf(false) }
+    val titleFocus=remember { FocusRequester() }
+    val textFocus=remember { FocusRequester() }
     // A single text is edited in place. Several texts and files stay in a list above the field.
     LaunchedEffect(draft) { if(quest && description.items.size==1 && description.items[0].file==null && description.editing<0 && description.draft.isEmpty()) {
         description.editing=0;description.draft=description.items[0].text
     } }
-    fun show(name:String){ manager.clearFocus();tray=if(tray==name) "" else name }
+    LaunchedEffect(tray,remindView) { if(tray!=Tray.REMIND || remindView==RemindView.LIST)tidyReminders() }
+    fun show(name:String){ manager.clearFocus();tray=if(tray==name || name==Tray.WHEN && tray==Tray.REPEAT) "" else name }
+    fun fix(name:String):()->Unit={ manager.clearFocus();tray=name }
+    fun writing(){ if(tray.isNotEmpty())tray="" }
+    val busy=description.uploading || uploadingAudio
+    // The first thing that stops saving. Its text replaces "Save", and a tap leads to where it can be fixed.
     val problem=when {
-        check.changed -> if(current?.closed==true)Problem(t("Zadanie jest już w archiwum. Nie można zapisać zmian.","This quest is archived. Changes can no longer be saved."))
-            else Problem(t("Zadanie zmieniono na innym urządzeniu. Wczytaj najnowszą wersję, aby je edytować.","This quest changed on another device. Reload to edit the latest version."),t("Wczytaj","Reload")){exit(true)}
-        check.missingGiver -> Problem(t("Wybierz aktywną osobę.","Choose an active giver."),t("Opcje","Options"),Tray.MORE)
-        check.missingRole -> Problem(if(roles.isEmpty())t("Brak ról. Zmień widoczność.","No roles available. Change visibility.") else t("Wybierz rolę.","Choose a role."),t("Opcje","Options"),Tray.MORE)
-        check.invalidTarget && target !in people -> Problem(t("Ta osoba opuściła Hold. Wybierz inną.","This person left the Hold. Choose someone else."),t("Wybierz osobę","Choose person"),Tray.WHO)
-        check.invalidTarget -> Problem(t("Wykonawca nie ma tej roli. Zmień osobę lub rolę.","The questee lacks this role. Change the questee or role."),t("Wybierz osobę","Choose person"),Tray.WHO)
+        check.changed -> if(current?.closed==true)Problem(t("Jest już w archiwum","Already archived")) else Problem(t("Zmieniono gdzie indziej · Wczytaj","Changed elsewhere · Reload")){exit(true)}
+        title.isBlank() -> Problem(if(quest)t("Podaj nazwę","Needs a name") else if(reward)t("Wpisz nagrodę","Write the reward") else t("Wpisz karę","Write the penalty")){tray="";focusTitle=true}
+        check.missingGiver -> Problem(t("Wybierz, od kogo to jest","Choose who it is from"),fix=if(gives)({posting=true}) else null)
+        check.missingRole -> Problem(if(roles.isEmpty())t("Brak ról, zmień, kto to widzi","No roles left, change who sees it") else t("Wybierz rolę, która to widzi","Choose which role sees it"),
+            fix=if(limitsView)({seenPage=if(roles.isEmpty())PAGE_MAIN else PAGE_ROLES}) else null)
+        check.invalidTarget && target !in people -> Problem(t("Tej osoby nie ma już w Holdzie","This person left the Hold"),person=true,fix=fix(Tray.WHO))
+        check.invalidTarget -> Problem(if(visibility=="role" && quest)t("${scene.name(target)} nie ma roli ${roles[role]}","${scene.name(target)} isn’t in ${roles[role]}") else t("Wybierz inną osobę","Choose someone else"),person=true,fix=fix(Tray.WHO))
         check.missingPenalty -> when {
-            check.noPerson && deadline.isEmpty() -> Problem(t("Kara wymaga osoby i dnia","A penalty needs a person and a day"),t("Wybierz osobę","Choose person"),Tray.WHO)
-            check.noPerson -> Problem(t("Kara wymaga osoby","A penalty needs a person"),t("Wybierz osobę","Choose person"),Tray.WHO)
-            else -> Problem(t("Kara wymaga dnia","A penalty needs a day"),t("Wybierz dzień","Choose day"),Tray.WHEN)
+            check.noPerson && deadline.isEmpty() -> Problem(t("Kara wymaga osoby i dnia","Penalty needs a person and a day"),person=true,day=true,fix=fix(Tray.WHO))
+            check.noPerson -> Problem(t("Kara wymaga osoby","Penalty needs a person"),person=true,fix=fix(Tray.WHO))
+            else -> Problem(t("Kara wymaga dnia","Penalty needs a day"),day=true,fix=fix(Tray.WHEN))
         }
-        check.missingPerson && quest -> Problem(t("Prywatne zadanie wymaga osoby","A private quest needs a person"),t("Wybierz osobę","Choose person"),Tray.WHO)
+        check.missingPerson && quest -> Problem(t("Prywatne zadanie wymaga osoby","A private quest needs a person"),person=true,fix=fix(Tray.WHO))
         check.missingPerson && allowed.isEmpty() -> Problem(t("Brak dostępnych odbiorców","No eligible recipients"))
-        check.missingPerson && (title.isNotBlank() || tried) -> Problem(if(reward)t("Wybierz, dla kogo jest ta nagroda","Choose who this reward is for") else t("Wybierz, dla kogo jest ta kara","Choose who this penalty is for"),t("Wybierz osobę","Choose person"),Tray.WHO)
-        check.invalidValidity -> Problem(t("Podaj, ile dni jest ważna nagroda.","Enter how many days the reward is valid."),if(quest)t("Popraw","Fix") else "",if(quest)Tray.REWARD else "")
-        check.invalidDuration -> Problem(t("Podaj, ile dni trwa kara.","Enter how many days the penalty lasts."),if(quest)t("Popraw","Fix") else "",if(quest)Tray.PENALTY else "")
-        check.invalidPeriod -> Problem(t("Powtarzanie: wpisz liczbę od 1 do ","Repeat: enter a number from 1 to ")+repeatLimits[unit],t("Popraw","Fix"),Tray.REPEAT)
-        check.invalidReminder -> Problem(t("Sprawdź termin i osobę w przypomnieniach.","Check the deadline and questee in Reminders."),t("Popraw","Fix"),Tray.REMIND)
-        check.pendingNote -> Problem(t("Dodaj przypomnienie lub wyczyść jego treść.","Add the reminder or clear its message."),t("Popraw","Fix"),Tray.REMIND,if(alarmPanel)null else ({alarmPanel=true;tray=Tray.REMIND}))
-        check.missingReason && (title.isNotBlank() || tried) -> Problem(t("Podaj powód kary","Give a reason for the penalty"))
+        check.missingPerson -> Problem(t("Wybierz, dla kogo to jest","Choose who it is for"),person=true,fix=fix(Tray.WHO))
+        check.invalidValidity -> Problem(t("Podaj, ile dni jest ważna nagroda","Enter how many days the reward is valid"),fix=if(quest)fix(Tray.REWARD) else null)
+        check.invalidDuration -> Problem(t("Podaj, ile dni trwa kara","Enter how many days the penalty lasts"),fix=if(quest)fix(Tray.PENALTY) else null)
+        check.invalidPeriod -> Problem(t("Powtarzanie: wybierz od 1 do ","Repeat: choose from 1 to ")+repeatLimits[unit],fix=fix(Tray.REPEAT))
+        check.invalidReminder && alarms.any { it.optBoolean("only") } && target.isEmpty() -> Problem(t("Przypomnienie wymaga osoby","A reminder needs a person"),person=true,fix=fix(Tray.WHO))
+        check.invalidReminder -> Problem(t("Przypomnienie wymaga terminu","A reminder needs a deadline"),day=true,fix=fix(Tray.WHEN))
+        check.pendingNote -> Problem(t("Dodaj przypomnienie lub wyczyść treść","Add the reminder or clear its message")){remindView=RemindView.CUSTOM;reminding=null;tray=Tray.REMIND}
+        check.missingReason -> Problem(t("Podaj powód kary","Needs a reason")){tray="";textFocus.requestFocus()}
         else -> null
     }
-    // Without the permission the person cannot be chosen, so there is nothing to open.
-    val fixable=problem!=null && (problem.tray!=Tray.WHO || chooses)
-    val busy=description.uploading || uploadingAudio
+    val badPerson=tried && problem?.person==true
+    val badDay=tried && problem?.day==true
     fun save() {
-        tried=true
-        if(title.isBlank()){tray="";focusTitle=true;return}
-        if(!check.ok) {
-            if(problem!=null && fixable && !check.changed)problem.fix?.invoke() ?: run { if(problem.tray.isNotEmpty())tray=problem.tray }
+        wheels.settle()
+        if(problem!=null) {
+            tried=true
+            // Without the permission the person cannot be chosen, so there is nothing to open.
+            if(!problem.person || chooses)problem.fix?.invoke()
             return
         }
+        // The wheels may have just stopped on another time.
+        if(!draft.check(current,me,audience,canRemind).ok)return
+        tidyReminders()
         fun send() {
             // The person may have changed the quest in the meantime, so read it again.
             val before=current
@@ -251,110 +341,133 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     Column(Modifier.fillMaxSize()) {
         Row(full.heightIn(min=60.dp).padding(start=6.dp,end=16.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick={exit(false)},modifier=Modifier.semantics { contentDescription=t("Anuluj","Cancel") }) {Glyph("close",22)}
-            Text(when {
-                current!=null -> t("Edytuj zadanie","Edit quest")
-                quest -> t("Nowe zadanie","New quest")
-                reward -> t("Nowa nagroda","New reward")
-                else -> t("Nowa kara","New penalty")
-            },Modifier.weight(1f).padding(start=4.dp).semantics { heading() },fontSize=18.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-            val ready=check.ok
-            Box(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(if(ready)c.primary else c.primaryContainer).clickable(enabled=!busy && !check.changed,role=Role.Button){save()}
-                .padding(horizontal=22.dp),contentAlignment=Alignment.Center) {
-                Text(t("Zapisz","Save"),color=if(ready)c.onPrimary else c.primary,fontSize=16.sp,fontWeight=FontWeight.Bold)
+            Box(Modifier.weight(1f)) {
+                val from=if(giver==me)t("Ty","You") else scene.name(giver)
+                Column(Modifier.clip(RoundedCornerShape(10.dp)).then(if(gives)Modifier.clickable(role=Role.DropdownList,onClickLabel=t("Zmień, od kogo to jest","Change who it is from")){manager.clearFocus();posting=true} else Modifier)
+                    .heightIn(min=48.dp).padding(horizontal=4.dp),verticalArrangement=Arrangement.Center) {
+                    Text(when {
+                        current!=null -> t("Edytuj zadanie","Edit quest")
+                        quest -> t("Nowe zadanie","New quest")
+                        reward -> t("Nowa nagroda","New reward")
+                        else -> t("Nowa kara","New penalty")
+                    },Modifier.semantics { heading() },fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(gives)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text(t("Jako","Posting as"),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,maxLines=1)
+                        PersonMark(scene,giver,RoundedCornerShape(5.dp),DpSize(17.dp,17.dp),10.5f)
+                        Text(from,Modifier.weight(1f,false),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                }
+                SheetMenu(posting && gives,{posting=false}) {
+                    for((id,name) in people)SheetRow(if(id==me)t("Ty","You") else name,id==giver,{PersonMark(scene,id,RoundedCornerShape(8.dp),DpSize(26.dp,26.dp),13f,Modifier.requiredSize(26.dp))}) {
+                        giver=id
+                        if(!quest && target==giver)target=""
+                        posting=false
+                    }
+                }
+            }
+            if(limitsView || visibility!="all")SeenBy(audience,pl,limitsView,seenPage) { page ->
+                if(page==PAGE_MAIN && seenPage==PAGE_CLOSED){manager.clearFocus();tray=""}
+                seenPage=page
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val tall=maxHeight
         Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        // The card fills the free space, so its lower half stays in one place. The rows under it stay in view.
-        val least=(maxHeight-18.dp-(if(tray.isEmpty())108.dp else if(problem!=null)54.dp else 0.dp)).coerceIn(0.dp,500.dp)
+        val open=tray.isNotEmpty()
+        val remind=quest && (canRemind || alarms.isNotEmpty())
+        // The card fills the free space above Save and grows with every reminder, so the description keeps its room.
+        val least=(maxHeight-18.dp-70.dp).coerceIn(0.dp,430.dp+(if(remind)52.dp*extraReminderRows() else 0.dp))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,top=4.dp,end=16.dp,bottom=14.dp)) {
             failure?.let { FieldProblem(problemText(it,pl)) }
             if(latest!=null)LatestVersion(draft,latest,people,roles,units,pl)
             val shape=RoundedCornerShape(20.dp)
             Column(full.background(c.surfaceContainer,shape).border(1.dp,if(quest)c.outlineVariant else board.ink(reward,c.error),shape).clip(shape).heightIn(min=least).padding(8.dp),verticalArrangement=Arrangement.SpaceBetween) {
                 val inner=RoundedCornerShape(13.dp)
-                fun edge(name:String,filled:Boolean,bad:Boolean):Modifier=when {
-                    tray==name -> Modifier.border(2.dp,c.primary,inner)
-                    bad -> Modifier.dashed(c.error,13.dp,2.dp)
+                val quiet=c.outline.copy(alpha=.6f)
+                fun edge(on:Boolean,filled:Boolean,bad:Boolean):Modifier=when {
+                    on -> Modifier.border(2.dp,c.primary,inner)
+                    bad -> Modifier.dashed(missing.edge,13.dp,2.dp)
                     filled -> Modifier
-                    else -> Modifier.dashed(c.outline,13.dp,2.dp)
+                    else -> Modifier.dashed(quiet,13.dp,2.dp)
                 }
+                val slot=if(open)58.dp else 64.dp
                 @Composable fun who(modifier:Modifier) {
+                    val chosen=target.isNotEmpty() || quest && picked
                     val color=scene.color(target)
-                    val ink=if(color!=null)darkInk else c.onSurfaceVariant
-                    Row(modifier.heightIn(min=52.dp).clip(inner).background(color?.soft ?: Color.Transparent).then(edge(Tray.WHO,target.isNotEmpty(),check.invalidTarget || check.missingPerson && (quest || title.isNotBlank()) || check.missingPenalty && check.noPerson))
-                        .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+scene.you(target) }.padding(horizontal=12.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                        if(facePicture(target)!=null)PersonMark(scene,target,CircleShape,DpSize(28.dp,28.dp),14f)
-                        else if(target.isEmpty())Glyph("people",20,ink,true) else Text(scene.name(target).take(1).uppercase(),color=ink,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                        Text(if(target.isEmpty() && !quest)t("Kto","Who") else scene.you(target),color=ink,fontSize=16.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    val ink=if(color!=null)darkInk else if(chosen)c.onSurface else c.onSurfaceVariant
+                    val everyone=t("Wszyscy","Everyone")
+                    Row(modifier.heightIn(min=slot).clip(inner).background(if(!chosen)Color.Transparent else color?.soft ?: board.anyone).then(edge(tray==Tray.WHO,chosen,badPerson))
+                        .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+if(target.isEmpty())(if(quest)everyone else "") else scene.you(target) }
+                        .padding(horizontal=9.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        if(target.isEmpty())Glyph("people",22,ink)
+                        else if(facePicture(target)!=null)PersonMark(scene,target,RoundedCornerShape(11.dp),DpSize(34.dp,34.dp),17f)
+                        else Box(Modifier.size(34.dp).background(darkInk.copy(alpha=.15f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center) {
+                            Text(scene.name(target).trim().take(1).uppercase(),color=ink,fontSize=fixedText(17f),fontWeight=FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(if(target.isNotEmpty())scene.you(target) else if(chosen)everyone else if(quest)t("Kto?","Who?") else t("Dla kogo?","For whom?"),color=ink,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            if(!chosen && quest)Text(everyone,color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 @Composable fun time(modifier:Modifier) {
-                    val past=deadline.isNotEmpty() && instant(deadline)<=scene.now
-                    val ink=if(deadline.isEmpty())c.onSurfaceVariant else if(past)c.error else c.onSurface
-                    Row(modifier.heightIn(min=52.dp).clip(inner).background(if(deadline.isEmpty())Color.Transparent else board.high).then(edge(Tray.WHEN,deadline.isNotEmpty(),check.missingPenalty && deadline.isEmpty()))
-                        .clickable(role=Role.Button){show(Tray.WHEN)}.semantics { contentDescription=t("Kiedy","When");if(deadline.isNotEmpty())stateDescription=dueLabel(deadline,scene.today,pl,scene.zone) }.padding(horizontal=12.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                        Glyph("clock",19,ink,true)
-                        Text(if(deadline.isEmpty())t("Kiedy","When") else dueLabel(deadline,scene.today,pl,scene.zone),color=ink,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    val due=dueAt(scene.zone)
+                    val past=due!=null && instant(deadline)<=scene.now
+                    val ink=if(due==null)c.onSurfaceVariant else if(past)c.error else c.onSurface
+                    val rule=if(unit.isEmpty())"" else ruleLabel(unit,every.toIntOrNull() ?: 0,pl)
+                    val late=if(fail && due!=null)t("Porażka po terminie","Fails when late") else ""
+                    Row(modifier.heightIn(min=slot).clip(inner).background(if(due==null)Color.Transparent else board.high).then(edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay))
+                        .clickable(role=Role.Button){show(Tray.WHEN)}.semantics { contentDescription=t("Kiedy","When")
+                            stateDescription=listOf(due?.let { dueText(it,scene.today,pl) } ?: t("Bez terminu","No deadline"),rule,late).filter { it.isNotEmpty() }.joinToString(", ") }
+                        .padding(horizontal=11.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        if(due==null)Glyph("calendar",22,ink)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                            Text(due?.let { dueText(it,scene.today,pl) } ?: t("Kiedy?","When?"),color=ink,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=if(largeText())2 else 1,overflow=TextOverflow.Ellipsis)
+                            if(rule.isNotEmpty() || late.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                for((symbol,text) in listOf("repeat" to rule,"failed" to late))if(text.isNotEmpty())Row(Modifier.weight(1f,false),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    Glyph(symbol,13,c.primary,true)
+                                    Text(text,color=c.primary,fontSize=12.5.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                }
+                            } else if(due==null)Text(t("Bez terminu","No deadline"),color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 Column(full) {
                 if(!quest)who(full)
                 else if(largeText())Column(verticalArrangement=Arrangement.spacedBy(8.dp)){who(full);time(full)}
-                else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){who(Modifier.weight(1f));time(Modifier.weight(1.25f))}
-                Column(full.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    val focus=remember { FocusRequester() }
-                    LaunchedEffect(draft,focusTitle) { if(focusTitle){ if(title.isBlank())focus.requestFocus();focusTitle=false } }
-                    val empty=tried && title.isBlank()
-                    PlainField(title,if(quest)t("Co jest do zrobienia?","What needs doing?") else if(reward)t("Wpisz nagrodę","Write your reward") else t("Wpisz karę","Write your penalty"),t("Nazwa","Title"),25,
-                        full.focusRequester(focus).heightIn(min=52.dp).then(if(title.isEmpty())Modifier.underline(if(empty)c.error else c.outline) else Modifier),true,
+                else Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){who(Modifier.weight(1f).fillMaxHeight());time(Modifier.weight(1.5f).fillMaxHeight())}
+                Column(full.padding(start=10.dp,top=if(open)6.dp else 10.dp,end=if(quest)2.dp else 10.dp,bottom=8.dp)) {
+                    LaunchedEffect(draft,focusTitle) { if(focusTitle){ if(title.isBlank())titleFocus.requestFocus();focusTitle=false } }
+                    PlainField(title,if(quest)t("Co jest do zrobienia?","What needs doing?") else if(reward)t("Wpisz nagrodę","Write your reward") else t("Wpisz karę","Write your penalty"),t("Nazwa","Title"),if(open)23 else 27,
+                        full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())missing.hint else c.onSurfaceVariant,most=if(open)2 else 6,
                         options=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),actions=KeyboardActions(onDone={manager.clearFocus()})) { title=it.replace("\n"," ").take(100) }
-                    if(empty)FieldProblem(t("Wpisz nazwę.","Enter a name."))
-                    if(quest)description.Editor(vm,h,pl,can("attach"))
-                    else PlainField(desc,if(reward)t("Dodaj notatkę","Add a note") else t("Powód","Reason"),if(reward)t("Notatka","Note") else t("Powód","Reason"),16,full.heightIn(min=44.dp)) { desc=it.take(2400) }
+                    if(quest)description.Editor(vm,h,pl,can("attach"),open,::writing)
+                    else PlainField(desc,if(reward)t("Dodaj notatkę","Add a note") else t("Powód","Reason"),if(reward)t("Notatka","Note") else t("Powód","Reason"),16,full.heightIn(min=44.dp).focusRequester(textFocus)
+                        .onFocusChanged { if(it.isFocused)writing() },hintColor=if(tried && check.missingReason)missing.hint else c.onSurfaceVariant) { desc=it.take(2400) }
                 }
                 }
-                Column(full) {
-                    if(quest) Column(full.padding(start=10.dp,top=8.dp,end=10.dp,bottom=10.dp)) {
-                        @Composable fun slot(name:String,symbol:String,value:String,hint:String,label:String,modifier:Modifier)=Row(modifier.heightIn(min=52.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable(role=Role.Button){show(name)}.semantics { contentDescription=label;if(value.isNotEmpty())stateDescription=value },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                            if(value.isNotEmpty())Seal(symbol,48)
-                            else Box(Modifier.size(48.dp).then(if(tray==name)Modifier.border(2.dp,c.primary,CircleShape) else Modifier.dashed(c.outline,24.dp,2.dp)),contentAlignment=Alignment.Center){Glyph(symbol,21,c.onSurfaceVariant)}
-                            Text(value.ifEmpty { hint },fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium,color=if(value.isEmpty())c.onSurfaceVariant else c.onSurface,maxLines=3,overflow=TextOverflow.Ellipsis)
-                        }
-                        val repeats=if(unit.isEmpty() || !can("repeat") && cfg.value("unit").isEmpty())"" else JSONObject().put("unit",unit).put("every",every.toIntOrNull() ?: 0).repeatLabel(pl).substringBefore(" · ").ifEmpty { units[unit].orEmpty() }
-                        val reminds=when(alarms.size) { 0 -> "";1 -> alarms[0].reminderLabel(pl);else -> t("Przypomnienia: ${alarms.size}","${alarms.size} reminders") }
-                        @Composable fun slots(modifier:Modifier) {
-                            if(can("repeat") || unit.isNotEmpty())slot(Tray.REPEAT,"repeat",repeats,t("Powtórz","Repeat"),t("Ustaw powtarzanie","Set repeat"),modifier)
-                            if(canRemind || alarms.isNotEmpty())slot(Tray.REMIND,"bell",reminds,t("Przypomnij","Remind"),t("Ustaw przypomnienie","Set reminder"),modifier)
-                        }
-                        // Long words need the whole width.
-                        if(largeText() || LocalConfiguration.current.screenWidthDp<350)Column(verticalArrangement=Arrangement.spacedBy(8.dp)){slots(full)}
-                        else Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){slots(Modifier.weight(1f))}
-                    }
-                if(quest && personal)Text(t("Własne zadanie bez nagrody i kary","Personal quest without a reward or penalty"),Modifier.padding(horizontal=10.dp,vertical=8.dp),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                Column(full,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(remind)ReminderRows(pl,canRemind,can("notify"))
+                if(quest && personal)Text(if(target==me)t("To Twoje własne zadanie, więc nie ma nagrody ani kary.","Your own quest, so there is no reward or penalty.")
+                    else t("To własne zadanie tej osoby, więc nie ma nagrody ani kary.","Their own quest, so there is no reward or penalty."),Modifier.padding(horizontal=10.dp,vertical=8.dp),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
                 else if(quest) {
                     @Composable fun stake(win:Boolean,modifier:Modifier) {
                         val text=if(win)prize else penalty
                         val name=if(win)Tray.REWARD else Tray.PENALTY
                         val ink=board.ink(win,c.error)
-                        val round=RoundedCornerShape(12.dp)
                         val lost=win && current?.row?.optBoolean("overdue")==true
-                        Column(modifier.heightIn(min=98.dp).clip(round).background(if(text.isNotEmpty() || tray==name)board.band(win) else Color.Transparent)
-                            .then(if(tray==name)Modifier.border(2.dp,ink,round) else if(text.isNotEmpty())Modifier else Modifier.dashed(c.outline.copy(alpha=.6f),12.dp,2.dp))
+                        Column(modifier.heightIn(min=if(open)80.dp else 98.dp).clip(inner).background(if(text.isNotEmpty() || tray==name)board.band(win) else Color.Transparent)
+                            .then(if(tray==name)Modifier.border(2.dp,ink,inner) else if(text.isNotEmpty())Modifier else Modifier.dashed(quiet,13.dp,2.dp))
                             .clickable(role=Role.Button){show(name)}.semantics { contentDescription=(if(win)t("Dodaj nagrodę","Add reward") else t("Dodaj karę","Add penalty"));if(text.isNotEmpty())stateDescription=text }
-                            .padding(horizontal=11.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Glyph(if(win)"gift" else "warn",18,ink);Text(if(win)t("Nagroda","Reward") else t("Kara","Penalty"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=ink)
+                            .padding(horizontal=11.dp,vertical=if(open)7.dp else 9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                                Glyph(if(win)"gift" else "warn",17,ink,true);Text(if(win)t("Nagroda","Reward") else t("Kara","Penalty"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=ink)
                             }
-                            Text(text.ifBlank { if(win)t("Dodaj nagrodę","Add a reward") else t("Dodaj karę","Add a penalty") },fontSize=15.sp,lineHeight=20.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
-                                color=if(text.isBlank() || lost)c.onSurfaceVariant else c.onSurface,fontWeight=if(text.isBlank())FontWeight.Normal else FontWeight.SemiBold,
+                            Text(text.ifBlank { if(win)t("Za wykonanie","If it gets done") else t("Po terminie","If it is missed") },fontSize=if(text.isBlank())15.sp else 16.sp,lineHeight=21.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+                                color=if(text.isBlank() || lost)c.onSurfaceVariant else c.onSurface,fontWeight=if(text.isBlank())FontWeight.Normal else FontWeight.Bold,
                                 textDecoration=if(lost && text.isNotBlank())androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-                            if(text.isNotBlank())Text(if(lost)t("Niedostępna, po terminie","Not available, overdue") else brief(win,scene),fontSize=12.sp,lineHeight=16.sp,color=c.onSurfaceVariant)
+                            if(text.isNotBlank())Text(if(lost)t("Niedostępna, po terminie","Not available, overdue") else brief(win,scene),fontSize=12.5.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
                         }
                     }
                     val win=can("reward") || prize.isNotEmpty()
@@ -370,55 +483,53 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 }
                 }
             }
-            if(problem!=null)Row(full.padding(top=10.dp).heightIn(min=44.dp).semantics { liveRegion=LiveRegionMode.Polite },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Glyph("warn",20,c.error,true)
-                Text(problem.text,Modifier.weight(1f),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium,color=c.error)
-                if(problem.button.isNotEmpty() && fixable && (problem.fix!=null || tray!=problem.tray))Box(Modifier.heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(board.errorSoft)
-                    .clickable(role=Role.Button){problem.fix?.invoke() ?: show(problem.tray)}.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
-                    Text(problem.button,fontSize=14.sp,fontWeight=FontWeight.Bold,color=c.error)
-                }
-            }
-            if(tray.isEmpty()) {
-                val gives=quest && can("giver") || reward && can("otherGiver")
-                if(gives || !quest || can("visibility") || quest && deadline.isNotEmpty())Row(Modifier.padding(top=6.dp).heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){show(Tray.MORE)}.padding(horizontal=8.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Glyph("filter",18,c.primary)
-                    val facts=listOfNotNull(if(giver!=me)t("Od: ","From ")+scene.name(giver) else null,
-                        when(visibility){"private"->t("Prywatne","Private");"role"->roles[role] ?: t("Rola","Role");else->null},if(quest && fail && deadline.isNotEmpty())t("Automatyczna porażka","Fails automatically") else null)
-                    Text(t("Więcej opcji","More options")+if(facts.isEmpty())"" else " · "+facts.joinToString(", "),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=c.primary)
-                }
-                val kinds=linkedMapOf("quest" to t("Zadanie","Quest"),"reward" to t("Nagroda","Reward"),"penalty" to t("Kara","Penalty")).filterKeys { it!=key.kind && creates(it) }
-                if(entryId.isBlank() && draft.saved==null && problem==null && kinds.isNotEmpty())FlowRow(full.padding(top=6.dp),horizontalArrangement=Arrangement.Center,itemVerticalAlignment=Alignment.CenterVertically) {
-                    Text(t("Albo daj:","Or give a"),fontSize=14.sp,color=c.onSurfaceVariant)
-                    for((next,label) in kinds)TextButton(enabled=!busy && vm.drafts[key.copy(kind=next)]==null,contentPadding=PaddingValues(horizontal=10.dp),onClick={
-                        vm.drafts.change(draft,next,can("notify"),if(next=="quest")can("target") else target in audience.recipients(me,me))
-                    }) { Text(label,fontSize=14.sp,fontWeight=FontWeight.Bold,color=if(next=="quest")c.primary else board.ink(next=="reward",c.error)) }
-                }
+            val ready=problem==null && !busy
+            Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(RoundedCornerShape(16.dp)).background(if(ready)c.primary else c.surfaceContainer)
+                .clickable(enabled=!busy && (problem==null || !check.changed || problem.fix!=null),role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+                Text(if(busy)t("Wysyłanie pliku…","Uploading the file…") else problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
+                    fontWeight=if(ready)FontWeight.Bold else FontWeight.SemiBold,textAlign=TextAlign.Center)
             }
         }
         }
+        val sheet=RoundedCornerShape(topStart=20.dp,topEnd=20.dp)
         // The keyboard leaves little room, and the field being typed in is in the tray.
-        if(tray.isNotEmpty())Column(full.heightIn(max=tall*(if(tall<400.dp).85f else .62f)).background(c.surfaceContainer)) {
-            HorizontalDivider(color=c.outlineVariant)
-            Row(full.heightIn(min=48.dp).padding(start=16.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
+        Column(full.animateContentSize(tween(240))) { if(tray.isNotEmpty())Column(full.heightIn(max=tall*(if(tall<400.dp).85f else .62f)).clip(sheet).background(c.surfaceContainer).border(1.dp,c.outlineVariant,sheet)) {
+            Row(full.heightIn(min=52.dp).padding(start=if(tray==Tray.REPEAT || tray==Tray.REMIND && canGoBack())4.dp else 16.dp,top=4.dp,end=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(tray==Tray.REPEAT)IconButton(onClick={tray=Tray.WHEN},modifier=Modifier.semantics { contentDescription=t("Wróć do terminu","Back to the deadline") }){Glyph("left",19,bold=true)}
+                else if(tray==Tray.REMIND && canGoBack())IconButton(onClick={reminderBack()},modifier=Modifier.semantics { contentDescription=t("Wróć do przypomnień","Back to reminders") }){Glyph("left",19,bold=true)}
                 Text(when(tray) {
                     Tray.WHO -> if(quest)t("Kto to zrobi?","Who does it?") else t("Dla kogo?","Who is it for?")
-                    Tray.WHEN -> t("Dzień i godzina","Day and time")
+                    Tray.WHEN -> t("Na kiedy?","When is it due?")
                     Tray.REWARD -> t("Co można wygrać?","What do they win?")
                     Tray.PENALTY -> t("Co, jeśli minie termin?","What if it is missed?")
                     Tray.REPEAT -> t("Jak często?","How often?")
-                    Tray.REMIND -> t("Kiedy przypomnieć?","When to remind?")
-                    else -> t("Więcej opcji","More options")
+                    else -> reminderTitle(pl)
                 },Modifier.weight(1f).semantics { heading() },fontSize=16.sp,fontWeight=FontWeight.Bold)
+                @Composable fun bin(label:String,click:()->Unit)=IconButton(onClick=click,modifier=Modifier.semantics { contentDescription=label }){Glyph("bin",19,c.onSurfaceVariant)}
+                val now=scene.now.atZone(scene.zone)
+                val edited=reminding
+                if(tray==Tray.WHEN && deadline.isNotEmpty())bin(t("Usuń termin","Remove deadline")){wheels.settle();clearDue(now)}
+                if(tray==Tray.REPEAT && unit.isNotEmpty())bin(t("Nie powtarzaj","Stop repeating")){wheels.settle();clearRepeat(now)}
+                if(tray==Tray.REMIND && remindView==RemindView.EDIT && edited!=null)bin(t("Usuń przypomnienie","Remove reminder")) {
+                    dropReminder(edited);reminding=null
+                    if(!remindBack || alarms.isEmpty() || !reminderBack())tray=""
+                }
                 IconButton(onClick={tray=""},modifier=Modifier.semantics { contentDescription=t("Ukryj wybór","Hide choices") }){Glyph("down",22)}
             }
             Column(full.verticalScroll(rememberScrollState()).padding(start=16.dp,end=16.dp,bottom=20.dp)) {
                 when(tray) {
-                    Tray.WHO -> PersonTray(scene,(if(quest)listOf("") else emptyList())+allowed.keys.sortedBy { it!=me },target) { target=it }
-                    Tray.WHEN -> WhenTray(scene,deadline) { value ->
-                        deadline=value
-                        if(value.isEmpty())fail=false
+                    Tray.WHO -> {
+                        // The role also limits who can do the quest. The tray stays, so the people change in view.
+                        if(quest && visibility=="role" && role in roles)Row(full.clip(RoundedCornerShape(10.dp)).clickable(enabled=limitsView,role=Role.Button){seenPage=PAGE_MAIN}.heightIn(min=44.dp),
+                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Text(t("Możesz wybrać tylko osoby z rolą","You can only pick people from"),Modifier.weight(1f,false),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant)
+                            RoleDot(audience.colors[role])
+                            Text(roles[role].orEmpty(),Modifier.weight(.6f,false),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
+                        PersonTray(scene,(if(quest)listOf("") else emptyList())+allowed.keys.sortedBy { it!=me },if(target.isEmpty() && !picked)null else target) { target=it;picked=true }
                     }
+                    Tray.WHEN -> DueTray(scene,wheels,can("repeat")){tray=Tray.REPEAT}
+                    Tray.REPEAT -> RepeatTray(scene,wheels,current)
                     Tray.REWARD,Tray.PENALTY -> {
                         val win=tray==Tray.REWARD
                         val text=if(win)prize else penalty
@@ -436,37 +547,26 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                         }
                         Terms(win,scene)
                     }
-                    Tray.REPEAT -> RepeatTray(scene,units)
                     Tray.REMIND -> RemindTray(vm,h,scene,can)
-                    Tray.MORE -> {
-                        // Nobody gives a penalty in another person's name.
-                        if(quest && can("giver") || reward && can("otherGiver"))Choice(t("Od","From"),giver,people,pl,selectedLabel=if(giver==me)t("Ty","You") else people[giver]){giver=it;if(!quest && target==giver)target=""}
-                        if(!quest || can("visibility"))Choice(t("Widoczność","Visibility"),visibility,mapOf("all" to t("Wszyscy","Everyone"),"private" to t("Prywatne","Private"),"role" to t("Rola","Role")),pl){visibility=it}
-                        if(visibility=="role")Choice(t("Rola","Role"),role,roles,pl){role=it}
-                        if(quest && deadline.isNotEmpty())Toggle(t("Automatyczna porażka po terminie","Fail automatically when overdue"),fail){fail=it}
-                    }
                 }
             }
-        }
+        } }
         }
         }
     }
     }
-}
-
-private fun Modifier.underline(color:Color)=drawBehind {
-    drawLine(color,Offset(0f,size.height),Offset(size.width,size.height),2.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx())))
 }
 
 @Composable
-private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String,choose:(String)->Unit) {
+private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String?,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     val pl=scene.pl
     var query by remember { mutableStateOf("") }
     val all=ids
+    fun label(id:String)=if(id.isEmpty())scene.t("Wszyscy","Everyone") else scene.you(id)
     if(all.size>16)SearchField(query,if(pl)"Szukaj" else "Search",pl,Modifier.fillMaxWidth().padding(vertical=4.dp)){query=it}
     // A large Hold shows the first people, and the search finds the rest.
-    val ids=if(all.size<=16)all else matchingChoices(all.associateWith(scene::name),chosen,query).take(48)
+    val ids=if(all.size<=16)all else matchingChoices(all.associateWith(::label),chosen.orEmpty(),query).take(48)
     if(ids.isEmpty())Text(if(pl)"Brak wyników" else "No matches",Modifier.padding(vertical=16.dp),color=c.onSurfaceVariant)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top=4.dp)) {
         val columns=(maxWidth/(if(largeText())96.dp else 62.dp)).toInt().coerceIn(1,maxOf(1,minOf(ids.size,8)))
@@ -476,138 +576,10 @@ private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String,choose:(S
                     .semantics(mergeDescendants=true) { selected=id==chosen }.padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     val on=id==chosen
                     Box(Modifier.then(if(on)Modifier.border(2.dp,c.primary,RoundedCornerShape(18.dp)) else Modifier).padding(5.dp)){PersonMark(scene,id,RoundedCornerShape(13.dp),DpSize(44.dp,44.dp),17f)}
-                    Text(scene.you(id),fontSize=13.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(on)c.onSurface else c.onSurfaceVariant,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
+                    Text(label(id),fontSize=13.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(on)c.onSurface else c.onSurfaceVariant,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
                 }
                 repeat(columns-line.size){Spacer(Modifier.weight(1f))}
             }
         }
-    }
-}
-
-@Composable
-private fun WhenTray(scene:BoardScene,deadline:String,change:(String)->Unit) {
-    val ctx=LocalContext.current
-    val c=MaterialTheme.colorScheme
-    val board=boardColors()
-    val pl=scene.pl
-    val zone=scene.zone
-    fun t(p:String,e:String)=if(pl)p else e
-    val due=deadline.takeIf { it.isNotEmpty() }?.let { instant(it).atZone(zone) }
-    val day=due?.toLocalDate()
-    val time=due?.toLocalTime()?.withSecond(0)?.withNano(0)?.takeIf { it!=ANY_TIME }
-    fun set(date:LocalDate,at:LocalTime?)=change(date.atTime(at ?: ANY_TIME).atZone(zone).toInstant().toString())
-    fun shift(minutes:Long)=set(day ?: scene.today,if(time==null)LocalTime.of(18,0) else time.plusMinutes(minutes))
-    fun calendar() { val first=day ?: scene.today
-        DatePickerDialog(ctx,{ _,y,m,d -> set(LocalDate.of(y,m+1,d),time) },first.year,first.monthValue-1,first.dayOfMonth).show() }
-    fun clock() { val first=time ?: LocalTime.of(18,0)
-        TimePickerDialog(ctx,{ _,hour,minute -> set(day ?: scene.today,LocalTime.of(hour,minute)) },first.hour,first.minute,true).show() }
-    DayRow(scene.today,pl,{ dayLabel(it,scene.today,pl) },{ _,date -> Modifier.background(if(date==day)c.primary else board.high) to if(date==day)c.onPrimary else c.onSurface }){set(it,time)}
-    Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        @Composable fun step(symbol:String,label:String,minutes:Long)=Box(Modifier.size(48.dp,44.dp).clip(RoundedCornerShape(12.dp)).background(board.high).clickable(role=Role.Button){shift(minutes)}
-            .semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph(symbol,20,c.onSurface,true)}
-        step("minus",t("15 minut wcześniej","15 minutes earlier"),-15)
-        Text(time?.toString() ?: t("Dowolna godzina","Any time"),Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClickLabel=t("Wybierz godzinę","Choose time")){clock()}.padding(vertical=8.dp),
-            fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-        step("plus",t("15 minut później","15 minutes later"),15)
-    }
-    val large=largeText()
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp),maxItemsInEachRow=if(large)2 else 4) {
-        for(hour in listOf(9,12,18,21)) { val at=LocalTime.of(hour,0);Pick(at.toString(),time==at,Modifier.weight(1f)){set(day ?: scene.today,at)} }
-    }
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        @Composable fun link(label:String,click:()->Unit)=TextButton(onClick=click,contentPadding=PaddingValues(horizontal=8.dp)){Text(label,fontSize=14.sp,fontWeight=FontWeight.SemiBold)}
-        link(if(day!=null && scene.today.until(day,java.time.temporal.ChronoUnit.DAYS) !in 0..6)dayLabel(day,scene.today,pl) else t("Inny dzień","Other day"),::calendar)
-        if(time!=null)link(t("Dowolna godzina","Any time")){set(day!!,null)}
-        if(day!=null)link(t("Bez terminu","No deadline")){change("")}
-    }
-}
-
-@Composable
-private fun EntryDraft.RepeatTray(scene:BoardScene,units:Map<String,String>) {
-    val pl=scene.pl
-    fun t(p:String,e:String)=if(pl)p else e
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        for((label,value) in listOf(t("Codziennie","Every day") to ("day" to "1"),t("Co 2 dni","Every 2 days") to ("day" to "2"),t("Co tydzień","Every week") to ("week" to "1"),t("Co miesiąc","Every month") to ("month" to "1"))) {
-            val on=unit==value.first && every==value.second
-            Pick(label,on,Modifier.widthIn(min=72.dp)){ if(on)unit="" else {
-                unit=value.first;every=value.second
-                if(deadline.isEmpty())deadline=dueOn(scene.today,null,Instant.now(),scene.zone)
-            } }
-        }
-    }
-    Choice(t("Powtarzaj","Repeat"),unit,units,pl){unit=it;every="1"}
-    if(unit!="") {
-        if(unit!="year")OutlinedTextField(every,{every=it.filter(Char::isDigit).take(3)},Modifier.fillMaxWidth(),singleLine=true,
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done),label={Text(t("Co","Every")+" (1–"+repeatLimits[unit]+")")})
-        Choice(t("Następne zadanie","Next quest"),schedule,mapOf("fixed" to t("O stałej porze","On a fixed schedule"),"after" to t("Po zamknięciu","After closing")),pl){schedule=it}
-    }
-}
-
-@Composable
-private fun EntryDraft.RemindTray(vm:AccountModel,h:String,scene:BoardScene,can:(String)->Boolean) {
-    val pl=scene.pl
-    val c=MaterialTheme.colorScheme
-    val full=Modifier.fillMaxWidth()
-    fun t(p:String,e:String)=if(pl)p else e
-    fun remove(rule:JSONObject){messages.remove(rule.value("id"));soundsByRule.remove(rule.value("id"));alarms=alarms.filter { it!==rule }}
-    NotificationPrompt(pl)
-    if(!holdSends(vm.groups,h,NoticeType.REMINDER))Text(t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
-    if(can("notify"))FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        for((label,minutes) in listOf(t("10 min przed","10 min before") to 10,t("1 godz. przed","1 hour before") to 60,t("1 dzień przed","1 day before") to 1440)) {
-            val rule=alarms.find { it.value("type")=="before" && it.optInt("min")==minutes }
-            Pick(label,rule!=null) {
-                if(rule!=null)remove(rule)
-                else {
-                    // A reminder before the deadline needs a day and an hour.
-                    val due=deadline.takeIf { it.isNotEmpty() }?.let { instant(it).atZone(scene.zone) }
-                    if(due==null || due.toLocalTime().withSecond(0).withNano(0)==ANY_TIME)deadline=dueOn(due?.toLocalDate() ?: scene.today,LocalTime.of(18,0),Instant.now(),scene.zone)
-                    alarms=alarms+JSONObject().put("id",UUID.randomUUID().toString()).put("type","before").put("min",minutes).put("only",false).put("sound","default").put("loop",false)
-                }
-            }
-        }
-    }
-    for(a in alarms) {
-        Row(full.padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(a.reminderLabel(pl),fontWeight=FontWeight.SemiBold)
-                Text(a.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
-                if(a.value("type")=="before" && deadline.isEmpty())FieldProblem(t("Wybierz termin","Choose a deadline"))
-                if(a.optBoolean("only") && target.isEmpty())FieldProblem(t("Wybierz wykonawcę","Choose a questee"))
-                val note=messages.value(a.value("id"))
-                if(note.isNotBlank())Text(note,fontSize=13.sp)
-            }
-            IconButton(onClick={remove(a)},modifier=Modifier.semantics { contentDescription=t("Usuń","Remove") }){Glyph("close",18)}
-        }
-    }
-    Expander("bell",t("Własne przypomnienie","Custom reminder"),if(alarmPanel)"" else t("Cykliczne, trwałe, dźwięk, treść","Recurring, persistent, sound, message"),alarmPanel,!uploadingAudio){alarmPanel=!alarmPanel}
-    if(!alarmPanel)return
-    val types=linkedMapOf<String,String>()
-    if(can("notify")) {
-        types["cycle"]=t("Cykliczne","Recurring")
-        if(deadline!="")types["before"]=t("Przed terminem","Before due")
-    }
-    if(can("lasting"))types["lasting"]=t("Trwałe","Persistent")
-    val sounds=linkedMapOf("quiet" to t("Cichy","Silent"),"default" to t("Systemowy","System"))
-    if(can("sound"))sounds["custom"]=t("Własny","Custom")
-    Choice(t("Typ","Type"),typ,types,pl){typ=it}
-    if(typ!="lasting")DurationField(if(typ=="before")t("Ile przed terminem","Time before the deadline") else t("Powtarzaj co","Repeat every"),mins,pl){mins=it}
-    Choice(t("Dźwięk","Sound"),sound,sounds,pl){sound=it}
-    if(sound=="custom") {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            AddFile(vm,h,pl,audioUpload,audioOnly=true){audio=it}
-            Text(audio?.value("name") ?: t("Wybierz plik dźwiękowy","Choose an audio file"))
-        }
-        FailedUploadRow(vm,h,pl,audioUpload){audio=it}
-    }
-    if(typ=="lasting" && can("loop") && sound!="quiet")Toggle(t("Zapętl dźwięk","Loop sound"),loop){loop=it}
-    if(target!="")Toggle(t("Tylko wykonawca","Questee only"),only){only=it}
-    OutlinedTextField(reminderText,{reminderText=it.take(240)},full,label={Text(t("Treść przypomnienia na czacie (opcjonalna)","Chat reminder (optional)"))})
-    Action(t("Dodaj przypomnienie","Add reminder"),"plus",!uploadingAudio && typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),Weight.TONE) {
-        val id=UUID.randomUUID().toString()
-        if(sound=="custom")soundsByRule.put(id,audio)
-        if(reminderText.isNotBlank())messages=JSONObject(messages.toString()).put(id,reminderText.trim())
-        reminderText=""
-        alarms=alarms+JSONObject().put("id",id).put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)
-            .put("only",only && target!="").put("sound",sound).put("loop",can("loop") && loop && typ=="lasting" && sound!="quiet")
     }
 }

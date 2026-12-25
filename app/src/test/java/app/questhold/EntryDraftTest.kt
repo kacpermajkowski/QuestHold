@@ -107,24 +107,6 @@ class EntryDraftTest {
         assertNull(drafts[key])
     }
 
-    @Test fun switchingTheKindOfANewEntryKeepsItsNameAndTheOtherFields() {
-        val drafts=EntryDrafts()
-        val quest=EntryDraft(key,null,true).apply { title="Dishes";target="bob";prize="Coffee" }
-        drafts.open(quest)
-        drafts.change(quest,"penalty",true,true)
-        val penalty=drafts.current("alice","home")!!
-        assertEquals(listOf("penalty","Dishes","bob","private"),listOf(penalty.key.kind,penalty.title,penalty.target,penalty.visibility))
-        assertNull(drafts[key])
-        penalty.title=""
-        assertEquals(DraftExit.CONFIRM,penalty.exitAction())
-        penalty.title="Dishes again"
-        drafts.change(penalty,"quest",true,false)
-        assertSame(quest,drafts.current("alice","home"))
-        assertEquals("Dishes again" to "Coffee",quest.title to quest.prize)
-        drafts.close(quest)
-        assertNull(drafts.current("alice","home"))
-    }
-
     @Test fun aRefusedFormWaitsBehindTheOneOpenedLater() {
         val drafts=EntryDrafts()
         val reward=EntryDraft(key.copy(kind="reward"),null,true).apply { submitting=true }
@@ -133,8 +115,6 @@ class EntryDraftTest {
         val quest=EntryDraft(key,null,true)
         drafts.open(quest)
         reward.submitting=false
-        assertSame(quest,drafts.current("alice","home"))
-        drafts.change(quest,"reward",true,true)
         assertSame(quest,drafts.current("alice","home"))
         drafts.close(quest)
         assertSame(reward,drafts.current("alice","home"))
@@ -186,15 +166,10 @@ class EntryDraftTest {
         assertEquals(listOf(ENDLESS,"me","","them"),listOf(resumed.validity,resumed.rewardStart,resumed.duration,resumed.penaltyStart))
     }
 
-    @Test fun aPersonTappedOnTheBoardIsNoUnsavedChangeInAnotherKind() {
-        val drafts=EntryDrafts()
+    @Test fun aPersonTappedOnTheBoardIsNoUnsavedChange() {
         val quest=EntryDraft(key,null,true).apply { preset { target="bob" } }
-        drafts.open(quest)
-        drafts.change(quest,"reward",true,true)
-        val reward=drafts.current("alice","home")!!
-        assertEquals("bob",reward.target)
-        assertEquals(DraftExit.LEAVE,reward.exitAction())
-        reward.title="Cinema"
-        assertEquals(DraftExit.CONFIRM,reward.exitAction())
+        assertEquals(DraftExit.LEAVE,quest.exitAction())
+        quest.title="Cinema"
+        assertEquals(DraftExit.CONFIRM,quest.exitAction())
     }
 }

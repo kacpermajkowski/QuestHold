@@ -17,22 +17,6 @@ internal class EntryDrafts {
         val open=drafts.values.filter { it.key.person==person && it.key.hold==hold && !it.submitting }
         return open.find { it.key==front[hold] } ?: open.minByOrNull { it.key.kind }
     }
-    // Turns a new entry into another kind. The name and an allowed person move along, and the rest returns when switching back.
-    fun change(draft:EntryDraft,kind:String,canNotify:Boolean,keepsTarget:Boolean) {
-        val key=draft.key.copy(kind=kind)
-        if(draft.entryId.isNotBlank() || draft.saved!=null || key in drafts)return
-        val next=draft.parked[kind] ?: EntryDraft(key,null,canNotify)
-        next.parked=draft.parked-kind+(draft.key.kind to draft)
-        draft.parked=emptyMap()
-        fun move(to:EntryDraft) {
-            to.title=draft.title
-            if(keepsTarget && draft.target.isNotBlank())to.target=draft.target
-        }
-        // A person chosen by a tap on the board is no unsaved change.
-        if(draft.dirty() || next.dirty())move(next) else next.preset { move(this) }
-        close(draft)
-        open(next)
-    }
     fun close(draft:EntryDraft){if(drafts[draft.key]===draft)drafts.remove(draft.key)}
     fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }
     fun restore(items:List<JSONObject>,edits:List<SavedEdit>) {
@@ -56,8 +40,6 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private val args=saved?.let { JSONObject(it.args) }
     val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
     val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
-    // The same new entry as the other kinds, kept while its form is open.
-    var parked=emptyMap<String,EntryDraft>()
     var submitting by mutableStateOf(false)
     var failure by mutableStateOf<Exception?>(null)
     var focusTitle by mutableStateOf(current==null && saved==null && stored==null)
@@ -70,7 +52,8 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     val soundsByRule=JSONObject(old.optJSONObject("sounds")?.toString() ?: "{}")
     val audioUpload=UploadSlot()
     var uploadingAudio by audioUpload::busy
-    var alarmPanel by mutableStateOf(false)
+    // Reminders that would come too early for the chosen deadline. They return when it moves back.
+    var aside by mutableStateOf(emptyList<JSONObject>())
     var typ by mutableStateOf(if(canNotify)"cycle" else "lasting")
     var mins by mutableStateOf("15")
     var sound by mutableStateOf("default")
@@ -84,6 +67,12 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var visibility by mutableStateOf(args?.value("visibility") ?: current?.row?.value("visibility") ?: if(key.kind=="quest")"all" else "private")
     var role by mutableStateOf(args?.value("role") ?: current?.row?.value("audience").orEmpty())
     var deadline by mutableStateOf(args?.value("deadline") ?: current?.row?.value("deadline").orEmpty())
+    // Until the hour is chosen it follows the day. The wanted time and day of the month survive days they do not fit.
+    var timeSet=deadline.isNotBlank()
+    var minuteSet=timeSet
+    var wantedTime:java.time.LocalTime?=null
+    var wantedDay=0
+    var wantedEvery=0
     var fail by mutableStateOf(cfg.optBoolean("autoFail"))
     var prize by mutableStateOf(old.value("reward"))
     var penalty by mutableStateOf(old.value("penalty"))
@@ -105,6 +94,12 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     // The open tray of the form. A new form shows what is missing only after the first attempt to save.
     var tray by mutableStateOf("")
     var tried by mutableStateOf(false)
+    // A new quest asks who does it until someone or Everyone is chosen.
+    var picked by mutableStateOf(current!=null || saved!=null || stored!=null)
+    var remindView by mutableStateOf(RemindView.LIST)
+    var remindBack by mutableStateOf(false)
+    // The reminder being edited, or null for a new one.
+    var reminding by mutableStateOf<JSONObject?>(null)
 
     private fun snapshot()=listOf(title,desc,giver,target,visibility,role,deadline,fail,prize,penalty,duration,validity,rewardDays,rewardStart,penaltyStart,
         unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
@@ -115,12 +110,15 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         "role" to ::role,"deadline" to ::deadline,"prize" to ::prize,"penalty" to ::penalty,"duration" to ::duration,
         "validity" to ::validity,"rewardDays" to ::rewardDays,"rewardStart" to ::rewardStart,"penaltyStart" to ::penaltyStart,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
-    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only,"alarmPanel" to ::alarmPanel)
+    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only)
     init {
         if(stored!=null) {
             texts.forEach { (name,field) -> field.set(stored.value(name)) }
             flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
             alarms=stored.rows("alarms")
+            aside=stored.rows("aside")
+            timeSet=deadline.isNotBlank()
+            minuteSet=timeSet
             messages=stored.getJSONObject("messages")
             audio=stored.optJSONObject("audio")
             val sounds=stored.getJSONObject("sounds")
@@ -132,7 +130,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     }
     fun store():JSONObject {
         val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind",key.kind).put("entry",entryId)
-            .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms))
+            .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms)).put("aside",org.json.JSONArray(aside))
             .put("messages",messages).put("audio",audio).put("sounds",soundsByRule)
             .put("description",JSONObject().apply { putDescription(description.snapshot()) })
         texts.forEach { (name,field) -> result.put(name,field.get()) }
@@ -142,7 +140,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT
-        dirty() || parked.values.any { it.dirty() } -> DraftExit.CONFIRM
+        dirty() -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
     // Only the giver edits a quest, not even the Keeper.

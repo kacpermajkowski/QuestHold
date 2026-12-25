@@ -24,6 +24,7 @@ internal class EntryAudience(group:JSONObject) {
     private val keeper=group.value("keeper")
     val people=members.associate { it.value("person") to it.value("nickname") }
     val roles=group.rows("roles").filter { it.optInt("priority")>0 }.associate { it.value("id") to it.value("title") }
+    val colors=group.rows("roles").associate { it.value("id") to roleColor(it) }
     fun questees(role:String):Map<String,String> {
         if(role.isBlank())return people
         if(role !in roles)return emptyMap()
