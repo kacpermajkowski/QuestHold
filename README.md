@@ -26,11 +26,11 @@ Titles, descriptions, messages, files and profile pictures are encrypted on the 
 
 The server still sees metadata: nicknames, Hold names and icons, roles, who gave a quest to whom, deadlines and times. Push notifications go through Firebase without message content. If the phone cannot recognize your language offline, dictation may send audio to its speech service. Unlinking a device does not delete its offline copies.
 
-Releases connect to the author’s server. You can [build the app and run your own](docs/DEVELOPMENT.md).
+Releases connect to the author’s server. You can [build the app and run your own](AGENTS/DEVELOPMENT.md).
 
 ## Development
 
-Kotlin and Jetpack Compose, Supabase and Firebase Cloud Messaging. See the [project map](BRIEF.md), the [product rules](SPEC.md) and the [backlog](BACKLOG.md).
+Kotlin and Jetpack Compose, Supabase and Firebase Cloud Messaging. See the [project map](AGENTS/BRIEF.md), the [product rules](AGENTS/SPEC.md) and the [backlog](AGENTS/BACKLOG.md).
 
 ## License
 

@@ -1,3 +1,3 @@
 @AGENTS.md
-@BRIEF.md
-@STATUS.md
+@AGENTS/BRIEF.md
+@AGENTS/STATUS.md

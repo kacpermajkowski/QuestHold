@@ -1,6 +1,6 @@
 # QuestHold rules
 
-[BRIEF](BRIEF.md) maps tasks to files: use it instead of exploring. Open [SPEC](SPEC.md) (what the app should do) and [DEVELOPMENT](docs/DEVELOPMENT.md) (setup) only when needed. Work in English.
+[BRIEF](AGENTS/BRIEF.md) maps tasks to files: use it instead of exploring. Open [SPEC](AGENTS/SPEC.md) (what the app should do) and [DEVELOPMENT](AGENTS/DEVELOPMENT.md) (setup) only when needed. Work in English.
 
 Speed and UX come before stability: make the main path work first and pick the simplest option that feels good. Ask only when a choice is expensive to undo.
 
@@ -19,7 +19,7 @@ Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git r
 ## Wait for a yes
 
 - Merging into `main`, every time. “Deploy” and “release” mean the same. Do not offer it. On a yes run `.\q release`, then stop: do not wait for the release or watch it.
-- Changing a rule or permission in [SPEC](SPEC.md) or `spec/`: describe it in one sentence first
+- Changing a rule or permission in [SPEC](AGENTS/SPEC.md) or `AGENTS/spec/`: describe it in one sentence first
 - Force push, or deleting a remote branch, tag or release
 - Deleting credentials, signing keys, Git history or uncommitted work
 
@@ -30,4 +30,4 @@ Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git r
 - Other agents may share the folder: preserve their changes and run one Gradle command at a time.
 - Keep credentials and service keys out of Git.
 - No ADB on the user’s phone. The emulator is signed in to a cloud Hold with other people, so only look there unless the user says otherwise.
-- When a file, RPC or convention changes, update its line in [BRIEF](BRIEF.md). Do not write history, test counts or progress into documents.
+- When a file, RPC or convention changes, update its line in [BRIEF](AGENTS/BRIEF.md). Do not write history, test counts or progress into documents.

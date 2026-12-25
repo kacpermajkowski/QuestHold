@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Message)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $gradle="$PWD\app\build.gradle.kts"
-$status="$PWD\STATUS.md"
+$status="$PWD\AGENTS\STATUS.md"
 $utf8=New-Object Text.UTF8Encoding $false
 $branch=git branch --show-current
 if($branch -notlike 'feature/*'){ throw "This is $branch. Run .\q start <name> first." }
@@ -27,8 +27,8 @@ try {
     git diff --cached --check
     if($LASTEXITCODE){ throw 'Whitespace errors' }
     if(!$app){ Save-Commit;Send-Branch;git log -1 --oneline;return }
-    git diff --quiet -- app/build.gradle.kts STATUS.md
-    if($LASTEXITCODE){ throw 'app/build.gradle.kts or STATUS.md has unstaged changes. Stage or remove them first.' }
+    git diff --quiet -- app/build.gradle.kts AGENTS/STATUS.md
+    if($LASTEXITCODE){ throw 'app/build.gradle.kts or AGENTS/STATUS.md has unstaged changes. Stage or remove them first.' }
 
     $was=[IO.File]::ReadAllText($gradle),[IO.File]::ReadAllText($status)
     $version=[regex]::Match($was[0],'versionName = "([\d.]+)"').Groups[1].Value
@@ -43,13 +43,13 @@ try {
             [IO.File]::WriteAllText($gradle,$text,$utf8)
         }
         [IO.File]::WriteAllText($status,([regex]'(?m)^(# QuestHold \S+ v)[\d.]+').Replace($was[1],"`${1}$version",1),$utf8)
-        git add app/build.gradle.kts STATUS.md
+        git add app/build.gradle.kts AGENTS/STATUS.md
         Save-Commit
         $done=$true
     } finally {
         if(!$done){
             [IO.File]::WriteAllText($gradle,$was[0],$utf8);[IO.File]::WriteAllText($status,$was[1],$utf8)
-            git add app/build.gradle.kts STATUS.md
+            git add app/build.gradle.kts AGENTS/STATUS.md
         }
     }
     git tag "v$version"

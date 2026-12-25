@@ -68,7 +68,7 @@ try {
         status {
             git log -1 --oneline --decorate
             git status --short --branch
-            Get-Content -LiteralPath STATUS.md -Encoding UTF8
+            Get-Content -LiteralPath AGENTS\STATUS.md -Encoding UTF8
         }
         check {
             git log -1 --oneline --decorate
@@ -85,7 +85,7 @@ try {
             Show-Waiting
         }
         claim {
-            $path="$PWD\STATUS.md"
+            $path="$PWD\AGENTS\STATUS.md"
             $text=[IO.File]::ReadAllText($path)
             $line=[regex]'(?m)^(\*\*Current work\*\* \S+ )[^\r\n]*'
             if (!$line.IsMatch($text)) { throw 'STATUS.md has no Current work line' }

@@ -30,7 +30,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 
 `supabase/migrations/` in filename order. The app calls only `public.qh_*`, the rest is in `qh_private`. The last definition of a function wins: `.\q find "function .*qh_chat" db`.
 
-Optional: [SERVER](docs/SERVER.md) says what each function does and what to touch for a new RPC, permission, notification or entry field. Open it only when you change SQL.
+Optional: [SERVER](SERVER.md) says what each function does and what to touch for a new RPC, permission, notification or entry field. Open it only when you change SQL.
 
 ## Traps
 
@@ -43,4 +43,4 @@ Optional: [SERVER](docs/SERVER.md) says what each function does and what to touc
 - Every saved change rewrites the whole vault, so an unchanged poll must save nothing.
 - Repository state may be read before it is ready at startup. This has crashed the app once.
 
-Skip `build/`, `.tools/`, `checkpoints/`, `docs/original-brief.txt` and `design/`. They are generated, archived or outdated.
+Skip `build/`, `.tools/`, `checkpoints/`, `AGENTS/original-brief.txt` and `design/`. They are generated, archived or outdated.
