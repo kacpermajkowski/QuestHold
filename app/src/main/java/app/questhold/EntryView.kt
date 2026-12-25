@@ -517,7 +517,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     fresh=""
                 }
                 val addsQuest=creates("quest") && !sending("quest")
-                // A tap filters at once. The second one takes the filter back and starts a quest for that person.
+                // A tap filters at once. The second one takes the filter back and starts a quest for that person, or for nobody in particular on Everyone.
                 fun tapMember(id:String) {
                     val first=tapped
                     val at=android.os.SystemClock.elapsedRealtime()
@@ -528,7 +528,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         begin("quest",id,newDay)
                         return
                     }
-                    tapped=if(id.isEmpty())null else PersonTap(id,at,person,byYou)
+                    tapped=PersonTap(id,at,person,byYou)
                     selectMember(id)
                 }
                 PeopleBar(scene,entries,person,moved,over,bar,targets,byYou=byYou && section=="quest",
