@@ -109,7 +109,7 @@ class RepositoryJourneyTest {
             val a=owner.channel(h)
             val b=member.channel(h)
             a.storeEntry(JSONObject().put("giver",a.me).put("kind","quest").put("visibility","all")
-                .put("config",JSONObject().put("reward",true)),JSONObject().put("title","Do it").put("reward","Prize"),"")
+                .put("config",JSONObject().put("reward",true).put("rewardStart","them")),JSONObject().put("title","Do it").put("reward","Prize"),"")
             val id=b.entries(emptyList()).single().id
             b.inbox(emptyList(),60)
             online=false

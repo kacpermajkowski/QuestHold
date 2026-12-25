@@ -84,13 +84,14 @@ await assert.rejects(quest(a,'new',{recipient:carol,visibility:'role',role:team}
 await assert.rejects(quest(a,'new',{visibility:'private'}),/recipient/)
 
 // Once applied, a penalty survives every edit and never repeats. A lost reward stays lost.
-const incurred=await quest(a,'new',{recipient:bob,deadline:'2020-01-01',config:{penalty:true,reward:true}})
+const stakes={penalty:true,reward:true,penaltyStart:'now',rewardStart:'them'}
+const incurred=await quest(a,'new',{recipient:bob,deadline:'2020-01-01',config:stakes})
 const penalties=async()=>(await entries(a)).filter(e=>e.parent===incurred)
 assert.deepEqual((await penalties()).map(e=>e.kind),['penalty'])
 const later=new Date(Date.now()+86400000).toISOString()
-await quest(a,'edit',{recipient:bob,deadline:later,config:{reward:true}},incurred)
+await quest(a,'edit',{recipient:bob,deadline:later,config:{reward:true,rewardStart:'them'}},incurred)
 assert.equal((await penalties()).length,1)
-await quest(a,'edit',{recipient:bob,deadline:'2021-01-01',config:{penalty:true,reward:true}},incurred)
+await quest(a,'edit',{recipient:bob,deadline:'2021-01-01',config:stakes},incurred)
 assert.equal((await penalties()).length,1)
 await call(b,'game','complete',{h,id:incurred})
 assert.equal((await find(a,incurred)).state,'late')
@@ -98,8 +99,8 @@ assert.equal((await penalties()).length,1)
 await assert.rejects(quest(a,'edit',{recipient:bob},incurred))
 
 // A penalty's terms cannot be rewritten, and its receiver cannot remove, cancel or shorten it.
-const penalty=await quest(c,'new',{kind:'penalty',recipient:bob,visibility:'private',config:{minutes:60}})
-await assert.rejects(quest(c,'edit',{kind:'penalty',recipient:bob,visibility:'private',config:{minutes:90}},penalty),/edit/)
+const penalty=await quest(c,'new',{kind:'penalty',recipient:bob,visibility:'private',config:{penaltyStart:'me',minutes:60}})
+await assert.rejects(quest(c,'edit',{kind:'penalty',recipient:bob,visibility:'private',config:{penaltyStart:'me',minutes:90}},penalty),/edit/)
 for(const op of ['remove','cancel','finish']) await assert.rejects(call(b,'game',op,{h,id:penalty}))
 await assert.rejects(call(b,'game','shorten',{h,id:penalty,minutes:5}))
 await assert.rejects(call(c,'game','shorten',{h,id:penalty,minutes:60}),/duration/)
@@ -117,7 +118,7 @@ await assert.rejects(call(c,'game','complete',{h,id:assigned}))
 await assert.rejects(call(c,'game','take',{h,id:assigned}))
 
 // Generated items keep the quest's audience.
-const secret=await quest(a,'new',{recipient:bob,visibility:'private',config:{reward:true,validDays:2}})
+const secret=await quest(a,'new',{recipient:bob,visibility:'private',config:{reward:true,rewardStart:'them',validDays:2}})
 await call(b,'game','complete',{h,id:secret})
 const reward=(await entries(b)).find(e=>e.parent===secret)
 assert.equal(reward.visibility,'private')

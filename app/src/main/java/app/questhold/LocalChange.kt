@@ -96,7 +96,7 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
     return when(change.command) {
         "request" -> if((reward || mode=="me") && state=="active" && recipient==me) set("requested" to true) else this
         "contest" -> if(state!="review") this else close(
-            if(reward && row.value("deadline").let { it.isNotBlank() && instant(it)<=now }) "expired" else "active","disputed" to true,"finish" to null)
+            if(row.value("deadline").let { it.isNotBlank() && instant(it)<=now }) "expired" else "active","disputed" to true,"finish" to null)
         "start" -> when {
             state=="running" -> this
             state=="active" && !(reward && mode=="them") -> if(if(mode=="them")recipient!=me else !leads) this

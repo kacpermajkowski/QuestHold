@@ -119,14 +119,14 @@ try {
   const state=id=>admin(`select state from qh_private.entries where id=${text(id)}`)
 
   // Only the first completion counts and earns the reward.
-  const prize=await quest({reward:true})
+  const prize=await quest({reward:true,rewardStart:'them'})
   const done=await race(h,others.map(user=>act(user,'complete',prize)))
   assert.equal(wins(done),1)
   assert.equal(await count(`parent=${text(prize)}`),1)
   assert.equal(await admin(`select r.recipient=q.completed_by from qh_private.entries r join qh_private.entries q on q.id=r.parent where q.id=${text(prize)}`),'t')
 
   // Cancelling and completing at once leaves one result and no stray reward.
-  const contested=await quest({reward:true})
+  const contested=await quest({reward:true,rewardStart:'them'})
   const outcome=await race(h,[act(a,'cancel',contested),...others.map(user=>act(user,'complete',contested))])
   assert.equal(wins(outcome),1)
   assert.equal(await count(`parent=${text(contested)}`),await state(contested)==='done'?1:0)
@@ -140,7 +140,7 @@ try {
   assert.equal(await admin(`select cardinality(volunteers) from qh_private.entries where id=${text(taken)}`),'1')
 
   // Readers settle a deadline together: one penalty and one new instance. The push job does not wait.
-  const due=await quest({penalty:true},{recipient:ids[0],deadline:new Date(Date.now()+3600000)})
+  const due=await quest({penalty:true,penaltyStart:'now'},{recipient:ids[0],deadline:new Date(Date.now()+3600000)})
   const series=await quest({repeat:true,unit:'day',every:1,schedule:'fixed'},{deadline:new Date(Date.now()+3600000)})
   await admin(`update qh_private.entries set deadline=now()-interval '1 minute' where id in (${text(due)},${text(series)})`)
   const settled=await race(h,[...others.map(user=>as(user,'game','list',{h})),'select public.qh_dispatch();'],others.length)
@@ -174,7 +174,7 @@ try {
   const tally={}, late=[]
   for(let round=0;round<Number(process.env.QH_ROUNDS??15);round++) {
     const marks=await admin("select coalesce(jsonb_agg(jsonb_build_object('device',device,'marked',marked)),'[]') from qh_private.push_queue")
-    late.push(await quest({penalty:true},{recipient:ids[0],deadline:'2020-01-01'}))
+    late.push(await quest({penalty:true,penaltyStart:'now'},{recipient:ids[0],deadline:'2020-01-01'}))
     const jobs=holds.flatMap(g=>[1,2,3].map(()=>{
       const id=randomUUID()
       return as(a,'game','new',{h:g,id,kind:'quest',visibility:'all',config:{},payload:payload(id)})

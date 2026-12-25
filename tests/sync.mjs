@@ -42,7 +42,7 @@ const create=async (config={},opts={})=>{
  await game(a,'new',{kind:'quest',visibility:'all',config,id,payload:{source:a,key:a,ref:id,packets:{}},...opts})
  return id
 }
-const id=await create({reward:true})
+const id=await create({reward:true,rewardStart:'them'})
 
 const sync=async(user,op,args={})=>{
  await db.query("select set_config('qh.user',$1,false)",[user])

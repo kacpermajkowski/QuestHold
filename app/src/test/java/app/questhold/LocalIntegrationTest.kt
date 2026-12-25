@@ -229,7 +229,7 @@ class LocalIntegrationTest {
             val read=first.inbox(emptyList(),5).first { it.id==older.id }
             assertTrue(read.receipts.any { it.value("id")==b.owner && it.optBoolean("seen") })
             first.storeEntry(JSONObject().put("giver",a.owner).put("kind","quest").put("visibility","all")
-                .put("config",JSONObject().put("reward",true)),JSONObject().put("title","task").put("reward","prize"),"")
+                .put("config",JSONObject().put("reward",true).put("rewardStart","them")),JSONObject().put("title","task").put("reward","prize"),"")
             val task=second.entries(emptyList()).single()
             assertEquals("task",task.title)
             second.game("complete",task.id)
