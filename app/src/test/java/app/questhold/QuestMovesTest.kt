@@ -104,11 +104,13 @@ class QuestMovesTest {
         assertEquals(listOf(0,1,0),load("bob"))
         assertEquals(listOf(0,1,0),load(""))
         assertEquals(listOf(0,0,0),load("me"))
-        // A quest you created for someone else is only under By you, one for yourself also under You.
+        // A quest you created for someone else is only under By you, one for yourself also under You and Everyone.
         assertEquals(listOf(0,0,0),load("ann",listOf(quest(due="2126-12-24T18:00:00Z"))))
         val own=quest("me","2126-12-24T18:00:00Z")
         assertEquals(listOf(0,1,0),load("me",listOf(own)))
         assertTrue(own.inQuestFilter("me","me",true))
+        assertTrue(own.inQuestFilter("","me",false))
         assertFalse(own.inQuestFilter("ann","me",false))
+        assertFalse(quest("ann").inQuestFilter("","me",false))
     }
 }
