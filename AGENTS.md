@@ -16,13 +16,13 @@ Rules marked ⚡ apply only under this status. Under any other, compile and test
 2. Write the change. ⚡ **No compiling, tests, screens or APK builds** unless the user asks. `.\q compile` is only for running the app in the emulator.
 3. ⚡ Deploy any migration without asking: `.\scripts\Database.ps1 <migration name>` previews it, `-Apply` deploys it.
 4. `git add` only your own files, then `.\q ship "What changed for the user"` commits, raises the version, tags and pushes.
-5. ⚡ `.\q finish` merges into `dev` without asking. Report in at most three sentences.
+5. ⚡ `.\q finish` merges into `dev` without asking. If you deployed a migration or an Edge Function, run `.\q release` right after it, also without asking, and do not wait for or watch the release. Report in at most three sentences.
 
 Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git revert`.
 
 ## Wait for a yes
 
-- Merging into `main`, every time. “Deploy” and “release” mean the same. Do not offer it. On a yes run `.\q release`, then stop: do not wait for the release or watch it.
+- Merging into `main` in every case except after a server deploy (step 5). “Deploy” and “release” mean the same. Do not offer it. On a yes run `.\q release`, then stop: do not wait for the release or watch it.
 - Changing a rule or permission in [SPEC](AGENTS/SPEC.md) or `AGENTS/spec/`: describe it in one sentence first
 - Force push, or deleting a remote branch, tag or release
 - Deleting credentials, signing keys, Git history or uncommitted work

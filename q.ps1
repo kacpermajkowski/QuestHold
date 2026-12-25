@@ -60,7 +60,7 @@ try {
             '.\q before|look "chat; board > New quest for Ola" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
             '.\q start <name> | finish   Feature branch from dev, and back into dev'
-            '.\q release   Only when the user says to merge to main. GitHub then publishes the version'
+            '.\q release   After a server deploy, or when the user says to merge to main. GitHub then publishes the version'
             '.\q build   Before a release, or when the user asks'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
