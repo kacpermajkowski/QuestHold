@@ -1,0 +1,11 @@
+# Interface
+
+- Compact, in Polish and English, light and dark, with the components, colors and text sizes of `Design.kt`. Works at 320 dp and with 200% text. Touch areas are at least 48 dp, text contrast 4.5:1.
+- Show saved content at once and refresh in the background. A loading bar appears only when nothing is saved. Show the result of an action at once, and after a refusal restore the entry and say why.
+- One filled button for the main action, tinted ones for useful actions, plain text for rare and destructive ones. A dashed outline is an empty place to fill.
+- Rewards are gold and penalties red, always with a sign too. Overdue also has text or a clock, never color alone.
+- Each person has one color, the same on every device.
+- Explain the effect before confirming. Ask only when the action has one that is not obvious. Warn before unsaved changes are lost.
+- Back closes the keyboard, panel and details first, then returns the board to Quests, Today and this person.
+- The form looks like the finished card. Changing the kind or person keeps what was typed and never widens the audience.
+- Every gesture also works without dragging and in TalkBack.

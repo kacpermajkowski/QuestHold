@@ -1,6 +1,6 @@
 # QuestHold rules
 
-[BRIEF](BRIEF.md) maps tasks to files: use it instead of exploring. [STATUS](STATUS.md) has the current work. Read [SPEC](SPEC.md) for what the app should do and [DEVELOPMENT](docs/DEVELOPMENT.md) for setup, only when needed. Work in English. New user instructions take priority.
+[BRIEF](BRIEF.md) maps tasks to files: use it instead of exploring. [STATUS](STATUS.md) has the current work. Read [SPEC](SPEC.md), an index of the rules in `spec/`, for what the app should do and [DEVELOPMENT](docs/DEVELOPMENT.md) for setup, only when needed. Work in English. New user instructions take priority.
 
 Speed and UX come before stability. Make the main path work first and pick the simplest option that feels good. Ask first only when a choice is expensive to undo.
 
@@ -23,7 +23,7 @@ Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git r
 ## Wait for a yes
 
 - Merging into `main`
-- Changing a rule or permission in [SPEC](SPEC.md): describe it in one sentence first
+- Changing a rule or permission in [SPEC](SPEC.md) or `spec/`: describe it in one sentence first
 - Force push, or deleting a remote branch, tag or release
 - Deleting credentials, signing keys, Git history or uncommitted work
 
