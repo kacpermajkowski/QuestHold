@@ -150,9 +150,7 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                             if(e.state=="running" && !timed)Text(e.endlessNote(scene.me,pl),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
                             if(e.state=="review")Text(when {
                                 e.timedReward() -> t("Nagroda ruszy po akceptacji lub 14 dniach bez sprzeciwu.","The reward starts upon approval or after 14 days without objection.")
-                                reward -> t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
-                                e.lasts()>0 -> t("Licznik ruszy po akceptacji lub 14 dniach bez sprzeciwu.","Starts on approval or after 14 days without objection.")
-                                else -> t("Kara zostanie wykonana po akceptacji lub 14 dniach bez sprzeciwu.","Executed on approval or after 14 days without objection.")
+                                else -> t("Odbiorca ma 14 dni na sprzeciw.","The recipient has 14 days to object.")
                             },fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
                         }
                         scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),fontSize=13.sp,color=c.primary) }

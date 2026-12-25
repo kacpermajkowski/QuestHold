@@ -9,11 +9,11 @@ import java.time.ZoneOffset
 
 class ObligationTest {
     private fun entry(kind:String,state:String="active",requested:Boolean=false,disputed:Boolean=false,
-                      minutes:Int=0,readable:Boolean=true,starts:String="",days:Int=0):Entry {
+                      minutes:Int=0,readable:Boolean=true,starts:String=if(kind=="reward")"them" else "me",days:Int=0):Entry {
         val row=JSONObject().put("id","id").put("kind",kind).put("state",state)
             .put("giver","giver").put("recipient","recipient").put("requested",requested)
             .put("disputed",disputed).put("config",JSONObject().put("minutes",minutes)
-                .apply { if(starts.isNotEmpty())put(kind+"Start",starts);if(days>0)put("validDays",days) })
+                .apply { if(kind!="quest")put(kind+"Start",starts);if(days>0)put("validDays",days) })
         return Entry(row,if(readable)JSONObject() else null,null)
     }
     private val noon=instant("2026-12-23T12:00:00Z")
@@ -41,7 +41,6 @@ class ObligationTest {
         assertEquals(BoardColumn.TODAY,entry("reward",requested=true).place("giver"))
         assertEquals(BoardColumn.UNDATED,entry("reward",requested=true).place("recipient"))
         assertEquals(BoardColumn.TODAY,entry("reward","review").place("recipient"))
-        assertEquals(BoardColumn.TODAY,entry("penalty","review").place("giver"))
     }
 
     @Test fun outcomesGoByTheDayTheyEnd() {
@@ -68,27 +67,21 @@ class ObligationTest {
             assertEquals(item.kind+"/"+item.starts()+"/"+item.state,expected.toList(),people.map { (me,keeper) -> item.primaryAction(me,keeper,false) })
         val start=ObligationAction.START
         val finish=ObligationAction.FINISH
-        val approve=ObligationAction.APPROVE
         val claim=ObligationAction.CLAIM_REWARD
         val redeem=ObligationAction.REDEEM
         for(minutes in listOf(0,1440)) {
             check(entry("penalty",minutes=minutes,starts="me"),start,null,start,null,null)
             check(entry("penalty",minutes=minutes,starts="them"),null,start,null,start,null)
-            for(mode in listOf("","now","them","me"))check(entry("penalty","running",minutes=minutes,starts=mode),finish,null,finish,finish,null)
-            val now=if(minutes>0)start else ObligationAction.EXECUTE
-            check(entry("penalty",minutes=minutes),now,ObligationAction.CLAIM_PENALTY,now,ObligationAction.CLAIM_PENALTY,null)
-            check(entry("penalty","review",minutes=minutes),approve,null,approve,null,null)
+            for(mode in listOf("now","them","me"))check(entry("penalty","running",minutes=minutes,starts=mode),finish,null,finish,finish,null)
         }
         check(entry("reward",starts="me"),start,null,start,null,null)
         for(mode in listOf("now","me"))check(entry("reward","running",starts=mode),null,null,null,null,null)
-        for(mode in listOf("","them")) {
-            check(entry("reward",starts=mode),claim,redeem,claim,redeem,null)
-            check(entry("reward","review",starts=mode),null,approve,null,approve,null)
-        }
+        check(entry("reward",starts="them"),claim,redeem,claim,redeem,null)
+        check(entry("reward","review",starts="them"),null,approve,null,approve,null)
     }
 
     @Test fun onlyTheRecipientAsks() {
-        for(mode in listOf("","them","me")) {
+        for(mode in listOf("them","me")) {
             assertTrue(entry("reward",starts=mode).canRequest("recipient"))
             assertEquals(mode=="me",entry("penalty",starts=mode).canRequest("recipient"))
         }
@@ -108,8 +101,6 @@ class ObligationTest {
         assertEquals("Start requested",entry("reward",requested=true,starts="me").status("giver"))
         assertEquals("Requested",entry("reward",requested=true,starts="them").status("giver"))
         assertEquals("No end",entry("reward","running",starts="now").status("other"))
-        assertEquals("One-time",entry("penalty").status("other"))
-        assertEquals("2 days",entry("penalty",minutes=2880).status("other"))
         fun left(finish:String)=entry("penalty","running").apply { row.put("finish",finish) }.status("other")
         assertEquals("2 days left",left("2026-12-25T11:59:00Z"))
         assertEquals("1 day left",left("2026-12-24T11:59:00Z"))
@@ -124,10 +115,8 @@ class ObligationTest {
         assertEquals("Lasts until you end it. Recipient chooses when",entry("penalty",starts="them").note("giver"))
         assertEquals("Valid for 1 day. You choose when",entry("reward",starts="them",days=1).note("recipient"))
         assertEquals("Valid forever. Starts right away",entry("reward",starts="now").note("recipient"))
-        // Older entries keep their meaning.
-        assertEquals("One-time. Giver chooses when",entry("penalty").note("recipient"))
-        val old=entry("reward").apply { row.put("deadline","2026-12-28T12:00:00Z") }
-        assertTrue(old.note("recipient").startsWith("Valid until 28 Dec 2026"))
+        val waiting=entry("reward").apply { row.put("deadline","2026-12-28T12:00:00Z") }
+        assertTrue(waiting.note("recipient").startsWith("Valid until 28 Dec 2026"))
         // Nobody has the quest yet, and its own deadline says nothing about the reward.
         val open=entry("quest").row.put("recipient","").put("deadline","2026-12-28T12:00:00Z").put("config",JSONObject().put("rewardStart","them").put("validDays",7))
         val quest=Entry(open,JSONObject(),null)
@@ -143,18 +132,6 @@ class ObligationTest {
         val review=entry("reward","review")
         assertNull(review.primaryAction("giver",true,true))
         assertEquals(ObligationAction.APPROVE,review.primaryAction("recipient",false,false))
-    }
-
-    @Test fun penaltyActionsRespectCounterpartyEvenForKeeper() {
-        val penalty=entry("penalty",minutes=60)
-        assertEquals(ObligationAction.CLAIM_PENALTY,penalty.primaryAction("recipient",true,false))
-        assertEquals(ObligationAction.START,penalty.primaryAction("giver",false,false))
-        assertEquals(ObligationAction.START,penalty.primaryAction("other",true,false))
-        assertNull(penalty.primaryAction("other",false,false))
-        val review=entry("penalty","review")
-        assertEquals(ObligationAction.APPROVE,review.primaryAction("giver",false,false))
-        assertNull(review.primaryAction("recipient",true,true))
-        assertEquals(ObligationAction.EXECUTE,entry("penalty").primaryAction("giver",false,false))
     }
 
     @Test fun guardRetryAndUnavailableActions() {

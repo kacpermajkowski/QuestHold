@@ -211,9 +211,9 @@ object Reminders {
         val stale=all.keys().asSequence().filter{all.getJSONObject(it).value("h")==ch.h}.toMutableSet()
         // Reminders that are turned off count as stale and are cancelled below.
         for(e in entries.filter{wanted && it.kind=="quest" && !it.closed && it.clear!=null}) {
-            for((index,rule) in e.cfg.rows("alarms").withIndex()) {
+            for(rule in e.cfg.rows("alarms")) {
                 if(rule.optBoolean("only") && ch.me!=e.recipient)continue
-                val key=e.reminderKey(rule,index)
+                val key=e.reminderKey(rule)
                 val previous=all.optJSONObject(key)
                 val now=System.currentTimeMillis()
                 val deadline=e.row.value("deadline").takeIf{it!=""}?.let{OffsetDateTime.parse(it).toInstant().toEpochMilli()}

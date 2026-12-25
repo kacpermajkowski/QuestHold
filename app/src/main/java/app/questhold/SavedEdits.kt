@@ -44,8 +44,7 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
     fun starts(mode:String)=when(mode) {
         "now" -> t(" · od razu"," · right away")
         "them" -> t(" · zaczyna odbiorca"," · the recipient starts it")
-        "me" -> t(" · zaczyna dawca"," · the giver starts it")
-        else -> ""
+        else -> t(" · zaczyna dawca"," · the giver starts it")
     }
     val changes=draft.differences(latest)
     Panel {

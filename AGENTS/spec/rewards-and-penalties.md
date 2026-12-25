@@ -7,4 +7,3 @@
   - **The giver** — Or the Keeper, unless they are the recipient. The recipient may ask.
 - The recipient, the giver or the Keeper can end a running reward, which counts as redeemed. Only the giver or the Keeper can shorten, end, cancel or delete a penalty. Never extend it or rewrite its reason.
 - A giver reporting delivery of a reward starts 14 days for objection. An objection restores the previous state. A claim made in time stays under review until resolved. No role can skip the 14 days for someone.
-- Entries of older versions have no start choice and keep their earlier rules: the recipient redeems, and a penalty starts at once by the giver, or on the recipient’s request after approval or 14 days without objection.

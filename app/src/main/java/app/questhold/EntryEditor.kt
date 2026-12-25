@@ -77,28 +77,22 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
     fun t(p:String,e:String)=if(scene.pl)p else e
     val quest=key.kind=="quest"
     val stored=if(reward)validity else duration
-    val mode=(if(reward)rewardStart else penaltyStart).ifEmpty { if(reward)"them" else "me" }
-    // Once touched, an entry from an older version gets the new choices.
-    fun settle(){ if(reward) { if(rewardStart.isEmpty())rewardStart="them" } else if(penaltyStart.isEmpty())penaltyStart="me" }
+    val mode=if(reward)rewardStart else penaltyStart
     fun set(days:String) {
-        settle()
         val value=if(days==ENDLESS || days.isEmpty())days else if(reward)days else (days.toLong()*DAY).toString()
         if(reward)validity=value else duration=value
     }
-    val minutes=stored.toLongOrNull()
-    // An older penalty can last hours. Its box shows that until the length changes.
-    val odd=!reward && minutes!=null && minutes%DAY!=0L
-    val days=when { stored==ENDLESS || stored.isEmpty() -> stored;odd -> "";reward -> stored;else -> ((minutes ?: 0)/DAY).toString() }
+    val days=if(reward || stored==ENDLESS || stored.isEmpty())stored else (stored.toLong()/DAY).toString()
     val name=if(reward && mode=="them")t("Czas na odbiór","Time to redeem") else t("Trwa","Lasts")
     val endless=t("Bez końca","No end")
     val most=maxOf(MOST_DAYS,days.toIntOrNull() ?: 0)
     Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(name+if(odd)" · "+durationLabel(minutes ?: 0) else "",fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
+            Text(name,fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
             AmountSlider(name,days,MOST_DAYS,endless,Modifier.fillMaxWidth(),::set)
         }
         Column(Modifier.width(64.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().heightIn(min=44.dp).border(1.dp,if(days.isEmpty() && !odd)c.error else c.outline,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min=44.dp).border(1.dp,if(days.isEmpty())c.error else c.outline,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center) {
                 BasicTextField(days,{ typed -> set(amountText(typed,most).let { if(it.toIntOrNull()==0)"1" else it }) },Modifier.fillMaxWidth().semantics { contentDescription=t("Liczba dni","Number of days") },
                     singleLine=true,cursorBrush=SolidColor(c.primary),textStyle=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontSize=17.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center),
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
@@ -114,7 +108,7 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
             else -> daysLabel(rewardDays.toLong(),scene.pl)
         }
         Small("$label · $span")
-        AmountSlider(label,rewardDays,MOST_DAYS,endless,Modifier.fillMaxWidth()){settle();rewardDays=it}
+        AmountSlider(label,rewardDays,MOST_DAYS,endless,Modifier.fillMaxWidth()){rewardDays=it}
     }
     Small(t("Początek","Starts"))
     val mine=giver==scene.me
@@ -139,7 +133,7 @@ private fun EntryDraft.Terms(reward:Boolean,scene:BoardScene) {
 private fun EntryDraft.brief(reward:Boolean,scene:BoardScene):String {
     fun t(p:String,e:String)=if(scene.pl)p else e
     val stored=if(reward)validity else duration
-    val mode=(if(reward)rewardStart else penaltyStart).ifEmpty { if(reward)"them" else "me" }
+    val mode=if(reward)rewardStart else penaltyStart
     val length=if(stored.isEmpty())t("Podaj liczbę dni","Enter the days") else stored.toLongOrNull()?.let { spanLabel(if(reward)it*DAY else it,scene.pl) } ?: t("Bez końca","No end")
     val after=if(reward && mode=="them" && rewardDays.isNotEmpty())t(" na odbiór, potem "," to redeem, then ")+
         (rewardDays.toLongOrNull()?.let { daysLabel(it,scene.pl) } ?: t("bez końca","no end")) else ""

@@ -46,8 +46,8 @@ internal fun EntryDraft.command(personal:Boolean,zone:String):EntryCommand {
         .put("minutes",duration.toIntOrNull()?.takeIf { !personal && (key.kind=="penalty" || punished) })
         .put("validDays",validity.toIntOrNull()?.takeIf { key.kind=="reward" || rewarded })
         .put("rewardDays",(rewardDays.toIntOrNull() ?: 0).takeIf { rewardStart=="them" && rewardDays.isNotEmpty() && (key.kind=="reward" || rewarded) })
-        .put("rewardStart",rewardStart.takeIf { it.isNotEmpty() && (key.kind=="reward" || rewarded) })
-        .put("penaltyStart",penaltyStart.takeIf { it.isNotEmpty() && (key.kind=="penalty" || punished) })
+        .put("rewardStart",rewardStart.takeIf { key.kind=="reward" || rewarded })
+        .put("penaltyStart",penaltyStart.takeIf { key.kind=="penalty" || punished })
     if(alarms.isNotEmpty()) options.put("alarms",JSONArray(alarms))
     // Keep the zone of an existing schedule, or its calendar days would shift.
     if(unit!="") options.put("repeat",true).put("unit",unit).put("every",every.toInt()).put("schedule",schedule)

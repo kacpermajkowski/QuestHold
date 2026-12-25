@@ -58,7 +58,7 @@ private fun LocalChange.entry(me:String):Entry {
         .put("created",at.toString()).put("changed",at.toString()).put("data",JSONObject())
     val entry=Entry(row.with(*terms(me)),content,null)
     val mode=entry.starts()
-    if(entry.kind=="quest" || mode.isEmpty()) return entry
+    if(entry.kind=="quest") return entry
     // Mirrors begin_outcome on the server.
     val end=(if(entry.kind=="reward" && mode=="them")entry.cfg.optInt("validDays")*DAY.toInt() else entry.lasts()).takeIf { it>0 }?.let { at.plusSeconds(it*60L).toString() }
     return entry.copy(row=entry.row.with("deadline" to end.takeIf { entry.kind=="reward" && mode=="them" },
@@ -99,15 +99,11 @@ internal fun Entry.after(change:LocalChange,me:String,keeper:Boolean):Entry? {
             if(reward && row.value("deadline").let { it.isNotBlank() && instant(it)<=now }) "expired" else "active","disputed" to true,"finish" to null)
         "start" -> when {
             state=="running" -> this
-            state=="active" && mode.isNotEmpty() && !(reward && mode=="them") -> if(if(mode=="them")recipient!=me else !leads) this
+            state=="active" && !(reward && mode=="them") -> if(if(mode=="them")recipient!=me else !leads) this
                 else close("running","finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
             // The person who would otherwise decide does not have to wait for anyone.
-            if(reward) recipient==me else leads -> when {
-                timedReward() -> close("running","deadline" to null,"finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
-                reward -> close("redeemed","finish" to null)
-                minutes>0 -> close("running","finish" to now.plus(Duration.ofMinutes(minutes.toLong())).toString())
-                else -> close("executed","finish" to null)
-            }
+            recipient==me -> if(timedReward()) close("running","deadline" to null,"finish" to lasts().takeIf { it>0 }?.let { now.plusSeconds(it*60L).toString() })
+                else close("redeemed","finish" to null)
             state=="active" -> close("review","finish" to now.plus(Duration.ofDays(14)).toString())
             else -> this
         }

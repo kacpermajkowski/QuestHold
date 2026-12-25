@@ -89,7 +89,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var penalty by mutableStateOf(old.value("penalty"))
     // Whether the entry already has a reward or penalty. A stored draft knows it from the entry's own settings.
     private val gives=listOf("reward","penalty").associateWith { cfg.optBoolean(it) || key.kind==it && (current!=null || args!=null) }
-    // Minutes and days, or ENDLESS. The choice of who starts them is empty in entries from older versions.
+    // Minutes and days, or ENDLESS.
     var duration by mutableStateOf(if(cfg.optInt("minutes")>0)cfg.optInt("minutes").toString() else if(gives.getValue("penalty"))ENDLESS else DAY.toString())
     var validity by mutableStateOf(if(cfg.optInt("validDays")>0)cfg.optInt("validDays").toString() else if(gives.getValue("reward"))ENDLESS else "7")
     var rewardDays by mutableStateOf(when {
@@ -97,8 +97,8 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
         gives.getValue("reward") -> ""
         else -> "1"
     })
-    var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { if(gives.getValue("penalty"))"" else "now" })
-    var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { if(gives.getValue("reward"))"" else "them" })
+    var penaltyStart by mutableStateOf(cfg.value("penaltyStart").ifEmpty { "now" })
+    var rewardStart by mutableStateOf(cfg.value("rewardStart").ifEmpty { "them" })
     var unit by mutableStateOf(cfg.value("unit"))
     var every by mutableStateOf(cfg.optInt("every",1).toString())
     var schedule by mutableStateOf(cfg.value("schedule").ifEmpty{"fixed"})

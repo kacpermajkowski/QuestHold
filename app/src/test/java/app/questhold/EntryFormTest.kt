@@ -122,16 +122,6 @@ class EntryFormTest {
         assertTrue(draft { target="me";prize="Cake";validity="" }.check().ok)
     }
 
-    @Test fun untouchedOlderEntriesKeepTheirRules() {
-        val older=entry(JSONObject().put("reward",true).put("penalty",true).put("minutes",90))
-        val edit=draft(current=older) { target="ann" }
-        assertEquals(listOf(ENDLESS,"90","",""),listOf(edit.validity,edit.duration,edit.rewardStart,edit.penaltyStart))
-        edit.prize="Cake";edit.penalty="Dishes"
-        val config=edit.command(false,"UTC").args.getJSONObject("config")
-        assertEquals(90,config.getInt("minutes"))
-        assertFalse(listOf("rewardStart","penaltyStart","validDays").any(config::has))
-    }
-
     @Test fun aPenaltyAlreadyGivenNeedsNoPersonOrDay() {
         val late=entry().apply { row.put("overdue",true) }
         assertTrue(draft(current=late) { penalty="Dishes" }.check(late).ok)

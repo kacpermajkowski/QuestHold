@@ -343,14 +343,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val total=item.cfg.optInt("minutes")
         var shorter by remember(item.id) { mutableStateOf("") }
         val minutes=shorter.toIntOrNull()
-        val least=if(item.starts().isEmpty())0 else 1
         AlertDialog(onDismissRequest={shortening=null},title={Text(t("Skróć karę","Shorten penalty"))},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(item.title+" · "+spanLabel(total.toLong(),pl))
                 DurationField(t("Nowy łączny czas","New total time"),shorter,pl){shorter=it}
                 if(minutes!=null && minutes>=total)FieldProblem(t("Podaj czas krótszy niż obecny.","Enter less than the current time."))
             }
-        },confirmButton={TextButton(enabled=minutes!=null && minutes in least until total,onClick={
+        },confirmButton={TextButton(enabled=minutes!=null && minutes in 1 until total,onClick={
             shortening=null
             act("shorten",item,JSONObject().put("minutes",minutes))
         }){Text(t("Skróć","Shorten"))}},dismissButton={TextButton(onClick={shortening=null}){Text(t("Wróć","Go back"))}})

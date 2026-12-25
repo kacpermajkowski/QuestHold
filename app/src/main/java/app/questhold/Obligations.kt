@@ -30,7 +30,7 @@ internal val Entry.postponed get()=row.optBoolean("overdue") && row.value("overd
 
 // The person has to decide something about this reward or penalty.
 internal fun Entry.awaits(me:String)=when(state) {
-    "review" -> (if(kind=="reward") recipient else giver)==me
+    "review" -> recipient==me
     "active" -> kind!="quest" && giver==me && row.optBoolean("requested")
     else -> false
 }
@@ -56,37 +56,30 @@ internal fun Entry.obligationTime():Instant {
     return if(time.isBlank()) Instant.MAX else instant(time)
 }
 
-// Who starts a reward or penalty: "now", "them" for the recipient, "me" for the giver. Empty in older entries.
+// Who starts a reward or penalty: "now", "them" for the recipient, "me" for the giver.
 internal fun Entry.starts(of:String=kind)=cfg.value(of+"Start")
 internal fun Entry.timedReward(of:String=kind)=of=="reward" && starts(of)=="them" && cfg.has("rewardDays")
-// Older recipient rewards use validDays only as their redemption window.
+// A one-time reward has only its time to redeem.
 internal fun Entry.lasts(of:String=kind)=if(of=="reward") cfg.optInt(if(timedReward(of))"rewardDays" else "validDays")*DAY.toInt() else cfg.optInt("minutes")
 
-internal enum class ObligationAction { REDEEM, CLAIM_REWARD, CLAIM_PENALTY, START, EXECUTE, APPROVE, FINISH;
+internal enum class ObligationAction { REDEEM, CLAIM_REWARD, START, APPROVE, FINISH;
     val command get()=if(this==FINISH)"finish" else "start"
 }
 
 internal fun Entry.primaryAction(me:String,keeper:Boolean,retry:Boolean):ObligationAction? {
     if(clear==null || kind=="quest" || closed) return null
-    val reward=kind=="reward"
     val leads=giver==me || keeper && recipient!=me
-    if(state=="running") return if(!reward && (giver==me || keeper)) ObligationAction.FINISH else null
-    if(state=="active") when(starts()) {
-        "me","now" -> return if(leads) ObligationAction.START else null
-        "them" -> if(!reward) return if(recipient==me) ObligationAction.START else null
+    if(kind=="penalty") return when {
+        state=="running" -> if(giver==me || keeper) ObligationAction.FINISH else null
+        state!="active" -> null
+        else -> if(if(starts()=="them")recipient==me else leads) ObligationAction.START else null
     }
-    val immediate=if(reward) recipient==me else leads
-    if(state=="review") return if(immediate) ObligationAction.APPROVE else null
-    if(immediate) return when {
-        reward -> ObligationAction.REDEEM
-        cfg.optInt("minutes")>0 -> ObligationAction.START
-        else -> ObligationAction.EXECUTE
-    }
-    if(row.optBoolean("disputed") && !retry) return null
     return when {
-        reward && (me==giver || keeper) -> ObligationAction.CLAIM_REWARD
-        !reward && me==recipient -> ObligationAction.CLAIM_PENALTY
-        else -> null
+        state=="running" -> null
+        state=="active" && starts()!="them" -> if(leads) ObligationAction.START else null
+        recipient==me -> if(state=="review") ObligationAction.APPROVE else ObligationAction.REDEEM
+        state=="review" || row.optBoolean("disputed") && !retry -> null
+        else -> if(giver==me || keeper) ObligationAction.CLAIM_REWARD else null
     }
 }
 
@@ -97,9 +90,7 @@ internal fun Entry.canRequest(me:String)=state=="active" && recipient==me && cle
 internal fun ObligationAction.label(pl:Boolean):String = when(this) {
     ObligationAction.REDEEM -> if(pl)"Odbierz" else "Redeem"
     ObligationAction.CLAIM_REWARD -> if(pl)"Zgłoś realizację" else "Report delivery"
-    ObligationAction.CLAIM_PENALTY -> if(pl)"Zgłoś rozpoczęcie" else "Request start"
     ObligationAction.START -> if(pl)"Rozpocznij" else "Start now"
-    ObligationAction.EXECUTE -> if(pl)"Oznacz jako wykonaną" else "Mark executed"
     ObligationAction.APPROVE -> if(pl)"Zatwierdź" else "Approve"
     ObligationAction.FINISH -> if(pl)"Zakończ" else "Finish"
 }
@@ -155,7 +146,6 @@ internal fun Entry.outcomeStatus(me:String,giverName:String,now:Instant,today:Lo
         starts()=="me" -> if(giver==me)t("Ty zaczynasz","Waiting for you") else t("Zaczyna $giverName","$giverName starts it")
         kind=="penalty" && starts()=="them" -> if(recipient==me)t("Czeka na Ciebie","Waiting for you") else t("Nie zaczęta","Not started yet")
         row.value("deadline").isNotBlank() -> t("Do: ","Until ")+dueLabel(row.value("deadline"),today,pl,zone)
-        kind=="penalty" -> if(lasts()>0)spanLabel(lasts().toLong(),pl) else t("Jednorazowa","One-time")
         else -> ""
     }
 }
@@ -164,7 +154,7 @@ internal fun Entry.outcomeStatus(me:String,giverName:String,now:Instant,today:Lo
 internal fun Entry.stakeNote(of:String,me:String,names:(String)->String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
     val reward=of=="reward"
-    val mode=starts(of).ifEmpty { if(reward)"them" else "me" }
+    val mode=starts(of)
     val span=lasts(of).toLong()
     val expiry=row.value("deadline").takeIf { reward && kind=="reward" }.orEmpty()
     val length=when {
@@ -175,7 +165,6 @@ internal fun Entry.stakeNote(of:String,me:String,names:(String)->String,pl:Boole
         expiry.isNotEmpty() -> t("Ważna do ","Valid until ")+localTime(expiry,pl)
         span>0 -> if(reward)t("Ważna ","Valid for ")+spanLabel(span,pl) else t("Trwa ","Lasts ")+spanLabel(span,pl)
         reward -> t("Ważna bezterminowo","Valid forever")
-        starts(of).isEmpty() -> t("Jednorazowa","One-time")
         else -> if(giver==me)t("Trwa, aż ją zakończysz","Lasts until you end it") else t("Trwa do odwołania","Lasts until ended")
     }
     val person=if(mode=="them")recipient else giver

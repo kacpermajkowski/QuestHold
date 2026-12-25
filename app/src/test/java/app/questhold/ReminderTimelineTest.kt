@@ -16,13 +16,13 @@ class ReminderTimelineTest {
         val rule=entry.cfg.rows("alarms").single()
         val reminders=entry.chatReminders("member",20,Instant.parse("2026-01-01T11:02:00Z"))
         assertEquals("a/0",reminders.single().id)
-        val key=entry.reminderKey(rule,0)
+        val key=entry.reminderKey(rule)
         row.put("deadline","2026-01-03T10:00:00Z")
-        assertEquals(key,entry.reminderKey(rule,1))
+        assertEquals(key,entry.reminderKey(rule))
         rule.put("type","before")
-        val before=entry.reminderKey(rule,1)
+        val before=entry.reminderKey(rule)
         row.put("deadline","2026-01-04T10:00:00Z")
-        assertNotEquals(before,entry.reminderKey(rule,1))
+        assertNotEquals(before,entry.reminderKey(rule))
     }
 
     @Test fun limitsHistoryToRecipientAndStopsAtClosure() {

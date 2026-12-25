@@ -34,7 +34,7 @@ Optional: [SERVER](SERVER.md) says what each function does and what to touch for
 
 ## Traps
 
-- Never edit a deployed migration, add one with the next number. Do not support older app versions in it. **If it breaks them, it must also redefine `qh_private.minimum_app()`** with the version code that `.\q ship` will give the new app, so they ask for an update.
+- Never edit a deployed migration, add one with the next number. While the status in [AGENTS](../AGENTS.md) is ACTIVE DEVELOPMENT, let it delete old data instead of converting it, and do not support older app versions. **If it breaks them, it must also redefine `qh_private.minimum_app()`** with the version code that `.\q ship` will give the new app, so they ask for an update.
 - Changes go through `vm.change(LocalChange(…), { … })`, which shows the result at once and queues it offline. `LocalChange` mirrors the server’s rules, so change both together.
 - To change a quest without its form, build an `EntryDraft` and pass its command to `vm.revise`, as `QuestMoves` does.
 - Texts are inline pairs, always both: `t("Polski","English")`. Give each new refusal code its own text in `problemText`.

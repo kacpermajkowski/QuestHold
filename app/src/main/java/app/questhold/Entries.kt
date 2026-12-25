@@ -50,10 +50,9 @@ internal fun Entry.regards(person:String)=person.isEmpty() || recipient==person 
 internal fun Entry.day(zone:ZoneId):LocalDate? = row.value("deadline").ifBlank { if(closed)row.value("changed") else "" }
     .takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
 
-internal fun Entry.reminderKey(rule:JSONObject,index:Int):String {
-    val ruleId=rule.value("id").ifBlank { "legacy-$index" }
+internal fun Entry.reminderKey(rule:JSONObject):String {
     val deadline=if(rule.value("type")=="before") row.value("deadline") else ""
-    return fingerprint(listOf(id,ruleId,rule.value("type"),rule.optLong("min").toString(),deadline).joinToString("/"))
+    return fingerprint(listOf(id,rule.value("id"),rule.value("type"),rule.optLong("min").toString(),deadline).joinToString("/"))
 }
 
 internal data class ChatReminder(val id:String,val time:Instant,val text:String)

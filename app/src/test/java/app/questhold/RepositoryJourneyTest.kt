@@ -616,22 +616,19 @@ class RepositoryJourneyTest {
             }
             boss.check("complete",old);boss.check("undo",old)
             boss.check("cancel",boss.make("quest"));boss.check("fail",boss.make("quest"));boss.check("remove",boss.make("quest"))
-            val reward=boss.make("reward",guest.me)
+            val redeemable=JSONObject().put("rewardStart","them")
+            val startable=JSONObject().put("penaltyStart","me").put("minutes",90)
+            val reward=boss.make("reward",guest.me,redeemable)
             guest.check("request",reward);boss.check("start",reward);guest.check("contest",reward);guest.check("start",reward)
-            boss.make("reward",guest.me).let { boss.check("start",it);guest.check("start",it) }
-            for(minutes in listOf(0,90)) {
-                val timed=JSONObject().put("minutes",minutes)
-                boss.check("start",boss.make("penalty",guest.me,timed))
-                boss.make("penalty",guest.me,timed).let { guest.check("start",it);boss.check("contest",it);boss.check("start",it) }
-            }
-            val running=boss.make("penalty",guest.me,JSONObject().put("minutes",90))
+            boss.make("reward",guest.me,redeemable).let { boss.check("start",it);guest.check("start",it) }
+            val running=boss.make("penalty",guest.me,startable)
             boss.check("shorten",running,JSONObject().put("minutes",60));boss.check("start",running)
             boss.check("shorten",running,JSONObject().put("minutes",30));boss.check("finish",running)
-            boss.check("cancel",boss.make("penalty",guest.me))
+            boss.check("cancel",boss.make("penalty",guest.me,startable))
             // Giver and recipient are both other people. The Keeper decides at once.
             val third=user("Third")
             third.holds("join",JSONObject().put("code",owner.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
-            val toKeeper=boss.make("reward",third.channel(h).me)
+            val toKeeper=boss.make("reward",third.channel(h).me,redeemable)
             boss.check("start",toKeeper)
 
             // Every choice of who starts a reward or penalty, with and without an end.

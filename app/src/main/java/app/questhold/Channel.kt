@@ -40,8 +40,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
         val file=note.optJSONObject("file")
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
-        val routed=file?.let { JSONObject(it.toString()).put("routed",true) }
-        val data=crypto.encrypt(h,scope,id,note.value("text"),note.value("reply"),targets,routed,
+        val data=crypto.encrypt(h,scope,id,note.value("text"),note.value("reply"),targets,file,
             directory.value("epoch"),note.value("sticker").ifEmpty { null })
         if(file!=null) data.put("fileId",file.getString("id"))
         return data

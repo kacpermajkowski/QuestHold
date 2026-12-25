@@ -85,7 +85,7 @@ private fun OutcomeCard(scene:BoardScene,e:Entry,fresh:Boolean,modifier:Modifier
     val live=e.state=="running"
     val review=e.state=="review"
     val ink=board.ink(reward,c.error)
-    val mode=e.starts().ifBlank { if(reward)"them" else "me" }
+    val mode=e.starts()
     val redeemed=reward && mode=="them"
     val name=scene.you(if(mode=="them")e.recipient else e.giver)
     val title=scene.title(e)
@@ -159,7 +159,7 @@ private fun OutcomeCard(scene:BoardScene,e:Entry,fresh:Boolean,modifier:Modifier
             if(review || requested)Text(if(review)t("Do rozpatrzenia","In review") else t("Prośba","Requested"),
                 Modifier.padding(bottom=4.dp).background(c.tertiaryContainer,RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=3.dp),
                 fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,color=c.onTertiaryContainer)
-            val single=redeemed && !e.timedReward() || !reward && e.starts().isEmpty() && minutes==0L
+            val single=redeemed && !e.timedReward()
             val length=if(single)t("jednorazowo","one-time") else if(minutes>0)spanLabel(minutes,scene.pl) else t("bez końca","no end")
             note((if(redeemed)t("Po odbiorze: ","Once redeemed: ") else t("Po rozpoczęciu: ","Once started: "))+length)
             note(if(mode=="now")t("Uruchomienie: od razu","Activation: instant")

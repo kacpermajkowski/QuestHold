@@ -23,7 +23,7 @@ An unchanged list returns only its `tag`. In roles, the first explicit Yes or No
 - `complete` and `cancel` with `occurrence` create the row of an upcoming day, `once` moves one day of a series. `Repeats` in the app mirrors this.
 - `tick` settles deadlines and continues each series from its only row that is not `renewed`.
 - `award` creates outcomes, the triggers `begin_outcome` and `redeem_duration` start them.
-- `config.rewardStart` and `penaltyStart` are `now`, `them` (recipient) or `me` (giver), and missing in older entries. `validDays` is the time to redeem, `rewardDays` the time after it (zero for unlimited, missing for one-time).
+- `config.rewardStart` and `penaltyStart` are `now`, `them` (recipient) or `me` (giver). `validDays` is the time to redeem, `rewardDays` the time after it (zero for unlimited, missing for one-time).
 
 ## What to touch
 

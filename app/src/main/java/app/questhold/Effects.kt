@@ -12,10 +12,6 @@ internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl
             "The reward moves to the archive as redeemed. This cannot be undone.")
         ObligationAction.CLAIM_REWARD -> t("Odbiorca ma 14 dni na sprzeciw. Bez sprzeciwu nagroda zostanie uznana za zrealizowaną.",
             "The recipient has 14 days to object. Without an objection, the reward counts as redeemed.")+objection
-        ObligationAction.CLAIM_PENALTY -> (if(minutes>0) t("Nakładający ma 14 dni na sprzeciw. Po jego zgodzie lub po 14 dniach ruszy licznik: $time.",
-            "The giver has 14 days to object. After approval or 14 days, the timer starts: $time.")
-            else t("Nakładający ma 14 dni na sprzeciw. Po jego zgodzie lub po 14 dniach kara zostanie uznana za wykonaną.",
-                "The giver has 14 days to object. After approval or 14 days, the penalty counts as executed."))+objection
         ObligationAction.START -> when {
             reward && minutes>0 -> t("Nagroda rusza od razu i trwa: $time.","The reward starts now and lasts $time.")
             reward -> t("Nagroda rusza od razu i trwa, aż ktoś ją zakończy.","The reward starts now and lasts until someone ends it.")
@@ -25,13 +21,7 @@ internal fun ObligationAction.effect(minutes:Int,retry:Boolean,reward:Boolean,pl
             else -> t("Licznik ruszy od razu: $time. Nie można go zatrzymać.","The timer starts now: $time. It cannot be paused.")
         }
         ObligationAction.FINISH -> t("Kara skończy się teraz i trafi do archiwum jako wykonana.","The penalty ends now and moves to the archive as executed.")
-        ObligationAction.EXECUTE -> t("Kara trafi do archiwum jako wykonana. Nie można tego cofnąć.",
-            "The penalty moves to the archive as executed. This cannot be undone.")
-        ObligationAction.APPROVE -> when {
-            reward -> t("Potwierdzasz otrzymanie. Nagroda trafi do archiwum jako zrealizowana.","You confirm receipt. The reward moves to the archive as redeemed.")
-            minutes>0 -> t("Kara rozpocznie się od razu: $time.","The penalty starts now: $time.")
-            else -> t("Kara trafi do archiwum jako wykonana.","The penalty moves to the archive as executed.")
-        }
+        ObligationAction.APPROVE -> t("Potwierdzasz otrzymanie. Nagroda trafi do archiwum jako zrealizowana.","You confirm receipt. The reward moves to the archive as redeemed.")
     }
 }
 
