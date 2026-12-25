@@ -69,6 +69,7 @@ class ObligationTest {
         val finish=ObligationAction.FINISH
         val claim=ObligationAction.CLAIM_REWARD
         val redeem=ObligationAction.REDEEM
+        val approve=ObligationAction.APPROVE
         for(minutes in listOf(0,1440)) {
             check(entry("penalty",minutes=minutes,starts="me"),start,null,start,null,null)
             check(entry("penalty",minutes=minutes,starts="them"),null,start,null,start,null)
