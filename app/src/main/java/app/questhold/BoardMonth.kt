@@ -1,6 +1,5 @@
 package app.questhold
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -20,7 +19,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
@@ -42,11 +41,11 @@ import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// Quests of one day. "late" are the overdue and failed ones, and the rest up to "total" is still to do.
-internal class DayCount(val done:Int,val late:Int,val total:Int)
+// Quests of one day. "late" are the overdue and failed ones, and the rest up to "total" is still to do, "mine" of it by you.
+internal class DayCount(val done:Int,val late:Int,val total:Int,val mine:Int=0)
 
 private const val MIDDLE=1200
-private val rowHeight=50.dp
+private val rowHeight=48.dp
 private fun monthIndex(month:YearMonth)=month.year*12+month.monthValue-1
 private fun monthAt(index:Int)=YearMonth.of(Math.floorDiv(index,12),Math.floorMod(index,12)+1)
 private fun daysBefore(month:YearMonth)=month.atDay(1).dayOfWeek.value-1
@@ -108,7 +107,7 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
     val spoken=remember(locale){DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",locale)}
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-            for(name in names)Text(name,Modifier.weight(1f),color=c.onSurfaceVariant,fontSize=fixedText(12f),lineHeight=fixedText(20f),textAlign=TextAlign.Center,maxLines=1)
+            for(name in names)Text(name,Modifier.weight(1f),color=c.onSurfaceVariant,fontSize=fixedText(13f),lineHeight=fixedText(22f),textAlign=TextAlign.Center,maxLines=1)
         }
         // The pager is always six weeks high. What shows of it follows the swipe and grows early, so that a longer month is not cut off.
         CompositionLocalProvider(LocalViewConfiguration provides swipeConfiguration) {
@@ -146,29 +145,34 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
 private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
                       targets:DropTargets?,moving:Boolean,hit:Boolean,modifier:Modifier,click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(13.dp)
+    val shape=RoundedCornerShape(16.dp)
     val target="c:d$offset"
     if(targets!=null)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
     val total=count?.total ?: 0
     val done=count?.done ?: 0
     val late=count?.late ?: 0
-    val fade=if(inside)1f else .5f
-    val track=boardColors().gold.let { it.copy(alpha=.38f*fade) }
-    val green=c.primary.copy(alpha=fade)
+    val mine=count?.mine ?: 0
+    val fade=if(inside)1f else .45f
+    // Finished days step back. A bright ring is still to do: today it fills up, later it marks the days with your quests.
+    val track=(if(offset>0 && mine>0)c.primary else if(c.dark)c.outlineVariant else c.outline.copy(alpha=.45f)).copy(alpha=fade)
+    val green=(if(offset==0L)c.primary else lerp(c.surface,c.primary,.42f)).copy(alpha=fade)
     val red=c.error.copy(alpha=fade)
-    Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target)).padding(vertical=2.dp)
-        .alpha(if(moving && offset<0).4f else 1f).clip(shape).background(if(chosen)c.primaryContainer else Color.Transparent)
+    val dark=c.onSurface
+    Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
+        .alpha(if(moving && offset<0).4f else 1f).clip(shape)
         .then(if(hit)Modifier.border(2.dp,c.primary,shape) else Modifier).clickable(role=Role.Button,onClick=click)
         .clearAndSetSemantics {
             contentDescription=listOfNotNull(date.format(spoken),if(offset==0L)scene.t("dzisiaj","today") else null,
                 if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null,
-                if(late>0)scene.t("zaległe: $late","$late overdue") else null).joinToString(", ")
+                if(late>0)scene.t("zaległe: $late","$late overdue") else null,
+                if(mine>0)scene.t("dla Ciebie: $mine","$mine for you") else null).joinToString(", ")
             role=Role.Button
             selected=chosen
             onClick { click();true }
         }.drawBehind {
+            if(chosen)drawCircle(dark,14.dp.toPx())
             if(total>0) {
-                val line=4.dp.toPx()
+                val line=(if(offset==0L)4.5.dp else 3.5.dp).toPx()
                 val across=40.dp.toPx()-line
                 val corner=Offset((size.width-across)/2,(size.height-across)/2)
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
@@ -180,7 +184,8 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
                 }
             }
         },contentAlignment=Alignment.Center) {
-        Text(date.dayOfMonth.toString(),color=if(inside)c.onSurface else c.outline,fontSize=fixedText(14f),lineHeight=fixedText(18f),
-            fontWeight=if(offset==0L)FontWeight.Bold else FontWeight.Medium,maxLines=1)
+        Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
+            color=if(chosen)c.surface else if(!inside)c.outline else if(offset<0)c.onSurfaceVariant else c.onSurface,
+            fontWeight=if(chosen || offset==0L)FontWeight.Bold else FontWeight.Normal,maxLines=1)
     }
 }

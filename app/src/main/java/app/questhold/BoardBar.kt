@@ -4,142 +4,101 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class BoardMode(val key:String) { ALL("all"),DAY("day"),MONTH("month") }
+// "Given" holds the quests you assigned.
+internal enum class BoardTab(val symbol:String,private val pl:String,private val en:String) {
+    QUESTS("task","Zadania","Quests"),
+    CALENDAR("calendar","Kalendarz","Calendar"),
+    GIVEN("send","Zlecone","Given"),
+    ARCHIVE("archive","Archiwum","Archive");
+    fun label(polish:Boolean)=if(polish)pl else en
+}
 
-// Width of the widest text in bold on one line.
+// Only the open tab shows its name.
 @Composable
-private fun widest(texts:List<String>,size:TextUnit):Dp {
-    val measurer=rememberTextMeasurer()
-    val density=LocalDensity.current
-    val style=LocalTextStyle.current.copy(fontSize=size,fontWeight=FontWeight.Bold)
-    return remember(texts,style,density,measurer) {
-        with(density){(texts.maxOfOrNull { measurer.measure(it,style,softWrap=false,maxLines=1).size.width } ?: 0).toDp()+1.dp}
+internal fun BoardTabs(scene:BoardScene,open:BoardTab,choose:(BoardTab)->Unit) {
+    val c=MaterialTheme.colorScheme
+    val large=largeText()
+    // The name has to fit next to three symbols.
+    val size=fixedText(16f*LocalDensity.current.fontScale.coerceAtMost(if(narrowScreen())1.4f else 1.6f))
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp).background(c.surfaceContainer,RoundedCornerShape(28.dp)).padding(4.dp)) {
+        for(tab in BoardTab.values()) {
+            val on=tab==open
+            Row((if(on && large)Modifier else Modifier.weight(if(on)2.3f else 1f)).clip(RoundedCornerShape(24.dp))
+                .background(if(on)c.raised else Color.Transparent)
+                .selectable(on,role=Role.Tab){choose(tab)}.semantics { contentDescription=tab.label(scene.pl) }.height(48.dp).padding(horizontal=if(on && large)16.dp else 0.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally),verticalAlignment=Alignment.CenterVertically) {
+                val ink=if(on)c.quiet else c.onSurfaceVariant
+                if(!on || !large) { if(tab==BoardTab.ARCHIVE)ArchiveGlyph(21,ink) else Glyph(tab.symbol,21,ink,true) }
+                if(on)Text(tab.label(scene.pl),Modifier.clearAndSetSemantics {},color=ink,fontSize=size,fontWeight=FontWeight.Bold,maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
+            }
+        }
     }
 }
+
+private const val archiveBox="M4 4.500h16V9H4zM5.500 9v10.500h13V9M10 13h4"
 @Composable
-internal fun QuestStrip(scene:BoardScene,mode:BoardMode,day:LocalDate,step:(Int)->Unit,today:()->Unit,change:(BoardMode)->Unit) {
+private fun ArchiveGlyph(size:Int,tint:Color) {
+    val path=remember { PathParser().parsePathString(archiveBox).toPath() }
+    Canvas(Modifier.size(size.dp)) {
+        scale(this.size.width/24f,pivot=Offset.Zero) { drawPath(path,tint,style=Stroke(2.2f,cap=StrokeCap.Round,join=StrokeJoin.Round)) }
+    }
+}
+
+// Small controls and chosen tabs stand out from the background with this.
+internal val ColorScheme.raised get()=if(dark)surfaceContainerHighest else surfaceVariant
+
+// A small button with a word, and an arrow when it opens a menu.
+@Composable
+internal fun PillButton(label:String,menu:Boolean=false,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    Box(Modifier.heightIn(min=48.dp).clip(CircleShape).clickable(role=if(menu)Role.DropdownList else Role.Button,onClick=click),contentAlignment=Alignment.Center) {
+        Row(Modifier.background(c.raised,CircleShape).padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(label,color=c.quiet,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,maxLines=1)
+            if(menu)Glyph("down",16,c.quiet,true)
+        }
+    }
+}
+
+// The month above the calendar. Today brings back the current day.
+@Composable
+internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,today:()->Unit) {
     val c=MaterialTheme.colorScheme
     val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
-    val label=when(mode) {
-        BoardMode.ALL -> scene.t("Wszystkie zadania","All quests")
-        BoardMode.DAY -> day.format(DateTimeFormatter.ofPattern("EEE d MMM",locale)).replace(".","")
-        BoardMode.MONTH -> day.format(DateTimeFormatter.ofPattern("LLLL yyyy",locale))
-    }.replaceFirstChar { it.titlecase(locale) }
-    val arrows=mode!=BoardMode.ALL
-    val away=arrows && day!=scene.today
-    val back=scene.t("Dziś","Today")
-    @Composable fun arrow(by:Int) {
-        val name=when {
-            mode==BoardMode.DAY -> if(by<0)scene.t("Poprzedni dzień","Previous day") else scene.t("Następny dzień","Next day")
-            else -> if(by<0)scene.t("Poprzedni miesiąc","Previous month") else scene.t("Następny miesiąc","Next month")
+    val label=day.format(DateTimeFormatter.ofPattern(if(day.year==scene.today.year)"LLLL" else "LLLL yyyy",locale)).replaceFirstChar { it.titlecase(locale) }
+    val large=largeText()
+    @Composable fun back()=PillButton(scene.t("Dziś","Today"),click=today)
+    Column(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(label,Modifier.weight(1f).semantics { heading();liveRegion=LiveRegionMode.Polite },fontSize=if(large)19.sp else if(label.length>10)21.sp else 24.sp,
+                fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(day!=scene.today && !large)back()
+            RoundIcon("left",scene.t("Poprzedni miesiąc","Previous month"),22,fill=Color.Transparent,ink=c.quiet){step(-1)}
+            RoundIcon("right",scene.t("Następny miesiąc","Next month"),22,fill=Color.Transparent,ink=c.quiet){step(1)}
         }
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button){step(by)}.semantics { contentDescription=name },
-            contentAlignment=Alignment.Center) {
-            Box(Modifier.rotate(if(by<0)180f else 0f)){Glyph("right",20,c.surface,true)}
-        }
-    }
-    @Composable fun todayButton()=Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(12.dp)).clickable(role=Role.Button,onClick=today)
-        .padding(horizontal=6.dp),contentAlignment=Alignment.Center) {
-        Text(back,color=c.surface,fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,textDecoration=TextDecoration.Underline,maxLines=1,softWrap=false)
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().background(c.primary)) {
-        val text=widest(listOf(label),16.sp)
-        val name=widest(listOf(modeName(scene,mode)),14.sp)
-        // What is left for the label beside a button with only its icon and arrow.
-        val free=maxWidth-(if(arrows)96.dp else 16.dp)-68.dp-(if(away)widest(listOf(back),14.sp)+12.dp else 0.dp)
-        // When it gets tight, first the icon goes, then the name, and at last Today moves below the label.
-        val icon=text+name+7.dp<=free
-        val named=icon || text+name<=free+18.dp
-        val below=away && !named && text>free
-        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically) {
-                if(arrows)arrow(-1) else Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f,fill=false),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(label,Modifier.semantics { heading();if(arrows)liveRegion=LiveRegionMode.Polite },color=c.surface,fontSize=16.sp,lineHeight=21.sp,
-                        fontWeight=FontWeight.Bold,textAlign=if(arrows)TextAlign.Center else TextAlign.Start,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    if(below)todayButton()
-                }
-                if(arrows)arrow(1)
-                if(away && !below)todayButton()
-            }
-            ModeButton(scene,mode,icon || !named,named,change)
-        }
-    }
-}
-
-private fun modeName(scene:BoardScene,mode:BoardMode)=when(mode) {
-    BoardMode.ALL -> scene.t("Wszystko","All")
-    BoardMode.DAY -> scene.t("Dzień","Day")
-    BoardMode.MONTH -> scene.t("Miesiąc","Month")
-}
-
-@Composable
-private fun ModeButton(scene:BoardScene,mode:BoardMode,icon:Boolean,named:Boolean,change:(BoardMode)->Unit) {
-    val c=MaterialTheme.colorScheme
-    val ink=c.primary
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.minimumInteractiveComponentSize().heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(c.surface)
-            .clickable(role=Role.DropdownList){open=true}
-            .semantics { contentDescription=scene.t("Widok: ","View: ")+modeName(scene,mode) }.padding(start=10.dp,end=9.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            if(icon)CalendarGlyph(18,ink)
-            if(named)Text(modeName(scene,mode),Modifier.clearAndSetSemantics {},color=ink,fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold,maxLines=1,softWrap=false)
-            Glyph("down",15,ink,true)
-        }
-        DropdownMenu(open,{open=false}) {
-            for(item in BoardMode.values()) {
-                val on=item==mode
-                DropdownMenuItem(text={
-                    Column(Modifier.padding(vertical=6.dp)) {
-                        Text(modeName(scene,item),fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold)
-                        Text(when(item) {
-                            BoardMode.ALL -> scene.t("Od najpilniejszych","Soonest first")
-                            BoardMode.DAY -> scene.t("Jeden dzień naraz","One day at a time")
-                            BoardMode.MONTH -> scene.t("Kalendarz z postępem","Calendar with progress")
-                        },fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
-                    }
-                },onClick={open=false;if(!on)change(item)},modifier=Modifier.semantics { role=Role.RadioButton;selected=on },
-                    trailingIcon={if(on)Glyph("check",18,c.primary,true)})
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarGlyph(size:Int,tint:Color) {
-    Canvas(Modifier.size(size.dp)) {
-        val unit=this.size.width/24f
-        val line=1.9f*unit
-        fun stroke(x1:Float,y1:Float,x2:Float,y2:Float)=drawLine(tint,Offset(x1*unit,y1*unit),Offset(x2*unit,y2*unit),line,StrokeCap.Round)
-        drawRect(tint,Offset(4*unit,5*unit),Size(16*unit,15*unit),style=Stroke(line,join=StrokeJoin.Round))
-        stroke(4f,10f,20f,10f)
-        stroke(8f,3f,8f,7f)
-        stroke(16f,3f,16f,7f)
+        if(day!=scene.today && large)back()
     }
 }

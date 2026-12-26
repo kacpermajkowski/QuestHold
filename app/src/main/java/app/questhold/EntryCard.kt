@@ -28,15 +28,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // The colors of the board that the shared theme lacks.
-internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val high:Color,val card:Color,
-                           val edge:Color,val anyone:Color,val errorSoft:Color,
-                           // Volunteering is blue, so it never looks like being assigned.
+internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val high:Color,val card:Color,val anyone:Color,
+                           // Volunteering is blue in the opened quest, so it never looks like being assigned.
                            val volunteer:Color,val volunteerBand:Color,val onVolunteer:Color)
-private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF352D34),
-    Color.Transparent,Color(0xFF4C424A),Color(0xFF4A2F2B),
+private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF352D34),Color(0xFF4C424A),
     Color(0xFF8FC4F7),Color(0xFF20374B),Color(0xFF151E1C))
-private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFFFFFFF),
-    Color(0xFFDCE4E0),Color(0xFFE9EFEC),Color(0xFFFAE9E6),
+private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFFFFFFF),Color(0xFFE9EFEC),
     Color(0xFF1C64AE),Color(0xFFE6F1FB),Color(0xFFFFFFFF))
 @Composable internal fun boardColors()=if(MaterialTheme.colorScheme.surface.luminance()<.5f)darkBoard else lightBoard
 
@@ -88,9 +85,13 @@ internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val pe
     // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
     fun undoable(e:Entry)=e.clear!=null && e.canUndo(me,now) && (idle(e) || waiting[e.id]=="complete")
     fun late(e:Entry)=!e.closed && e.column(today,zone)==BoardColumn.OVERDUE
+    fun due(e:Entry)=e.row.value("deadline").takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
     fun title(e:Entry)=if(e.clear!=null)e.title else t("Oczekiwanie na klucz","Waiting for key")
-    fun time(e:Entry,column:BoardColumn?=null):String = if(e.closed)dueLabel(e.row.value("changed"),today,pl,zone)
-        else dueLabel(e.row.value("deadline"),today,pl,zone,column==BoardColumn.TODAY || column==BoardColumn.TOMORROW)
+    // Under the heading of "day" only the time remains, unless the quest is there for another reason than that day.
+    fun time(e:Entry,day:LocalDate?=null):String {
+        val at=e.row.value(if(e.closed)"changed" else "deadline")
+        return dueLabel(at,today,pl,zone,day!=null && !late(e) && at.isNotBlank() && instant(at).atZone(zone).toLocalDate()==day)
+    }
 }
 
 internal fun stateLabel(e:Entry,pl:Boolean)=when(e.state) {
@@ -165,19 +166,6 @@ internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
         Stroke(line,pathEffect=PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx()))))
 }
 
-@Composable
-private fun QuestPeople(scene:BoardScene,e:Entry,modifier:Modifier) {
-    val c=MaterialTheme.colorScheme
-    val label=scene.you(e.recipient)
-    val fill=if(boardColors().dark)Color(0xFF204339) else Color(0xFFE3F2EB)
-    Row(modifier.background(fill,CircleShape).clearAndSetSemantics { contentDescription=label }
-        .padding(start=3.dp,end=11.dp,top=2.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically) {
-        PersonMark(scene,e.recipient,CircleShape,DpSize(28.dp,28.dp),12f,Modifier.border(2.dp,fill,CircleShape))
-        Text(label,Modifier.weight(1f,false).padding(start=6.dp),color=c.primary,fontSize=14.sp,lineHeight=18.sp,
-            fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-    }
-}
-
 // The face of a volunteer, with a raised hand on its corner.
 @Composable
 internal fun VolunteerMark(scene:BoardScene,person:String,size:Dp=28.dp) {
@@ -187,22 +175,6 @@ internal fun VolunteerMark(scene:BoardScene,person:String,size:Dp=28.dp) {
         Box(Modifier.align(Alignment.BottomEnd).offset(5.dp,3.dp).size(17.dp).background(board.volunteer,CircleShape),contentAlignment=Alignment.Center) {
             Glyph("hand",11,board.onVolunteer,true)
         }
-    }
-}
-
-// The top of a quest for anyone: who plans to do it, instead of who it is assigned to.
-@Composable
-private fun VolunteerHeader(scene:BoardScene,e:Entry) {
-    val board=boardColors()
-    val people=e.volunteers(scene.me)
-    val label=scene.plan(people)
-    Row(Modifier.heightIn(min=32.dp).clearAndSetSemantics {
-        contentDescription=if(people.isEmpty())label else scene.t("Zgłoszeni: ","Volunteers: ")+people.joinToString(", ",transform=scene::you)
-    },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(people.isEmpty())Box(Modifier.padding(start=3.dp)){Glyph("people",18,board.volunteer,true)}
-        for(person in people.take(2))VolunteerMark(scene,person)
-        Text(label,Modifier.weight(1f,false),color=board.volunteer,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,
-            maxLines=2,overflow=TextOverflow.Ellipsis)
     }
 }
 
@@ -226,73 +198,140 @@ internal fun VolunteerButton(scene:BoardScene,e:Entry,modifier:Modifier=Modifier
     }
 }
 
-internal class CardLook(val column:BoardColumn?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
+// "day" is the heading the entry stands under.
+internal class CardLook(val day:LocalDate?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
 
-// One entry in a column. The parent handles taps and dragging through "touch".
+// A ring that fills up with what is done.
+@Composable
+internal fun ProgressRing(part:Float,size:Dp,width:Dp,modifier:Modifier=Modifier,content:@Composable BoxScope.()->Unit={}) {
+    val c=MaterialTheme.colorScheme
+    val shown by animateFloatAsState(part,tween(350),label="progress")
+    Box(modifier.size(size).drawBehind {
+        val line=width.toPx()
+        val box=androidx.compose.ui.geometry.Size(this.size.width-line,this.size.height-line)
+        drawArc(c.track,0f,360f,false,Offset(line/2,line/2),box,style=Stroke(line))
+        if(shown>0f)drawArc(c.primary,-90f,360f*shown,false,Offset(line/2,line/2),box,style=Stroke(line,cap=StrokeCap.Round))
+    },contentAlignment=Alignment.Center,content=content)
+}
+// The empty part of a ring.
+internal val ColorScheme.track get()=if(dark)surfaceContainerHighest else outlineVariant
+
+// A tap on the ring completes the quest, and on the check takes that back. Your own quests of today have a bright ring,
+// overdue ones a red one, and quests for anyone a dashed one. A dot means that this person cannot complete the quest.
+@Composable
+private fun QuestRing(scene:BoardScene,e:Entry,look:CardLook,tick:()->Unit,undo:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val idle=scene.idle(e)
+    val late=scene.late(e)
+    val bright=e.recipient==scene.me && scene.due(e)==scene.today
+    val ticks=!look.still && scene.completes(e)
+    val undoes=!look.still && scene.undoable(e)
+    val touch=when {
+        ticks -> Modifier.clip(CircleShape).clickable(enabled=idle,role=Role.Button,onClick=tick)
+            .semantics { contentDescription=scene.t("Wykonaj","Complete")+" · "+e.title }
+        undoes -> Modifier.clip(CircleShape).clickable(role=Role.Button,onClick=undo)
+            .semantics { contentDescription=scene.t("Cofnij wykonanie","Undo completion")+" · "+e.title }
+        else -> Modifier
+    }
+    Box(Modifier.size(52.dp).then(touch),contentAlignment=Alignment.Center) {
+        if(e.closed) {
+            val done=e.completed
+            Box(Modifier.size(32.dp).background(if(done)lerp(c.surface,c.primary,.28f) else c.track,CircleShape),contentAlignment=Alignment.Center) {
+                Glyph(if(done)"check" else "close",if(done)19 else 15,if(done)c.primary else c.onSurfaceVariant,true)
+            }
+            return@Box
+        }
+        val ink=when { late -> c.error;bright -> c.primary;e.recipient.isBlank() || e.recipient==scene.me -> c.onSurfaceVariant;else -> c.outline.copy(alpha=.75f) }
+        Canvas(Modifier.size(33.dp)) {
+            val line=(if(late || bright)3.dp else 2.2.dp).toPx()
+            val radius=(size.width-line)/2
+            val alpha=if(idle)1f else .45f
+            val dash=(2*PI*radius/22).toFloat()
+            drawCircle(ink,radius,style=if(e.recipient.isBlank())Stroke(line,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(dash*.95f,dash*1.05f)))
+                else Stroke(line),alpha=alpha)
+            if(!scene.completes(e))drawCircle(ink,3.5.dp.toPx(),alpha=alpha)
+        }
+    }
+}
+
+// Volunteers for a quest anyone can do, small, with a raised hand after them.
+@Composable
+private fun Volunteers(scene:BoardScene,people:List<String>) {
+    val c=MaterialTheme.colorScheme
+    Row(Modifier.clearAndSetSemantics { contentDescription=scene.t("Zgłoszeni: ","Volunteers: ")+people.joinToString(", ",transform=scene::you) },
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        for(person in people.take(3))PersonMark(scene,person,personShape(20),DpSize(20.dp,20.dp),10f)
+        if(people.size>3)Text("+"+(people.size-3),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant)
+        Glyph("hand",16,c.onSurfaceVariant,true)
+    }
+}
+
+// The raised hand. Filled once this person volunteered.
+@Composable
+private fun HandButton(scene:BoardScene,e:Entry,click:()->Unit) {
+    val c=MaterialTheme.colorScheme
+    val on=scene.me in e.volunteers(scene.me)
+    val idle=scene.idle(e)
+    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled=idle,role=Role.Button,onClick=click)
+        .semantics { contentDescription=(if(on)scene.t("Wycofaj się","Withdraw") else scene.t("Zgłaszam się","Volunteer"))+" · "+e.title },contentAlignment=Alignment.Center) {
+        Box(Modifier.size(42.dp).background(if(on)c.primary else c.raised,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) {
+            Glyph("hand",22,(if(on)c.onPrimary else c.primary).copy(alpha=if(idle)1f else .45f),true)
+        }
+    }
+}
+
+// The words of an entry: the title, and under it the time and what else matters.
+@Composable
+private fun QuestWords(scene:BoardScene,e:Entry,day:LocalDate?,modifier:Modifier) {
+    val c=MaterialTheme.colorScheme
+    val late=scene.late(e)
+    val strong=!e.closed && e.recipient==scene.me && (late || scene.due(e)==scene.today)
+    val time=scene.time(e,day)
+    val state=if(e.closed && e.state!="done")stateLabel(e,scene.pl) else ""
+    val volunteers=e.volunteers(scene.me)
+    val repeats=!e.closed && e.cfg.value("unit").isNotEmpty()
+    Column(modifier) {
+        Text(scene.title(e),fontSize=17.sp,lineHeight=22.sp,fontWeight=if(strong)FontWeight.Bold else FontWeight.Normal,
+            color=if(e.closed)c.onSurfaceVariant else c.onSurface,maxLines=3,overflow=TextOverflow.Ellipsis)
+        if(time.isNotEmpty() || state.isNotEmpty() || volunteers.isNotEmpty() || repeats)
+            Row(Modifier.padding(top=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                val ink=if(late)c.error else c.onSurfaceVariant
+                if(late)Glyph("clock",16,ink,true)
+                val words=listOf(state,time).filter { it.isNotEmpty() }.joinToString(" · ")
+                if(words.isNotEmpty())Text(words,Modifier.weight(1f,false),fontSize=15.sp,lineHeight=20.sp,color=ink,fontWeight=if(late)FontWeight.Bold else FontWeight.Normal)
+                if(repeats)Box(Modifier.semantics { contentDescription=scene.t("Powtarza się","Repeats") }){Glyph("repeat",16,ink,true)}
+                if(volunteers.isNotEmpty())Volunteers(scene,volunteers)
+            }
+        scene.waiting[e.id]?.let { Text(scene.t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,scene.pl),
+            Modifier.padding(top=2.dp),fontSize=14.sp,lineHeight=19.sp,color=c.quiet) }
+    }
+}
+
+@Composable
+private fun Assignee(scene:BoardScene,e:Entry)=Box(Modifier.size(52.dp).clearAndSetSemantics { contentDescription=scene.you(e.recipient) },contentAlignment=Alignment.Center) {
+    PersonMark(scene,e.recipient,personShape(38),DpSize(38.dp,38.dp),17f,Modifier.alpha(if(e.closed).38f else 1f))
+}
+
+// One entry on the board: the ring to complete it, what it is, and whose it is. The parent handles taps and dragging through "touch".
 @Composable
 internal fun BoardCard(scene:BoardScene,e:Entry,look:CardLook,touch:Modifier,tick:()->Unit,undo:()->Unit,volunteer:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val board=boardColors()
-    val pl=scene.pl
-    fun t(p:String,en:String)=if(pl)p else en
-    val off=e.closed
-    val late=scene.late(e)
-    val idle=scene.idle(e)
-    val shape=RoundedCornerShape(15.dp)
-    val faded=if(off).42f else 1f
+    val shape=RoundedCornerShape(24.dp)
     val lift by animateFloatAsState(if(look.held)1f else 0f,tween(160),label="lift")
     val shown by animateFloatAsState(if(look.dim).35f else 1f,tween(160),label="dim")
-    Column(Modifier.fillMaxWidth().graphicsLayer {
+    val marked=look.held || look.fresh
+    Row(Modifier.fillMaxWidth().graphicsLayer {
         alpha=shown
-        rotationZ=-2f*lift
+        rotationZ=-lift
         scaleX=1f+.02f*lift
         scaleY=scaleX
         shadowElevation=14.dp.toPx()*lift
         this.shape=shape
-    }.clip(shape).background(board.card)
-        .border(1.5.dp,when { look.held || look.fresh -> c.primary; late -> c.error; else -> board.edge },shape).then(touch)) {
-        val time=scene.time(e,look.column)
-        val open=e.openToAll
-        val below=!off && time.isNotEmpty() && (largeText() || time.length>8)
-        @Composable fun due(modifier:Modifier)=Text(time,modifier,fontSize=13.sp,lineHeight=18.sp,
-            color=if(late)c.error else c.onSurfaceVariant,fontWeight=if(late)FontWeight.Bold else FontWeight.Medium)
-        Row(if(open)Modifier.background(board.volunteerBand) else Modifier,verticalAlignment=if(!off)Alignment.CenterVertically else Alignment.Top) {
-            if(!off) {
-                Box(Modifier.weight(1f).padding(start=8.dp,end=5.dp,top=5.dp,bottom=5.dp)) {
-                    if(open)VolunteerHeader(scene,e) else QuestPeople(scene,e,Modifier)
-                }
-                if(!below && time.isNotEmpty())due(Modifier.padding(end=if(scene.completes(e) && !look.still)0.dp else 12.dp))
-            } else {
-                PersonMark(scene,e.recipient,RoundedCornerShape(topStart=13.dp,bottomEnd=13.dp),DpSize(40.dp,36.dp),15f,Modifier.alpha(faded))
-                Text(listOf(scene.you(e.recipient),time).filter { it.isNotEmpty() }.joinToString(" · "),
-                    Modifier.weight(1f).padding(start=10.dp,top=9.dp,end=4.dp).alpha(faded),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant,
-                    maxLines=2,overflow=TextOverflow.Ellipsis)
-            }
-            when {
-                look.still -> {}
-                off && scene.undoable(e) -> Box(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClick=undo)
-                    .semantics { contentDescription=t("Cofnij wykonanie","Undo completion")+" · "+e.title }.padding(horizontal=12.dp),
-                    contentAlignment=Alignment.Center){Text(t("Cofnij","Undo"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=c.primary)}
-                scene.completes(e) -> Box(Modifier.size(48.dp,42.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(enabled=idle,role=Role.Button,onClick=tick)
-                    .semantics { contentDescription=t("Wykonaj","Complete")+" · "+e.title },contentAlignment=Alignment.Center) {
-                    val ink=if(idle)c.primary else c.outline
-                    Box(Modifier.size(30.dp).dashed(ink,15.dp,2.dp),contentAlignment=Alignment.Center){Glyph("check",15,ink,true)}
-                }
-            }
-        }
-        if(below)due(Modifier.padding(start=11.dp,top=if(open)5.dp else 0.dp,end=11.dp))
-        val volunteers=!look.still && scene.volunteers(e)
-        val large=largeText()
-        Row(Modifier.fillMaxWidth().heightIn(min=34.dp).padding(start=11.dp,top=if(open)6.dp else 1.dp,end=if(open && !large)7.dp else 11.dp,bottom=7.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(scene.title(e),Modifier.weight(1f).alpha(faded),fontSize=18.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis)
-            if(off)Stamp(stateLabel(e,pl))
-            else if(e.cfg.value("unit").isNotEmpty())Box(Modifier.semantics { contentDescription=t("Powtarza się","Repeats") }){Seal("repeat",24)}
-            if(volunteers && !large)VolunteerButton(scene,e,click=volunteer)
-        }
-        if(volunteers && large)Box(Modifier.padding(start=11.dp,end=11.dp,bottom=7.dp)){VolunteerButton(scene,e,click=volunteer)}
-        scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),
-            Modifier.padding(start=11.dp,end=11.dp,bottom=7.dp),fontSize=13.sp,lineHeight=18.sp,color=c.primary) }
+    }.clip(shape).then(if(marked)Modifier.background(c.surfaceContainer).border(RING,c.primary,shape) else Modifier).then(touch)
+        .heightIn(min=66.dp).padding(horizontal=4.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+        QuestRing(scene,e,look,tick,undo)
+        QuestWords(scene,e,look.day,Modifier.weight(1f).padding(start=9.dp,end=6.dp))
+        if(scene.volunteers(e) && !look.still)HandButton(scene,e,volunteer) else Assignee(scene,e)
     }
 }
 
@@ -339,19 +378,7 @@ internal fun CarriedCard(scene:BoardScene,e:Entry,at:()->Offset?) {
     }
 }
 
-// A closed entry in the archive under Done and in the search results.
+// A closed entry in the archive and in the search results.
 @Composable
-internal fun PastRow(scene:BoardScene,e:Entry,open:()->Unit) {
-    val c=MaterialTheme.colorScheme
-    val icon=when(e.state) { "done","late" -> "check"; else -> "close" }
-    Row(Modifier.fillMaxWidth().heightIn(min=50.dp).clickable(role=Role.Button,onClick=open).padding(horizontal=11.dp,vertical=6.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-        Glyph(icon,16,c.onSurfaceVariant,true)
-        Column(Modifier.weight(1f)) {
-            Text(scene.title(e),fontSize=15.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-            Text(listOf(scene.you(e.recipient),scene.time(e),stateLabel(e,scene.pl).takeIf { e.state!="done" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", "),
-                fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
-        }
-    }
-    HorizontalDivider(color=c.outlineVariant)
-}
+internal fun PastRow(scene:BoardScene,e:Entry,open:()->Unit)=
+    BoardCard(scene,e,CardLook(still=true),Modifier.clickable(role=Role.Button,onClick=open),{},{}) {}
