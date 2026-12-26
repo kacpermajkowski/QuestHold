@@ -138,9 +138,9 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,val saved:SavedEdit?=n
         dirty() -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
-    // Only the giver edits a quest, not even the Keeper.
-    fun readable(entry:Entry?,me:String):Boolean =
-        me==key.person && (entryId.isBlank() || entry!=null && (entry.id==entryId || '@' in entryId) && entry.clear!=null && entry.giver==me)
+    // Only the giver edits a quest, and the Keeper in Host mode.
+    fun readable(entry:Entry?,me:String,host:Boolean=false):Boolean =
+        me==key.person && (entryId.isBlank() || entry!=null && (entry.id==entryId || '@' in entryId) && entry.clear!=null && (host || entry.giver==me))
     fun stale(entry:Entry?):Boolean = entryId.isNotBlank() && (entry==null || entry.id!=entryId ||
         entry.closed || entry.row.optJSONObject("data")?.value("signature")!=original)
 }

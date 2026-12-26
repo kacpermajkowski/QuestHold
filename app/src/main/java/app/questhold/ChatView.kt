@@ -41,7 +41,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val h=g.getString("id")
     val me=vm.groups.value("me")
     val access=remember(g,me) { ChatAccess(g,me) }
-    val keeper=access.keeper
+    val keeper=g.keptBy(me)
     fun can(key:String)=!vm.outdated && access.can(key)
     val roles=access.roles
     val defaultRole=access.defaultRole

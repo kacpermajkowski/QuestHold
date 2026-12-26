@@ -58,6 +58,17 @@ class LocalChangeTest {
         assertEquals("b",list.with(listOf(edit),"k").single().recipient)
     }
 
+    @Test fun theKeeperEditsAndReopensAnyQuestAndItStaysFromItsGiver() {
+        for(giver in listOf("","k","a")) {
+            val edit=change("edit",JSONObject().put("giver",giver).put("recipient","c"),content=JSONObject().put("title","Dogs"))
+            val changed=listOf(quest("recipient" to "b")).with(listOf(edit),"k",true).single()
+            assertEquals(listOf("a","c","Dogs"),listOf(changed.giver,changed.recipient,changed.title))
+        }
+        val done=listOf(quest("recipient" to "b","creator" to "c")).with(listOf(change("complete")),"b")
+        assertEquals("active",done.with(listOf(change("undo")),"k",true).single().state)
+        assertEquals("done",done.with(listOf(change("undo")),"k").single().state)
+    }
+
     @Test fun messagesAppearOnTopAndReactionsReplaceEachOther() {
         val old=Letter(JSONObject().put("id","m").put("author","a").put("sent","2026-12-23T12:05:00+00:00")
             .put("receipts",JSONArray().put(JSONObject().put("id","b").put("emoji","👍").put("seen",true))),JSONObject().put("text","Hi"),null)

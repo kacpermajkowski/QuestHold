@@ -50,7 +50,9 @@ internal fun stillNews(type:String,event:String,quest:Entry?,me:String,now:Insta
     val creator=quest.row.value("creator")==me
     return when("$type/$event") {
         "quest_assigned/new" -> quest.recipient==me
-        "quest_new/new","quest_changed/edited" -> concerned
+        "quest_new/new" -> concerned
+        // The giver hears when the Keeper edits their quest.
+        "quest_changed/edited" -> concerned || quest.giver==me
         "quest_changed/taken" -> concerned && (quest.row.strings("volunteers")-me).isNotEmpty()
         "quest_done/done" -> quest.completed && (concerned || creator) && quest.row.value("done_by")!=me
         "quest_done/undone" -> !quest.closed && concerned

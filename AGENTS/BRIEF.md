@@ -23,6 +23,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
 | Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |
+| What the Host may do with Host mode off and on | `HostMode` (`vm.houses` has the rights to show now, `vm.groups` always the full ones) |
 | Houses, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |

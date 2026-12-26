@@ -52,7 +52,7 @@ internal fun colorPlaces(people:Collection<String>,size:Int=personColors.size):M
 }
 
 // What every part of the board needs to draw an entry.
-internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val people:Map<String,String>,
+internal class BoardScene(val pl:Boolean,val me:String,val host:Boolean,val people:Map<String,String>,
                           val roles:Map<String,String>,val now:Instant,val zone:ZoneId,val waiting:Map<String,String>) {
     val today:LocalDate=now.atZone(zone).toLocalDate()
     private val places=colorPlaces(people.keys)
@@ -77,11 +77,13 @@ internal class BoardScene(val pl:Boolean,val me:String,val keeper:Boolean,val pe
             else -> names+t(if(mine)" planujecie to zrobić" else " planują to zrobić"," plan to do it")
         }
     }
-    fun completes(e:Entry)=!e.closed && e.clear!=null && (e.recipient==me || keeper || e.recipient.isBlank()) &&
+    // Editing, moving, handing over, cancelling and skipping a day.
+    fun edits(e:Entry)=e.giver==me || host
+    fun completes(e:Entry)=!e.closed && e.clear!=null && (e.recipient==me || host || e.recipient.isBlank()) &&
         // The server accepts a repetition up to a year ahead.
         (e.upcoming.isEmpty() || instant(e.row.value("deadline"))<now.plusSeconds(365*86400L))
     // Undoing a completion that still waits for a connection is safe, because the queue keeps their order.
-    fun undoable(e:Entry)=e.clear!=null && e.canUndo(me,now) && (idle(e) || waiting[e.id]=="complete")
+    fun undoable(e:Entry)=e.clear!=null && e.canUndo(me,now,host) && (idle(e) || waiting[e.id]=="complete")
     fun late(e:Entry)=!e.closed && e.column(today,zone)==BoardColumn.OVERDUE
     fun due(e:Entry)=e.row.value("deadline").takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
     fun title(e:Entry)=if(e.clear!=null)e.title else t("Oczekiwanie na klucz","Waiting for key")

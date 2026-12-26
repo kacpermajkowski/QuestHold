@@ -153,6 +153,11 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         items.filter { it.value("kind")=="chat" }.forEach { item -> composer(item.value("h")) { ChatComposer("").apply { restore(item) } } }
     }
     private var currentGroups by mutableStateOf(JSONObject())
+    // The House with Host mode on. Never saved, so a restart turns it off.
+    private var hostIn by mutableStateOf("")
+    internal fun switchHost() { hostIn=if(hostIn==active)"" else active }
+    // The Houses with the rights to show now. "groups" always has the Keeper's full rights.
+    internal val houses by derivedStateOf { groups.rows("holds").map { it.inMode(groups.value("me"),it.value("id")==hostIn) } }
     var groups:JSONObject
         get()=currentGroups
         private set(value){
@@ -161,6 +166,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             val ids=value.rows("holds").map { it.value("id") }.toSet()
             composers.filterKeys { it !in ids }.values.forEach(ChatComposer::release)
             composers.keys.retainAll(ids)
+            if(value.rows("holds").none { it.value("id")==hostIn && it.keptBy(value.value("me")) })hostIn=""
             changes.removeAll { it.hold !in ids }
         }
     // Returns the ID of the entry, or null when nothing was sent.
@@ -283,7 +289,14 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             finally {slot.busy=false}
         }
     }
-    var active by mutableStateOf("")
+    private var openHold by mutableStateOf("")
+    var active:String
+        get()=openHold
+        set(value) {
+            openHold=value
+            // The list of Houses is no other House.
+            if(value.isNotEmpty() && value!=hostIn)hostIn=""
+        }
     var detail by mutableStateOf("")
     private val io = Sync.lock
     var pendingCount by mutableIntStateOf(0)
@@ -607,7 +620,7 @@ fun QuestHold(vm:AccountModel) {
             val showBack=ready && vm.online && (vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,profile?.name) { scroll.scrollTo(0) }
-            val chosen=vm.groups.rows("holds").find {it.value("id")==vm.active}
+            val chosen=vm.houses.find {it.value("id")==vm.active}
             val root=ready && chosen!=null && vm.detail in sections
             var search by remember(vm.active,vm.detail){mutableStateOf(false)}
             var editingEntry by remember(vm.active,vm.detail){mutableStateOf(false)}
@@ -624,6 +637,12 @@ fun QuestHold(vm:AccountModel) {
                 if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=6.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                   Box(Modifier.weight(1f)) {
                    Row(Modifier.fillMaxWidth().then(covered),verticalAlignment=Alignment.CenterVertically) {
+                    @Composable fun hostSwitch() {
+                        if(chosen?.keptBy(vm.groups.value("me"))!=true) return
+                        val on=chosen.hosting(vm.groups.value("me"))
+                        RoundIcon("shield",t("Tryb Gospodarza","Host mode"),fill=if(on)colors.primary else colors.surfaceContainerHighest,
+                            ink=if(on)colors.onPrimary else colors.onSurface,on=on,click=vm::switchHost)
+                    }
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
@@ -645,11 +664,12 @@ fun QuestHold(vm:AccountModel) {
                                 DropdownMenuItem(text={Text(t("Odśwież","Refresh"))},onClick={switch=false;vm.hold("list")})
                             }
                         }
+                        hostSwitch()
                         if(vm.detail.isNotBlank() && !editingEntry) RoundIcon(if(search)"close" else "search",
                             if(search)t("Zamknij wyszukiwanie","Close search") else t("Szukaj","Search"),if(search)17 else 19){search=!search}
                     } else {
                     if(showBack) RoundIcon("left",t("Wstecz","Back"),click=vm::back) else Image(androidx.compose.ui.res.painterResource(R.drawable.mark),null,Modifier.padding(horizontal=7.dp).size(30.dp))
-                    val selected=vm.groups.rows("holds").find {it.optString("id")==vm.active}
+                    val selected=chosen
                     if(ready && vm.online && selected!=null) {
                         Spacer(Modifier.width(4.dp))
                         HoldIcon(selected.value("icon"),30)
@@ -657,6 +677,7 @@ fun QuestHold(vm:AccountModel) {
                     }
                     val label=if(ready && selected!=null) selected.optString("title") else "Ganek"
                     Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(ready && vm.online)hostSwitch()
                     }
                     if(profile!=null && !ready) {
                         Action(if(pl) "English" else "Polski",enabled=!vm.busy,weight=Weight.TONE){vm.prefs(if(pl) "en" else "pl",profile.theme)}
@@ -707,14 +728,14 @@ fun QuestHold(vm:AccountModel) {
                 if(ready && !editingEntry && elsewhere.isNotEmpty()) Action(t("Niezapisane zmiany do sprawdzenia: ","Unsaved edits to review: ")+elsewhere.size,weight=Weight.TONE,danger=true,
                     modifier=Modifier.padding(horizontal=12.dp)) { vm.openBoard(elsewhere.first().hold) }
                 if(ready && vm.detail=="board") {
-                    val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
+                    val group=chosen
                     if(group!=null) states.SaveableStateProvider(vm.active+vm.detail){
                         EntryView(vm,group,pl,search,{search=false}){editingEntry=it}
                     }
                     return@Column
                 }
                 if(ready && vm.detail=="chat") {
-                    val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
+                    val group=chosen
                     if(group!=null) key(vm.active){ ChatView(vm,group,pl,emojis,search){search=false} }
                     return@Column
                 }

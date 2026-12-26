@@ -154,7 +154,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     var latestWanted by remember(draft) { mutableStateOf(false) }
     fun leave() {
         report("")
-        if(latestWanted && current!=null && !current.closed && draft.readable(current,me))reload(current) else vm.closeDraft(draft)
+        if(latestWanted && current!=null && !current.closed && draft.readable(current,me,scene.host))reload(current) else vm.closeDraft(draft)
     }
     fun exit(latest:Boolean) {
         latestWanted=latest
@@ -191,8 +191,17 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         }
         return
     }
-    if(!draft.readable(current,me)) {
-        LaunchedEffect(draft){vm.closeDraft(draft);report(t("Brak dostępu do edycji.","Editing access lost."))}
+    if(!draft.readable(current,me,scene.host)) {
+        LaunchedEffect(draft) {
+            // Host mode does not survive a restart, but what was written in it does.
+            if(g.keptBy(me) && draft.readable(current,me,true)) {
+                vm.keepDraft(draft)
+                report(t("Włącz tryb Gospodarza, aby dokończyć szkic.","Turn on Host mode to finish the draft."))
+            } else {
+                vm.closeDraft(draft)
+                report(t("Brak dostępu do edycji.","Editing access lost."))
+            }
+        }
         return
     }
     with(draft) {
@@ -204,7 +213,9 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     val chooses=can("target")
     val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),"week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
     val latest=remember(draft,current) { current?.takeIf { draft.saved!=null }?.let { EntryDraft(key,it) } }
-    val gives=can("giver")
+    // The Host edits it, but it stays from the same person.
+    val theirs=current!=null && current.giver!=me
+    val gives=can("giver") && !theirs
     val limitsView=can("visibility")
     var seenPage by remember(draft) { mutableIntStateOf(PAGE_CLOSED) }
     var posting by remember(draft) { mutableStateOf(false) }
@@ -255,8 +266,8 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 Column(Modifier.clip(RoundedCornerShape(10.dp)).then(if(gives)Modifier.clickable(role=Role.DropdownList,onClickLabel=t("Zmień, od kogo to jest","Change who it is from")){manager.clearFocus();posting=true} else Modifier)
                     .heightIn(min=48.dp).padding(horizontal=4.dp),verticalArrangement=Arrangement.Center) {
                     Text(if(current?.repeats==true)t("Edytuj to i następne","Edit this and later") else if(current!=null)t("Edytuj zadanie","Edit quest") else t("Nowe zadanie","New quest"),Modifier.semantics { heading() },fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    if(gives)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Note(t("Jako","Posting as"),lines=1)
+                    if(gives || theirs)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Note(if(theirs)t("Od","From") else t("Jako","Posting as"),lines=1)
                         PersonMark(scene,giver,RoundedCornerShape(5.dp),DpSize(17.dp,17.dp),10.5f)
                         Note(from,Modifier.weight(1f,false),LocalContentColor.current,strong=true,lines=1)
                     }

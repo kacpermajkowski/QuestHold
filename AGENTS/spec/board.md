@@ -8,7 +8,7 @@
   - **Given** — Assigned quests given by the person chosen in the people bar, even when someone else posted them, listed like Quests. Those closed earlier are only in the Calendar and Archive. It has no Everyone. When Everyone is chosen, it shows You, and Everyone comes back in the other tabs unless you chose a person here. While a quest is dragged, Anyone is there to drop it on.
   - **Archive** — Closed quests by month, for the person chosen in the people bar.
 - There is no week view.
-- A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.
+- A missed quest stays overdue until its giver or the Host moves it, and still counts as overdue afterwards.
 - A closed quest stays on its day in the Calendar. One closed in a list stays in place until the view changes, and those of today stay at the end of Today.
 - The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you until you choose a person there.
-- The giver drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.
+- The giver, or the Host in Host mode, drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.

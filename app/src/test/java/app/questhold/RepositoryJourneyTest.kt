@@ -523,7 +523,7 @@ class RepositoryJourneyTest {
     private class Shared(val keeper:DeviceRepository,val h:String,val store:State,val phone:()->DeviceRepository,val quest:String) {
         var online=true
     }
-    // The member gives a quest while online. Only the member can edit it, on any linked device.
+    // The member gives a quest while online, and edits it on any linked device.
     private fun withQuest(test:Shared.()->Unit) {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val keeper=user("Keeper")
@@ -574,7 +574,7 @@ class RepositoryJourneyTest {
             }
             fun Channel.check(op:String,id:String,args:JSONObject=JSONObject()) {
                 val change=LocalChange(h,"game",op,id,args)
-                val expected=entries(emptyList()).with(listOf(change),me).find { it.id==id }
+                val expected=entries(emptyList()).with(listOf(change),me,me==boss.me).find { it.id==id }
                 game(op,id,args)
                 val actual=entries(emptyList()).find { it.id==id }
                 same("$op as "+(if(me==boss.me)"keeper" else "member"),expected?.row,actual?.row)
@@ -607,6 +607,15 @@ class RepositoryJourneyTest {
                 assertEquals("New name",boss.entries(emptyList()).single { it.id==old }.title)
             }
             boss.check("complete",old);boss.check("undo",old)
+            guest.make(deadline=soon).let { theirs ->
+                boss.check("complete",theirs);boss.check("undo",theirs)
+                val terms=JSONObject().put("giver",guest.me).put("visibility","all").put("recipient",boss.me).put("deadline",soon).put("config",JSONObject())
+                val item=boss.entries(emptyList()).single { it.id==theirs }
+                val expected=listOf(item).with(listOf(LocalChange(h,"game","edit",theirs,terms,JSONObject().put("title","Edited"))),boss.me,true).single()
+                boss.storeEntry(terms,JSONObject().put("title","Edited"),theirs,item.row.getJSONObject("data").value("signature"))
+                same("edit by the keeper",expected.row,guest.entries(emptyList()).single { it.id==theirs }.row)
+                boss.check("cancel",theirs)
+            }
             boss.check("cancel",boss.make());boss.check("fail",boss.make());boss.check("remove",boss.make())
             val third=user("Third")
             third.holds("join",JSONObject().put("code",owner.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
@@ -677,9 +686,28 @@ class RepositoryJourneyTest {
         assertEquals(0L,restarted.refreshes)
     }
 
+    // The Keeper seals the new content, and every device of every reader opens it as a quest from the same giver.
+    @Test fun aQuestEditedByTheKeeperStaysFromItsGiverOnEveryDevice()=withQuest {
+        val tablet=linked(phone(),"Tablet")
+        val third=user("Third")
+        third.holds("join",JSONObject().put("code",keeper.holds("invite",JSONObject().put("h",h).put("uses",1).put("review",false)).value("code")))
+        keeper.holds("list",JSONObject())
+        val giver=phone().channel(h).me
+        fun read()=listOf(phone(),tablet,third,keeper).map { repo -> repo.channel(h).entries(emptyList()).single { it.id==quest }.let { it.title to it.giver } }
+        assertEquals("edit",assertThrows(IllegalStateException::class.java){third.channel(h).save("Third version",quest)}.message)
+        keeper.channel(h).save("Keeper version",quest,args=JSONObject().put("recipient",third.channel(h).me))
+        assertEquals(List(4) { "Keeper version" to giver },read())
+        // Naming another giver changes nothing.
+        keeper.channel(h).save("Second version",quest,args=JSONObject().put("giver",keeper.channel(h).me))
+        assertEquals(List(4) { "Second version" to giver },read())
+        tablet.channel(h).save("Giver version",quest)
+        assertEquals(List(4) { "Giver version" to giver },read())
+        keeper.channel(h).game("cancel",quest)
+        assertEquals("cancelled",phone().channel(h).entries(emptyList()).single { it.id==quest }.state)
+    }
+
     @Test fun rejectedQuestEditSurvivesRestartAndCanBeResubmitted()=withQuest {
         val tablet=linked(phone(),"Tablet").channel(h)
-        assertEquals("edit",assertThrows(IllegalStateException::class.java){keeper.channel(h).save("Keeper version",quest)}.message)
         online=false
         val sent=phone().channel(h).save("Offline version",quest)
         assertTrue(sent.queued)

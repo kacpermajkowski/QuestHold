@@ -105,6 +105,17 @@ class RepeatsTest {
         val list=listOf(quest())
         assertTrue(EventFeed(list.remove(list[0],Span.ONE)).letters(null,emptyMap(),false).isEmpty())
         val args=JSONObject().put("scope","future").put("giver","me").put("config",JSONObject())
-        assertEquals("Old Old",list.with(listOf(LocalChange("h","game","edit","q",args,JSONObject().put("title","New"),at=now)),"bob").days(0,1))
+        val edit=listOf(LocalChange("h","game","edit","q",args,JSONObject().put("title","New"),at=now))
+        assertEquals("Old Old",list.with(edit,"bob").days(0,1))
+    }
+
+    @Test fun theKeeperChangesASeriesAsItsGiverWould() {
+        val list=listOf(quest())
+        val day=list.on(2)!!
+        val args=JSONObject().put("scope","future").put("giver","bob").put("visibility","all").put("deadline",day.row.value("deadline")).put("config",day.cfg)
+        args.nameDay(day)
+        val changed=list.with(listOf(LocalChange("h","game","edit","new",args,JSONObject().put("title","New"),at=now)),"bob",true)
+        assertEquals("Old Old New New",changed.days(0,1,2,3))
+        assertEquals(setOf("me"),changed.map { it.giver }.toSet())
     }
 }

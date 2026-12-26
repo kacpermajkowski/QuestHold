@@ -107,7 +107,7 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
                 Face(member.value("person"),name,44)
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
                     Text(name,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Note(if(locked)t("Czeka na Gospodarza","Waiting for the Host") else wish(member))
+                    Note(if(locked && member.optBoolean("hostReview"))t("Wymaga trybu Gospodarza","Needs Host mode") else if(locked)t("Czeka na Gospodarza","Waiting for the Host") else wish(member))
                 }
                 val now=deciding?.takeIf { it.first==member.value("person") }
                 if(now!=null) {

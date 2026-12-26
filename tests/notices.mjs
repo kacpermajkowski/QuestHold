@@ -62,6 +62,18 @@ assert.deepEqual((await news(d,'')).map(i=>[i.event,i.title]),[['declined','Alph
 await assert.rejects(news(d),/not a member/)
 await expect(a)
 
+// The Host learns which requests a reviewing member would have to leave to them. Others and older apps see no change.
+const wanted=(await hold(a,'createRole',{h,title:'Team',color:1})).holds[0].roles.find(r=>r.title==='Team').id
+const asks=async requested=>{
+  await admin(`update qh_private.members set status='pending',requested=${requested?`'${wanted}'`:'null'},sponsor='${bob}' where person='${dan}'`)
+  return (await hold(a,'list')).holds[0].members.find(m=>m.person===dan)
+}
+assert.deepEqual([(await asks(true)).hostReview,(await asks(true)).keeperReview,(await asks(false)).hostReview],[true,false,undefined])
+assert.ok((await hold(b,'list')).holds[0].members.every(m=>!('hostReview' in m)))
+await admin(`update qh_private.members set status='left',requested=null where person='${dan}'`)
+await hold(a,'deleteRole',{h,role:wanted})
+await quiet(a,b,c)
+
 // Quests reach those who can see them, never the person acting.
 const payload=(user,id,signature='s')=>({source:user,key:user,ref:id,signature,packets:{}})
 const entry=async(user,args={})=>{
@@ -117,6 +129,19 @@ await game(b,'undo',own)
 await expect(a);await expect(c)
 await game(a,'cancel',own)
 await expect(b,'quest_changed/cancelled');await expect(c)
+// The Host can change someone else's quest. The giver hears about it too, and the person it goes to only once.
+const theirs=await entry(c,{recipient:bob})
+await quiet(a,b,c)
+await entry(a,{id:theirs,sign:'2',recipient:bob})
+await expect(a);await expect(b,'quest_changed/edited');await expect(c,'quest_changed/edited')
+await entry(a,{id:theirs,sign:'3',recipient:keeper})
+await expect(a);await expect(b);await expect(c,'quest_changed/edited')
+await entry(a,{id:theirs,sign:'4',recipient:cat})
+await expect(b);await expect(c,'quest_assigned/new')
+await entry(a,{id:theirs,sign:'5',recipient:bob})
+await expect(b,'quest_assigned/new');await expect(c,'quest_changed/edited')
+await game(a,'cancel',theirs)
+await expect(a);await expect(b,'quest_changed/cancelled');await expect(c,'quest_changed/cancelled')
 // 2. Volunteers. The first one is news for nobody, the next one for those before.
 const anyone=await entry(c,{deadline:soon})
 await quiet(a,b)

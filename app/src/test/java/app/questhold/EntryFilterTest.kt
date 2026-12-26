@@ -17,5 +17,8 @@ class EntryFilterTest {
             assertFalse(quest.canUndo(person,after(1440)))
         }
         for(person in listOf("giver","recipient","viewer"))assertFalse(quest.canUndo(person,after(0)))
+        // The Keeper can, but no longer than others.
+        assertTrue(quest.canUndo("viewer",after(1439),true))
+        assertFalse(quest.canUndo("viewer",after(1440),true))
     }
 }

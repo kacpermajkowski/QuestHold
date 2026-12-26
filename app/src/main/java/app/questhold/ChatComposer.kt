@@ -6,13 +6,13 @@ import org.json.JSONObject
 // Who this person may write to, based on the latest Hold snapshot.
 internal class ChatAccess(g:JSONObject,val me:String) {
     private val rights=g.optJSONObject("rights") ?: JSONObject()
-    val keeper=me==g.value("keeper")
+    private val boss=g.hosting(me)
     val roles=g.rows("roles")
     private val mine=g.rows("members").find { it.value("person")==me }?.strings("roles").orEmpty()
     val defaultRole=roles.find { it.optInt("priority")==0 }?.value("id")
     fun can(key:String)=rights.optInt(key,-1)>=0
     val eligible=roles.filter { it.optInt("priority")>0 && can("sendRole") &&
-        (keeper || it.optBoolean("outside") || it.value("id") in mine) }.map { it.value("id") }
+        (boss || it.optBoolean("outside") || it.value("id") in mine) }.map { it.value("id") }
     fun canSendTo(role:String)=role.isBlank() || role==defaultRole || role in eligible
 }
 

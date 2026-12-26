@@ -62,7 +62,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val colors=MaterialTheme.colorScheme
     val me=vm.groups.value("me")
     val h=g.value("id")
-    val keeper=me==g.value("keeper")
+    // The server takes the Keeper's changes at any time. The board offers them in Host mode.
+    val keeper=g.keptBy(me)
+    val host=g.hosting(me)
     // Whose quests are on the board. Empty for everyone.
     var person by rememberSaveable { mutableStateOf(me) }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
@@ -81,7 +83,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val start=remember { vm.shown(h)?.entries }
     var fetched by remember { mutableStateOf(start.orEmpty()) }
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
-    val stored=remember(fetched,changes,me) { fetched.with(changes,me) }
+    val stored=remember(fetched,changes,me,keeper) { fetched.with(changes,me,keeper) }
     val entries=remember(stored) { stored.filterNot { it.removed } }
     val zone=ZoneId.systemDefault()
     // Later days of repeating quests, which the server has not created yet.
@@ -95,8 +97,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // A change made between two ticks must not look like it lies in the future.
     val clock=remember(now,entries){maxOf(now,Instant.now())}
-    val scene=remember(pl,me,keeper,audience,clock,zone,vm.waitingEntries) {
-        BoardScene(pl,me,keeper,people,audience.roles,clock,zone,vm.waitingEntries)
+    val scene=remember(pl,me,host,audience,clock,zone,vm.waitingEntries) {
+        BoardScene(pl,me,host,people,audience.roles,clock,zone,vm.waitingEntries)
     }
     val today=scene.today
     val draft=vm.drafts.current(me,h)
@@ -126,7 +128,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     var asking by remember { mutableStateOf<Handover?>(null) }
     var moving by remember { mutableStateOf<Moving?>(null) }
     val targets=remember { DropTargets() }
-    val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed } }
+    val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed && scene.edits(it) } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
     // People who need longer to read or reach a button get more time.
     val reading=LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(7000,containsText=true,containsControls=true) ?: 7000
@@ -162,7 +164,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(tab==BoardTab.CALENDAR) { val date=e.day(zone);if(date==null)tab=BoardTab.QUESTS else pick(date) }
     }
-    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me).filterNot { it.removed }
+    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me,keeper).filterNot { it.removed }
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
         error="";message=null;fresh=""
         // An upcoming day becomes a quest of its own with the first thing that happens to it.
@@ -253,7 +255,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun lift(e:Entry) {
         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         message=null;fresh="";opened=""
-        if(e.giver!=me)message=BoardMessage(t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
+        if(!scene.edits(e))message=BoardMessage(if(keeper)t("Włącz tryb Gospodarza, aby przenieść to zadanie","Turn on Host mode to move this quest") else t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
         else if(!stuck(e,e.recipient))moving=Moving(e.id)
     }
     fun begin(person:String,day:LocalDate) {
@@ -292,7 +294,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
         }
     }
-    LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,stored.filter { it.giver==me }.flatMap { listOf(it.id,it.root) }.toSet()) }
+    LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,stored.filter { keeper || it.giver==me }.flatMap { listOf(it.id,it.root) }.toSet()) }
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     val away=tab==BoardTab.CALENDAR && day!=today
@@ -347,7 +349,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,pl)) { opened="";act(op,e) }}
         fun run(block:()->Unit)={ opened="";block() }
         val idle=scene.idle(e)
-        val own=e.giver==me
+        val own=scene.edits(e)
         val readable=e.clear!=null
         val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") } || seriesChanging(e)
         val actions=buildList {
@@ -388,11 +390,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(error!="") Text(error,full.padding(horizontal=16.dp,vertical=4.dp).clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
         if(unsynced && !vm.offline) Action(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),"refresh",weight=Weight.PLAIN,modifier=Modifier.padding(horizontal=4.dp)){refresh++}
         SavedEditsRow(savedEdits.filter { it.failed },pl,!sending() && !vm.busy,{ item ->
-            if(item.entry.isBlank())creates() else upcoming.find(item.entry)?.let { it.clear!=null && it.giver==me }==true
+            if(item.entry.isBlank())creates() else upcoming.find(item.entry)?.let { it.clear!=null && scene.edits(it) }==true
         },{ item -> edit(upcoming.find(item.entry),item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
-        KeptDraftsRow(vm.drafts.kept(me,h),pl,{ !sending() && !vm.outdated && (it.entry.isNotBlank() || creates()) },vm::resumeDraft) { item ->
+        KeptDraftsRow(vm.drafts.kept(me,h),pl,{ !sending() && !vm.outdated && if(it.entry.isBlank())creates() else upcoming.find(it.entry)?.let(scene::edits)!=false },vm::resumeDraft) { item ->
             confirm=Confirmation(t("Odrzucić szkic?","Discard the draft?"),item.title,t("Odrzuć","Discard")) { vm.discardDraft(item) }
         }
 
@@ -405,7 +407,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
                 if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
             }.semantics {
-                if(movable && e.giver==me)customActions=listOf(CustomAccessibilityAction(t("Przenieś","Move")){lift(e);true})
+                if(movable && scene.edits(e))customActions=listOf(CustomAccessibilityAction(t("Przenieś","Move")){lift(e);true})
             // Inside clickable, so letting go after a hold does not open the card.
             }.then(if(!movable)Modifier else Modifier.pointerInput(e.id) {
                 var travelled=Offset.Zero

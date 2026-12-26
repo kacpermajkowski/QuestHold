@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -170,8 +171,9 @@ internal fun SolidIcon(symbol:String,label:String,fill:Color,ink:Color,enabled:B
 // A small round control. The area to tap is larger.
 @Composable
 internal fun RoundIcon(symbol:String,label:String,size:Int=19,enabled:Boolean=true,fill:Color=MaterialTheme.colorScheme.surfaceContainerHighest,
-                       ink:Color=MaterialTheme.colorScheme.onSurface,click:()->Unit)=
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=click).semantics { contentDescription=label },contentAlignment=Alignment.Center) {
+                       ink:Color=MaterialTheme.colorScheme.onSurface,on:Boolean?=null,click:()->Unit)=
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=if(on==null)Role.Button else Role.Switch,onClick=click)
+        .semantics { contentDescription=label;if(on!=null)toggleableState=ToggleableState(on) },contentAlignment=Alignment.Center) {
         Disc(38,fill){Glyph(symbol,size,ink.copy(alpha=if(enabled)1f else .4f),true)}
     }
 

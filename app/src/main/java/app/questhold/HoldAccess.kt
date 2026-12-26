@@ -6,7 +6,8 @@ import org.json.JSONObject
 internal class HoldAccess(private val g:JSONObject?,val me:String) {
     private val rights=g?.optJSONObject("rights") ?: JSONObject()
     private val keeper=g?.value("keeper").orEmpty()
-    val boss=g!=null && keeper==me
+    // The Keeper, unless Host mode is off.
+    val boss=g?.hosting(me)==true
     val members=g?.rows("members").orEmpty()
     val active=members.filter { it.value("status")=="active" }
     val waiting=members.filter { it.value("status")=="pending" }

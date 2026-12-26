@@ -32,6 +32,8 @@ class NoticesTest {
         assertEquals(listOf("ann","bob","cid"),hears("quest_new","new",quest()))
         assertEquals(listOf("ann"),hears("quest_new","new",quest(volunteers("ann"))))
         assertEquals(listOf("bob"),hears("quest_changed","edited",quest("recipient" to "bob")))
+        // Its giver hears when the Keeper edits it.
+        assertEquals(listOf("ann","bob"),hears("quest_changed","edited",quest("recipient" to "bob","giver" to "ann")))
         // Completing it later does not make the assignment untrue.
         assertEquals(listOf("bob"),hears("quest_assigned","new",quest("recipient" to "bob","state" to "done")))
     }

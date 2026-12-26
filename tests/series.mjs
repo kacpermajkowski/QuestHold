@@ -135,7 +135,21 @@ assert.deepEqual((await family(q)).map(e=>e.state).sort(),['active','removed'])
 await admin("update qh_private.entries set changed=now()-interval '8 days',series_slot=now()-interval '8 days' where id=$1",[q])
 assert.deepEqual((await family(q)).map(e=>e.state),['active'])
 
-// Access: only the giver edits, and deleting needs the permission.
+// The Keeper edits, skips and deletes days of someone else's series. It stays from the same giver.
+q=randomUUID()
+await game('new',{id:q,visibility:'all',deadline:at(0),config:daily,payload:{...sealed(q,'old'),source:b,key:b}},b)
+d=day(q,3)
+await write('edit',d.id,'new',3,{...daily,every:2},{...d,scope:'future'})
+assert.deepEqual(await shape(q),[[0,'active','old','tail',3],[3,'active','new','tail',null]])
+await write('edit',q,'two',0,daily,{scope:'future'})
+assert.deepEqual((await shape(q)).map(r=>r.slice(0,3)),[[0,'active','two'],[3,'active','two']])
+await game('cancel',day(q,1))
+await game('remove',{...day(q,2),scope:'one'})
+assert.deepEqual((await shape(q)).map(r=>r.slice(0,2)),[[0,'active'],[1,'cancelled'],[2,'removed'],[3,'active']])
+await write('edit',q,'one',0.4,daily,{once:true})
+assert.deepEqual((await family(q)).map(e=>e.giver),[bob,bob,bob,bob])
+
+// Access: only the giver and the Keeper edit, and deleting needs the permission.
 q=await make()
 await assert.rejects(game('remove',{...day(q,1),scope:'all'},b),/remove/)
 d=day(q,1)

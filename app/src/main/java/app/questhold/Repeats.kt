@@ -54,14 +54,15 @@ private fun time(s:String)=s.takeIf { it.isNotBlank() }?.let(::instant)
 private val ruleKeys=listOf("repeat","unit","every","schedule","zone")
 
 // Applies an edit to one day and the later ones. Mirrors edit_ahead.
-internal fun List<Entry>.editedAhead(change:LocalChange,me:String):List<Entry> {
+internal fun List<Entry>.editedAhead(change:LocalChange,me:String,boss:Boolean=false):List<Entry> {
     val old=find { it.id==change.id } ?: return this
-    if(old.closed || old.giver!=me)return this
-    var next=old.after(change,me) ?: return this
+    if(old.closed || old.giver!=me && !boss)return this
+    val giver=old.giver
+    var next=old.after(change,me,boss) ?: return this
     val from=old.place
     val same=time(old.row.value("deadline"))==time(next.row.value("deadline")) && old.cfg.sameRule(next.cfg)
     val family=filter { it.root==old.root && it.id!=old.id }
-    val before=family.filter { it.giver==me && !it.renewed && it.repeats && it.place<from && it.end.let { end -> end==null || end>from } }
+    val before=family.filter { it.giver==giver && !it.renewed && it.repeats && it.place<from && it.end.let { end -> end==null || end>from } }
     val changed=HashMap<String,Entry?>()
     fun Entry.set(vararg more:Pair<String,Any?>)=copy(row=row.with(*more))
     val due=time(next.row.value("deadline"))
@@ -74,11 +75,11 @@ internal fun List<Entry>.editedAhead(change:LocalChange,me:String):List<Entry> {
         var step=0
         // Days that have already passed do not come back with the new schedule.
         if(next.cfg.value("schedule")=="fixed")while(step<20000 && start.later(next.cfg.value("unit"),(step+1)*every,next.scheduleZone())<=change.at)step++
-        val others=family.filter { it.giver!=me && !it.renewed && it.repeats && it.place>from }.minOfOrNull { it.place }
+        val others=family.filter { it.giver!=giver && !it.renewed && it.repeats && it.place>from }.minOfOrNull { it.place }
         next=next.set("renewed" to false,"series_end" to others?.toString(),"series_slot" to next.row.value("deadline").ifBlank { null },
             "series_index" to step,"series_anchor" to if(step>0)start.toString() else null)
     }
-    for(e in family.filter { it.giver==me && it.place>from }.sortedBy { it.place }) when {
+    for(e in family.filter { it.giver==giver && it.place>from }.sortedBy { it.place }) when {
         !same && (e.removed || !e.closed && e.place>change.at) -> changed[e.id]=null
         e.removed || !e.closed -> {
             val cfg=JSONObject(next.cfg.toString())

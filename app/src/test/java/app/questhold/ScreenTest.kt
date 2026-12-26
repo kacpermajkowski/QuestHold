@@ -502,6 +502,8 @@ class ScreenTest {
         org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         launch("en",2,"w360dp-h800dp-xhdpi",1f)
         open("chat")
+        // The Host writes to roles they are not in only in Host mode.
+        tap("Host mode")
         settle(1500)
         val composer=vm.composer(h) { error("missing") }
         fun send()=compose.onNodeWithContentDescription("Send")
@@ -795,6 +797,7 @@ class ScreenTest {
         compose.onNodeWithText(t("Super, kupię parmezan","Great, I’ll get parmesan"),useUnmergedTree=true).performTouchInput { longClick() };settle(500);save("11-message")
         compose.onNodeWithContentDescription(t("Zamknij","Close")).performClick()
         open("");save("12-hold")
+        tap(t("Tryb Gospodarza","Host mode"));save("31-host-mode")
         open("members");save("13-members")
         compose.onNodeWithText("Marek").performClick();settle(400);save("28-member")
         open("roles");save("14-roles")

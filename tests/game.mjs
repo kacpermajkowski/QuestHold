@@ -105,7 +105,7 @@ const personal=await create({},{recipient:owner})
 await game(a,'take',{id:personal})
 await game(a,'complete',{id:personal})
 const delegated=await create({},{giver:person})
-await assert.rejects(game(a,'cancel',{id:delegated}))
+await assert.rejects(game(c,'cancel',{id:delegated}),/quest action/)
 await game(b,'cancel',{id:delegated})
 const id=await create()
 await game(b,'take',{id})
@@ -151,7 +151,7 @@ assert.equal(reopened.length,2)
 assert.equal(reopened.find(x=>x.id!==after).state,'active')
 assert.equal(reopened.find(x=>x.id!==after).deadline,null)
 
-// Undo: only the person who marked the quest or its creator, within 24 hours.
+// Undo: only the person who marked the quest, its creator or the Keeper, within 24 hours.
 const entry=async id=>(await list()).find(x=>x.id===id)
 const age=async(id,span)=>{
   await db.exec('reset role')
@@ -171,11 +171,12 @@ await age(slip,'24 hours 1 second')
 for(const user of [a,b]) await assert.rejects(game(user,'undo',{id:slip}),/undo time/)
 await age(slip,'23 hours 59 minutes')
 await game(b,'undo',{id:slip})
-// Being the Keeper, giver or questee is not enough.
+// Being the giver or questee is not enough. Being the Keeper is.
 const made=randomUUID()
 await game(c,'new',{visibility:'all',config:{},recipient:person,id:made,payload:{source:c,key:c,ref:made,packets:{}}})
 await game(b,'complete',{id:made})
-await assert.rejects(game(a,'undo',{id:made}),/undo person/)
+await game(a,'undo',{id:made})
+await game(b,'complete',{id:made})
 await game(c,'undo',{id:made})
 await game(a,'complete',{id:made})
 assert.deepEqual([(await entry(made)).completed_by,(await entry(made)).done_by],[person,owner])
@@ -198,11 +199,25 @@ await game(b,'complete',{id:after})
 await age(after,'61 minutes')
 assert.equal((await occurrences(after)).length,2)
 
-// Only the giver edits, not even the Keeper.
+// Only the giver and the Keeper edit.
 const change=(user,id,opts={})=>game(user,'edit',{id,visibility:'all',config:{},payload:{source:user,key:user,ref:id,packets:{}},...opts})
-await assert.rejects(change(a,made),/edit/)
 await change(c,made,{recipient:person})
 await assert.rejects(change(b,made),/edit/)
+await assert.rejects(game(b,'cancel',{id:made}),/quest action/)
+// The quest stays from its giver, also when the request names someone else. The content is signed by the Keeper.
+const maker=(await hold(c,'list')).me
+for(const giver of [undefined,owner,person]) {
+  await change(a,made,{recipient:owner,deadline:'2126-01-01',...(giver?{giver}:{})})
+  const row=await entry(made)
+  assert.deepEqual([row.giver,row.creator,row.recipient,row.data.source],[maker,maker,owner,a])
+}
+// The payload must still come from the device that sends it.
+await assert.rejects(change(a,made,{payload:{source:c,key:c,ref:made,packets:{}}}),/origin/)
+// The giver can go on editing it, and the Keeper can cancel it.
+await change(c,made,{recipient:person})
+await game(a,'cancel',{id:made})
+assert.equal((await entry(made)).state,'cancelled')
+await assert.rejects(change(a,made),/edit/)
 
 // Someone else gets an overdue quest. It stays overdue and only the new person can complete it.
 const other=(await hold(a,'list')).holds[0].members.find(m=>![owner,person].includes(m.person)).person
@@ -213,5 +228,11 @@ assert.deepEqual([(await entry(moved)).recipient,(await entry(moved)).overdue],[
 await assert.rejects(game(b,'complete',{id:moved}),/quest action/)
 await game(c,'complete',{id:moved})
 assert.equal((await entry(moved)).state,'late')
+// The Keeper can edit a quest from someone who left. Nobody who left can be made a giver.
+const orphan=await create({},{giver:other})
+await hold(c,'leave',{h})
+await change(a,orphan,{recipient:person})
+assert.deepEqual([(await entry(orphan)).giver,(await entry(orphan)).recipient],[other,person])
+await assert.rejects(create({},{giver:other}),/member/)
 console.log('PASS completion, undo, late finish, visibility, reassigning, recurrence bounds, DST and reminder renewal')
 await db.close()

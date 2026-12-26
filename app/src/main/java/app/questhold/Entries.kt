@@ -17,7 +17,7 @@ data class Entry(val row:JSONObject,val clear:JSONObject?,val secret:ByteArray?)
 }
 internal val Entry.completed get()=state=="done" || state=="late"
 // Mirrors 'undo' in qh_game. completed_by is the questee, done_by the person who marked the quest.
-internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_by")==me || row.value("creator")==me) &&
+internal fun Entry.canUndo(me:String,now:Instant,boss:Boolean=false)=completed && (boss || row.value("done_by")==me || row.value("creator")==me) &&
     now<instant(row.value("changed")).plusSeconds(86400)
 
 // The day of a quest on the board. One without a deadline has none until it is closed.

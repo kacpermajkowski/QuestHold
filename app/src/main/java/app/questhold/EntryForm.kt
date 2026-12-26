@@ -9,7 +9,8 @@ internal val repeatLimits=mapOf("hour" to 167,"day" to 30,"week" to 53,"month" t
 internal class EntryCheck(draft:EntryDraft,current:Entry?,people:Set<String>,roles:Set<String>,
                           allowed:Set<String>) {
     val changed=draft.stale(current)
-    val missingGiver=draft.giver !in people
+    // The Keeper can edit a quest from someone who has left.
+    val missingGiver=draft.giver !in people && draft.giver!=current?.giver
     val missingPerson=draft.target.isEmpty() && draft.visibility=="private"
     val missingRole=draft.visibility=="role" && draft.role !in roles
     val invalidTarget=draft.target.isNotEmpty() && draft.target !in allowed

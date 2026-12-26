@@ -27,7 +27,7 @@ import org.json.JSONObject
 @Composable
 fun Holds(vm:AccountModel, pl:Boolean) {
     fun t(a:String,b:String)=if(pl) a else b
-    val groups=vm.groups.rows("holds")
+    val groups=vm.houses
     val me=vm.groups.value("me")
     val g=groups.find { it.value("id")==vm.active }
     val screen=vm.detail
@@ -45,6 +45,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val roles=access.roles
     val name=if(g==null) "" else listOf(iconText(g.value("icon")),g.value("title")).filter { it.isNotBlank() }.joinToString("  ")
     @Composable fun leave() {
+        // The Host cannot leave, and deletes the House only in Host mode.
+        if(g?.keptBy(me)==true && !boss)return
         val action=if(boss)t("Usuń Dom","Delete House") else t("Opuść Dom","Leave House")
         Spacer(Modifier.height(8.dp))
         Action(action,weight=Weight.PLAIN,danger=true,click={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl),danger=true) { send(if(boss)"delete" else "leave") }})
@@ -118,7 +120,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || can("edit") || can("limit")) WideButton(if(create)t("Utwórz","Create") else t("Zapisz","Save"),!vm.busy && form.valid) {
             send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity")))
         }
-        if(!create) leave()
+        if(!create) {
+            if(g?.keptBy(me)==true && !boss && !can("edit") && !can("limit"))Detail(t("Włącz tryb Gospodarza, aby zmienić Dom.","Turn on Host mode to change the House."))
+            leave()
+        }
         return
     }
     if(g==null) {
@@ -185,7 +190,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             SectionLabel(t("Ustawienia","Settings"))
             MenuRow("bell",t("Powiadomienia","Notifications")){page("notices")}
-            MenuRow("filter",t("Ustawienia Domu","House settings")){page("settings")}
+            if(boss || !g.keptBy(me) || can("edit") || can("limit"))MenuRow("filter",t("Ustawienia Domu","House settings")){page("settings")}
         }
         return
     }
@@ -292,6 +297,10 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 }
             }
         }
+    }
+    if(screen=="createRole" && !can("createRole")) {
+        LaunchedEffect(Unit){page("roles")}
+        return
     }
     if(screen=="createRole" || screen.startsWith("role:")) {
         val create=screen=="createRole"

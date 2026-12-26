@@ -64,6 +64,8 @@ class EntryDraftTest {
         assertFalse(edit.readable(null,"alice"))
         assertFalse(edit.readable(quest(visible=false),"alice"))
         assertFalse(edit.readable(quest(giver="bob"),"alice"))
+        assertTrue(edit.readable(quest(giver="bob"),"alice",true))
+        assertFalse(edit.readable(quest(visible=false),"alice",true))
     }
 
     @Test fun protectChangesBeforeTheEntryReloadsAndDuringSubmission() {
