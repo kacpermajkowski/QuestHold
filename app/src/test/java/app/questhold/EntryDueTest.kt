@@ -51,6 +51,18 @@ class EntryDueTest {
         assertEquals("2026-12-25T12:05",today.due())
     }
 
+    @Test fun theHourGoesAroundTodayPastTheHoursThatAreOver() {
+        val draft=draft { setDueDay(day("2026-12-25"),now);setDueMinute(15,now);setDueHour(23,now) }
+        assertEquals("2026-12-25T23:15",draft.due())
+        val late=now.withMinute(30)
+        for(hour in 0..12) {
+            draft.setDueHour(hour,late)
+            assertEquals("2026-12-25T12:35",draft.due())
+        }
+        draft.setDueHour(13,late)
+        assertEquals("2026-12-25T13:15",draft.due())
+    }
+
     @Test fun theDateWheelsMoveEachOther() {
         val draft=draft { setDueDay(day("2026-12-31"),now) }
         draft.setDueMonth(monthIndex(draft.dueAt(zone)!!.toLocalDate())+1,now)

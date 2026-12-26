@@ -173,6 +173,7 @@ private fun AskButton(symbol:String,label:String,on:Boolean,enabled:Boolean,modi
 }
 
 // The date wheels move each other: after 31 December comes the next year. The hour and the minutes turn on their own.
+// The hour always goes around, and one that has passed today rolls on to the soonest left.
 @Composable
 internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolean,openRepeat:()->Unit) {
     val pl=scene.pl
@@ -189,9 +190,7 @@ internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolea
     // An older deadline may end between the stops.
     val exact=remember { dueAt(scene.zone)?.minute }
     val stops=remember(exact) { (minuteStops+listOfNotNull(exact)).distinct().sorted() }
-    val limited=day<=today
-    val hours=minOf(clock.hour+(if(clock.minute>=59)1 else 0),shown.hour,23)..23
-    val tight=limited && shown.hour<=clock.hour
+    val tight=day<=today && shown.hour<=clock.hour
     val minute=stops.indexOfLast { it<=shown.minute }.coerceAtLeast(0)
     val minutes=minOf(stops.indexOfFirst { it>clock.minute }.let { if(it<0)stops.lastIndex else it },minute)..stops.lastIndex
     val large=largeText()
@@ -202,7 +201,7 @@ internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolea
         Wheel(group,t("Rok","Year"),day.year,first.year..last.year,false,3,Int::toString,Modifier.weight(68f)){ setDueYear(it,now) }
     }
     @Composable fun time(modifier:Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically) {
-        Wheel(group,t("Godzina","Hour"),shown.hour,if(limited)hours else 0..23,!limited,6,{ "%02d".format(it) },Modifier.weight(1f)){ setDueHour(it,now) }
+        Wheel(group,t("Godzina","Hour"),shown.hour,0..23,true,6,{ "%02d".format(it) },Modifier.weight(1f)){ setDueHour(it,now) }
         Text(":",Modifier.padding(bottom=4.dp),fontSize=fixedText(22f),fontWeight=FontWeight.SemiBold)
         Wheel(group,t("Minuty","Minutes"),minute,if(tight)minutes else 0..stops.lastIndex,!tight,6,{ "%02d".format(stops[it]) },Modifier.weight(1f)){ setDueMinute(stops[it],now) }
     }

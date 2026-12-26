@@ -71,6 +71,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var minuteSet=timeSet
     var wantedTime:java.time.LocalTime?=null
     var wantedDay=0
+    var wantedMinute:Int?=null
     var wantedEvery=0
     var fail by mutableStateOf(cfg.optBoolean("autoFail"))
     var unit by mutableStateOf(cfg.value("unit"))

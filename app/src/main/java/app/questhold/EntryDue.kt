@@ -45,20 +45,24 @@ internal fun EntryDraft.setDueMonth(index:Int,now:ZonedDateTime) {
     placeDue(month.atDay(minOf(wantedDay,month.lengthOfMonth())),now)
 }
 internal fun EntryDraft.setDueYear(year:Int,now:ZonedDateTime)=setDueMonth(year*12+dueShown(now).monthValue-1,now)
-// The hour and the minutes never move the day.
+// The hour and the minutes never move the day. A time that has passed today becomes the soonest one left.
 private fun EntryDraft.setDueTime(hour:Int,minute:Int,now:ZonedDateTime) {
     val clock=now.toLocalDateTime()
     val day=maxOf(dueShown(now).toLocalDate(),firstDay(clock))
     val times=listOf(minute)+minuteStops
-    wantedTime=times.map { LocalTime.of(hour,it) }.firstOrNull { day.atTime(it)>clock } ?: defaultDue(day,clock).toLocalTime()
+    wantedTime=(hour..23).firstNotNullOf { h -> times.map { LocalTime.of(h,it) }.firstOrNull { day.atTime(it)>clock } }
     timeSet=true
     placeDue(day,now)
 }
-internal fun EntryDraft.setDueHour(hour:Int,now:ZonedDateTime)=setDueTime(hour,if(minuteSet)dueShown(now).minute else if(hour==23)59 else 0,now)
-internal fun EntryDraft.setDueMinute(minute:Int,now:ZonedDateTime) { minuteSet=true;setDueTime(dueShown(now).hour,minute,now) }
+// The chosen minutes return after the wheel has turned past hours that had no room for them.
+internal fun EntryDraft.setDueHour(hour:Int,now:ZonedDateTime) {
+    if(minuteSet && wantedMinute==null)wantedMinute=dueShown(now).minute
+    setDueTime(hour,wantedMinute ?: if(hour==23)59 else 0,now)
+}
+internal fun EntryDraft.setDueMinute(minute:Int,now:ZonedDateTime) { minuteSet=true;wantedMinute=minute;setDueTime(dueShown(now).hour,minute,now) }
 internal fun EntryDraft.clearDue(now:ZonedDateTime) {
     deadline="";fail=false
-    timeSet=false;minuteSet=false;wantedTime=null;wantedDay=0
+    timeSet=false;minuteSet=false;wantedTime=null;wantedDay=0;wantedMinute=null
     clearRepeat(now)
 }
 
