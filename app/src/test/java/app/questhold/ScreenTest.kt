@@ -249,7 +249,7 @@ class ScreenTest {
         assertEquals(1,compose.onAllNodesWithText("On my way",useUnmergedTree=true).fetchSemanticsNodes().size)
         assertTrue(vm.changes.isEmpty())
         members.last().channel(h).send("","See you soon","","")
-        scenario.onActivity { vm.sendMessage(h,ChatMessage("","Bye","","",null,null)) }
+        scenario.onActivity { vm.sendMessage(h,ChatMessage("","Bye","","",null)) }
         settle(2500)
         compose.onNodeWithText("See you soon",useUnmergedTree=true).assertExists()
         compose.onNodeWithText("Bye",useUnmergedTree=true).assertExists()

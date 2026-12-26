@@ -225,7 +225,7 @@ internal fun EmojiGrid(pl:Boolean,modifier:Modifier,columns:Int=9,choose:(String
         // The app has its own language and theme settings, which a View does not know.
         val themed=ContextThemeWrapper(context,R.style.HoldEmojiPicker).apply {
             applyOverrideConfiguration(Configuration().apply {
-                fontScale=0f // Keep the system text size.
+                fontScale=context.resources.configuration.fontScale.coerceAtMost(1.15f) // Its headings have a fixed height and would be cut.
                 setLocale(Locale.forLanguageTag(if(pl)"pl" else "en"))
                 uiMode=if(dark)Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
             })
