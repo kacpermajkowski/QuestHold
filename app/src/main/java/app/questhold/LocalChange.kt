@@ -22,7 +22,10 @@ internal fun List<Entry>.with(changes:List<LocalChange>,me:String):List<Entry> =
     // An upcoming day gets its own row first.
     val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
         ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
-    if(change.command!="new") list.mapNotNull { if(it.id==change.id) it.after(change,me) else it }
+    val scoped=change.args.value("scope").isNotEmpty()
+    if(change.command=="edit" && scoped) list.editedAhead(change,me)
+    else if(change.command=="remove" && scoped) list.removedDays(change)
+    else if(change.command!="new") list.mapNotNull { if(it.id==change.id) it.after(change,me) else it }
     else if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list
 }
 

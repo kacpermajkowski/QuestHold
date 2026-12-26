@@ -87,7 +87,7 @@ internal class Outbox(private val store:JSONObject) {
 
     // A rejected edit repeats the quest's content. Drop it once this person can no longer edit the quest.
     fun retainEditable(h:String,editable:Set<String>)=dropEdits {
-        it.optBoolean("failed") && it.value("h")==h && it.value("entry").isNotBlank() && it.value("entry") !in editable
+        it.optBoolean("failed") && it.value("h")==h && it.value("entry").isNotBlank() && it.value("entry").substringBefore('@') !in editable
     }
 
     fun reject(item:JSONObject,reason:String=""):Boolean {

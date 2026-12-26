@@ -167,11 +167,13 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             changes.removeAll { it.hold !in ids }
         }
     // Returns the ID of the entry, or null when nothing was sent.
-    internal fun saveDraft(draft:EntryDraft,command:EntryCommand):String? {
+    internal fun saveDraft(draft:EntryDraft,command:EntryCommand,current:Entry?=null):String? {
         if(drafts[draft.key]!==draft || draft.submitting)return null
         draft.submitting=true
         draft.failure=null
-        val id=draft.entryId.ifBlank { java.util.UUID.randomUUID().toString() }
+        val id=if(draft.entryId.isBlank() || current?.upcoming?.isNotEmpty()==true)java.util.UUID.randomUUID().toString() else draft.entryId
+        if(draft.entryId.isNotBlank())command.args.put("scope","future")
+        current?.let { command.args.nameDay(it) }
         // The form closes at once. It returns with the reason if the server refuses.
         change(LocalChange(draft.key.hold,"game",if(draft.entryId.isBlank())"new" else "edit",id,command.args,command.clear),
             {storeEntry(command.args,command.clear,draft.entryId,draft.original,draft.saved?.job,id).also { signatures[id]=it.signature }.job},

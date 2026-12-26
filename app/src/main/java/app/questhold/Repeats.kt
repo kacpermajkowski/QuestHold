@@ -6,11 +6,19 @@ import java.time.temporal.ChronoUnit
 
 // A repeating quest is one schedule. The server stores the row that continues it ("tail") and the days that are current,
 // past, or were completed or skipped early. Every later day comes from the schedule here, the same on each device.
+// A change from some day on splits the series: the part before it ends there ("series_end"), and that day continues it.
+// A deleted day stays as a row that is "removed", so the schedule goes on without it. Only this file reads such rows.
 internal val Entry.root get()=row.value("series").ifBlank { id }
 // The day of the schedule a row stands for. It stays when only that row moves.
 internal val Entry.slot get()=row.value("series_slot").ifBlank { row.value("deadline") }
 // The row an upcoming day comes from. Empty for everything the server stores.
 internal val Entry.upcoming get()=row.value("upcoming")
+internal val Entry.repeats get()=cfg.value("unit").isNotEmpty()
+internal val Entry.removed get()=state=="removed"
+private val Entry.renewed get()=row.optBoolean("renewed")
+private val Entry.end get()=row.value("series_end").takeIf { it.isNotBlank() }?.let(::instant)
+// The place of a row in its series. Mirrors series_at.
+private val Entry.place get()=slot.ifBlank { row.value("created") }.takeIf { it.isNotBlank() }?.let(::instant) ?: Instant.EPOCH
 internal val Entry.steady get()=cfg.value("unit").isNotEmpty() && cfg.value("schedule")=="fixed" && slot.isNotEmpty()
 private val Entry.anchor get()=row.value("series_anchor").ifBlank { row.value("deadline") }
 private fun Entry.scheduleZone():ZoneId=runCatching { ZoneId.of(cfg.value("zone").ifBlank { "UTC" }) }.getOrDefault(ZoneOffset.UTC)
@@ -18,18 +26,93 @@ private fun Entry.scheduleZone():ZoneId=runCatching { ZoneId.of(cfg.value("zone"
 // One day of the schedule as its own quest, as qh_game creates it.
 internal fun Entry.occurrence(id:String,step:Int,due:String,at:Instant)=copy(row=row.with("id" to id,"state" to "active","deadline" to due,
     "created" to at.toString(),"changed" to at.toString(),"overdue" to false,"overdue_at" to null,"completed_by" to null,"done_by" to null,
-    "volunteers" to null,"renewed" to true,"series" to root,"series_slot" to due,"series_anchor" to anchor,"series_index" to step))
+    "volunteers" to null,"renewed" to true,"series_end" to null,"series" to root,"series_slot" to due,"series_anchor" to anchor,"series_index" to step))
 
 // What an edit does to the schedule. Mirrors qh_game: "once" moves a single day, any other new date or rule starts the schedule again.
 internal fun Entry.rescheduled(args:JSONObject):Array<Pair<String,Any?>> {
     val next=args.optJSONObject("config") ?: JSONObject()
     fun time(s:String)=s.takeIf { it.isNotBlank() }?.let(::instant)
-    val same=listOf("unit","every","schedule").all { cfg.value(it)==next.value(it) }
+    val same=cfg.sameRule(next)
     return when {
         args.optBoolean("once") && steady && same -> arrayOf("series_anchor" to anchor.ifBlank { null },"series_slot" to slot)
         same && time(args.value("deadline"))==time(row.value("deadline")) -> emptyArray()
         else -> arrayOf("series_anchor" to null,"series_index" to 0,
             "series_slot" to if(row.optBoolean("renewed"))row.value("series_slot").ifBlank { null } else args.value("deadline").ifBlank { null })
+    }
+}
+
+// Tells the server which upcoming day a change is about, because it has no row there yet.
+internal fun JSONObject.nameDay(day:Entry) {
+    if(day.upcoming.isNotEmpty())put("source",day.upcoming).put("step",day.row.optInt("series_index")).put("occurrence",day.row.value("deadline"))
+}
+
+// How much of a series a deletion takes.
+internal enum class Span(val key:String) { ONE("one"),FUTURE("future"),ALL("all") }
+
+private fun JSONObject.sameRule(other:JSONObject)=listOf("unit","every","schedule").all { opt(it)?.toString()==other.opt(it)?.toString() }
+private fun time(s:String)=s.takeIf { it.isNotBlank() }?.let(::instant)
+private val ruleKeys=listOf("repeat","unit","every","schedule","zone")
+
+// Applies an edit to one day and the later ones. Mirrors edit_ahead.
+internal fun List<Entry>.editedAhead(change:LocalChange,me:String):List<Entry> {
+    val old=find { it.id==change.id } ?: return this
+    if(old.closed || old.giver!=me)return this
+    var next=old.after(change,me) ?: return this
+    val from=old.place
+    val same=time(old.row.value("deadline"))==time(next.row.value("deadline")) && old.cfg.sameRule(next.cfg)
+    val family=filter { it.root==old.root && it.id!=old.id }
+    val before=family.filter { it.giver==me && !it.renewed && it.repeats && it.place<from && it.end.let { end -> end==null || end>from } }
+    val changed=HashMap<String,Entry?>()
+    fun Entry.set(vararg more:Pair<String,Any?>)=copy(row=row.with(*more))
+    val due=time(next.row.value("deadline"))
+    for(e in before)changed[e.id]=e.set("series_end" to (if(same || due==null)from else minOf(from,due)).toString())
+    if(same) {
+        if(before.isNotEmpty())next=next.set("renewed" to false,"series_end" to before.maxBy { it.place }.end?.toString())
+    } else {
+        val start=due ?: next.place
+        val every=next.cfg.optLong("every",1)
+        var step=0
+        // Days that have already passed do not come back with the new schedule.
+        if(next.cfg.value("schedule")=="fixed")while(step<20000 && start.later(next.cfg.value("unit"),(step+1)*every,next.scheduleZone())<=change.at)step++
+        val others=family.filter { it.giver!=me && !it.renewed && it.repeats && it.place>from }.minOfOrNull { it.place }
+        next=next.set("renewed" to false,"series_end" to others?.toString(),"series_slot" to next.row.value("deadline").ifBlank { null },
+            "series_index" to step,"series_anchor" to if(step>0)start.toString() else null)
+    }
+    for(e in family.filter { it.giver==me && it.place>from }.sortedBy { it.place }) when {
+        !same && (e.removed || !e.closed && e.place>change.at) -> changed[e.id]=null
+        e.removed || !e.closed -> {
+            val cfg=JSONObject(next.cfg.toString())
+            if(same)for(key in ruleKeys) { cfg.remove(key);e.cfg.opt(key)?.let { cfg.put(key,it) } }
+            if(e.row.value("deadline").isBlank()) { cfg.remove("alarms");cfg.put("autoFail",false) }
+            changed[e.id]=Entry(e.row.with("giver" to next.giver,"recipient" to next.recipient.ifBlank { null },"visibility" to next.row.value("visibility"),
+                "audience" to next.row.value("audience").ifBlank { null },"config" to cfg,"renewed" to (e.renewed || !same),
+                "volunteers" to if(e.recipient==next.recipient)e.row.optJSONArray("volunteers") else null),next.clear,e.secret)
+        }
+        e.renewed -> Unit
+        !same -> changed[e.id]=e.set("renewed" to true)
+        e.cfg.sameRule(next.cfg) && time(e.anchor)==time(next.anchor) -> {
+            // A finished day stays as it was, so this row continues the schedule after it.
+            changed[e.id]=e.set("renewed" to true)
+            next=next.set("renewed" to false,"series_index" to e.row.optInt("series_index"),"series_end" to e.end?.toString(),"series_anchor" to next.anchor)
+        }
+    }
+    return mapNotNull { if(it.id==next.id)next else if(it.id in changed)changed[it.id] else it }
+}
+
+// Mirrors remove_days.
+internal fun List<Entry>.removedDays(change:LocalChange):List<Entry> {
+    val day=find { it.id==change.id } ?: return this
+    val from=day.place
+    return when(change.args.value("scope")) {
+        Span.ONE.key -> mapNotNull { e -> when {
+            e.id!=day.id -> e
+            !e.repeats || e.renewed && from<=change.at -> null
+            else -> e.copy(row=e.row.with("state" to "removed","changed" to if(e.closed)e.row.value("changed") else change.at.toString(),
+                "completed_by" to null,"done_by" to null,"volunteers" to null))
+        } }
+        Span.FUTURE.key -> filter { it.root!=day.root || it.id!=day.id && it.place<from }
+            .map { if(it.root!=day.root || it.renewed || it.end.let { end -> end!=null && end<=from })it else it.copy(row=it.row.with("series_end" to from.toString())) }
+        else -> filter { it.root!=day.root }
     }
 }
 
@@ -64,6 +147,7 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         val zone=tail.scheduleZone()
         val anchor=instant(tail.anchor)
         val first=tail.row.optInt("series_index")+1
+        private val end=tail.end
         private val local=anchor.atZone(zone).toLocalDateTime()
         // Days that have their own row already.
         private val taken=rows.filter { it.slot.isNotBlank() }.map { mark(instant(it.slot)) }.toSet()
@@ -73,7 +157,7 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         fun at(step:Long):Instant {
             return anchor.later(unit,step*every,zone)
         }
-        fun free(time:Instant)=mark(time) !in taken
+        fun free(time:Instant)=(end==null || time<end) && mark(time) !in taken
         fun steps(day:LocalDate,shown:ZoneId):LongRange {
             if(unit=="hour") {
                 val start=day.atStartOfDay(shown).toInstant()
@@ -91,6 +175,7 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         entries.filter { it.steady && it.clear!=null && !it.row.optBoolean("renewed") && it.anchor.isNotBlank() }.map { Series(it,groups[it.root].orEmpty()) }
     }
     private val days=HashMap<LocalDate,List<Entry>>()
+    private val rows=entries.filter { !it.removed }
 
     // The days are endless, so each is worked out when it is first shown.
     fun on(day:LocalDate):List<Entry> = days.getOrPut(day) {
@@ -99,15 +184,18 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
                 val time=s.at(step)
                 if(time.atZone(zone).toLocalDate()!=day || !s.free(time))null else entry(s,step,time)
             }
-        }
+        }.distinctBy { it.id }
     }
+    // Finds an upcoming day also after it got its own row, for a form or a card that was open meanwhile.
     fun find(id:String):Entry? {
-        val step=id.substringAfter('@',"").toLongOrNull() ?: return null
-        val s=series.find { it.tail.id==id.substringBefore('@') } ?: return null
-        return s.at(step).takeIf { step>=s.first && s.free(it) }?.let { entry(s,step,it) }
+        rows.find { it.id==id }?.let { return it }
+        val time=id.substringAfter('@',"").toLongOrNull()?.let(Instant::ofEpochSecond) ?: return null
+        return on(time.atZone(zone).toLocalDate()).find { it.id==id }
+            ?: rows.find { it.root==id.substringBefore('@') && it.slot.isNotBlank() && instant(it.slot).epochSecond==time.epochSecond }
     }
     private fun entry(s:Series,step:Long,time:Instant):Entry {
-        val e=s.tail.occurrence(s.tail.id+"@"+step,step.toInt(),time.toString(),instant(s.tail.row.value("created")))
+        // The name of the day, so it stays the same when another row continues the series.
+        val e=s.tail.occurrence(s.tail.root+"@"+time.epochSecond,step.toInt(),time.toString(),instant(s.tail.row.value("created")))
         return e.copy(row=e.row.with("upcoming" to s.tail.id))
     }
 }

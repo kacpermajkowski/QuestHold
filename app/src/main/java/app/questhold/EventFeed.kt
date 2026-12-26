@@ -11,6 +11,8 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
     fun covers(since:Instant?)=horizon==null || since==null || horizon<since
     fun letters(defaultRole:String?,names:Map<String,String>,pl:Boolean):List<Letter> {
         fun t(polish:String,english:String)=if(pl)polish else english
+        // A deleted day of a series is in the history already.
+        val entries=entries.filterNot { it.removed }
         val current=entries.filterNot { it.row.has("revision") }
         val active=current.map { it.id }.toSet()
         val system=entries.flatMap { e->

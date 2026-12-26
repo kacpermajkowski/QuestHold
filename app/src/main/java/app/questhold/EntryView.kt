@@ -74,10 +74,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val start=remember { vm.shown(h)?.entries }
     var fetched by remember { mutableStateOf(start.orEmpty()) }
     val changes=vm.changes.filter { it.hold==h && it.kind=="game" }
-    val entries=remember(fetched,changes,me) { fetched.with(changes,me) }
+    val stored=remember(fetched,changes,me) { fetched.with(changes,me) }
+    val entries=remember(stored) { stored.filterNot { it.removed } }
     val zone=ZoneId.systemDefault()
     // Later days of repeating quests, which the server has not created yet.
-    val upcoming=remember(entries,zone) { Upcoming(entries,zone) }
+    val upcoming=remember(stored,zone) { Upcoming(stored,zone) }
     // True after the server answers. Older saved entries can already be on screen.
     var loaded by remember { mutableStateOf(false) }
     var known by remember { mutableStateOf(start!=null) }
@@ -157,12 +158,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             else -> pick(date)
         }
     }
-    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me)
+    fun latest()=fetched.with(vm.changes.filter { it.hold==h && it.kind=="game" },me).filterNot { it.removed }
     fun act(op:String,item:Entry,args:JSONObject=JSONObject()) {
         error="";message=null;fresh=""
         // An upcoming day becomes a quest of its own with the first thing that happens to it.
         val id=if(item.upcoming.isEmpty())item.id else UUID.randomUUID().toString()
-        if(id!=item.id)args.put("source",item.upcoming).put("step",item.row.optInt("series_index")).put("occurrence",item.row.value("deadline"))
+        args.nameDay(item)
         if(op=="complete" && !item.closed)stay[id]=columnOf(item)
         vm.change(LocalChange(h,"game",op,id,args,title=item.title),{game(op,id,args,item.title).getString("job")})
     }
@@ -179,11 +180,13 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // The latest state of an entry. Buttons in a message can outlive the list they were made from.
     val current=rememberUpdatedState(entries)
-    fun changed(before:Entry,text:String,once:Boolean=false):BoardMessage {
+    // "scope" takes back a form, which also changed the later days.
+    fun changed(before:Entry,text:String,once:Boolean=false,id:String=before.id,scope:Boolean=false):BoardMessage {
         val old=EntryDraft(DraftKey(me,h),before)
         val command=old.command(zone.id)
         if(once)command.args.put("once",true)
-        return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command);fresh="" } }
+        if(scope)command.args.put("scope","future")
+        return BoardMessage(text) { current.value.find { it.id==id && !it.closed }?.let { vm.revise(it,command);fresh="" } }
     }
     // "once" moves one day of a repeating quest and leaves the others.
     fun revise(quest:Entry,draft:EntryDraft,text:String,once:Boolean=false,follow:()->Unit) {
@@ -195,8 +198,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         message=undo
         follow()
     }
+    // An edit of another day may have changed this one too.
+    fun seriesChanging(e:Entry)=changes.any { change -> change.command=="edit" && change.id!=e.id && change.args.value("scope").isNotEmpty() &&
+        stored.find { it.id==change.id }?.root==e.root }
     // Two edits would conflict while the first still waits for its answer.
-    fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending }
+    fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending } || seriesChanging(e)
     fun refuse(problem:MoveProblem){message=BoardMessage(problem.text(pl))}
     // Says why a quest cannot move now. The server checks "target" on every edit of a quest that has a person.
     fun stuck(e:Entry,person:String):Boolean {
@@ -258,7 +264,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
         fresh=id
-        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title)
+        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title,id=id,scope=true)
             else BoardMessage(t("Dodano: ","Added: ")+draft.title,if(!can("deleteOwn"))null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
         latest().find { it.id==id }?.let(::reveal)
     }
@@ -282,7 +288,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
         }
     }
-    LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,entries.filter { it.giver==me }.map { it.id }.toSet()) }
+    LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,stored.filter { it.giver==me }.flatMap { listOf(it.id,it.root) }.toSet()) }
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     val away=mode!=BoardMode.ALL && day!=today
@@ -326,17 +332,16 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
     ConfirmDialog(confirm,pl){confirm=null}
     asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
-    (entries.find { it.id==opened } ?: upcoming.find(opened))?.let { e ->
+    upcoming.find(opened)?.let { e ->
         fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,pl)) { opened="";act(op,e) }}
         fun run(block:()->Unit)={ opened="";block() }
         val idle=scene.idle(e)
         val own=e.giver==me
         val readable=e.clear!=null
-        val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") }
+        val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") } || seriesChanging(e)
         val actions=buildList {
             if(e.upcoming.isNotEmpty()) {
-                val series=entries.find { it.id==e.upcoming }
-                if(own && readable && series?.closed==false)add(CardAction(t("Edytuj serię","Edit series"),!busy(series) && !vm.outdated,side=true,run=run { edit(series) }))
+                if(own && readable)add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
                 if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
                 if(own && scene.completes(e))add(CardAction(t("Pomiń ten dzień","Skip this day"),idle) {
                     confirm=Confirmation(t("Pomiń ten dzień","Skip this day")+" · "+e.title+"?",
@@ -354,13 +359,17 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 if(can(if(e.row.value("creator")==me)"failOwn" else "failAll"))add(CardAction(t("Porażka","Fail"),idle){ask("fail",t("Porażka","Fail"))})
             }
             if(scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
-            if(can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll"))add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
+            if(can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll"))add(CardAction(t("Usuń","Delete"),idle,danger=true) {
+                if(!e.repeats)ask("remove",t("Usuń","Delete"))
+                else confirm=Confirmation(t("Usuń","Delete")+" · "+e.title+"?",t("To zadanie się powtarza. Zniknie wszystkim, a zdarzenia na czacie pozostaną.","This quest repeats. It disappears for everyone, and chat events remain."),
+                    choices=Span.values().map { span -> Choice(span.label(pl),span.effect(e,pl)) { opened="";act("remove",e,JSONObject().put("scope",span.key)) } }) {}
+            })
         }
         EntrySheet(scene,e,actions,{opened=""},if(scene.volunteers(e))({ volunteer(e) }) else null)
     }
 
     if(draft!=null) {
-        EntryEditor(vm,g,scene,draft,entries,audience,loaded,::can,{ error=it },{ edit(it) },
+        EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
             { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved)
         return
     }
@@ -368,8 +377,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(error!="") Text(error,full.padding(horizontal=16.dp,vertical=4.dp).clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
         if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),fontSize=13.sp) }
         SavedEditsRow(savedEdits.filter { it.failed },pl,!sending() && !vm.busy,{ item ->
-            if(item.entry.isBlank())creates() else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
-        },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
+            if(item.entry.isBlank())creates() else upcoming.find(item.entry)?.let { it.clear!=null && it.giver==me }==true
+        },{ item -> edit(upcoming.find(item.entry),item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
         }
         KeptDraftsRow(vm.drafts.kept(me,h),pl,{ !sending() && !vm.outdated && (it.entry.isNotBlank() || creates()) },vm::resumeDraft) { item ->

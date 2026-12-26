@@ -33,7 +33,7 @@ internal class EntryDrafts {
     fun discard(item:KeptDraft){kept.remove(item)}
     // Changes to quests that are gone or no longer mine cannot be saved. Returns whether any were dropped.
     fun limit(person:String,hold:String,editable:Set<String>)=
-        kept.removeAll { it.key.person==person && it.key.hold==hold && it.entry.isNotBlank() && it.entry !in editable }
+        kept.removeAll { it.key.person==person && it.key.hold==hold && it.entry.isNotBlank() && it.entry.substringBefore('@') !in editable }
     fun open(draft:EntryDraft){drafts[draft.key]=draft;front[draft.key.hold]=draft.key}
     // A form being sent is out of the way. It returns if the server refuses.
     fun current(person:String,hold:String):EntryDraft? {
@@ -66,6 +66,7 @@ internal class EntryDrafts {
 // A stored draft returns after the system closed the app. The form still checks access and the revision.
 internal class EntryDraft(val key:DraftKey,current:Entry?,val saved:SavedEdit?=null,stored:JSONObject?=null) {
     private val args=saved?.let { JSONObject(it.args) }
+    // An upcoming day has the name that Upcoming gives it, until saving creates its row.
     val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
     val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
     var submitting by mutableStateOf(false)
@@ -139,7 +140,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,val saved:SavedEdit?=n
     }
     // Only the giver edits a quest, not even the Keeper.
     fun readable(entry:Entry?,me:String):Boolean =
-        me==key.person && (entryId.isBlank() || entry!=null && entry.id==entryId && entry.clear!=null && entry.giver==me)
+        me==key.person && (entryId.isBlank() || entry!=null && (entry.id==entryId || '@' in entryId) && entry.clear!=null && entry.giver==me)
     fun stale(entry:Entry?):Boolean = entryId.isNotBlank() && (entry==null || entry.id!=entryId ||
         entry.closed || entry.row.optJSONObject("data")?.value("signature")!=original)
 }

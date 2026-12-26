@@ -7,4 +7,5 @@
 - An overdue quest stays open or fails, as chosen.
 - Repeating quests renew on a schedule or after closure, keep their calendar day and time zone, and settle separately.
 - A quest with a fixed schedule shows on every later day at once, for everyone who sees it. An upcoming day can be completed up to a year early, and its giver can skip it. Reminders begin when the day becomes current. One that renews after closure shows no later days, because they depend on when it is closed.
-- Moving a repeating quest moves only that day. Its form changes the whole series.
+- Moving a repeating quest moves only that day. Its form, opened on any day, changes that day and all later ones. Earlier and finished days stay as they were.
+- Deleting a repeating quest asks: only this day, this and all later ones, or all of them. The last two also delete finished ones.

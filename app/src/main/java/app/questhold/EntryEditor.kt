@@ -118,7 +118,7 @@ private class MissingColors(val edge:Color,val hint:Color)
 
 // The form of a quest. It looks like the finished card, and each part opens its choices underneath.
 @Composable
-internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:EntryDraft,entries:List<Entry>,audience:EntryAudience,loaded:Boolean,
+internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:EntryDraft,current:Entry?,audience:EntryAudience,loaded:Boolean,
                          can:(String)->Boolean,report:(String)->Unit,reload:(Entry)->Unit,
                          handover:(Entry,()->Unit)->Unit,saved:(String,EntryDraft,Entry?)->Unit) {
     val pl=scene.pl
@@ -129,7 +129,6 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     val missing=missingColors()
     val full=Modifier.fillMaxWidth()
     fun t(p:String,e:String)=if(pl)p else e
-    val current=entries.find { it.id==draft.entryId }
     val manager=LocalFocusManager.current
     val wheels=remember(draft) { WheelGroup() }
     var discard by remember(draft) { mutableStateOf(false) }
@@ -225,7 +224,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         fun send() {
             // The person may have changed the quest in the meantime, so read it again.
             val before=current
-            vm.saveDraft(draft,command(scene.zone.id))?.let { saved(it,draft,before) }
+            vm.saveDraft(draft,command(scene.zone.id),before)?.let { saved(it,draft,before) }
         }
         if(current!=null && current.recipient!=target && (current.recipient.isNotEmpty() || current.volunteers(scene.me).isNotEmpty()))handover(current,::send) else send()
     }
@@ -236,7 +235,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 val from=if(giver==me)t("Ty","You") else scene.name(giver)
                 Column(Modifier.clip(RoundedCornerShape(10.dp)).then(if(gives)Modifier.clickable(role=Role.DropdownList,onClickLabel=t("Zmień, od kogo to jest","Change who it is from")){manager.clearFocus();posting=true} else Modifier)
                     .heightIn(min=48.dp).padding(horizontal=4.dp),verticalArrangement=Arrangement.Center) {
-                    Text(if(current!=null)t("Edytuj zadanie","Edit quest") else t("Nowe zadanie","New quest"),Modifier.semantics { heading() },fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(if(current?.repeats==true)t("Edytuj to i następne","Edit this and later") else if(current!=null)t("Edytuj zadanie","Edit quest") else t("Nowe zadanie","New quest"),Modifier.semantics { heading() },fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(gives)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text(t("Jako","Posting as"),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,maxLines=1)
                         PersonMark(scene,giver,RoundedCornerShape(5.dp),DpSize(17.dp,17.dp),10.5f)

@@ -20,7 +20,8 @@ An unchanged list returns only its `tag`. In roles, the first explicit Yes or No
 ## Quests
 
 - The public `qh_game` adds `undo`, edits and the rows of upcoming days. The rest is in `qh_private.qh_game`. Volunteering is the command `take`.
-- `complete` and `cancel` with `occurrence` create the row of an upcoming day, `once` moves one day of a series. `Repeats` in the app mirrors this.
+- With `occurrence`, an action creates the row of an upcoming day (`series_day`). `once` moves one day of a series. `edit` with `scope` changes a day and the later ones (`edit_ahead`), `remove` with `scope` deletes one, the later ones or all (`remove_days`). `Repeats` in the app mirrors this, so change both together.
+- `series_end` ends a part of a series where an edit or deletion began. A deleted day keeps a row in the state `removed` while its schedule needs it.
 - `tick` settles deadlines and continues each series from its only row that is not `renewed`.
 
 ## What to touch
