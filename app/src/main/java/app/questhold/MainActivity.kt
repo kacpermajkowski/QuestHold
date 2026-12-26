@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -656,12 +658,18 @@ fun QuestHold(vm:AccountModel) {
                    }
                    if(vm.panel) Box(Modifier.matchParentSize().tapOutside { leavePanel { vm.closePanel() } })
                   }
-                  if(profile!=null && ready) IconButton(onClick={
-                      if(vm.panel) leavePanel { vm.closePanel() }
-                      else { focus.clearFocus();vm.openPanel() }
-                  }) {
-                      if(vm.panel) Disc(36,colors.primaryContainer,Modifier.semantics {contentDescription=t("Zamknij","Close")}) {Glyph("close",17,colors.quiet,true)}
-                      else Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,36,personColor(vm.groups.value("me")))}
+                  // Only the picture shows the press. A round button would cut its corners.
+                  if(profile!=null && ready) {
+                      val press=remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                      Box(Modifier.size(48.dp).clickable(press,null,role=Role.Button) {
+                          if(vm.panel) leavePanel { vm.closePanel() }
+                          else { focus.clearFocus();vm.openPanel() }
+                      }.semantics { contentDescription=if(vm.panel)t("Zamknij","Close") else t("Profil","Profile") },contentAlignment=Alignment.Center) {
+                          Box(Modifier.size(36.dp).clip(if(vm.panel)CircleShape else personShape(36)).indication(press,ripple())) {
+                              if(vm.panel) Disc(36,colors.primaryContainer) {Glyph("close",17,colors.quiet,true)}
+                              else Avatar(profile.name,profile.avatar,36,personColor(vm.groups.value("me")))
+                          }
+                      }
                   }
                 }
                 if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
