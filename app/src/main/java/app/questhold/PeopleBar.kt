@@ -1,7 +1,10 @@
 package app.questhold
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,25 +17,28 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-// An open quest belongs to You and Everyone even when you created it. One you assigned to yourself is under By you, You and Everyone.
-internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean):Boolean {
-    if(recipient.isBlank())return !byYou && (person==me || person.isEmpty())
-    if(row.value("creator")==me)return byYou || (recipient==me && (person==me || person.isEmpty()))
-    return !byYou && (person.isEmpty() || recipient==person)
-}
+// Given has the assigned quests that are from you, even when someone else posted them. Elsewhere Everyone has every quest,
+// a person those assigned to them whoever gave them, and You also the open ones.
+internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean)=
+    if(byYou)recipient.isNotBlank() && giver==me
+    else person.isEmpty() || recipient==person || person==me && recipient.isBlank()
 
 // Quests of one person that are due today, and how many are overdue.
 internal class PersonLoad(val done:Int,val open:Int,val late:Int)
 internal fun personLoad(entries:List<Entry>,person:String,scene:BoardScene):PersonLoad {
-    val own=entries.filter { it.recipient==person && it.inQuestFilter(person,scene.me,false) }
+    val own=entries.filter { it.recipient==person }
     val today=own.filter { it.row.value("deadline").let { due -> due.isNotBlank() && instant(due).atZone(scene.zone).toLocalDate()==scene.today } }
     val late=own.count { scene.late(it) }
     return PersonLoad(today.count { it.completed },today.count { !it.closed && !scene.late(it) },late)
 }
+
+private class LastTap { var id:String?=null;var time=0L;var at=Offset.Zero }
 
 // The frame around a person fills with what they finished today. The chosen one has a plain bright frame instead.
 private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawBehind {
@@ -60,6 +66,9 @@ private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawB
 }
 
 // Only people and Anyone are drop targets. "chosen" is null when the board shows something else than the quests of a person.
+// The chosen tile, or the one under a dragged quest, is wider and shows its name.
+// While dragging, names take between 56 and 112 dp. The difference is smaller than a tile (62 dp), so when one closes and the next
+// opens, the finger is still on the next one.
 // "create" is what a double tap on a person or Everyone does, offered to screen readers as an action.
 @Composable
 internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String?,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
@@ -67,15 +76,36 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String?,movin
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
     val ids=remember(scene.people,scene.me){listOf("")+scene.people.keys.sortedBy { it!=scene.me }}
-    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(start=10.dp,top=4.dp,end=10.dp,bottom=6.dp)) {
+    // The tiles move when another one opens, so a second quick tap in the same place counts for the person tapped first.
+    val pick by rememberUpdatedState(choose)
+    val dragging by rememberUpdatedState(moving!=null)
+    val tap=remember { LastTap() }
+    fun tapped(id:String){tap.id=id.takeIf { moving==null };tap.time=android.os.SystemClock.uptimeMillis();choose(id)}
+    val again=Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down=awaitFirstDown(false,PointerEventPass.Initial)
+            val id=tap.id
+            val second=id!=null && !dragging && down.uptimeMillis-tap.time<=viewConfiguration.doubleTapTimeoutMillis && (down.position-tap.at).getDistance()<24.dp.toPx()
+            tap.id=null
+            tap.at=down.position
+            if(second) {
+                down.consume()
+                waitForUpOrCancellation(PointerEventPass.Initial)?.let { it.consume();pick(id!!) }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().then(again).horizontalScroll(scroll).padding(start=10.dp,top=4.dp,end=10.dp,bottom=6.dp)) {
         for(id in ids) key(id) {
             val load=remember(entries,scene,id){personLoad(entries,id,scene)}
             val target="p:$id"
             val hit=over==target
             val on=moving==null && id==chosen
             val name=if(id=="" && moving==null)t("Wszyscy","Everyone") else scene.you(id)
-            Box(Modifier.drop(targets,target)) {
-              Box(Modifier.clip(RoundedCornerShape(22.dp)).clickable(role=if(moving==null)Role.Tab else Role.Button){choose(id)}
+            val view=remember { BringIntoViewRequester() }
+            // One frame later the tile has its full width.
+            LaunchedEffect(on) { if(on) { withFrameNanos {};view.bringIntoView() } }
+            Box(Modifier.bringIntoViewRequester(view).drop(targets,target)) {
+              Box(Modifier.clip(RoundedCornerShape(22.dp)).clickable(role=if(moving==null)Role.Tab else Role.Button){tapped(id)}
                 .clearAndSetSemantics {
                     contentDescription=(if(moving!=null)t("Przekaż: ","Give to ") else t("Pokaż: ","Show: "))+name
                     val facts=listOfNotNull(if(load.done+load.open>0)t("Dzisiaj ${load.done} z ${load.done+load.open}","${load.done} of ${load.done+load.open} done today") else null,
@@ -89,8 +119,10 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String?,movin
                 }.padding(4.dp)) {
                 val today=load.done+load.open
                 val part=if(moving==null && today+load.late>0)load.done/(today+load.late).toFloat() else null
-                Box(Modifier.size(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,if(hit)c.primary else if(on)c.onSurface else null),contentAlignment=Alignment.Center) {
+                Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,if(hit)c.primary else if(on)c.onSurface else null).padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
                     PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f,deep=true)
+                    if(on || hit)Text(name,Modifier.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp),
+                        color=c.onSurface,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
               }
                 if(load.late>0 && moving==null)Box(Modifier.align(Alignment.TopEnd).offset((-1).dp,1.dp).clearAndSetSemantics {}.defaultMinSize(20.dp,20.dp)

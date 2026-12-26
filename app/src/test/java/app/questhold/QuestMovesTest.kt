@@ -84,13 +84,21 @@ class QuestMovesTest {
         assertEquals(listOf(0,1,0),load("bob"))
         assertEquals(listOf(0,1,0),load(""))
         assertEquals(listOf(0,0,0),load("me"))
-        // A quest you created for someone else is only under By you, one for yourself also under You and Everyone.
-        assertEquals(listOf(0,0,0),load("ann",listOf(quest(due="2126-12-24T18:00:00Z"))))
+        // A quest you gave someone counts for them like any other.
+        assertEquals(listOf(0,1,0),load("ann",listOf(quest(due="2126-12-24T18:00:00Z"))))
         val own=quest("me","2126-12-24T18:00:00Z")
         assertEquals(listOf(0,1,0),load("me",listOf(own)))
-        assertTrue(own.inQuestFilter("me","me",true))
-        assertTrue(own.inQuestFilter("","me",false))
-        assertFalse(own.inQuestFilter("ann","me",false))
-        assertFalse(quest("ann").inQuestFilter("","me",false))
+    }
+
+    @Test fun filtersFollowTheGiverAndTheAssignedPerson() {
+        fun Entry.places()=listOf("me","ann","bob","").filter { inQuestFilter(it,"me",false) }+
+            if(inQuestFilter("me","me",true))listOf("given") else emptyList()
+        assertEquals(listOf("me","","given"),quest("me").places())
+        assertEquals(listOf("ann","","given"),quest("ann").places())
+        assertEquals(listOf("me",""),quest("").places())
+        // You posted it as someone else, so it is not from you.
+        assertEquals(listOf("ann",""),quest("ann") { put("giver","bob") }.places())
+        // Someone else posted it as you.
+        assertEquals(listOf("ann","","given"),quest("ann") { put("creator","bob") }.places())
     }
 }

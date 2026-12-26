@@ -480,9 +480,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     if(moved!=null)give(moved,it) else tapMember(it)
                 }
                 if(moved!=null)Box(full.padding(horizontal=12.dp).background(colors.primary,RoundedCornerShape(28.dp)).heightIn(min=56.dp).padding(horizontal=20.dp),contentAlignment=Alignment.CenterStart) {
-                    // The tiles have no names, so the one under the finger is named here.
-                    val onto=over?.takeIf { it.startsWith("p:") }?.drop(2)
-                    Text(if(onto!=null)t("Przekaż: ","Give to ")+scene.you(onto) else t("Upuść na osobę lub dzień","Drop it on a person or a day"),
+                    Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),
                         fontSize=16.sp,fontWeight=FontWeight.Bold,color=colors.onPrimary)
                 } else BoardTabs(scene,tab,::show)
                 if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
