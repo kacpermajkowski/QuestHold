@@ -143,6 +143,8 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         when(draft.exitAction()) {
             DraftExit.WAIT -> return
             DraftExit.CONFIRM -> discard=true
+            // Loading the latest version would replace the draft, so that still asks.
+            DraftExit.KEEP -> if(latest)discard=true else { report("");vm.keepDraft(draft) }
             DraftExit.LEAVE -> leave()
         }
     }
@@ -153,9 +155,18 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         else -> exit(false)
     } }
     if(discard)AlertDialog(onDismissRequest={discard=false},
-        title={Text(if(latestWanted)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?") else t("Odrzucić zmiany?","Discard changes?"))},
-        confirmButton={TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}},
-        dismissButton={TextButton(onClick={discard=false}){Text(t("Zachowaj szkic","Keep draft"))}})
+        title={Text(if(latestWanted)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?") else t("Zachować szkic?","Keep a draft?"))},
+        text=if(latestWanted)null else ({Text(t("Szkic będzie czekał na górze tablicy, tylko na tym urządzeniu.","The draft will wait at the top of the board, only on this device."))}),
+        confirmButton={
+            val sending=draft.description.uploading || draft.uploadingAudio
+            if(latestWanted)TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}
+            // A file still being sent would be missing from the draft.
+            else TextButton(enabled=!sending,onClick={discard=false;report("");vm.keepDraft(draft)}){Text(if(sending)t("Wysyłanie pliku…","Uploading file…") else t("Zachowaj szkic","Keep draft"))}
+        },
+        dismissButton={
+            if(latestWanted)TextButton(onClick={discard=false}){Text(t("Wróć","Go back"))}
+            else TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}
+        })
     if(draft.entryId.isNotBlank() && !loaded) {
         Column(full.padding(16.dp)) {
             LinearProgressIndicator(full)

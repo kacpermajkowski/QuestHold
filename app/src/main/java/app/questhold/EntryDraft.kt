@@ -4,13 +4,36 @@ import androidx.compose.runtime.*
 import org.json.JSONObject
 
 internal data class DraftKey(val person:String,val hold:String)
-internal enum class DraftExit { WAIT, CONFIRM, LEAVE }
+internal enum class DraftExit { WAIT, CONFIRM, KEEP, LEAVE }
+// A form put away for later. Its content stays as stored until it is opened again.
+internal class KeptDraft(val content:JSONObject) {
+    val id=content.value("kept")
+    val key=DraftKey(content.value("person"),content.value("h"))
+    val entry=content.value("entry")
+    val job=content.value("job")
+    val title=content.value("title").trim()
+}
 
 internal class EntryDrafts {
     private val drafts=mutableStateMapOf<DraftKey,EntryDraft>()
     // The form opened last in each Hold. Another one waits until it closes.
     private val front=mutableStateMapOf<String,DraftKey>()
+    private val kept=mutableStateListOf<KeptDraft>()
     operator fun get(key:DraftKey)=drafts[key]
+    fun kept(person:String,hold:String)=kept.filter { it.key.person==person && it.key.hold==hold }
+    fun keep(draft:EntryDraft) {
+        if(drafts[draft.key]!==draft || draft.submitting)return
+        kept.add(0,KeptDraft(draft.store().put("kept",java.util.UUID.randomUUID().toString())))
+        close(draft)
+    }
+    fun resume(item:KeptDraft,edits:List<SavedEdit>) {
+        if(item.key in drafts || !kept.remove(item))return
+        open(EntryDraft(item.key,null,true,edits.find { it.job==item.job },item.content).apply { resumed() })
+    }
+    fun discard(item:KeptDraft){kept.remove(item)}
+    // Changes to quests that are gone or no longer mine cannot be saved. Returns whether any were dropped.
+    fun limit(person:String,hold:String,editable:Set<String>)=
+        kept.removeAll { it.key.person==person && it.key.hold==hold && it.entry.isNotBlank() && it.entry !in editable }
     fun open(draft:EntryDraft){drafts[draft.key]=draft;front[draft.key.hold]=draft.key}
     // A form being sent is out of the way. It returns if the server refuses.
     fun current(person:String,hold:String):EntryDraft? {
@@ -18,9 +41,13 @@ internal class EntryDrafts {
         return open.find { it.key==front[hold] } ?: open.firstOrNull()
     }
     fun close(draft:EntryDraft){if(drafts[draft.key]===draft)drafts.remove(draft.key)}
-    fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }
+    fun unsaved()=drafts.values.filter { it.dirty() }.map { it.store() }+kept.map { it.content }
     fun restore(items:List<JSONObject>,edits:List<SavedEdit>) {
         for(item in items) if(item.value("kind")=="quest") {
+            if(item.value("kept").isNotEmpty()) {
+                if(kept.none { it.id==item.value("kept") })kept.add(KeptDraft(item))
+                continue
+            }
             val key=DraftKey(item.value("person"),item.value("h"))
             if(key !in drafts) open(EntryDraft(key,null,true,edits.find { it.job==item.value("job") },item))
         }
@@ -29,6 +56,7 @@ internal class EntryDrafts {
         val me=groups.value("me")
         val ids=groups.rows("holds").map { it.value("id") }.toSet()
         drafts.keys.filter { it.person!=me || it.hold !in ids }.forEach { drafts.remove(it) }
+        kept.removeAll { it.key.person!=me || it.key.hold !in ids }
     }
 }
 
@@ -91,6 +119,9 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
+    // What a kept draft held when it was opened again. Leaving it untouched needs no question either.
+    private var before:List<Any?>?=null
+    fun resumed(){before=snapshot()}
     private val texts get()=mapOf("title" to ::title,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
         "role" to ::role,"deadline" to ::deadline,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
@@ -124,6 +155,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT
+        !description.uploading && !uploadingAudio && before==snapshot() -> DraftExit.KEEP
         dirty() -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }

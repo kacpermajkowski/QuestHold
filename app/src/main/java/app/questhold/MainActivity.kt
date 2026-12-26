@@ -125,6 +125,21 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         drafts.close(draft)
         storeDrafts()
     }
+    internal fun keepDraft(draft:EntryDraft) {
+        drafts.keep(draft)
+        storeDrafts()
+    }
+    internal fun resumeDraft(item:KeptDraft) {
+        drafts.resume(item,repo.savedEdits)
+        storeDrafts()
+    }
+    internal fun discardDraft(item:KeptDraft) {
+        drafts.discard(item)
+        storeDrafts()
+    }
+    internal fun limitDrafts(h:String,editable:Set<String>) {
+        if(drafts.limit(groups.value("me"),h,editable))storeDrafts()
+    }
     // Drafts contain private text, so they go only into the encrypted vault.
     internal fun storeDrafts() {
         if(!::repo.isInitialized) return

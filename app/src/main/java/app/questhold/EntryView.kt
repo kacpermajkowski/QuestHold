@@ -94,7 +94,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val draft=vm.drafts.current(me,h)
     fun sending()=vm.drafts[DraftKey(me,h)]?.submitting==true
     fun edit(item:Entry?=null,saved:SavedEdit?=null){
-        if(!sending())vm.drafts.open(EntryDraft(DraftKey(me,h),item,can("notify"),saved))
+        if(sending())return
+        // An edit put away earlier continues where it was left.
+        val kept=vm.drafts.kept(me,h).find { if(saved!=null)it.job==saved.job else item!=null && it.job.isEmpty() && it.entry==item.id }
+        if(kept!=null)vm.resumeDraft(kept) else vm.drafts.open(EntryDraft(DraftKey(me,h),item,can("notify"),saved))
     }
     val savedEdits=vm.savedEdits.filter { it.hold==h }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
@@ -279,6 +282,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             }
         }
     }
+    LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,entries.filter { it.giver==me }.map { it.id }.toSet()) }
     // A form that comes back was refused, so its message no longer holds.
     LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     val away=mode!=BoardMode.ALL && day!=today
@@ -367,6 +371,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(item.entry.isBlank())creates() else entries.any { it.id==item.entry && it.clear!=null && it.giver==me }
         },{ item -> edit(entries.find { it.id==item.entry },item) }) { item ->
             confirm=Confirmation(t("Odrzucić zapisane zmiany?","Discard the saved changes?")) { vm.discardEdit(item.job) }
+        }
+        KeptDraftsRow(vm.drafts.kept(me,h),pl,{ !sending() && !vm.outdated && (it.entry.isNotBlank() || creates()) },vm::resumeDraft) { item ->
+            confirm=Confirmation(t("Odrzucić szkic?","Discard the draft?"),item.title,t("Odrzuć","Discard")) { vm.discardDraft(item) }
         }
 
         // The gesture outlives the composition that started it.

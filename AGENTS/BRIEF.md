@@ -20,7 +20,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Card, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
-| Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state), `EntryForm` (checks and command) |
+| Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |
 | Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Theme and shared components, refusal texts | `Design`, `Problems` |

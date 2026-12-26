@@ -1,12 +1,24 @@
 package app.questhold
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -34,6 +46,28 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
             }
         }},
         confirmButton={TextButton(onClick={expanded=false}) { Text(t("Zamknij","Close")) }})
+}
+
+// Forms put away for later, above the board. A tap continues one.
+@Composable
+internal fun KeptDraftsRow(drafts:List<KeptDraft>,pl:Boolean,enabled:(KeptDraft)->Boolean,open:(KeptDraft)->Unit,discard:(KeptDraft)->Unit) {
+    if(drafts.isEmpty()) return
+    fun t(p:String,e:String)=if(pl)p else e
+    val colors=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(14.dp)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        for(item in drafts)key(item.id) {
+            val name=item.title.ifEmpty { t("Bez nazwy","Untitled") }
+            Row(Modifier.clip(shape).background(colors.surfaceContainer).border(1.dp,colors.outlineVariant,shape)
+                .clickable(enabled=enabled(item),role=Role.Button,onClickLabel=t("Otwórz szkic","Open draft")){open(item)}.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.widthIn(max=200.dp).padding(vertical=5.dp)) {
+                    Text(if(item.entry.isBlank())t("Szkic","Draft") else t("Szkic zmian","Draft changes"),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,maxLines=1)
+                    Text(name,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                IconButton(onClick={discard(item)},modifier=Modifier.semantics { contentDescription=t("Odrzuć szkic: ","Discard draft: ")+name }) { Glyph("close",18,colors.onSurfaceVariant) }
+            }
+        }
+    }
 }
 
 @Composable

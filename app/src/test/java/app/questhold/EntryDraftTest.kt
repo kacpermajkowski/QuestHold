@@ -153,6 +153,46 @@ class EntryDraftTest {
         assertFalse(saved.conflict)
     }
 
+    @Test fun keptDraftsWaitThroughARestartUntilOpenedOrDiscarded() {
+        val drafts=EntryDrafts()
+        for(name in listOf("Groceries","Cinema")) {
+            val draft=EntryDraft(key,null,true).apply { title=name }
+            drafts.open(draft)
+            drafts.keep(draft)
+        }
+        assertNull(drafts.current("alice","home"))
+        val stored=drafts.unsaved().map { JSONObject(it.toString()) }
+        val later=EntryDrafts().apply { restore(stored,emptyList());restore(stored,emptyList()) }
+        assertNull(later.current("alice","home"))
+        assertEquals(listOf("Cinema","Groceries"),later.kept("alice","home").map { it.title })
+        assertTrue(later.kept("alice","work").isEmpty())
+        later.resume(later.kept("alice","home").last(),emptyList())
+        val resumed=later.current("alice","home")!!
+        assertEquals("Groceries",resumed.title)
+        // Untouched, it goes back without a question. The system closing the app does not lose it either.
+        assertEquals(DraftExit.KEEP,resumed.exitAction())
+        assertEquals(2,later.unsaved().size)
+        resumed.title="Shopping"
+        assertEquals(DraftExit.CONFIRM,resumed.exitAction())
+        later.keep(resumed)
+        later.discard(later.kept("alice","home").last())
+        assertEquals(listOf("Shopping"),later.kept("alice","home").map { it.title })
+        later.retain(JSONObject())
+        assertTrue(later.unsaved().isEmpty())
+    }
+
+    @Test fun aKeptEditLeavesWithItsQuest() {
+        val drafts=EntryDrafts()
+        for(entry in listOf(quest(),null)) {
+            val draft=EntryDraft(key,entry,true).apply { title="Later" }
+            drafts.open(draft)
+            drafts.keep(draft)
+        }
+        assertFalse(drafts.limit("alice","home",setOf("q")))
+        assertTrue(drafts.limit("alice","home",emptySet()))
+        assertEquals("",drafts.kept("alice","home").single().entry)
+    }
+
     @Test fun aPersonTappedOnTheBoardIsNoUnsavedChange() {
         val quest=EntryDraft(key,null,true).apply { preset { target="bob" } }
         assertEquals(DraftExit.LEAVE,quest.exitAction())
