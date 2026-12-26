@@ -58,7 +58,7 @@ try {
             '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
             '.\q compile | one <Class or Class.test> | stop'
             '.\q before|look "chat; board > New quest for Ola" [en,pl-dark-large-narrow]   Picture: .tools/look/sheet.png'
-            '.\q claim ["task and files"] | ship "message" | waiting | approve [version]'
+            '.\q claim ["task and files"] | ship "message" [patch, minor or major] | waiting | approve [version]'
             '.\q start <name> | finish   Feature branch from dev, and back into dev'
             '.\q release   After a server deploy, or when the user says to merge to main. GitHub then publishes the version'
             '.\q build   Before a release, or when the user asks'
@@ -94,7 +94,7 @@ try {
             [IO.File]::WriteAllText($path,$text,(New-Object Text.UTF8Encoding $false))
             $note
         }
-        ship { & .\scripts\Ship.ps1 $Value }
+        ship { & .\scripts\Ship.ps1 $Value $(if ($From) { $From } else { 'patch' }) }
         { $_ -in 'start','finish','release' } { & .\scripts\Branch.ps1 $Task $Value }
         stop {
             # Only test workers and temporary relays of this folder.

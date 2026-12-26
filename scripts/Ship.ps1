@@ -1,6 +1,6 @@
 # Commits the staged files on a feature branch and pushes them. If the app changed since the last version, also raises
-# the version and tags it. Never builds.
-param([Parameter(Mandatory)][string]$Message)
+# the version (its patch, minor or major part) and tags it. Never builds.
+param([Parameter(Mandatory)][string]$Message,[ValidateSet('patch','minor','major')][string]$Part='patch')
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $gradle="$PWD\app\build.gradle.kts"
@@ -36,8 +36,8 @@ try {
     try {
         # A version without a tag was already raised for this change.
         if(git tag --list "v$version") {
-            $parts=$version.Split('.')
-            $version="$($parts[0]).$($parts[1]).$([int]$parts[2]+1)"
+            $major,$minor,$patch=[int[]]$version.Split('.')
+            $version=switch($Part){ major { "$($major+1).0.0" } minor { "$major.$($minor+1).0" } patch { "$major.$minor.$($patch+1)" } }
             $code=[int][regex]::Match($was[0],'versionCode = (\d+)').Groups[1].Value+1
             $text=$was[0] -replace 'versionCode = \d+',"versionCode = $code" -replace 'versionName = "[\d.]+"',"versionName = `"$version`""
             [IO.File]::WriteAllText($gradle,$text,$utf8)

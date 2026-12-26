@@ -15,7 +15,7 @@ Rules marked ⚡ apply only under this status. Under any other, compile and test
 1. `.\q start <name>` makes `feature/<name>` from `dev`. A tweak of an earlier request reuses its name.
 2. Write the change. You may write regular JUnit tests in `app/src/test` and run them with `.\q test`, or together with the APK in `.\q build`. ⚡ **No manual testing** (emulator, screens, tapping through the app) unless the user asks. Never improvise test scripts outside the framework.
 3. ⚡ Deploy any migration without asking: `.\scripts\Database.ps1 <migration name>` previews it, `-Apply` deploys it.
-4. `git add` only your own files, then `.\q ship "What changed for the user"` commits, raises the version, tags and pushes.
+4. `git add` only your own files, then `.\q ship "What changed for the user"` commits, raises the version, tags and pushes. Versions follow [SemVer](https://semver.org), so add the part after the message: `major` for an incompatible change (older app versions must update, or data is deleted), `minor` for new functionality that stays compatible, `patch` (default) for compatible fixes and small tweaks. Pick it yourself by these rules without asking, including for 1.0.0.
 5. ⚡ `.\q finish` merges into `dev` without asking. If you deployed a migration or an Edge Function, run `.\q release` right after it, also without asking, and do not wait for or watch the release. Report in at most three sentences.
 
 Never commit directly to `dev` or `main`. Keep merged branches. Undo with `git revert`.
