@@ -311,9 +311,8 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     val chosen=target.isNotEmpty() || picked
                     val color=scene.color(target)
                     val ink=if(color!=null)darkInk else if(chosen)c.onSurface else c.onSurfaceVariant
-                    val everyone=t("Wszyscy","Everyone")
                     Row(modifier.heightIn(min=slot).clip(inner)
-                        .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+if(target.isEmpty())everyone else scene.you(target) }
+                        .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+scene.you(target) }
                         .edge(tray==Tray.WHO,chosen,badPerson,color?.soft ?: board.anyone,if(narrow)9.dp else 11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)6.dp else 8.dp)) {
                         if(target.isEmpty())Glyph("people",if(narrow)20 else 22,ink,true)
                         else if(facePicture(target)!=null)PersonMark(scene,target,RoundedCornerShape(11.dp),DpSize(34.dp,34.dp),17f)
@@ -321,8 +320,8 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                             Text(scene.name(target).trim().take(1).uppercase(),color=ink,fontSize=fixedText(17f),fontWeight=FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(if(target.isNotEmpty())scene.you(target) else if(chosen)everyone else t("Kto?","Who?"),color=ink,fontSize=if(target.isNotEmpty() || !chosen)16.sp else if(narrow)13.sp else 14.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            if(!chosen)Text(everyone,color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Text(if(chosen)scene.you(target) else t("Kto?","Who?"),color=ink,fontSize=if(target.isNotEmpty() || !chosen)16.sp else if(narrow)13.sp else 14.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            if(!chosen)Text(scene.you(""),color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -423,10 +422,9 @@ private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String?,choose:(
     val pl=scene.pl
     var query by remember { mutableStateOf("") }
     val all=ids
-    fun label(id:String)=if(id.isEmpty())scene.t("Wszyscy","Everyone") else scene.you(id)
     if(all.size>16)SearchField(query,if(pl)"Szukaj" else "Search",pl,Modifier.fillMaxWidth().padding(vertical=4.dp),c.surface){query=it}
     // A large Hold shows the first people, and the search finds the rest.
-    val ids=if(all.size<=16)all else matchingChoices(all.associateWith(::label),chosen.orEmpty(),query).take(48)
+    val ids=if(all.size<=16)all else matchingChoices(all.associateWith(scene::you),chosen.orEmpty(),query).take(48)
     if(ids.isEmpty())Text(if(pl)"Brak wyników" else "No matches",Modifier.padding(vertical=16.dp),color=c.onSurfaceVariant)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top=4.dp)) {
         val columns=(maxWidth/(if(largeText())96.dp else 62.dp)).toInt().coerceIn(1,maxOf(1,minOf(ids.size,8)))
@@ -436,7 +434,8 @@ private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String?,choose:(
                     .semantics(mergeDescendants=true) { selected=id==chosen }.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     val on=id==chosen
                     Box(Modifier.then(if(on)Modifier.border(RING,c.primary,RoundedCornerShape(19.dp)) else Modifier).padding(RING+GAP)){PersonMark(scene,id,RoundedCornerShape(14.dp),DpSize(46.dp,46.dp),20f)}
-                    Text(label(id),fontSize=13.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(on)c.onSurface else c.onSurfaceVariant,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
+                    if(id.isEmpty())FitText(scene.you(id),13.sp,fixedText(11f),17.sp,if(on)FontWeight.Bold else FontWeight.Medium,if(on)c.onSurface else c.onSurfaceVariant)
+                    else Text(scene.you(id),fontSize=13.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=if(on)c.onSurface else c.onSurfaceVariant,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
                 }
                 repeat(columns-line.size){Spacer(Modifier.weight(1f))}
             }

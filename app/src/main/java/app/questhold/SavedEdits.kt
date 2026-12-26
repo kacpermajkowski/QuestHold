@@ -81,7 +81,7 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                 EntryField.DESCRIPTION -> t("Opis","Description") to latest.description.trim()
                 EntryField.GIVER -> t("Od","From") to (people[latest.giver] ?: "?")
                 EntryField.QUESTEE -> t("Wykonawca","Questee") to
-                    if(latest.target.isBlank())t("Dowolny","Anyone") else people[latest.target] ?: "?"
+                    if(latest.target.isBlank())t("Ktokolwiek","Anyone") else people[latest.target] ?: "?"
                 EntryField.VISIBILITY -> t("Widoczność","Visibility") to when(latest.visibility) {
                     "all" -> t("Wszyscy","Everyone")
                     "private" -> t("Prywatne","Private")

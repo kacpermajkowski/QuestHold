@@ -1,6 +1,6 @@
 # Board
 
-- The people bar starts on You and offers Everyone. Everyone shows every quest. A person shows all quests assigned to them, whoever gave them, and You also shows the quests open to anyone. The chosen person or Everyone has their name next to their picture, and so does the one a dragged quest is over. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
+- The people bar starts on You and offers Everyone. Everyone shows every quest. A person shows all quests assigned to them, whoever gave them, and You also shows the quests open to anyone. Next to the picture of the chosen person or Everyone stands what the bar filters: “For” above the name, or “From” in Given. The one a dragged quest is over says “For” in every tab, also For Anyone. In all texts Everyone means all quests, and Anyone means open to whoever takes it. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
 - The chosen person stays the same in every tab.
 - The board has four tabs. It opens on Quests or Calendar, whichever was used last:
   - **Quests** — One list by day. Today has a ring with the part that is done, and starts with the overdue quests. Then come the later days and No deadline.

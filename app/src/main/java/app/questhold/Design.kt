@@ -415,6 +415,12 @@ internal fun AmountSlider(label:String,value:String,most:Int,endless:String,modi
 @Composable
 internal fun fixedText(size:Float)=with(LocalDensity.current){size.dp.toSp()}
 
+// One line that gets smaller, down to "least", before it loses its end.
+@Composable
+internal fun FitText(text:String,size:TextUnit,least:TextUnit,line:TextUnit,weight:FontWeight,color:Color=LocalContentColor.current)=
+    androidx.compose.foundation.text.BasicText(text,style=LocalTextStyle.current.copy(color=color,fontSize=size,lineHeight=line,fontWeight=weight),maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis,
+        autoSize=if(least.value<size.value)androidx.compose.foundation.text.TextAutoSize.StepBased(least,size,.5.sp) else null)
+
 @Composable
 internal fun Initials(name:String,size:Int=30,color:PersonColor?=null) {
     val c=MaterialTheme.colorScheme

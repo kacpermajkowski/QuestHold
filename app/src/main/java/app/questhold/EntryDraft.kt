@@ -98,7 +98,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,val saved:SavedEdit?=n
     // The open tray of the form. A new form shows what is missing only after the first attempt to save.
     var tray by mutableStateOf("")
     var tried by mutableStateOf(false)
-    // A new quest asks who does it until someone or Everyone is chosen.
+    // A new quest asks who does it until someone or Anyone is chosen.
     var picked by mutableStateOf(current!=null || saved!=null || stored!=null)
     var remindView by mutableStateOf(RemindView.LIST)
     var remindBack by mutableStateOf(false)

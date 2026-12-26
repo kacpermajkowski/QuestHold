@@ -188,14 +188,14 @@ class ScreenTest {
     }
     // Starts a quest for a person, who stays chosen.
     private fun add(person:String) {
-        tap("Show: "+if(person=="anyone")"Everyone" else person)
+        tap("Show quests for "+if(person=="anyone")"everyone" else person)
         tap("New quest for $person")
     }
     // Brings the card of a quest on screen, for everyone if needed.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
         val list=hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
         fun found()=runCatching { compose.onNode(list).performScrollToNode(hasText(title)) }.isSuccess
-        if(!found()) { tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone");found() }
+        if(!found()) { tap(if(pl)"Pokaż zadania dla wszystkich" else "Show quests for everyone");found() }
         return compose.onNodeWithText(title)
     }
 
@@ -330,11 +330,11 @@ class ScreenTest {
         // Hold and drop on a person. Nobody had the quest, so there is no question.
         reveal("Tidy the garage")
         val card=compose.onNodeWithText("Tidy the garage")
-        val from=card.fetchSemanticsNode().positionOnScreen
         card.performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(700);settle(200)
         compose.onNodeWithText("Drop it on a person or a day").assertExists()
-        // Lifting closes the chosen name, so the people have moved.
+        // Lifting closes the chosen name and gives the list more room, so the people and the card have moved.
+        val from=card.fetchSemanticsNode().positionOnScreen
         val to=compose.onNodeWithContentDescription("Give to Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
         card.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f,-60f));moveTo(to-from) }
         settle(200);shot("move-1-drag")
@@ -343,7 +343,8 @@ class ScreenTest {
         compose.onNodeWithText("Given to Ola").assertExists()
         assertEquals(ola,server("Tidy the garage").recipient)
 
-        // A hold on the check only lifts the card.
+        // A hold on the check only lifts the card. The Host completes the quest of someone else only in Host mode.
+        tap("Host mode")
         reveal("Tidy the garage")
         val check=compose.onNodeWithContentDescription("Complete · Tidy the garage")
         check.performTouchInput { down(center) }
@@ -353,6 +354,7 @@ class ScreenTest {
         compose.onNodeWithText("Drop it on a person or a day").assertExists()
         assertTrue(vm.changes.isEmpty())
         tap("Cancel")
+        tap("Host mode")
 
         // The same without dragging, first to a day and back.
         reveal("Tidy the garage").performClick();settle()
@@ -373,7 +375,7 @@ class ScreenTest {
         compose.onNodeWithText("Volunteer",useUnmergedTree=true).assertExists()
         closeCard()
         // The people bar shows only pictures, so a screen reader gets the names.
-        for(name in listOf("Ola","Marek","Aleksandra Wiśniewska-Nowakowska")) compose.onNodeWithContentDescription("Show: $name").assertExists()
+        for(name in listOf("Ola","Marek","Aleksandra Wiśniewska-Nowakowska")) compose.onNodeWithContentDescription("Show quests for $name").assertExists()
 
         // Someone already has it, so the app asks first.
         reveal("Fix the gate").performClick();settle()
@@ -391,13 +393,14 @@ class ScreenTest {
         assertTrue(vm.changes.isEmpty())
 
         // Completing keeps the card in place, and Undo brings it back.
+        tap("Host mode")
         reveal("Tidy the garage")
         tap("Complete · Tidy the garage",2500)
         assertEquals("done",server("Tidy the garage").state)
         tap("Undo completion · Tidy the garage",2500)
         assertEquals("active",server("Tidy the garage").state)
 
-        tap("Show: Everyone")
+        tap("Show quests for everyone")
         tap("Archive")
         reveal("Order pizza").performClick();settle()
         tap("Close")
@@ -412,23 +415,57 @@ class ScreenTest {
         seed("en")
         launch("en",2,"w360dp-h800dp-xhdpi",1f)
         open("board")
-        fun chosen(name:String)=compose.onNodeWithContentDescription("Show: $name").assertIsSelected()
+        fun chosen(name:String,word:String="for")=compose.onNodeWithContentDescription("Show quests $word $name").assertIsSelected()
         val tabs=listOf("Calendar","Given","Archive","Quests")
-        tap("Show: Ola")
-        for(tab in tabs) { tap(tab);chosen("Ola") }
+        tap("Show quests for Ola")
+        for(tab in tabs) { tap(tab);chosen("Ola",if(tab=="Given")"from" else "for") }
         // Given has no Everyone. It shows You until you leave it.
-        tap("Show: Everyone")
+        tap("Show quests for everyone")
         tap("Given")
-        compose.onNodeWithContentDescription("Show: Everyone").assertDoesNotExist()
-        chosen("You")
-        for(tab in listOf("Quests","Given","Calendar")) { tap(tab);chosen(if(tab=="Given")"You" else "Everyone") }
+        compose.onNodeWithContentDescription("everyone",substring=true).assertDoesNotExist()
+        chosen("you","from")
+        for(tab in listOf("Quests","Given","Calendar")) { tap(tab);if(tab=="Given")chosen("you","from") else chosen("everyone") }
         // A new quest from Given is yours until you choose a person there, who then also stays.
         tap("Given")
-        compose.onNodeWithContentDescription("New quest for You").assertExists()
-        tap("Show: Marek")
+        compose.onNodeWithContentDescription("New quest for you").assertExists()
+        tap("Show quests from Marek")
         compose.onNodeWithContentDescription("New quest for Marek").assertExists()
         tap("Quests")
         chosen("Marek")
+        scenario.close()
+    }
+
+    @Test fun onlyTheHostGetsHostMode() {
+        seed("en")
+        val house=mine.cachedHolds().rows("holds").single()
+        val people=house.rows("members").associate { it.value("nickname") to it.value("person") }
+        val me=people.getValue("Kacper")
+        val role=mine.hold("createRole","h" to h,"title" to "Everything","color" to 1).rows("holds").single().rows("roles").first { it.value("title")=="Everything" }.value("id")
+        for(permission in permissions)mine.hold("rules","h" to h,"role" to role,"key" to permission.key,"value" to "yes")
+        mine.hold("assign","h" to h,"role" to role,"person" to me,"enabled" to true)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        val pages=listOf("board","chat","","members","roles","role:$role","createRole","invites","invite","notices","settings")
+        val shield=hasContentDescription("Host mode")
+        fun check(host:Boolean)=pages.forEach { page ->
+            open(page)
+            assertEquals("Host mode on '$page'",if(host)1 else 0,compose.onAllNodes(shield).fetchSemanticsNodes().size)
+        }
+        check(true)
+        // The mode is on while the House changes hands.
+        open("board");tap("Host mode");compose.onNode(shield).assertIsOn()
+        mine.hold("transfer","h" to h,"person" to people.getValue("Ola"))
+        scenario.onActivity { vm.hold("list") };settle(2500)
+        compose.onNode(shield).assertDoesNotExist()
+        // The former Host still has the role with every permission.
+        val now=vm.houses.first { it.value("id")==h }
+        assertEquals(people.getValue("Ola"),now.value("keeper"))
+        assertTrue(permissions.all { now.getJSONObject("rights").optInt(it.key,-1)>=0 })
+        check(false)
+        // And as a member without it.
+        members.first().hold("assign","h" to h,"role" to role,"person" to me,"enabled" to false)
+        scenario.onActivity { vm.hold("list") };settle(2500)
+        assertTrue(vm.houses.first { it.value("id")==h }.getJSONObject("rights").optInt("ban",-1)<0)
+        check(false)
         scenario.close()
     }
 
@@ -694,7 +731,7 @@ class ScreenTest {
     }
 
     private var pressed:SemanticsNodeInteraction?=null
-    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "pull" to hold a list pulled down.
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "over Label" to drag the held card there, "pull" to hold a list pulled down.
     private fun step(label:String) {
         fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
             val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
@@ -711,6 +748,12 @@ class ScreenTest {
                 .apply { performTouchInput { down(center);repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(0f,8*density)) } } }
             "=" in label -> find(label.substringBefore('='),hasSetTextAction()).performTextReplacement(label.substringAfter('='))
             label.startsWith("hold ") -> { pressed=find(label.drop(5),hasClickAction()).apply { performTouchInput { down(center) } };compose.mainClock.advanceTimeBy(700);settle(200) }
+            label.startsWith("over ") -> {
+                val card=checkNotNull(pressed) { "Hold a card first" }
+                val from=card.fetchSemanticsNode().positionOnScreen
+                val to=find(label.drop(5),hasClickAction()).fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
+                card.performTouchInput { moveTo(to-from) }
+            }
             else -> find(label,hasClickAction()).performClick()
         }
         settle(600)
@@ -725,7 +768,7 @@ class ScreenTest {
             view.dispatchKeyEvent(android.view.KeyEvent(action,android.view.KeyEvent.KEYCODE_BACK))
     }
 
-    // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for Ola|Nowe zadanie: Ola > Title=Milk".
+    // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for Ola|Nowe zadanie dla: Ola > Title=Milk".
     @Test fun look() {
         val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
         Assume.assumeTrue(paths.isNotEmpty())
@@ -749,7 +792,7 @@ class ScreenTest {
                     }
                     if(path[0]=="chat") settle(1500)
                     // The board remembers its tab and person.
-                    if(path[0]=="board") { step("Quests|Zadania");step("Show: You|Pokaż: Ty") }
+                    if(path[0]=="board") { step("Quests|Zadania");step("Show quests for you|Pokaż zadania dla Ciebie") }
                     path.drop(1).forEach { step(it) }
                 } catch(e:Throwable) { println("LOOK $variant ${path.joinToString(" > ")}: ${e.message?.lineSequence()?.first()}") }
                 val file="$variant-%02d-".format(index+1)+path.joinToString("-") { it.substringBefore('|') }.replace(Regex("[^\\p{L}\\d]+"),"-").take(60)

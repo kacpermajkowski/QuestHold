@@ -1,5 +1,6 @@
 package app.questhold
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -20,11 +21,42 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
+
+// What a tap on the people bar does: show the quests for someone, show those from someone in Given, or give away the dragged quest.
+internal enum class BarUse { FOR, FROM, MOVE }
+// The two lines on an open tile, and the same for a screen reader.
+internal data class BarLabel(val word:String,val name:String,val spoken:String)
+// Everyone means all quests. Anyone means open to whoever takes it. Polish names are not inflected, so aloud they follow a colon.
+internal fun BoardScene.barLabel(id:String,use:BarUse):BarLabel {
+    val name=if(id.isEmpty())"" else name(id)
+    fun label(pl:String,en:String,plName:String,enName:String,plSpoken:String,enSpoken:String)=BarLabel(t(pl,en),t(plName,enName),t(plSpoken,enSpoken))
+    return when(use) {
+        BarUse.FOR -> when(id) {
+            "" -> label("Dla","For","Wszystkich","Everyone","Pokaż zadania dla wszystkich","Show quests for everyone")
+            me -> label("Dla","For","Ciebie","You","Pokaż zadania dla Ciebie","Show quests for you")
+            else -> label("Dla","For",name,name,"Pokaż zadania dla: $name","Show quests for $name")
+        }
+        // Given has no Everyone.
+        BarUse.FROM -> if(id==me)label("Od","From","Ciebie","You","Pokaż zadania od Ciebie","Show quests from you")
+            else label("Od","From",name,name,"Pokaż zadania od: $name","Show quests from $name")
+        BarUse.MOVE -> when(id) {
+            "" -> label("Dla","For","Kogokolwiek","Anyone","Przekaż komukolwiek","Give to anyone")
+            me -> label("Dla","For","Ciebie","You","Przekaż sobie","Give to you")
+            else -> label("Dla","For",name,name,"Przekaż: $name","Give to $name")
+        }
+    }
+}
+internal fun BoardScene.newQuestLabel(id:String)=when(id) {
+    "" -> t("Nowe zadanie dla kogokolwiek","New quest for anyone")
+    me -> t("Nowe zadanie dla Ciebie","New quest for you")
+    else -> t("Nowe zadanie dla: ","New quest for ")+name(id)
+}
 
 // Given has the assigned quests that are from this person, even when someone else posted them. Elsewhere Everyone has every quest,
 // a person those assigned to them whoever gave them, and You also the open ones.
@@ -77,7 +109,7 @@ private fun Modifier.squeeze(part:()->Float)=graphicsLayer { val p=part();alpha=
 }
 
 // Only people and Anyone are drop targets. Without "everyone" the bar has no Everyone, but a dragged quest can still be dropped on Anyone.
-// The chosen tile, or the one under a dragged quest, is wider and shows its name.
+// The chosen tile, or the one under a dragged quest, is wider and says For or From above its name.
 // While dragging, names take between 56 and 112 dp. The difference is smaller than a tile (62 dp), so when one closes and the next
 // opens, the finger is still on the next one.
 // Outside dragging, a name, the bright frame and the tile of Everyone open and close in the same time, so the other tiles glide. Dragging does it at once.
@@ -87,6 +119,9 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                        create:((String)->Unit)?=null,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
+    val use=if(moving!=null)BarUse.MOVE else if(everyone)BarUse.FOR else BarUse.FROM
+    // Two lines have to fit in the height of a tile.
+    val zoom=LocalDensity.current.fontScale.coerceAtMost(1.25f)
     val anyone=everyone || moving!=null
     val glide:AnimationSpec<Float> = if(moving!=null)snap() else tween(240)
     val room=animateFloatAsState(if(anyone)1f else 0f,glide,label="everyone")
@@ -120,10 +155,9 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
             val target="p:$id"
             val hit=over==target
             val on=moving==null && id==chosen
-            val called=if(id=="" && moving==null)t("Wszyscy","Everyone") else scene.you(id)
-            val kept=remember { arrayOf(called) }
-            if(there)kept[0]=called
-            val name=kept[0]
+            val kept=remember { arrayOf<BarLabel?>(null) }
+            if(there)kept[0]=scene.barLabel(id,use)
+            val label=kept[0] ?: scene.barLabel(id,BarUse.FOR)
             val open=animateFloatAsState(if(on || hit)1f else 0f,glide,label="name")
             val named by remember { derivedStateOf { open.value>0f } }
             val view=remember { BringIntoViewRequester() }
@@ -139,12 +173,14 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                     if(grown)break
                 }
             }
+            // The tile under a dragged quest grows to the right, so it moves in from the edge and stays under the finger.
+            LaunchedEffect(hit){if(hit) { withFrameNanos {};view.bringIntoView() }}
             if(there)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
             Box(Modifier.bringIntoViewRequester(view).then(if(there)Modifier.drop(targets,target) else Modifier).squeeze(::width)) {
               Box(Modifier.clip(RoundedCornerShape(22.dp)).clickable(there,role=if(moving==null)Role.Tab else Role.Button){tapped(id)}
                 .clearAndSetSemantics {
                     if(!there)return@clearAndSetSemantics
-                    contentDescription=(if(moving!=null)t("Przekaż: ","Give to ") else t("Pokaż: ","Show: "))+name
+                    contentDescription=label.spoken
                     val facts=listOfNotNull(if(load.done+load.open>0)t("Dzisiaj ${load.done} z ${load.done+load.open}","${load.done} of ${load.done+load.open} done today") else null,
                         if(load.late>0)t("Zaległe: ${load.late}","${load.late} overdue") else null)
                     if(facts.isNotEmpty())stateDescription=facts.joinToString(", ")
@@ -152,14 +188,20 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                     if(moving==null)selected=on
                     onClick { choose(id);true }
                     if(create!=null && moving==null)
-                        customActions=listOf(CustomAccessibilityAction(if(id.isEmpty())t("Nowe zadanie bez przypisanej osoby","New quest with nobody assigned") else t("Nowe zadanie: ","New quest for ")+name){create(id);true})
+                        customActions=listOf(CustomAccessibilityAction(scene.newQuestLabel(id)){create(id);true})
                 }.padding(4.dp)) {
                 val today=load.done+load.open
                 val part=if(moving==null && today+load.late>0)load.done/(today+load.late).toFloat() else null
                 Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,edge[0]) { open.value }.padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
                     PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f,deep=true)
-                    if(on || hit || moving==null && named)Text(name,Modifier.squeeze { if(moving!=null)1f else open.value }.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp),
-                        color=c.onSurface,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(on || hit || moving==null && named)Column(Modifier.squeeze { if(moving!=null)1f else open.value }.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp)) {
+                        // For and From fade into each other when the tab changes, and the tile glides to the new width.
+                        AnimatedContent(label.word,transitionSpec={ (fadeIn(tween(240)) togetherWith fadeOut(tween(240))).using(SizeTransform(false){ _,_ -> tween(240) }) },label="word") {
+                            Text(it,color=c.onSurfaceVariant,fontSize=fixedText(13*zoom),lineHeight=fixedText(15*zoom),maxLines=1,softWrap=false)
+                        }
+                        // A long name gets smaller down to the normal size, and only then loses its end.
+                        FitText(label.name,fixedText(17*zoom),fixedText(17*zoom.coerceAtMost(1f)),fixedText(20*zoom),FontWeight.Bold,c.onSurface)
+                    }
                 }
               }
                 if(load.late>0 && moving==null)Box(Modifier.align(Alignment.TopEnd).offset((-1).dp,1.dp).clearAndSetSemantics {}.defaultMinSize(20.dp,20.dp)

@@ -112,20 +112,21 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
             Row(Modifier.fillMaxWidth().padding(bottom=4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
                 @Composable fun face(id:String)=Column(Modifier.width(92.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     PersonTile(scene,id,58)
-                    Text(scene.you(id),Modifier.padding(top=7.dp),fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(id.isEmpty())Box(Modifier.padding(top=7.dp)){FitText(scene.you(id),16.sp,fixedText(14f),21.sp,FontWeight.SemiBold)}
+                    else Text(scene.you(id),Modifier.padding(top=7.dp),fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
                 face(now)
                 Box(Modifier.padding(top=19.dp)){HandArrow()}
                 face(ask.person)
             }
             Text(when {
-                ask.person.isBlank() -> t("Pozwolić na to każdemu?","Let anyone do it?")
+                ask.person.isBlank() -> t("Zostawić to dla kogokolwiek?","Let anyone do it?")
                 ask.person==scene.me -> t("Przejąć to zadanie?","Give it to you instead?")
                 else -> t("Przekazać: ${scene.name(ask.person)}?","Give it to ${scene.name(ask.person)} instead?")
             },Modifier.fillMaxWidth().semantics { heading() },fontSize=21.sp,lineHeight=28.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
             val title="„${ask.quest.title}”"
             Text(when {
-                now.isBlank() -> t("$title może teraz zrobić każdy.","Anyone can do “${ask.quest.title}” now.")
+                now.isBlank() -> t("$title może teraz zrobić ktokolwiek.","Anyone can do “${ask.quest.title}” now.")
                 now==scene.me -> t("$title jest teraz u Ciebie.","You have “${ask.quest.title}” now.")
                 else -> t("${scene.name(now)} ma teraz $title.","${scene.name(now)} has “${ask.quest.title}” now.")
             },Modifier.fillMaxWidth(),fontSize=16.sp,lineHeight=22.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)

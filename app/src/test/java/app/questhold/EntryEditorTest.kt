@@ -124,13 +124,13 @@ class EntryEditorTest {
         assertTrue(compose.onAllNodesWithText("Default").fetchSemanticsNodes().isEmpty())
         tap("Kids")
         assertEquals("role" to "kids",draft.visibility to draft.role)
-        tap("Who: Everyone")
+        tap("Who: Anyone")
         node("Ola").assertExists()
         assertTrue(compose.onAllNodesWithText("Tom").fetchSemanticsNodes().isEmpty())
         tap("You can only pick people from")
         tap("Private")
         assertEquals("private",draft.visibility)
-        // The choices stayed open, and everyone is back.
+        // The choices stayed open with all the people back.
         tap("Tom")
         assertEquals("tom",draft.target)
     }

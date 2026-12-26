@@ -227,7 +227,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val draft=quest.handedTo(person,me)
         draft.check(quest,audience).moveProblem()?.let { return refuse(it) }
         fun go()=revise(quest,draft,when(person) {
-            "" -> t("Teraz może to zrobić każdy","Anyone can do it now")
+            "" -> t("Teraz może to zrobić ktokolwiek","Anyone can do it now")
             me -> t("Zadanie jest Twoje","Given to you")
             else -> t("Przekazano: ","Given to ")+scene.name(person)
         }) {}
@@ -553,7 +553,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null;fresh=""} }
         }
         if(moved==null && creates()) {
-            val label=t("Nowe zadanie: ","New quest for ")+(if(owner=="")t("dowolny","anyone") else scene.you(owner))
+            val label=scene.newQuestLabel(owner)
             Row(full.padding(start=12.dp,top=6.dp,end=12.dp).clip(RoundedCornerShape(28.dp)).background(colors.raised)
                 .clickable(enabled=!sending(),role=Role.Button){begin(owner,newDay)}.semantics { contentDescription=label }
                 .heightIn(min=56.dp).padding(start=20.dp,top=6.dp,end=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {

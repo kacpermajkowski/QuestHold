@@ -58,7 +58,7 @@ internal class BoardScene(val pl:Boolean,val me:String,val host:Boolean,val peop
     private val places=colorPlaces(people.keys)
     fun t(p:String,e:String)=if(pl)p else e
     fun color(person:String)=places[person]?.let(personColors::get)
-    fun name(person:String)=if(person.isBlank())t("Dowolny","Anyone") else people[person] ?: t("Były członek","Former member")
+    fun name(person:String)=if(person.isBlank())t("Ktokolwiek","Anyone") else people[person] ?: t("Były członek","Former member")
     fun you(person:String)=if(person==me)t("Ty","You") else name(person)
     fun idle(e:Entry)=waiting[e.id]==null
     // An upcoming day has no row on the server yet, so nobody can volunteer for it.
@@ -66,7 +66,7 @@ internal class BoardScene(val pl:Boolean,val me:String,val host:Boolean,val peop
     fun plan(people:List<String>):String {
         val mine=me in people
         val names=when(people.size) {
-            0 -> return t("Dla każdego","Open to anyone")
+            0 -> return t("Dla kogokolwiek","Open to anyone")
             1 -> if(mine)"" else name(people[0])
             2 -> people.joinToString(t(" i "," and "),transform=::you)
             else -> you(people[0])+" +"+(people.size-1)

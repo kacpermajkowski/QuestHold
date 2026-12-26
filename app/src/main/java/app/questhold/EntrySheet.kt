@@ -163,7 +163,7 @@ private fun Volunteers(scene:BoardScene,e:Entry) {
             PersonTile(scene,person,32)
             Text(scene.you(person),fontSize=16.sp,lineHeight=21.sp)
         }
-        Text(scene.t("Zadanie nadal może wykonać każdy.","Anyone can still complete it."),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant)
+        Text(scene.t("Zadanie nadal może wykonać ktokolwiek.","Anyone can still complete it."),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant)
     }
 }
 
