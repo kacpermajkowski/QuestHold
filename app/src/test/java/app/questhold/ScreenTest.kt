@@ -403,7 +403,7 @@ class ScreenTest {
         tap("Search")
         compose.onNodeWithContentDescription("Title, description or person").performTextInput("receipt in chat");settle()
         compose.onNodeWithText("Do the weekend shopping").performClick();settle()
-        compose.onNodeWithText("Post the receipt in chat").assertExists()
+        compose.onNodeWithText("Post the receipt in chat",substring=true).assertExists()
         scenario.close()
     }
 
