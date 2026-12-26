@@ -259,8 +259,8 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val open=tray.isNotEmpty()
         val remind=canRemind || alarms.isNotEmpty()
-        // The card fills the free space above Save and grows with every reminder, so the description keeps its room.
-        val least=(maxHeight-18.dp-70.dp).coerceIn(0.dp,430.dp+(if(remind)52.dp*extraReminderRows() else 0.dp))
+        // The card fills the free space above Save.
+        val least=(maxHeight-18.dp-70.dp).coerceIn(0.dp,430.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,top=4.dp,end=16.dp,bottom=14.dp)) {
             failure?.let { FieldProblem(problemText(it,pl)) }
             if(latest!=null)LatestVersion(draft,latest,people,roles,units,pl)
@@ -327,7 +327,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     description.Editor(vm,h,pl,can("attach"),open,::writing)
                 }
                 }
-                if(remind)ReminderRows(pl,canRemind,can("notify"))
+                if(remind)ReminderRows(scene,canRemind,can("notify"))
             }
             val ready=problem==null && !busy
             Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(RoundedCornerShape(16.dp)).background(if(ready)c.primary else c.surfaceContainer)

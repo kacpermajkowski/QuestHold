@@ -426,8 +426,7 @@ class ScreenTest {
         tap("Back to the deadline")
         compose.onNodeWithText("Every week").assertExists()
         tap("Add a reminder")
-        tap("Hours")
-        compose.onNodeWithText("1 hour before").assertExists()
+        compose.onNodeWithContentDescription("1 reminder").assertExists()
         // Alarms need the key store of a real device, so the saved quest has no reminder.
         tap("Remove reminder")
         tap("Save",2500)
@@ -662,6 +661,7 @@ class ScreenTest {
         for((label,name) in listOf(t("Kiedy","When") to "32-quest-when",t("Dodaj przypomnienie","Add a reminder") to "06-quest-reminders")) {
             compose.onNodeWithContentDescription(label).performScrollTo().performClick();settle(400);save(name)
         }
+        tap(t("Usuń przypomnienie","Remove reminder"))
         tap(t("Anuluj","Cancel"))
         tap(t("Szukaj","Search"));save("30-search")
         tap(t("Zamknij wyszukiwanie","Close search"))

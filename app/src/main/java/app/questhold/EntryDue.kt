@@ -100,6 +100,11 @@ internal fun EntryDraft.putReminder(minutes:Int,now:ZonedDateTime) {
     alarms=if(alarms.any { it===old })alarms.map { if(it===old)next else it } else alarms+next
     reminding=next
 }
+// An hour before, or less when the deadline is closer than that.
+internal fun EntryDraft.firstReminder(now:ZonedDateTime) {
+    val room=reminderRoom(now)
+    if(room>0)putReminder((if(room>=60)RemindSpan.HOURS else RemindSpan.MINUTES).suggest(room,emptySet()),now)
+}
 // Two plain reminders for the same time are one.
 internal fun EntryDraft.tidyReminders() {
     val seen=HashSet<List<Any>>()

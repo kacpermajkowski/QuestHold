@@ -98,8 +98,10 @@ class EntryEditorTest {
 
     @Test fun remindersGrowIntoAList()=form {
         draft.preset { setDueDay(LocalDate.parse("2027-01-01"),now.atZone(ZoneOffset.UTC)) }
-        tap("Add a reminder");tap("Hours")
-        compose.onNodeWithText("1 hour before").assertExists()
+        tap("Add a reminder")
+        assertEquals(listOf(60),draft.alarms.map { it.optInt("min") })
+        node("Hours").assertIsSelected()
+        node("1 reminder").assertExists()
         compose.onNodeWithText("Fri 1 Jan, 22:59").assertExists()
         tap("Earlier")
         assertEquals(listOf(120),draft.alarms.map { it.optInt("min") })
@@ -113,8 +115,8 @@ class EntryEditorTest {
         compose.onNodeWithText("Due Fri 1 Jan, 23:59").assertExists()
         tap("Remove: 1 hour before")
         tap("Hide choices")
-        node("Remind 1 day before").assertExists()
-        node("Remind 10 minutes before").assertExists()
+        node("2 reminders").assertExists()
+        compose.onNodeWithText("1 day, 10 min before").assertExists()
     }
 
     @Test fun aRoleLimitsWhoCanBeChosen()=form {

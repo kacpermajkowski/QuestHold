@@ -33,9 +33,6 @@ import kotlin.math.roundToInt
 
 internal enum class RemindView { LIST, EDIT, CUSTOM }
 
-// From this many on, the card keeps one line and the reminders move to a list in the tray.
-private const val MANY=3
-
 private class SpanLook(val symbol:String,val ink:Color,val band:Color)
 @Composable
 private fun RemindSpan.look():SpanLook {
@@ -104,33 +101,29 @@ private fun CardLine(symbol:String,text:String,filled:Boolean,open:Boolean,modif
     }
 }
 
-// How many rows the card shows, so it can grow with them.
-private fun EntryDraft.compactReminders()=alarms.size>=MANY || tray.isNotEmpty() && tray!=REMIND && alarms.size>1
-internal fun EntryDraft.extraReminderRows()=if(compactReminders())0 else alarms.size.coerceAtMost(MANY-1)
-
+// Before the first reminder the card offers to add one. Then one line sums them up, with a button for the next.
 @Composable
-internal fun EntryDraft.ReminderRows(pl:Boolean,add:Boolean,editable:Boolean) {
+internal fun EntryDraft.ReminderRows(scene:BoardScene,add:Boolean,editable:Boolean) {
+    val pl=scene.pl
     fun t(p:String,e:String)=if(pl)p else e
     val open=tray==REMIND
     val rows=remindersInOrder()
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(compactReminders()) {
-            val (early,other)=rows.partition { it.early }
-            val times=early.joinToString(", ") { timeBefore(it.optInt("min"),pl,true) }
-            val detail=(listOfNotNull(times.takeIf { it.isNotEmpty() }?.plus(t(" przed"," before")))+other.map { it.reminderLabel(pl).lowercase() }).joinToString(", ")
-            Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                CardLine("bell",t("Przypomnienia: ${rows.size}","${rows.size} reminders"),true,open,Modifier.weight(1f),detail){ openReminders() }
-                if(add && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(boardColors().high)
-                    .clickable(role=Role.Button){ openReminder(null,editable) }.semantics { contentDescription=t("Dodaj przypomnienie","Add a reminder") },contentAlignment=Alignment.Center) {
-                    Glyph("plus",19,MaterialTheme.colorScheme.primary,true)
-                }
-            }
-        } else {
-            for(rule in rows)CardLine("bell",if(rule.early)t("Przypomnij ","Remind ")+rule.sentence(pl) else rule.sentence(pl),true,open && reminding===rule){ openReminder(rule,editable) }
-            val crowded=rows.isNotEmpty() && tray.isNotEmpty() && !open || rows.size==MANY-1 && open && remindView==RemindView.EDIT && reminding!=null
-            if(add && !crowded)CardLine(if(rows.isEmpty())"bell" else "plus",t("Dodaj przypomnienie","Add a reminder"),false,open && remindView==RemindView.EDIT && reminding==null) {
-                openReminder(null,editable)
-            }
+    if(rows.isEmpty()) {
+        if(add)CardLine("bell",t("Dodaj przypomnienie","Add a reminder"),false,open) {
+            openReminder(null,editable)
+            // Something is chosen from the start, and the tray opens to change it.
+            if(editable && tray==REMIND)firstReminder(scene.now.atZone(scene.zone))
+        }
+        return
+    }
+    val (early,other)=rows.partition { it.early }
+    val times=early.joinToString(", ") { timeBefore(it.optInt("min"),pl,true) }
+    val detail=(listOfNotNull(times.takeIf { it.isNotEmpty() }?.plus(t(" przed"," before")))+other.map { it.reminderLabel(pl).lowercase() }).joinToString(", ")
+    Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        CardLine("bell",t("Przypomnienia: ${rows.size}",if(rows.size==1)"1 reminder" else "${rows.size} reminders"),true,open,Modifier.weight(1f),detail){ openReminders() }
+        if(add && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(boardColors().high)
+            .clickable(role=Role.Button){ openReminder(null,editable) }.semantics { contentDescription=t("Dodaj przypomnienie","Add a reminder") },contentAlignment=Alignment.Center) {
+            Glyph("plus",19,MaterialTheme.colorScheme.primary,true)
         }
     }
 }

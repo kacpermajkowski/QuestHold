@@ -127,6 +127,15 @@ class EntryDueTest {
         assertEquals("2026-12-25T18:00",draft { putReminder(60,now) }.due())
     }
 
+    @Test fun theFirstReminderIsAnHourBeforeOrLessWhenTheDeadlineIsClose() {
+        val far=draft { firstReminder(now) }
+        assertEquals("2026-12-25T18:00",far.due())
+        assertEquals(60,far.alarms.single().getInt("min"))
+        assertSame(far.alarms.single(),far.reminding)
+        fun at(minutes:Long)=draft { deadline=now.plusMinutes(minutes).toInstant().toString();firstReminder(now) }.alarms.map { it.getInt("min") }
+        assertEquals(listOf(listOf(60),listOf(10),listOf(5),emptyList()),listOf(61L,60L,8L,1L).map(::at))
+    }
+
     @Test fun eachReminderRangeReachesItsNeighbors() {
         val far=100000
         assertEquals(listOf(59,60,1380,1440),listOf(0,1,23,24).map(RemindSpan.HOURS::at))
