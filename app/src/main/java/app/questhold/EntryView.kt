@@ -356,7 +356,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
             if(can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll"))add(CardAction(t("Usuń","Delete"),idle,danger=true){ask("remove",t("Usuń","Delete"))})
         }
-        EntrySheet(vm,h,scene,e,actions,{opened=""},if(scene.volunteers(e))({ volunteer(e) }) else null)
+        EntrySheet(scene,e,actions,{opened=""},if(scene.volunteers(e))({ volunteer(e) }) else null)
     }
 
     if(draft!=null) {

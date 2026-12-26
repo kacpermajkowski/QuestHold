@@ -7,7 +7,6 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
@@ -93,7 +92,7 @@ class ScreenTest {
         val home=mine.channel(h)
         home.add(t("Oddać książki do biblioteki","Return the library books"),me,hours(-20))
         home.add(t("Wynieść śmieci","Take out the rubbish"),people.getValue("Ola"),soon)
-        val shop=home.add(t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),extra=json("bubbles" to JSONArray(listOf(json("text" to t("Chleb, masło, jajka i pomidory","Bread, butter, eggs and tomatoes")),json("text" to t("Rachunek wrzuć na czat","Post the receipt in chat"))))))
+        val shop=home.add(t("Zrobić zakupy na weekend","Do the weekend shopping"),"",hours(26),extra=json("desc" to t("Chleb, masło, jajka i pomidory\nRachunek wrzuć na czat","Bread, butter, eggs and tomatoes\nPost the receipt in chat")))
         ola.channel(h).add(t("Umówić przegląd pieca i sprawdzić, czy gwarancja jeszcze obowiązuje","Book the boiler service and check whether the warranty still applies"),me,hours(24*6),
             json("repeat" to true,"unit" to "month","every" to 6,"schedule" to "fixed"))
         home.add(t("Posprzątać garaż","Tidy the garage"))

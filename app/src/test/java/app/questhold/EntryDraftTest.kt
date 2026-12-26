@@ -13,21 +13,19 @@ class EntryDraftTest {
         return Entry(row,clear.takeIf { visible },null)
     }
 
-    @Test fun interruptedFormKeepsTextAndBubblesWithoutCrossingScopes() {
+    @Test fun interruptedFormKeepsTextWithoutCrossingScopes() {
         val drafts=EntryDrafts()
         val draft=EntryDraft(key,null,true)
         drafts.open(draft)
         assertFalse(draft.dirty())
         draft.title="Groceries"
-        draft.description.draft="Milk"
-        draft.description.commit()
-        draft.description.draft="Tea"
+        draft.description="Milk\nTea"
         draft.visibility="private"
         draft.target="bob"
         assertTrue(draft.dirty())
         val resumed=drafts[key]!!
         assertSame(draft,resumed)
-        assertEquals(listOf("Milk","Tea"),resumed.description.snapshot().map { it.text })
+        assertEquals("Milk\nTea",resumed.description)
         assertEquals("private",resumed.visibility)
         assertNull(drafts[key.copy(person="bob")])
         assertNull(drafts[key.copy(hold="work")])
@@ -47,9 +45,7 @@ class EntryDraftTest {
         draft.alarms=listOf(JSONObject().put("id","r").put("type","cycle"))
         draft.messages=JSONObject().put("r","Shoes")
         draft.soundsByRule.put("r",JSONObject().put("id","f"))
-        draft.description.items.add(Bubble("Park"))
-        draft.description.items.add(Bubble(file=JSONObject().put("id","file")))
-        draft.description.draft="Unfinished"
+        draft.description="Park\nUnfinished"
         val stored=drafts.unsaved().map { JSONObject(it.toString()) }
         val resumed=EntryDrafts().apply { restore(stored,emptyList()) }[key]!!
         assertTrue(resumed.dirty())
@@ -84,9 +80,9 @@ class EntryDraftTest {
         assertEquals(DraftExit.WAIT,edit.exitAction())
         edit.submitting=false
         edit.mins="15"
-        edit.description.uploading=true
+        edit.uploadingAudio=true
         assertEquals(DraftExit.CONFIRM,edit.exitAction())
-        edit.description.uploading=false
+        edit.uploadingAudio=false
         assertEquals(DraftExit.LEAVE,edit.exitAction())
     }
 
@@ -134,7 +130,7 @@ class EntryDraftTest {
         assertEquals(listOf(EntryField.TITLE,EntryField.DESCRIPTION,EntryField.QUESTEE),review.differences(current))
         review.title="Walk"
         review.target=""
-        review.description.items.clear()
+        review.description=""
         assertTrue(review.differences(current).isEmpty())
         review.messages.put("alarm","Boots")
         assertEquals(listOf(EntryField.REMINDERS),review.differences(current))

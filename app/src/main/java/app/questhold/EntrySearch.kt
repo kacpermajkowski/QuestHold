@@ -10,9 +10,8 @@ internal fun Entry.matchesSearch(query:String,people:Map<String,String>):Boolean
     if(term.isEmpty())return true
     val payload=clear ?: return false
     fun match(value:String?)=value?.contains(term,ignoreCase=true)==true
-    if(match(title) || match(people[giver]) || match(people[recipient]))return true
-    if(match(people[row.value("completed_by")]))return true
-    return payload.description().any { match(it.text) || match(it.file?.value("name")) }
+    if(match(title) || match(payload.value("desc")) || match(people[giver]) || match(people[recipient]))return true
+    return match(people[row.value("completed_by")])
 }
 
 internal data class ArchiveMonth(val month:YearMonth,val items:List<Entry>) {

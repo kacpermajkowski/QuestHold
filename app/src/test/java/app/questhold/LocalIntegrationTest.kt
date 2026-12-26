@@ -96,7 +96,6 @@ class LocalIntegrationTest {
             val sent=recipient.inbox(emptyList(),10).single()
             sender.send("","Removed file","",sent.id)
             assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
-            val photo=upload()
             val audio=upload()
             val unused=upload()
             val rule=JSONObject().put("id","sound").put("type","cycle").put("min",15).put("sound","custom")
@@ -105,16 +104,13 @@ class LocalIntegrationTest {
                 .put("giver",a.owner).put("config",config)
             val clear=JSONObject().put("title","Private quest").put("audio",unused)
                 .put("sounds",JSONObject().put("sound",audio).put("obsolete",unused))
-            clear.putDescription(listOf(Bubble(file=photo)))
             sender.storeEntry(data,clear,"")
             val entry=recipient.entries(emptyList()).single()
-            for(file in listOf(photo,audio)) {
-                assertEquals(cipher,recipient.read(file))
-                assertThrows(IllegalStateException::class.java){other.read(file)}
-            }
+            assertEquals(cipher,recipient.read(audio))
+            assertThrows(IllegalStateException::class.java){other.read(audio)}
             assertThrows(IllegalStateException::class.java){recipient.read(unused)}
             sender.storeEntry(data.put("recipient",c.owner),clear,entry.id)
-            assertThrows(IllegalStateException::class.java){recipient.read(photo)}
+            assertThrows(IllegalStateException::class.java){recipient.read(audio)}
             assertEquals(cipher,other.read(audio))
             sender.game("remove",entry.id)
             assertThrows(IllegalStateException::class.java){other.read(audio)}

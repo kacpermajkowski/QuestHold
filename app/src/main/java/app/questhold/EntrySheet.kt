@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -58,16 +57,13 @@ private fun PersonTag(scene:BoardScene,person:String,modifier:Modifier=Modifier)
 
 // The opened card: everything about one entry, with its actions underneath.
 @Composable
-internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,volunteer:(()->Unit)?=null) {
+internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,volunteer:(()->Unit)?=null) {
     val c=MaterialTheme.colorScheme
     val board=boardColors()
     val pl=scene.pl
     fun t(p:String,en:String)=if(pl)p else en
-    val activity=LocalContext.current
     val large=largeText()
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        // Files need the activity, which a dialog replaces with its own context.
-        CompositionLocalProvider(LocalContext provides activity) {
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() },null,onClickLabel=t("Zamknij","Close"),onClick=close),contentAlignment=Alignment.BottomCenter) {
             Column(Modifier.widthIn(max=560.dp).padding(start=12.dp,top=20.dp,end=12.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 val shape=RoundedCornerShape(20.dp)
@@ -101,10 +97,8 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                         Text(scene.title(e),Modifier.semantics { heading() },fontSize=26.sp,lineHeight=33.sp,fontWeight=FontWeight.Bold)
                         if(e.clear==null)Text(t("Klucz prześle urządzenie osoby, która ma dostęp, gdy połączy się z siecią.",
                             "A device with access will send the key when it comes online."),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
-                        e.clear?.description()?.forEach { bubble ->
-                            if(bubble.file!=null) key(bubble.file.value("id")) { OpenFile(vm,h,pl,bubble.file) }
-                            else Text(linkedText(bubble.text),fontSize=16.sp,lineHeight=23.sp)
-                        }
+                        val description=e.clear?.value("desc").orEmpty()
+                        if(description.isNotBlank())Text(description,fontSize=16.sp,lineHeight=23.sp)
                         Row(Modifier.fillMaxWidth().heightIn(min=30.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text(if(e.giver==scene.me)t("Od Ciebie","From you") else t("Od: ","From ")+scene.name(e.giver),Modifier.weight(1f),fontSize=14.sp,lineHeight=20.sp,color=c.onSurfaceVariant)
                             if(e.closed && !large)Box(Modifier.padding(horizontal=6.dp,vertical=8.dp)){Stamp(stateLabel(e,pl),28)}
@@ -157,7 +151,6 @@ internal fun EntrySheet(vm:AccountModel,h:String,scene:BoardScene,e:Entry,action
                     }
                 }
             }
-        }
         }
     }
 }

@@ -83,8 +83,7 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
         for(field in changes) {
             val (label,value)=when(field) {
                 EntryField.TITLE -> t("Nazwa","Name") to latest.title
-                EntryField.DESCRIPTION -> t("Opis","Description") to latest.description.snapshot()
-                    .joinToString("\n") { it.file?.let { file -> "📎 "+file.value("name") } ?: it.text }
+                EntryField.DESCRIPTION -> t("Opis","Description") to latest.description.trim()
                 EntryField.GIVER -> t("Od","From") to (people[latest.giver] ?: "?")
                 EntryField.QUESTEE -> t("Wykonawca","Questee") to
                     if(latest.target.isBlank())t("Dowolny","Anyone") else people[latest.target] ?: "?"

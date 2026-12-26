@@ -18,7 +18,7 @@ internal class EntryCheck(draft:EntryDraft,current:Entry?,people:Set<String>,rol
     }
     val invalidPeriod=draft.unit!="" && (draft.every.toIntOrNull() ?: 0) !in 1..(repeatLimits[draft.unit] ?: 0)
     val pendingNote=draft.reminderText.isNotBlank() && canRemind
-    val ok=draft.title.isNotBlank() && !draft.uploadingAudio && !draft.description.uploading && !changed && !missingGiver &&
+    val ok=draft.title.isNotBlank() && !draft.uploadingAudio && !changed && !missingGiver &&
         !missingPerson && !missingRole && !invalidTarget && !invalidReminder && !invalidPeriod && !pendingNote
 }
 
@@ -37,8 +37,7 @@ internal fun EntryDraft.command(zone:String):EntryCommand {
     // Reminders that no longer fit before the deadline are not saved.
     val left=aside.map { it.value("id") }.toSet()
     val notes=JSONObject(messages.toString()).apply { left.forEach { remove(it) } }
-    val clear=JSONObject().put("title",title.trim()).put("reminderText",notes)
-    clear.putDescription(description.snapshot())
+    val clear=JSONObject().put("title",title.trim()).put("desc",description.trim()).put("reminderText",notes)
     // Older quests share one sound between all custom reminders.
     val shared=old.optJSONObject("audio")
     val sounds=JSONObject(soundsByRule.toString())

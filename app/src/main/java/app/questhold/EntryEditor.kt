@@ -158,10 +158,9 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         title={Text(if(latestWanted)t("Odrzucić zmiany i wczytać nową wersję?","Discard changes and load the latest version?") else t("Zachować szkic?","Keep a draft?"))},
         text=if(latestWanted)null else ({Text(t("Szkic będzie czekał na górze tablicy, tylko na tym urządzeniu.","The draft will wait at the top of the board, only on this device."))}),
         confirmButton={
-            val sending=draft.description.uploading || draft.uploadingAudio
             if(latestWanted)TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}
             // A file still being sent would be missing from the draft.
-            else TextButton(enabled=!sending,onClick={discard=false;report("");vm.keepDraft(draft)}){Text(if(sending)t("Wysyłanie pliku…","Uploading file…") else t("Zachowaj szkic","Keep draft"))}
+            else TextButton(enabled=!draft.uploadingAudio,onClick={discard=false;report("");vm.keepDraft(draft)}){Text(if(draft.uploadingAudio)t("Wysyłanie pliku…","Uploading file…") else t("Zachowaj szkic","Keep draft"))}
         },
         dismissButton={
             if(latestWanted)TextButton(onClick={discard=false}){Text(t("Wróć","Go back"))}
@@ -193,15 +192,10 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     var seenPage by remember(draft) { mutableIntStateOf(PAGE_CLOSED) }
     var posting by remember(draft) { mutableStateOf(false) }
     val titleFocus=remember { FocusRequester() }
-    // A single text is edited in place. Several texts and files stay in a list above the field.
-    LaunchedEffect(draft) { if(description.items.size==1 && description.items[0].file==null && description.editing<0 && description.draft.isEmpty()) {
-        description.editing=0;description.draft=description.items[0].text
-    } }
     LaunchedEffect(tray,remindView) { if(tray!=Tray.REMIND || remindView==RemindView.LIST)tidyReminders() }
     fun show(name:String){ manager.clearFocus();tray=if(tray==name || name==Tray.WHEN && tray==Tray.REPEAT) "" else name }
     fun fix(name:String):()->Unit={ manager.clearFocus();tray=name }
     fun writing(){ if(tray.isNotEmpty())tray="" }
-    val busy=description.uploading || uploadingAudio
     // The first thing that stops saving. Its text replaces "Save", and a tap leads to where it can be fixed.
     val problem=when {
         check.changed -> if(current?.closed==true)Problem(t("Jest już w archiwum","Already archived")) else Problem(t("Zmieniono gdzie indziej · Wczytaj","Changed elsewhere · Reload")){exit(true)}
@@ -335,15 +329,16 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     PlainField(title,t("Co jest do zrobienia?","What needs doing?"),t("Nazwa","Title"),if(open)23 else 27,
                         full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())missing.hint else c.onSurfaceVariant,most=if(open)2 else 6,
                         options=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),actions=KeyboardActions(onDone={manager.clearFocus()})) { title=it.replace("\n"," ").take(100) }
-                    description.Editor(vm,h,pl,can("attach"),open,::writing)
+                    PlainField(description,t("Dodaj opis","Add a description"),t("Opis","Description"),16,
+                        full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.take(5000) }
                 }
                 }
                 if(remind)ReminderRows(scene,canRemind,can("notify"))
             }
-            val ready=problem==null && !busy
+            val ready=problem==null && !uploadingAudio
             Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(RoundedCornerShape(16.dp)).background(if(ready)c.primary else c.surfaceContainer)
-                .clickable(enabled=!busy && (problem==null || !check.changed || problem.fix!=null),role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                Text(if(busy)t("Wysyłanie pliku…","Uploading the file…") else problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
+                .clickable(enabled=!uploadingAudio && (problem==null || !check.changed || problem.fix!=null),role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+                Text(if(uploadingAudio)t("Wysyłanie pliku…","Uploading the file…") else problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
                     fontWeight=if(ready)FontWeight.Bold else FontWeight.SemiBold,textAlign=TextAlign.Center)
             }
         }

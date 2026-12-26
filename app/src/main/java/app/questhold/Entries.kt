@@ -85,7 +85,7 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     val source=JSONObject(crypto.bundle)
     val payload=crypto.encrypt(h,"entry",ref,clear.toString(),"",targets)
         .put("ref",ref).put("source",source.value("device")).put("key",source.value("identity"))
-    payload.put("fileIds",org.json.JSONArray(clear.questFiles(args.optJSONObject("config") ?: JSONObject())))
+    payload.put("fileIds",org.json.JSONArray(clear.soundFiles(args.optJSONObject("config") ?: JSONObject())))
     if(id.isNotBlank() && baseSignature!=null) payload.put("baseSignature",baseSignature)
     val packets=payload.getJSONObject("packets")
     for(recipient in targets) {

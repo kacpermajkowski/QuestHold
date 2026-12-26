@@ -111,7 +111,7 @@ internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
 }
 
 @Composable
-internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Boolean=false,audioOnly:Boolean=false,clip:Boolean=false,onFile:(JSONObject)->Unit) {
+internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Boolean=false,audioOnly:Boolean=false,onFile:(JSONObject)->Unit) {
     var menu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,false,onFile)}}
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,true,onFile)}}
@@ -119,8 +119,7 @@ internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Bo
         if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
             .semantics { contentDescription=if(pl)"Wysyłanie pliku" else "Uploading file" })
         else IconButton(onClick={if(audioOnly)picker.launch("audio/*") else menu=true}) {
-            val label=if(pl)"Załącz plik" else "Attach file"
-            if(clip)Box(Modifier.semantics { contentDescription=label }){Glyph("clip",19,MaterialTheme.colorScheme.onSurfaceVariant)} else Icon(Icons.Default.Add,label)
+            Icon(Icons.Default.Add,if(pl)"Załącz plik" else "Attach file")
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})

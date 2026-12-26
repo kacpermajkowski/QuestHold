@@ -88,7 +88,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var loop by mutableStateOf(false)
     var only by mutableStateOf(false)
     var title by mutableStateOf(old.value("title"))
-    val description=DescriptionDraft(old)
+    var description by mutableStateOf(old.value("desc"))
     var giver by mutableStateOf(args?.value("giver") ?: current?.giver ?: key.person)
     var target by mutableStateOf(args?.value("recipient") ?: current?.recipient.orEmpty())
     var visibility by mutableStateOf(args?.value("visibility") ?: current?.row?.value("visibility") ?: "all")
@@ -115,14 +115,14 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     // The reminder being edited, or null for a new one.
     var reminding by mutableStateOf<JSONObject?>(null)
 
-    private fun snapshot()=listOf(title,giver,target,visibility,role,deadline,fail,unit,every,schedule,description.snapshot(),alarms,reminderText,audio,typ,mins,sound,loop,only)
+    private fun snapshot()=listOf(title,giver,target,visibility,role,deadline,fail,unit,every,schedule,description,alarms,reminderText,audio,typ,mins,sound,loop,only)
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
     // What a kept draft held when it was opened again. Leaving it untouched needs no question either.
     private var before:List<Any?>?=null
     fun resumed(){before=snapshot()}
-    private val texts get()=mapOf("title" to ::title,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
+    private val texts get()=mapOf("title" to ::title,"desc" to ::description,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
         "role" to ::role,"deadline" to ::deadline,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
         "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
     private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only)
@@ -139,23 +139,20 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
             val sounds=stored.getJSONObject("sounds")
             soundsByRule.keys().asSequence().toList().forEach { soundsByRule.remove(it) }
             sounds.keys().forEach { soundsByRule.put(it,sounds.get(it)) }
-            description.items.clear()
-            description.items.addAll(stored.getJSONObject("description").description())
         }
     }
     fun store():JSONObject {
         val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind","quest").put("entry",entryId)
             .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms)).put("aside",org.json.JSONArray(aside))
             .put("messages",messages).put("audio",audio).put("sounds",soundsByRule)
-            .put("description",JSONObject().apply { putDescription(description.snapshot()) })
         texts.forEach { (name,field) -> result.put(name,field.get()) }
         flags.forEach { (name,field) -> result.put(name,field.get()) }
         return JSONObject(result.toString())
     }
-    fun dirty()=description.uploading || uploadingAudio || initial!=snapshot()
+    fun dirty()=uploadingAudio || initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT
-        !description.uploading && !uploadingAudio && before==snapshot() -> DraftExit.KEEP
+        !uploadingAudio && before==snapshot() -> DraftExit.KEEP
         dirty() -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
@@ -171,7 +168,6 @@ internal enum class EntryField { TITLE, DESCRIPTION, GIVER, QUESTEE, VISIBILITY,
 // Lists what saving this draft would change in the latest revision, including fields the author never touched.
 internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
     fun time(s:String)=if(s.isBlank())null else java.time.OffsetDateTime.parse(s).toInstant()
-    fun EntryDraft.bubbles()=description.snapshot().map { it.text to it.file?.value("id") }
     // The server adds the start time of each reminder.
     fun EntryDraft.reminders()=alarms.map { rule ->
         rule.keys().asSequence().filter { it!="started" }.associateWith { rule.get(it).toString() } to messages.value(rule.value("id"))
@@ -180,7 +176,7 @@ internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
     return EntryField.values().filter {
         when(it) {
             EntryField.TITLE -> title.trim()!=latest.title.trim()
-            EntryField.DESCRIPTION -> bubbles()!=latest.bubbles()
+            EntryField.DESCRIPTION -> description.trim()!=latest.description.trim()
             EntryField.GIVER -> giver!=latest.giver
             EntryField.QUESTEE -> target!=latest.target
             EntryField.VISIBILITY -> visibility!=latest.visibility || visibility=="role" && role!=latest.role

@@ -10,14 +10,13 @@ class EntrySearchTest {
     private fun item(id:String,changed:String="",readable:Boolean=true):Entry {
         val row=JSONObject().put("id",id).put("state","done").put("config",JSONObject()).put("changed",changed)
             .put("giver","a").put("recipient","b").put("completed_by","c")
-        val payload=JSONObject().put("title","Groceries")
-        payload.putDescription(listOf(Bubble("Kupić jabłka"),Bubble(file=JSONObject().put("name","przepis.pdf"))))
+        val payload=JSONObject().put("title","Groceries").put("desc","Kupić jabłka")
         return Entry(row,payload.takeIf { readable },null)
     }
 
     @Test fun searchesVisibleContentAndPeople() {
         val quest=item("q")
-        for(term in listOf(" GROCER ","jabŁka","pis.PDF","maja","piotr","łuk","  "))
+        for(term in listOf(" GROCER ","jabŁka","maja","piotr","łuk","  "))
             assertTrue(term,quest.matchesSearch(term,people))
         assertFalse(quest.matchesSearch("Coffee",people))
         assertFalse(item("q",readable=false).matchesSearch("maja",people))

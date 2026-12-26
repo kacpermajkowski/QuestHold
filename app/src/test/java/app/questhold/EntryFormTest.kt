@@ -46,9 +46,10 @@ class EntryFormTest {
     }
 
     @Test fun commandKeepsPrivateTextOutOfServerFields() {
-        val command=draft { title=" Secret title ";description.draft="Hidden";messages=JSONObject().put("r","Note") }.command("UTC")
+        val command=draft { title=" Secret title ";description=" Hidden\ntext ";messages=JSONObject().put("r","Note") }.command("UTC")
         for(text in listOf("Secret","Hidden","Note")) assertFalse(text,command.args.toString().contains(text))
         assertEquals("Secret title",command.clear.value("title"))
+        assertEquals("Hidden\ntext",command.clear.value("desc"))
         assertFalse(command.args.has("role") || command.args.has("deadline"))
         assertEquals("team",draft { visibility="role";role="team" }.command("UTC").args.value("role"))
     }
