@@ -17,8 +17,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,9 +69,9 @@ private fun iconPicture(icon:String):Bitmap? {
 internal fun HoldIcon(icon:String,size:Int=34) {
     val c=MaterialTheme.colorScheme
     val picture=remember(icon) { iconPicture(icon)?.asImageBitmap() }
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceVariant),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(personShape(size)).background(if(c.dark)c.surfaceContainerHighest else c.surfaceVariant),contentAlignment=Alignment.Center) {
         if(picture!=null)Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        else if(iconText(icon).isBlank())Glyph("flag",size*3/5,c.primary)
+        else if(iconText(icon).isBlank())Glyph("flag",size*3/5,c.quiet)
         else Text(icon,fontSize=fixedText(size*0.52f),maxLines=1)
     }
 }
@@ -144,9 +142,9 @@ internal fun HoldIconButton(icon:String,pl:Boolean,change:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val label=if(pl)"Zmień ikonę" else "Change icon"
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable(role=Role.Button){open=true}.semantics { contentDescription=label }) {
+    Box(Modifier.clip(personShape(56)).clickable(role=Role.Button){open=true}.semantics { contentDescription=label }) {
         HoldIcon(icon,56)
-        Icon(Icons.Default.Edit,null,Modifier.align(Alignment.BottomEnd).background(c.primary,CircleShape).padding(3.dp).size(12.dp),tint=c.onPrimary)
+        Box(Modifier.align(Alignment.BottomEnd).background(c.primary,CircleShape).padding(4.dp)){Glyph("squarePen",12,c.onPrimary,true)}
     }
     if(open) IconDialog(pl,{open=false}) { change(it);open=false }
 }
@@ -189,19 +187,17 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
                     EmojiGrid(pl,Modifier.fillMaxWidth().weight(1f),choose)
                 } else {
                     CropArea(image,crop,Modifier.weight(1f,false).aspectRatio(1f).align(Alignment.CenterHorizontally)){crop=it(crop)}
-                    Slider(crop.zoom,{crop=crop.move(image.width,image.height,it/crop.zoom)},valueRange=1f..5f,
+                    HoldSlider(crop.zoom,{crop=crop.move(image.width,image.height,it/crop.zoom)},range=1f..5f,
                         modifier=Modifier.semantics { contentDescription=t("Powiększenie","Zoom") })
                 }
                 if(failed) Text(t("Nie udało się użyć tego zdjęcia. Wybierz inne.","Could not use this photo. Choose another one."),
                     color=MaterialTheme.colorScheme.error,fontSize=13.sp,lineHeight=18.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                    TextButton(onClick={if(image==null)close() else {photo=null;failed=false}}) {
-                        Text(if(image==null)t("Anuluj","Cancel") else t("Wróć","Back"))
-                    }
-                    if(image!=null) TextButton(enabled=!working,onClick={
+                    OtherAnswer(if(image==null)t("Anuluj","Cancel") else t("Wróć","Back")){if(image==null)close() else {photo=null;failed=false}}
+                    if(image!=null) MainAnswer(t("Użyj","Use"),!working) {
                         val chosen=crop
                         work { choose(withContext(Dispatchers.Default) { PICTURE+squarePicture(image,chosen) }) }
-                    }) { Text(t("Użyj","Use")) }
+                    }
                 }
             }
         }

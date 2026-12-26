@@ -10,8 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -118,10 +116,8 @@ internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onFile:
     Box {
         if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
             .semantics { contentDescription=if(pl)"Wysyłanie pliku" else "Uploading file" })
-        else IconButton(onClick={menu=true}) {
-            Icon(Icons.Default.Add,if(pl)"Załącz plik" else "Attach file")
-        }
-        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+        else RoundIcon("plus",if(pl)"Załącz plik" else "Attach file"){menu=true}
+        HoldMenu(menu,{menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})
             DropdownMenuItem(text={Text(if(pl)"Wideo · do 8 MB" else "Video · up to 8 MB")},onClick={menu=false;picker.launch("video/*")})
             DropdownMenuItem(text={Text(if(pl)"Oryginalny plik · do 8 MB" else "Original file · up to 8 MB")},onClick={menu=false;picker.launch("*/*")})
@@ -235,17 +231,18 @@ private fun Attachment(vm:AccountModel,h:String,pl:Boolean,meta:JSONObject) {
         }
     }
     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        TextButton(modifier=Modifier.weight(1f,false),enabled=!fetching && !saving,onClick={
+        val ink=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.quiet)
+        TextButton(modifier=Modifier.weight(1f,false),enabled=!fetching && !saving,colors=ink,onClick={
             export=false
             fetching=true
         }) {
             Text("📎 "+meta.value("name"),maxLines=1,overflow=TextOverflow.Ellipsis)
         }
-        TextButton(enabled=!fetching && !saving,onClick={export=true;fetching=true}) {
-            Text(if(saving)"…" else if(pl)"Zapisz" else "Save")
+        TextButton(enabled=!fetching && !saving,colors=ink,onClick={export=true;fetching=true}) {
+            Text(if(saving)"…" else if(pl)"Zapisz" else "Save",fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
-    if(status.isNotBlank()) TextButton(enabled=!saving && (waiting || !fetching),onClick={
+    if(status.isNotBlank()) TextButton(enabled=!saving && (waiting || !fetching),colors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.quiet),onClick={
         if(waiting) {status="";fetching=false} else fetching=true
     }) {Text(status+if(waiting) (if(pl)" · Anuluj" else " · Cancel") else "")}
 }

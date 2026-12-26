@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 // so checking on return catches every way of turning them on.
 @Composable
 internal fun NotificationPrompt(pl:Boolean,look:@Composable (enable:()->Unit)->Unit={ enable ->
-    TextButton(onClick=enable) { Text(if(pl)"Włącz powiadomienia" else "Enable notifications") }
+    Action(if(pl)"Włącz powiadomienia" else "Enable notifications","bell",weight=Weight.TONE,click=enable)
 }) {
     val activity=LocalActivity.current ?: return
     val manager=remember(activity) { activity.getSystemService(NotificationManager::class.java) }

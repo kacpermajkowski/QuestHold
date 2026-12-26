@@ -167,8 +167,8 @@ internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,send:@Composable ()-
     LaunchedEffect(running) { while(running) { recorder.sample();delay(70) } }
     DisposableEffect(running) { view.keepScreenOn=running;onDispose { view.keepScreenOn=false } }
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-        IconButton(recorder::discard,Modifier.semantics { contentDescription=t("Usuń nagranie","Discard recording") }) { Glyph("bin",22,c.error) }
-        Row(Modifier.weight(1f).heightIn(min=48.dp).background(c.surfaceContainer,RoundedCornerShape(22.dp)).padding(horizontal=14.dp),
+        RoundIcon("bin",t("Usuń nagranie","Discard recording"),19,ink=c.error,click=recorder::discard)
+        Row(Modifier.weight(1f).heightIn(min=48.dp).background(c.surfaceContainer,RoundedCornerShape(24.dp)).padding(horizontal=14.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(9.dp).background(if(running)c.error else c.outline,CircleShape))
             Text(voiceTime(recorder.millis),fontSize=15.sp,maxLines=1,color=if(recorder.phase==VoiceRecorder.Phase.FULL)c.error else c.onSurface)
@@ -179,9 +179,8 @@ internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,send:@Composable ()-
                 Wave(List(bars-recent.size) { 0f }+recent,if(running)c.primary else c.outline,Modifier.fillMaxWidth().height(34.dp))
             }
         }
-        if(recorder.phase!=VoiceRecorder.Phase.FULL) IconButton({ if(running) recorder.pause() else recorder.resume() },
-            Modifier.semantics { contentDescription=if(running)t("Wstrzymaj","Pause") else t("Nagrywaj dalej","Continue recording") }) {
-            Glyph(if(running)"pause" else "mic",22,c.onSurface,running)
+        if(recorder.phase!=VoiceRecorder.Phase.FULL) RoundIcon(if(running)"pause" else "mic",if(running)t("Wstrzymaj","Pause") else t("Nagrywaj dalej","Continue recording")) {
+            if(running) recorder.pause() else recorder.resume()
         }
         send()
     }
@@ -194,8 +193,8 @@ internal fun UnsentVoice(note:VoiceNote,pl:Boolean,retry:()->Unit,discard:()->Un
         Text(t("Nie wysłano nagrania ","Voice message not sent · ")+voiceTime(note.recording.ms)+". "+
             if(note.problem==UploadProblem.OFFLINE)t("Brak połączenia.","No connection.") else t("Spróbuj ponownie.","Try again."),
             Modifier.weight(1f),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.error)
-        TextButton(retry) { Text(t("Ponów","Retry")) }
-        IconButton(discard,Modifier.semantics { contentDescription=t("Usuń nagranie","Discard recording") }) { Glyph("bin",18) }
+        Action(t("Ponów","Retry"),weight=Weight.TONE,click=retry)
+        RoundIcon("bin",t("Usuń nagranie","Discard recording"),18,click=discard)
     }
 }
 

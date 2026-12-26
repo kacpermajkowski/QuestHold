@@ -115,7 +115,7 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
         people.forEach { member ->
             val name=member.value("nickname")
             val locked=member.optBoolean("keeperReview")
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel=t("Szczegóły","Details")){opened=member.value("person")}.padding(vertical=8.dp),
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=t("Szczegóły","Details")){opened=member.value("person")}.padding(vertical=8.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Face(member.value("person"),name,44)
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
@@ -129,15 +129,14 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
                 } else if(locked) Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) { Glyph("lock",20,c.onSurfaceVariant) }
                 else {
                     @Composable fun decision(symbol:String,label:String,fill:Color,ink:Color,op:String) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(if(idle)fill else c.surfaceContainer)
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(if(idle)fill else c.surfaceContainerHighest)
                             .clickable(enabled=idle,role=Role.Button){decide(op,member)}.semantics { contentDescription="$label · $name" },
                             contentAlignment=Alignment.Center) { Glyph(symbol,20,if(idle)ink else c.onSurfaceVariant,true) }
                     }
-                    decision("close",t("Odrzuć","Decline"),c.surfaceContainer,c.error,"reject")
+                    decision("close",t("Odrzuć","Decline"),if(c.dark)c.surfaceContainerHighest else c.surfaceContainer,c.error,"reject")
                     decision("check",t("Wpuść","Let in"),c.primary,c.onPrimary,"approve")
                 }
             }
-            HorizontalDivider(Modifier.padding(start=56.dp),color=c.outlineVariant)
         }
     }
     people.find { it.value("person")==opened }?.let { member ->
@@ -164,21 +163,18 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
 @Composable
 private fun CountTabs(tabs:List<Triple<String,String,Int>>,selected:String,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth()) {
+    Box(Modifier.padding(horizontal=12.dp,vertical=4.dp)) { ChoiceTrack(fill=c.surfaceContainer) { place ->
         tabs.forEach { (key,label,count) ->
             val on=key==selected
-            Column(Modifier.weight(1f).selectable(on,role=Role.Tab){choose(key)},horizontalAlignment=Alignment.CenterHorizontally) {
-                Row(Modifier.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(label,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,color=if(on)c.primary else c.onSurfaceVariant,fontSize=15.sp)
+            Row(place.clip(CircleShape).background(if(!on)Color.Transparent else if(c.dark)c.surfaceContainerHighest else c.surfaceVariant).selectable(on,role=Role.Tab){choose(key)}
+                .heightIn(min=48.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
+                    Text(label,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant,fontSize=15.sp,maxLines=1)
                     Text(count.toString(),Modifier.background(if(on)c.primary else c.surfaceVariant,CircleShape).defaultMinSize(minWidth=22.dp)
                         .padding(horizontal=6.dp,vertical=2.dp),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,
                         textAlign=TextAlign.Center,color=if(on)c.onPrimary else c.onSurfaceVariant)
-                }
-                Box(Modifier.fillMaxWidth().height(3.dp).background(if(on)c.primary else Color.Transparent))
             }
         }
-    }
-    HorizontalDivider(color=c.outlineVariant)
+    } }
 }
 
 @Composable
@@ -186,7 +182,7 @@ private fun Blank(symbol:String,title:String,text:String,action:@Composable ()->
     val c=MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterVertically)) {
-        Glyph(symbol,40,c.onSurfaceVariant)
+        Box(Modifier.size(84.dp).dashed(c.outline.copy(alpha=.6f),42.dp,2.dp),contentAlignment=Alignment.Center){Glyph(symbol,36,c.onSurfaceVariant)}
         Text(title,fontSize=17.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
         Text(text,fontSize=14.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)
         action()
@@ -196,7 +192,7 @@ private fun Blank(symbol:String,title:String,text:String,action:@Composable ()->
 @Composable private fun LeftPill(invite:JSONObject,pl:Boolean) {
     val c=MaterialTheme.colorScheme
     Text(usesLeft(invite.optInt("remaining"),pl),Modifier.background(c.surfaceVariant,CircleShape).padding(horizontal=9.dp,vertical=3.dp),
-        fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=c.primary,maxLines=1)
+        fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=c.quiet,maxLines=1)
 }
 
 // The whole invitations page. The detail "invite" is the same page with the form for a new link open.
@@ -277,8 +273,8 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             }
             toast?.let { note ->
                 Row(Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
-                    .background(if(note.bad)c.errorContainer else c.onSurface,RoundedCornerShape(12.dp)).clickable{toast=null}
-                    .padding(horizontal=14.dp,vertical=12.dp).semantics { liveRegion=LiveRegionMode.Polite },
+                    .background(if(note.bad)c.errorContainer else c.onSurface,RoundedCornerShape(24.dp)).clickable{toast=null}
+                    .padding(horizontal=18.dp,vertical=14.dp).semantics { liveRegion=LiveRegionMode.Polite },
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     val ink=if(note.bad)c.onErrorContainer else c.surface
                     Glyph(if(note.bad)"warn" else "check",18,ink,true)
@@ -287,13 +283,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             }
         }
         if(creates) {
-            HorizontalDivider(color=c.outlineVariant)
-            Button({vm.detail="invite"},Modifier.padding(horizontal=16.dp,vertical=10.dp).fillMaxWidth().heightIn(min=48.dp),
-                shape=RoundedCornerShape(10.dp)) {
-                Glyph("plus",18,bold=true)
-                Spacer(Modifier.width(8.dp))
-                Text(t("Nowy link","New link"))
-            }
+            WideButton(t("Nowy link","New link"),modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).fillMaxWidth(),symbol="plus"){vm.detail="invite"}
         }
     }
 
@@ -314,7 +304,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
         Sheet({code=""}) {
             SheetTitle(t("Daj do zeskanowania","Let them scan this"))
             val image=remember(link) { BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,720,720).asImageBitmap() }
-            Image(image,"QR",Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(14.dp)))
+            Image(image,"QR",Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)))
             creator(invite)
         }
     }
@@ -341,19 +331,18 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
                      revoke:()->Unit,share:()->Unit,copy:()->Unit,qr:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(14.dp)
+    val shape=RoundedCornerShape(30.dp)
     val stacked=largeText()
     // On white the fill alone is too faint, so the light theme adds an outline and darker lines.
     val light=c.surface.luminance()>.5f
     val edge=when {
-        fresh -> Modifier.border(2.dp,c.primary,shape)
+        fresh -> Modifier.border(RING,c.primary,shape)
         light -> Modifier.border(1.dp,c.outline.copy(alpha=.45f),shape)
         else -> Modifier
     }
-    val rule=if(light)c.outline.copy(alpha=.3f) else c.outlineVariant
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer).then(edge)) {
-        Row(Modifier.fillMaxWidth().padding(start=12.dp).heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically) {
-            Face(invite.value("creator"),nickname,38)
+        Row(Modifier.fillMaxWidth().padding(start=14.dp,top=4.dp,end=4.dp).heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically) {
+            Face(invite.value("creator"),nickname,42)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(vertical=8.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -363,22 +352,20 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
                 Text(meta,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
                 if(stacked) LeftPill(invite,pl)
             }
-            if(revocable) IconButton(revoke,Modifier.semantics { contentDescription=t("Cofnij link","Revoke link")+" · "+name },idle) { Glyph("bin",20,c.onSurfaceVariant) }
+            if(revocable) RoundIcon("bin",t("Cofnij link","Revoke link")+" · "+name,18,idle,click=revoke)
             else Spacer(Modifier.width(12.dp))
         }
-        HorizontalDivider(color=rule)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Row(Modifier.fillMaxWidth().padding(start=8.dp,top=4.dp,end=8.dp,bottom=8.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             @Composable fun RowScope.act(symbol:String,label:String,click:()->Unit) {
-                Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=click),verticalAlignment=Alignment.CenterVertically,
+                Row(Modifier.weight(1f).heightIn(min=48.dp).clip(CircleShape).background(if(light)c.surfaceVariant else c.surfaceContainerHighest)
+                    .clickable(role=Role.Button,onClick=click).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
-                    if(!stacked) Glyph(symbol,18,c.primary)
-                    Text(label,color=c.primary,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(!stacked) Glyph(symbol,18,c.quiet,true)
+                    Text(label,color=c.quiet,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
             act("share",t("Wyślij","Share"),share)
-            VerticalDivider(color=rule)
             act("copy",t("Kopiuj","Copy"),copy)
-            VerticalDivider(color=rule)
             act("qr","QR",qr)
         }
     }
@@ -390,7 +377,7 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
 private fun Amount(label:String,value:String,most:Int,endless:String,change:(String)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         AmountSlider(label,value,most,endless,Modifier.weight(1f),change)
-        OutlinedTextField(value,{ typed -> change(amountText(typed,most)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
+        HoldField(value,{ typed -> change(amountText(typed,most)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
     }
 }
@@ -406,9 +393,9 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
     @Composable fun dot(role:JSONObject?,size:Int)=Box(Modifier.size(size.dp).then(
         if(role==null)Modifier.border(2.dp,c.outline,CircleShape) else Modifier.background(color(role),CircleShape)))
     val current=roles.find { it.value("id")==chosen }
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.DropdownList){open=true},
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(24.dp)).clickable(role=Role.DropdownList){open=true},
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.Medium)
+        Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
         Box(Modifier.weight(1f,false)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(current==null) Text(none,color=c.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
@@ -417,9 +404,9 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
                     dot(current,10)
                     Text(current.value("title"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                Glyph(if(open)"up" else "down",16,c.primary)
+                Glyph(if(open)"up" else "down",16,c.quiet,true)
             }
-            DropdownMenu(open,{open=false},Modifier.background(c.surfaceContainerHighest).width(236.dp).heightIn(max=300.dp)) {
+            HoldMenu(open,{open=false},Modifier.width(236.dp).heightIn(max=300.dp)) {
                 (listOf<JSONObject?>(null)+roles).forEach { role ->
                     val id=role?.value("id").orEmpty()
                     val on=role===current
@@ -428,7 +415,7 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
                         modifier=Modifier.background(if(!on)Color.Transparent else if(role==null)c.surfaceVariant else color(role).copy(alpha=.2f)).semantics { selected=on },
                         leadingIcon={dot(role,14)},
                         trailingIcon={
-                            if(on) Glyph("check",19,c.primary,true)
+                            if(on) ChosenMark()
                             else if(role!=null) Text(people.count { id in it.strings("roles") }.toString(),fontSize=13.sp,color=c.onSurfaceVariant)
                         })
                 }
@@ -466,7 +453,6 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
         }
         if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
         if(instant) {
-            HorizontalDivider(color=c.outlineVariant)
             Toggle(t("Zatwierdzanie","Approval"),review){review=it}
             Text(if(review)t("Prośby pojawią się w pierwszej karcie.","Requests appear in the first tab.")
                 else t("Wyłączone: każdy z linkiem wchodzi od razu.","Off: anyone with the link enters at once."),fontSize=13.sp,color=c.onSurfaceVariant)

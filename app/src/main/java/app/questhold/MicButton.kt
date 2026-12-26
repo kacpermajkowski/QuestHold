@@ -71,7 +71,9 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
         customActions=listOfNotNull(
             down?.let { start -> CustomAccessibilityAction(t("Nagraj wiadomość","Record a message")) { choose(start);true } },
             CustomAccessibilityAction(t("Dyktuj","Dictate")) { choose(up);true })
-    },contentAlignment=Alignment.Center) { Glyph("mic",22) }
+    },contentAlignment=Alignment.Center) {
+        Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest,CircleShape),contentAlignment=Alignment.Center) { Glyph("mic",20,bold=true) }
+    }
     if(!open && grow==0f) return
     val shift=with(density) { ((PILL_WIDTH-48.dp)/2).roundToPx() }
     Popup(remember(shift) { object:PopupPositionProvider {
@@ -82,16 +84,16 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
         val c=MaterialTheme.colorScheme
         Box(Modifier.height(PILL_HEIGHT).clickable(remember { MutableInteractionSource() },null) { open=false },contentAlignment=Alignment.CenterEnd) {
             Box(Modifier.width(PILL_WIDTH).height(48.dp+(PILL_HEIGHT-48.dp)*grow).shadow(6.dp,CircleShape).background(c.surfaceVariant,CircleShape),
-                contentAlignment=Alignment.Center) { Glyph("mic",22,c.onSurface) }
+                contentAlignment=Alignment.Center) { Glyph("mic",20,c.onSurface,true) }
             @Composable fun choice(label:String,symbol:String,reach:Float,place:Alignment,action:()->Unit) {
                 Row(Modifier.align(place).alpha(grow).height(PILL_WIDTH).clickable(remember { MutableInteractionSource() },null,role=Role.Button) { choose(action) }
                     .semantics(mergeDescendants=true) {},verticalAlignment=Alignment.CenterVertically) {
-                    Text(label,Modifier.padding(end=8.dp).background(c.inverseSurface,RoundedCornerShape(8.dp)).padding(horizontal=10.dp,vertical=5.dp),
+                    Text(label,Modifier.padding(end=8.dp).background(c.inverseSurface,RoundedCornerShape(16.dp)).padding(horizontal=12.dp,vertical=6.dp),
                         color=c.inverseOnSurface,fontSize=14.sp,fontWeight=FontWeight.Medium,maxLines=1)
                     Box(Modifier.width(PILL_WIDTH),contentAlignment=Alignment.Center) {
                         val near=(reach/limit).coerceIn(0f,1f)
                         Box(Modifier.size(42.dp).background(c.primary.copy(alpha=near),CircleShape),contentAlignment=Alignment.Center) {
-                            Glyph(symbol,21,if(near>.5f)c.onPrimary else c.primary,true)
+                            Glyph(symbol,21,if(near>.5f)c.onPrimary else c.quiet,true)
                         }
                     }
                 }

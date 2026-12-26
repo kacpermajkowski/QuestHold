@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -24,6 +23,11 @@ import androidx.compose.ui.unit.dp
 
 // Profile pictures by person, for everyone in the shared Holds.
 internal val LocalFaces=compositionLocalOf { emptyMap<String,String>() }
+// The colors of the people in the open Hold, the same as on its board.
+internal val LocalPeople=compositionLocalOf { emptyMap<String,PersonColor>() }
+internal fun peopleColors(people:Collection<String>)=colorPlaces(people).mapValues { personColors[it.value] }
+@Composable
+internal fun personColor(person:String)=if(person.isEmpty())null else LocalPeople.current[person] ?: personColors[person.hashCode().mod(personColors.size)]
 
 // Pictures come from other people, so check the size before decoding.
 private fun picture(data:String):Bitmap? = try {
@@ -40,13 +44,13 @@ internal fun sharedFace(avatar:String):String {
 }
 
 @Composable
-internal fun Avatar(name:String,avatar:String,size:Int) {
+internal fun Avatar(name:String,avatar:String,size:Int,color:PersonColor?=null) {
     val c=MaterialTheme.colorScheme
     val image=remember(avatar) { avatar.takeIf { it.isNotEmpty() }?.let(::picture)?.asImageBitmap() }
-    if(image==null && name.isNotBlank()) Initials(name,size)
-    else Box(Modifier.size(size.dp).clip(CircleShape).background(c.surfaceVariant),contentAlignment=Alignment.Center) {
+    if(image==null && name.isNotBlank()) Initials(name,size,color)
+    else Box(Modifier.size(size.dp).clip(personShape(size)).background(c.surfaceVariant),contentAlignment=Alignment.Center) {
         if(image!=null) Image(image,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        else Icon(Icons.Default.Person,null,Modifier.size((size/2).dp),tint=c.primary)
+        else Icon(Icons.Default.Person,null,Modifier.size((size/2).dp),tint=c.quiet)
     }
 }
 
@@ -57,4 +61,4 @@ internal fun facePicture(person:String):androidx.compose.ui.graphics.ImageBitmap
 }
 
 @Composable
-internal fun Face(person:String,name:String,size:Int=30)=Avatar(name,LocalFaces.current[person].orEmpty(),size)
+internal fun Face(person:String,name:String,size:Int=30)=Avatar(name,LocalFaces.current[person].orEmpty(),size,personColor(person))

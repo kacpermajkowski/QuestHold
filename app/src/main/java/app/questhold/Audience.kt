@@ -104,7 +104,7 @@ internal fun SendButton(picker:AudiencePicker,pl:Boolean,label:String,audience:S
         onClick { tap();true }
         if(choosable) onLongClick(if(pl)"Wybierz odbiorców" else "Choose audience") { show();true }
     },contentAlignment=Alignment.Center) {
-        Box(Modifier.scale(size).size(38.dp).background(if(lit)c.primary else c.surfaceContainer,CircleShape),contentAlignment=Alignment.Center) {
+        Box(Modifier.scale(size).size(38.dp).background(if(lit)c.primary else c.surfaceContainerHighest,CircleShape),contentAlignment=Alignment.Center) {
             Glyph(if(picker.open)"people" else symbol,20,if(lit)c.onPrimary else c.onSurfaceVariant,true)
         }
     }
@@ -125,7 +125,7 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
         // The outer padding leaves room for the shadow.
         Column(Modifier.graphicsLayer { alpha=grow;scaleX=.7f+.3f*grow;scaleY=scaleX;transformOrigin=TransformOrigin(.9f,1f) }
             .padding(start=16.dp,top=16.dp,end=2.dp,bottom=10.dp).width(256.dp)
-            .shadow(10.dp,RoundedCornerShape(22.dp)).background(c.surface).border(1.dp,c.outlineVariant,RoundedCornerShape(22.dp)).padding(6.dp)) {
+            .shadow(10.dp,RoundedCornerShape(28.dp)).background(if(c.dark)c.surfaceContainerHighest else c.surface).padding(7.dp)) {
             Text(if(pl)"Kto zobaczy wiadomość" else "Who sees this message",Modifier.padding(start=12.dp,top=6.dp,bottom=4.dp),
                 fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
             Column(Modifier.heightIn(max=tall).verticalScroll(rememberScrollState(Int.MAX_VALUE)).selectableGroup()) {
@@ -134,20 +134,20 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
                     val over=picker.hover==choice.id
                     val ink=if(over)c.onPrimary else c.onSurface
                     DisposableEffect(choice.id) { onDispose { picker.rows.remove(choice.id) } }
-                    Row(Modifier.fillMaxWidth().onGloballyPositioned { picker.rows[choice.id]=it }.clip(RoundedCornerShape(16.dp))
-                        .background(if(over)c.primary else if(chosen)c.primaryContainer else Color.Transparent)
+                    Row(Modifier.fillMaxWidth().onGloballyPositioned { picker.rows[choice.id]=it }.clip(RoundedCornerShape(22.dp))
+                        .background(if(over)c.primary else if(chosen)c.outlineVariant else Color.Transparent)
                         .clickable { picker.open=false;choose(choice.id) }
                         .semantics(mergeDescendants=true) { role=Role.RadioButton;selected=chosen }
                         .heightIn(min=52.dp).padding(horizontal=12.dp,vertical=6.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        AudienceMark(choice.color,if(over)c.onPrimary else c.primary,if(over)c.onPrimary else Color.Transparent)
+                        AudienceMark(choice.color,if(over)c.onPrimary else c.quiet,if(over)c.onPrimary else Color.Transparent)
                         Column(Modifier.weight(1f)) {
                             Text(choice.name,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=ink,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
                             Text(choice.people,fontSize=12.sp,lineHeight=16.sp,color=if(over)c.onPrimary else c.onSurfaceVariant,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
-                        if(chosen) Glyph("check",18,if(over)c.onPrimary else c.primary,true)
+                        if(chosen) { if(over)Glyph("check",18,c.onPrimary,true) else ChosenMark() }
                     }
                 }
             }
@@ -161,7 +161,7 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
 internal fun AudienceTag(name:String,color:Color?,valid:Boolean,fixed:Boolean,pl:Boolean,change:()->Unit,clear:()->Unit) {
     val c=MaterialTheme.colorScheme
     val ink=if(valid)c.onSurface else c.error
-    Row(Modifier.padding(start=6.dp,top=4.dp).clip(RoundedCornerShape(16.dp)).background(if(color==null)c.surfaceVariant else color.copy(alpha=.18f)),
+    Row(Modifier.padding(start=6.dp,top=6.dp).clip(RoundedCornerShape(18.dp)).background(if(color==null)c.surfaceVariant else color.copy(alpha=.18f)),
         verticalAlignment=Alignment.CenterVertically) {
         Row(Modifier.weight(1f,false).clickable(enabled=!fixed,role=Role.Button,onClickLabel=if(pl)"Zmień odbiorców" else "Change audience",onClick=change)
             .heightIn(min=34.dp).padding(start=10.dp,end=if(fixed)12.dp else 4.dp),

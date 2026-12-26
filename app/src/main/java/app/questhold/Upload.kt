@@ -6,8 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import java.io.IOException
@@ -47,7 +45,7 @@ internal fun FailedUploadRow(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot
             UploadProblem.OFFLINE -> t("Brak połączenia.","No connection.")
             UploadProblem.DENIED -> t("Brak uprawnień.","Permission denied.")
         },Modifier.weight(1f),fontSize=13.sp,lineHeight=18.sp,maxLines=3,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.error)
-        if(failure.problem!=UploadProblem.SIZE) TextButton(onClick={vm.upload(h,slot,failure.uri,failure.photo,onFile)}) { Text(t("Ponów","Retry")) }
-        IconButton(onClick=slot::discard,modifier=Modifier.semantics { contentDescription=t("Odrzuć plik","Discard file") }) { Glyph("close",18) }
+        if(failure.problem!=UploadProblem.SIZE) Action(t("Ponów","Retry"),weight=Weight.TONE){vm.upload(h,slot,failure.uri,failure.photo,onFile)}
+        RoundIcon("close",t("Odrzuć plik","Discard file"),15,click=slot::discard)
     }
 }

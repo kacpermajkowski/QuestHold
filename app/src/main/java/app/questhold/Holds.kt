@@ -4,11 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.semantics
@@ -47,14 +47,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val name=if(g==null) "" else listOf(iconText(g.value("icon")),g.value("title")).filter { it.isNotBlank() }.joinToString("  ")
     @Composable fun leave() {
         val action=if(boss)t("Usuń Hold","Delete Hold") else t("Opuść Hold","Leave Hold")
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        Action(action,weight=Weight.PLAIN,danger=true,click={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl)) { send(if(boss)"delete" else "leave") }})
+        Spacer(Modifier.height(8.dp))
+        Action(action,weight=Weight.PLAIN,danger=true,click={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl),danger=true) { send(if(boss)"delete" else "leave") }})
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
         val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.take(256) } }
         Heading(t("Dołącz do Holdu","Join a Hold"))
-        OutlinedTextField(code,{code=it.take(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
+        HoldField(code,{code=it.take(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
         val token=InviteLink.code(code)
         if(token.isNotBlank()) {
             var preview by remember(token) { mutableStateOf<JSONObject?>(null) }
@@ -69,7 +69,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             val info=preview
             when {
-                failed -> TextButton(onClick={attempt++}){Text(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"))}
+                failed -> Action(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"),weight=Weight.TONE){attempt++}
                 info==null -> LinearProgressIndicator(full)
                 info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje Holdy i prośby.",
                     "Invite unavailable. Check your Holds and pending requests."),color=MaterialTheme.colorScheme.error)
@@ -90,7 +90,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                             else t("Dołączenie wymaga akceptacji.","Joining requires approval."),fontSize=14.sp)
                     }
                     if(available) WideButton(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"),!vm.busy){send("join",JSONObject().put("code",token))}
-                    else TextButton(onClick={attempt++}){Text(t("Sprawdź ponownie","Check again"))}
+                    else Action(t("Sprawdź ponownie","Check again"),weight=Weight.TONE){attempt++}
                 }
             }
         } else if(code.isNotBlank()) Text(t("Wklej cały link albo zeskanuj kod QR.","Paste the whole link or scan the QR code."),fontSize=13.sp)
@@ -110,9 +110,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || can("edit")) {
             Row(full,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 HoldIconButton(icon,pl){icon=it}
-                OutlinedTextField(title,{title=it.take(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
+                HoldField(title,{title=it.take(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
             }
-            OutlinedTextField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
+            HoldField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
         }
         if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od 8 do 1024","From 8 to 1024"),true){limit=it.filter(Char::isDigit).take(4)}
         val form=HoldForm(title,icon,info,limit)
@@ -132,7 +132,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(requests.isNotEmpty()) {
             SectionLabel(t("Oczekujące prośby","Pending requests"))
             requests.forEach { request ->
-                Row(Modifier.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(full.background(MaterialTheme.colorScheme.surfaceContainer,RoundedCornerShape(26.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     HoldIcon(request.value("icon"))
                     Text(listOf(request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Medium)
                 }
@@ -148,24 +148,23 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             val waiting=people.filter {it.value("status")=="pending"}
             val count=people.count {it.value("status")=="active"}
             fun open(where:String){vm.active=id;page(where)}
-            Column(full) {
-                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+            Column(full.clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(full) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(vertical=6.dp),
+                    Row(Modifier.padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(start=14.dp,top=14.dp,bottom=14.dp),
                             verticalAlignment=Alignment.CenterVertically) {
-                            HoldIcon(row.value("icon"),40)
+                            HoldIcon(row.value("icon"),46)
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(row.value("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 Text((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"),
-                                    fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        IconButton(onClick={open("chat")},modifier=Modifier.semantics{contentDescription=t("Czat","Chat")}){Glyph("chat",tint=MaterialTheme.colorScheme.primary)}
-                        IconButton(onClick={open("")},modifier=Modifier.semantics{contentDescription="Hold"}){Glyph("people")}
+                        RoundIcon("chat",t("Czat","Chat")){open("chat")}
+                        RoundIcon("people","Hold"){open("")}
                     }
-                    if(waiting.isNotEmpty()) Requests(vm,pl,id,waiting)
+                    if(waiting.isNotEmpty()) Box(Modifier.padding(start=14.dp,end=8.dp,bottom=8.dp)){Requests(vm,pl,id,waiting)}
                 }
             }
         }
@@ -225,8 +224,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         Column(full) {
             SectionLabel(t("W Holdzie","In this Hold")+" · "+active.size+" / "+g.optInt("capacity"))
             if(results.isEmpty()) Text(t("Brak wyników","No matches"))
-            results.take(limit).forEachIndexed { index,m ->
-                if(index>0) HorizontalDivider(Modifier.padding(start=52.dp),color=MaterialTheme.colorScheme.outlineVariant)
+            results.take(limit).forEach { m ->
                 val person=m.value("person")
                 val banned=m.value("status")=="banned"
                 // Everyone has the default role, so naming it says nothing.
@@ -234,31 +232,31 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=56.dp).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),40)}
-                    Spacer(Modifier.width(4.dp))
+                Row(full.heightIn(min=60.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),44)}
+                    Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                         if(banned) Text(t("Zablokowany","Banned"),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         else RoleChips(own,person==g.value("keeper"),roles.any { access.canAssign(it,person,true) },pl)
                     }
-                    if(!banned && actions.isEmpty()) Icon(Icons.Default.KeyboardArrowRight,t("Role","Roles"),Modifier.size(20.dp))
+                    if(!banned && actions.isEmpty()) Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Glyph("right",16,MaterialTheme.colorScheme.onSurfaceVariant,true)}
                     if(actions.isNotEmpty()) Box {
                         var show by remember(person){mutableStateOf(false)}
-                        IconButton(onClick={show=true}) {Icon(Icons.Default.MoreVert,t("Akcje","Actions"))}
-                        DropdownMenu(expanded=show,onDismissRequest={show=false}) {
+                        RoundIcon("more",t("Akcje","Actions")){show=true}
+                        HoldMenu(show,{show=false}) {
                             actions.forEach { op ->
                                 val label=names.getValue(op)
-                                DropdownMenuItem(text={Text(label)},onClick={
+                                DropdownMenuItem(text={Text(label,color=if(op=="kick" || op=="ban")MaterialTheme.colorScheme.error else Color.Unspecified)},onClick={
                                     show=false
-                                    confirm=Confirmation("$label · "+m.value("nickname")+"?",memberEffect(op,pl)) { send(op,JSONObject().put("person",person)) }
+                                    confirm=Confirmation("$label · "+m.value("nickname")+"?",memberEffect(op,pl),danger=op=="kick" || op=="ban") { send(op,JSONObject().put("person",person)) }
                                 })
                             }
                         }
                     }
                 }
             }
-            if(results.size>limit)TextButton(onClick={limit+=24}){Text(t("Pokaż więcej","Show more")+" · "+(results.size-limit))}
+            if(results.size>limit)Action(t("Pokaż więcej","Show more")+" · "+(results.size-limit),weight=Weight.TONE){limit+=24}
         }
     }
     if(screen=="roles") {
@@ -270,18 +268,18 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         Text(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides.")+
             if(drag)t(" Przytrzymaj rolę, aby ją przesunąć."," Hold a role to move it.") else "",full,fontSize=13.sp,color=quiet)
         @Composable fun row(title:String,meta:String,mark:@Composable ()->Unit,end:@Composable ()->Unit={}) {
-            Row(full.heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(full.heightIn(min=58.dp).padding(top=4.dp,end=6.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){mark()}
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(title,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text(meta,fontSize=13.sp,color=quiet)
                 }
                 end()
             }
         }
         Column(full) {
-            row("Keeper",t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.primary,true)})
+            row("Keeper",t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.quiet,true)})
             RoleList(h,roles,access,can("reorder"),{page("role:"+it)},{ id,passed ->
                 // Another request may hold the queue. Wait for it, then for the answer.
                 snapshotFlow{vm.busy}.first{!it}
@@ -291,8 +289,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val count=active.count {r.value("id") in it.strings("roles")}
                 row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy w Holdzie","Everyone in the Hold") else t("Osoby: ","People: ")+count,
                     {Box(Modifier.size(16.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))}) {
-                    if(up!=null) IconButton(onClick=up,
-                        modifier=Modifier.semantics { contentDescription=t("Przesuń wyżej · ","Move up · ")+r.value("title") }){Glyph("up",20,MaterialTheme.colorScheme.primary)}
+                    if(up!=null) RoundIcon("up",t("Przesuń wyżej · ","Move up · ")+r.value("title"),18,click=up)
                     Glyph("right",16,quiet)
                 }
             }
@@ -304,7 +301,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         val id=r.value("id")
         if(!create && id.isEmpty()) {
             Text(t("Ta rola już nie istnieje.","This role no longer exists."))
-            TextButton(onClick={page("roles")}) { Text(t("Wróć do ról","Back to roles")) }
+            Action(t("Wróć do ról","Back to roles"),weight=Weight.TONE){page("roles")}
             return
         }
         val priority=r.optInt("priority")
@@ -362,28 +359,28 @@ fun Holds(vm:AccountModel, pl:Boolean) {
           optionsInGroup.forEach { perm ->
             val key=perm.key
             val choice=if(!default && !rules.has(key)) "unset" else if(rules.optBoolean(key)) "yes" else "no"
-            Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(full.heightIn(min=58.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(t(perm.pl,perm.en),fontSize=14.sp,lineHeight=17.sp)
+                    Text(t(perm.pl,perm.en),fontSize=15.sp,lineHeight=19.sp)
                     if(choice=="unset") Text(if(fallback?.optBoolean(key)==true)t("Domyślna · Tak","Default · Yes")
                         else t("Domyślna · Nie","Default · No"),fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row {
+                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainer,CircleShape)) {
                     val options=if(default)listOf("yes","no") else listOf("yes","no","unset")
                     options.forEach { option ->
                         val description=t(perm.pl,perm.en)+" · "+when(option){"yes"->t("Tak","Yes");"no"->t("Nie","No");else->t("Dziedzicz","Inherit")}
                         val isOn=choice==option
                         val shade=when(option){"yes"->MaterialTheme.colorScheme.primary;"no"->MaterialTheme.colorScheme.error;else->MaterialTheme.colorScheme.onSurfaceVariant}
-                        Box(Modifier.size(48.dp).selectable(selected=isOn,
+                        Box(Modifier.size(if(narrowScreen())44.dp else 48.dp,48.dp).clip(CircleShape).selectable(selected=isOn,
                             enabled=!vm.busy && access.canSetRule(r,key),
                             role=androidx.compose.ui.semantics.Role.RadioButton) {
                                 if(!isOn) send("rules",data().put("key",key).put("value",option)
                                     .put("was",JSONObject().put("value",choice)))
                             },contentAlignment=Alignment.Center) {
-                            Box(Modifier.size(32.dp).background(if(isOn)shade else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
-                                val tint=if(isOn) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant
+                            Box(Modifier.size(36.dp).background(if(isOn)shade else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
+                                val tint=if(isOn) MaterialTheme.colorScheme.run { if(option=="unset")surface else onPrimary } else MaterialTheme.colorScheme.onSurfaceVariant
                                 if(option=="unset") Text("—",color=tint,modifier=Modifier.semantics { contentDescription=description })
-                                else Icon(if(option=="yes")Icons.Default.Check else Icons.Default.Close,description,Modifier.size(18.dp),tint=tint)
+                                else Box(Modifier.semantics { contentDescription=description }){Glyph(if(option=="yes")"check" else "close",if(option=="yes")17 else 14,tint,true)}
                             }
                         }
                     }
@@ -391,15 +388,15 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
           }
         }
-        if(access.canDelete(r)) TextButton(onClick={
+        if(access.canDelete(r)) Action(t("Usuń rolę","Delete role"),weight=Weight.PLAIN,danger=true) {
             confirm=Confirmation(t("Usunąć rolę · ","Delete role · ")+r.value("title")+"?",
                 t("Jej członkowie stracą uprawnienia i dostęp z tej roli. Wiadomości i zadania widoczne tylko dla niej zobaczą już tylko uczestnicy i Keeper.",
-                    "Its members lose the permissions and access it gave. Messages and quests visible only to it remain available only to participants and the Keeper.")) {send("deleteRole",data())}
-        }) {Text(t("Usuń rolę","Delete role"),color=MaterialTheme.colorScheme.error)}
+                    "Its members lose the permissions and access it gave. Messages and quests visible only to it remain available only to participants and the Keeper."),danger=true) {send("deleteRole",data())}
+        }
     }
 }
 
 @Composable private fun Field(label:String,value:String,hint:String="",number:Boolean=false,change:(String)->Unit) {
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,supportingText=if(hint.isEmpty())null else ({Text(hint)}),
+    HoldField(value,change,Modifier.fillMaxWidth(),label={Text(label)},singleLine=true,supportingText=if(hint.isEmpty())null else ({Text(hint)}),
         keyboardOptions=if(number)KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done) else KeyboardOptions.Default)
 }

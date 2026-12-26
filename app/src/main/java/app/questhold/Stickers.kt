@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -80,7 +82,7 @@ internal fun StickerPicker(pl:Boolean,close:()->Unit,pick:(Sticker)->Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for(line in Sticker.entries.chunked(3)) Row(Modifier.fillMaxWidth()) {
                     for(item in line) Column(
-                        Modifier.weight(1f).clickable { pick(item) }.padding(3.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).clickable { pick(item) }.padding(4.dp),
                         horizontalAlignment=Alignment.CenterHorizontally
                     ) {
                         item.Art(pl,Modifier.fillMaxWidth().aspectRatio(1f))
@@ -89,5 +91,5 @@ internal fun StickerPicker(pl:Boolean,close:()->Unit,pick:(Sticker)->Unit) {
                 }
             }
         },
-        confirmButton={TextButton(onClick=close){Text(if(pl)"Zamknij" else "Close")}})
+        confirmButton={OtherAnswer(if(pl)"Zamknij" else "Close",click=close)})
 }

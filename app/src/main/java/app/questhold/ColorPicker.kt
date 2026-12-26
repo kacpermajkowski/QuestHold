@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,7 +76,8 @@ internal fun ColorChoice(color:Int,pl:Boolean,change:(Int)->Unit) {
                                         tint=if(own)inkOn(fill) else MaterialTheme.colorScheme.onSurface)
                                 }
                             }
-                        } else Box(Modifier.size(38.dp).background(solid(shade.rgb),CircleShape),contentAlignment=Alignment.Center) {
+                        } else Box(if(on)Modifier.size(46.dp).border(RING,MaterialTheme.colorScheme.primary,CircleShape).padding(RING+GAP).background(solid(shade.rgb),CircleShape)
+                            else Modifier.size(38.dp).background(solid(shade.rgb),CircleShape),contentAlignment=Alignment.Center) {
                             if(on) Icon(Icons.Default.Check,null,tint=inkOn(solid(shade.rgb)))
                         }
                     }
@@ -108,7 +110,7 @@ private fun ColorDialog(start:Int,pl:Boolean,close:()->Unit,choose:(Int)->Unit) 
     val current=Color.hsv(hue.coerceIn(0f,360f),saturation,brightness)
     AlertDialog(onDismissRequest=close,title={Text(t("Własny kolor","Custom color"))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) {
+            Canvas(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(22.dp)).pointerInput(Unit) {
                 fun move(at:Offset) {
                     saturation=(at.x/size.width).coerceIn(0f,1f)
                     brightness=1f-(at.y/size.height).coerceIn(0f,1f)
@@ -136,10 +138,10 @@ private fun ColorDialog(start:Int,pl:Boolean,close:()->Unit,choose:(Int)->Unit) 
             }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(48.dp).background(current,CircleShape))
-                OutlinedTextField(code,::typed,Modifier.weight(1f),label={Text(t("Kod koloru","Color code"))},prefix={Text("#")},singleLine=true,
+                HoldField(code,::typed,Modifier.weight(1f),label={Text(t("Kod koloru","Color code"))},prefix={Text("#")},singleLine=true,
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Ascii,imeAction=ImeAction.Done))
             }
         }
-    },confirmButton={TextButton(onClick={choose(code.toInt(16))},enabled=code.length==6){Text(t("Wybierz","Choose"))}},
-        dismissButton={TextButton(onClick=close){Text(t("Wróć","Go back"))}})
+    },confirmButton={MainAnswer(t("Wybierz","Choose"),code.length==6){choose(code.toInt(16))}},
+        dismissButton={OtherAnswer(t("Wróć","Go back"),click=close)})
 }

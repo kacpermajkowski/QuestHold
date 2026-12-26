@@ -32,8 +32,8 @@ internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,va
                            val edge:Color,val anyone:Color,val errorSoft:Color,
                            // Volunteering is blue, so it never looks like being assigned.
                            val volunteer:Color,val volunteerBand:Color,val onVolunteer:Color)
-private val darkBoard=BoardColors(true,Color(0xFFE9C46A),Color(0xFF3A3727),Color(0xFF2A3A34),Color(0xFF2A3A34),
-    Color.Transparent,Color(0xFF3A4C45),Color(0xFF43302C),
+private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF352D34),
+    Color.Transparent,Color(0xFF4C424A),Color(0xFF4A2F2B),
     Color(0xFF8FC4F7),Color(0xFF20374B),Color(0xFF151E1C))
 private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFFFFFFF),
     Color(0xFFDCE4E0),Color(0xFFE9EFEC),Color(0xFFFAE9E6),
@@ -42,10 +42,10 @@ private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Col
 
 // Each person keeps one color on every device. The deep tone marks people on a light background.
 internal class PersonColor(val soft:Color,val deep:Color)
-private val personColors=listOf(0xFF8DDCC1 to 0xFF106453,0xFF5FA8F0 to 0xFF1C64AE,0xFFEE7FAA to 0xFFB5366C,0xFFEDA83F to 0xFF8F5600,
-    0xFFA98BEE to 0xFF6C49BC,0xFFE58A6B to 0xFFA8421F,0xFF9CCB5A to 0xFF4A6B12,0xFF62C9D8 to 0xFF0E6472,0xFFD7A6E0 to 0xFF863C96)
+internal val personColors=listOf(0xFFA8DCB8 to 0xFF106453,0xFFA9CDF5 to 0xFF1C64AE,0xFFF6B3C4 to 0xFFB5366C,0xFFEFC27A to 0xFF8F5600,
+    0xFFCDBDF7 to 0xFF6C49BC,0xFFF3B79F to 0xFFA8421F,0xFFCADD93 to 0xFF4A6B12,0xFF98DBE5 to 0xFF0E6472,0xFFE8BFEC to 0xFF863C96)
     .map { (soft,deep) -> PersonColor(Color(soft),Color(deep)) }
-internal val darkInk=Color(0xFF151E1C)
+internal val darkInk=Color(0xFF1C1720)
 internal fun colorPlaces(people:Collection<String>,size:Int=personColors.size):Map<String,Int> {
     val used=HashSet<Int>()
     return people.sorted().associateWith { id ->

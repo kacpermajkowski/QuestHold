@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="notice_plain">#8DDCC1</color>
-    <color name="notice_plain_soft">#204339</color>
-    <color name="notice_alert">#FFAB9D</color>
-    <color name="notice_alert_soft">#4D2B26</color>
+    <color name="notice_plain">#FFE2B2</color>
+    <color name="notice_plain_soft">#4A3F42</color>
+    <color name="notice_alert">#FF9472</color>
+    <color name="notice_alert_soft">#4A2F2B</color>
 </resources>

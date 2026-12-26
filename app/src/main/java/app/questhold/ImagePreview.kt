@@ -7,13 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,9 +48,7 @@ internal fun ImagePreview(image:Drawable,name:String,pl:Boolean,save:()->Unit,cl
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=close) {
-                    Icon(Icons.Default.Close,if(pl)"Zamknij" else "Close",tint=Color.White)
-                }
+                IconButton(onClick=close,modifier=Modifier.semantics { contentDescription=if(pl)"Zamknij" else "Close" }) { Glyph("close",19,Color.White,true) }
                 Text(name,Modifier.weight(1f),color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
                 TextButton(onClick=save) { Text(if(pl)"Zapisz" else "Save",color=Color.White) }
             }

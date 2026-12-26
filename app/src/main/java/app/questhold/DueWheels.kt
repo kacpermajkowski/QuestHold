@@ -9,7 +9,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +38,7 @@ import kotlin.math.sign
 
 private val easeOut=Easing { x -> 1-(1-x)*(1-x)*(1-x) }
 private val STEP=40.dp
+private const val NEAR=.62f
 
 // Wheels that can move each other. Before one is touched, the others finish their turn at once.
 internal class WheelGroup {
@@ -150,10 +151,16 @@ internal fun Wheel(group:WheelGroup,label:String,chosen:Int,range:IntRange,loops
                 translationY=away*step
                 scaleX=1-.28f*far
                 scaleY=scaleX
-                alpha=1-.58f*far
-            },color=c.onSurface,fontSize=fixedText(size),lineHeight=fixedText(size*1.2f),fontWeight=FontWeight.SemiBold,maxLines=1,softWrap=false)
+                alpha=1-NEAR*far
+            },color=c.onSurface,fontSize=fixedText(size),lineHeight=fixedText(size*1.2f),fontWeight=if(n==0)FontWeight.Bold else FontWeight.Normal,maxLines=1,softWrap=false)
         }
     }
+}
+
+// The chosen values stand together on one rounded band.
+private fun Modifier.band(color:Color)=drawBehind {
+    val high=46.dp.toPx()
+    drawRoundRect(color,Offset(0f,(size.height-high)/2),androidx.compose.ui.geometry.Size(size.width,high),androidx.compose.ui.geometry.CornerRadius(high/2))
 }
 
 @Composable
@@ -163,11 +170,11 @@ internal fun Divide(modifier:Modifier=Modifier)=Box(modifier.width(1.dp).height(
 @Composable
 private fun AskButton(symbol:String,label:String,on:Boolean,enabled:Boolean,modifier:Modifier,click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    Row(modifier.alpha(if(enabled)1f else .4f).heightIn(min=46.dp).clip(RoundedCornerShape(12.dp))
-        .then(if(on)Modifier.background(c.primaryContainer) else Modifier.dashed(c.outline.copy(alpha=.6f),12.dp))
+    Row(modifier.alpha(if(enabled)1f else .4f).heightIn(min=46.dp).clip(CircleShape)
+        .then(if(on)Modifier.background(boardColors().high) else Modifier.dashed(c.outline.copy(alpha=.6f),23.dp,2.dp))
         .clickable(enabled=enabled,role=Role.Button,onClick=click).semantics { selected=on }.padding(horizontal=8.dp,vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally)) {
-        Glyph(symbol,17,if(on)c.primary else c.onSurfaceVariant,true)
+        Glyph(symbol,18,if(on)c.primary else c.onSurfaceVariant,true)
         Text(label,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant)
     }
 }
@@ -194,13 +201,14 @@ internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolea
     val minute=stops.indexOfLast { it<=shown.minute }.coerceAtLeast(0)
     val minutes=minOf(stops.indexOfFirst { it>clock.minute }.let { if(it<0)stops.lastIndex else it },minute)..stops.lastIndex
     val large=largeText()
-    @Composable fun date(modifier:Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically) {
+    val high=boardColors().high
+    @Composable fun date(modifier:Modifier)=Row(modifier.band(high).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically) {
         Wheel(group,t("Dzień","Day"),day.toEpochDay().toInt(),first.toEpochDay().toInt()..last.toEpochDay().toInt(),false,12,
             { LocalDate.ofEpochDay(it.toLong()).dayOfMonth.toString() },Modifier.weight(48f)){ setDueDay(LocalDate.ofEpochDay(it.toLong()),now) }
         Wheel(group,t("Miesiąc","Month"),monthIndex(day),monthIndex(first)..monthIndex(last),false,5,{ monthName(it,pl) },Modifier.weight(58f)){ setDueMonth(it,now) }
         Wheel(group,t("Rok","Year"),day.year,first.year..last.year,false,3,Int::toString,Modifier.weight(68f)){ setDueYear(it,now) }
     }
-    @Composable fun time(modifier:Modifier)=Row(modifier,verticalAlignment=Alignment.CenterVertically) {
+    @Composable fun time(modifier:Modifier)=Row(modifier.band(high).padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically) {
         Wheel(group,t("Godzina","Hour"),shown.hour,0..23,true,6,{ "%02d".format(it) },Modifier.weight(1f)){ setDueHour(it,now) }
         Text(":",Modifier.padding(bottom=4.dp),fontSize=fixedText(22f),fontWeight=FontWeight.SemiBold)
         Wheel(group,t("Minuty","Minutes"),minute,if(tight)minutes else 0..stops.lastIndex,!tight,6,{ "%02d".format(stops[it]) },Modifier.weight(1f)){ setDueMinute(stops[it],now) }
@@ -209,15 +217,15 @@ internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolea
     if(large)Column(dim,horizontalAlignment=Alignment.CenterHorizontally){date(Modifier.fillMaxWidth());time(Modifier.width(150.dp))}
     else Row(dim,verticalAlignment=Alignment.CenterVertically) {
         date(Modifier.weight(174f))
-        Divide(Modifier.padding(horizontal=6.dp))
+        Spacer(Modifier.width(8.dp))
         time(Modifier.weight(114f))
     }
     @Composable fun buttons(modifier:Modifier) {
         if(repeats || unit.isNotEmpty())AskButton("repeat",if(unit.isEmpty())t("Powtarzać?","Repeat?") else ruleLabel(unit,every.toIntOrNull() ?: 0,pl),unit.isNotEmpty(),true,modifier,openRepeat)
         AskButton("deadline",if(fail)t("Porażka po terminie","Fails when late") else t("Porażka po terminie?","Fail when late?"),fail && set,set,modifier){fail=!fail}
     }
-    if(large)Column(Modifier.padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.fillMaxWidth())}
-    else Row(Modifier.padding(top=6.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.weight(1f).fillMaxHeight())}
+    if(large)Column(Modifier.padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.fillMaxWidth())}
+    else Row(Modifier.padding(top=8.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.weight(1f).fillMaxHeight())}
 }
 
 private val repeatUnits=listOf("hour","day","week","month","year")
@@ -235,31 +243,33 @@ internal fun EntryDraft.RepeatTray(scene:BoardScene,group:WheelGroup,current:Ent
     LaunchedEffect(Unit) { wantedEvery=count }
     val large=largeText()
     @Composable fun wheels(modifier:Modifier)=Row(modifier.alpha(if(on)1f else .45f),verticalAlignment=Alignment.CenterVertically) {
-        Text(t("Co","Every"),fontSize=fixedText(18f),fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+        Text(t("Co","Every"),fontSize=fixedText(16f),color=c.onSurfaceVariant)
+        Row(Modifier.padding(start=8.dp).band(boardColors().high).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically) {
         Wheel(group,t("Ile","How many"),count,1..limit,false,8,Int::toString,Modifier.weight(46f)){ wantedEvery=it;setRepeat(kind,it,now) }
         // The number returns when a longer unit had no room for it.
-        Wheel(group,t("Jednostka","Unit"),repeatUnits.indexOf(kind),0..repeatUnits.lastIndex,false,2,{ amountWord(repeatUnits[it],count,pl) },Modifier.weight(88f),if(pl)19f else 21f){
+        Wheel(group,t("Jednostka","Unit"),repeatUnits.indexOf(kind),0..repeatUnits.lastIndex,false,2,{ amountWord(repeatUnits[it],count,pl) },Modifier.weight(92f),if(pl)17.5f else 20f){
             setRepeat(repeatUnits[it],maxOf(1,wantedEvery),now) }
+        }
     }
     @Composable fun days(modifier:Modifier)=Box(modifier.heightIn(min=118.dp),contentAlignment=Alignment.CenterStart) {
         if(on)ComingPath(scene,current) else Text(t("Nie powtarza się","Does not repeat"),Modifier.align(Alignment.Center),fontSize=15.sp,color=c.onSurfaceVariant)
     }
     if(large)Column{wheels(Modifier.fillMaxWidth());days(Modifier.fillMaxWidth())}
     else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        wheels(Modifier.weight(184f))
-        Divide(Modifier.padding(start=4.dp,end=12.dp))
-        days(Modifier.weight(134f))
+        wheels(Modifier.weight(181f))
+        Spacer(Modifier.width(13.dp))
+        days(Modifier.weight(137f))
     }
     Column(Modifier.fillMaxWidth().alpha(if(on)1f else .4f)) {
         Text(t("Liczone od","Counts from"),Modifier.padding(start=2.dp,top=2.dp,bottom=6.dp),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
         @Composable fun card(value:String,symbol:String,label:String,modifier:Modifier) {
             val chosen=schedule==value
-            val shape=RoundedCornerShape(14.dp)
-            Row(modifier.heightIn(min=50.dp).clip(shape).background(if(chosen)c.primaryContainer else Color.Transparent)
-                .border(if(chosen)1.5.dp else 1.dp,if(chosen)c.primary else c.outlineVariant,shape).selectable(chosen,enabled=on,role=Role.RadioButton){schedule=value}
+            val shape=CircleShape
+            Row(modifier.heightIn(min=50.dp).clip(shape).background(if(chosen)boardColors().high else Color.Transparent)
+                .border(if(chosen)RING else 1.5.dp,if(chosen)c.primary else c.outlineVariant,shape).selectable(chosen,enabled=on,role=Role.RadioButton){schedule=value}
                 .padding(horizontal=8.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
-                Glyph(symbol,20,if(chosen)c.primary else c.onSurfaceVariant)
-                Text(label,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=if(chosen)c.onSurface else c.onSurfaceVariant)
+                Glyph(symbol,19,if(chosen)c.primary else c.onSurfaceVariant,true)
+                Text(label,fontSize=13.5.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold,color=if(chosen)c.onSurface else c.onSurfaceVariant)
             }
         }
         @Composable fun cards(modifier:Modifier) {
@@ -287,15 +297,15 @@ private fun EntryDraft.ComingPath(scene:BoardScene,current:Entry?) {
             val first=index==0
             // A dotted line leads from the heading to the first day, then the days follow each other.
             Row(Modifier.drawBehind {
-                val x=4.5.dp.toPx()
-                val y=(if(first)26.dp else 14.dp).toPx()
-                val gap=7.dp.toPx()
+                val x=8.dp.toPx()
+                val y=(if(first)29.dp else 14.dp).toPx()
+                val gap=(if(first)11.dp else 9.dp).toPx()
                 val tone=if(first)c.primary else c.outline
-                if(first)drawLine(c.primary,Offset(x,3.dp.toPx()),Offset(x,y-gap),2.dp.toPx(),StrokeCap.Round,PathEffect.dashPathEffect(floatArrayOf(.1f,4.dp.toPx())))
-                else drawLine(c.outline,Offset(x,0f),Offset(x,y-gap),1.5.dp.toPx())
-                if(index<days.lastIndex)drawLine(c.outline,Offset(x,y+gap),Offset(x,size.height),1.5.dp.toPx())
-                if(first)drawCircle(tone,x,Offset(x,y)) else drawCircle(tone,x-1.dp.toPx(),Offset(x,y),style=Stroke(2.dp.toPx()))
-            }.padding(start=21.dp,top=if(first)17.dp else 5.dp,bottom=5.dp)) {
+                if(first)drawLine(c.primary,Offset(x,4.dp.toPx()),Offset(x,y-gap),2.5.dp.toPx(),StrokeCap.Round,PathEffect.dashPathEffect(floatArrayOf(.1f,5.dp.toPx())))
+                else drawLine(c.outlineVariant,Offset(x,0f),Offset(x,y-gap),2.dp.toPx())
+                if(index<days.lastIndex)drawLine(c.outlineVariant,Offset(x,y+gap),Offset(x,size.height),2.dp.toPx())
+                drawCircle(tone,(if(first)6.5.dp else 5.dp).toPx(),Offset(x,y),style=Stroke((if(first)3.5.dp else 2.5.dp).toPx()))
+            }.padding(start=25.dp,top=if(first)20.dp else 5.dp,bottom=5.dp)) {
                 Text(label,fontSize=14.sp,lineHeight=18.sp,fontWeight=if(first)FontWeight.SemiBold else FontWeight.Medium,color=if(first)c.onSurface else c.onSurfaceVariant,
                     maxLines=2,overflow=TextOverflow.Ellipsis)
             }

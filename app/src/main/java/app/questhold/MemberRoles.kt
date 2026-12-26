@@ -33,7 +33,7 @@ import org.json.JSONObject
 internal fun roleColor(role:JSONObject)=Color(role.optInt("color") or 0xff000000.toInt())
 
 @Composable private fun Chip(title:String,fill:Color,ink:Color,mark:@Composable ()->Unit)=
-    Row(Modifier.background(fill,RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=2.dp),
+    Row(Modifier.background(fill,CircleShape).padding(horizontal=10.dp,vertical=3.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         mark()
         Text(title,Modifier.widthIn(max=150.dp),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=ink,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -47,13 +47,13 @@ internal fun RoleChips(roles:List<JSONObject>,keeper:Boolean,give:Boolean,pl:Boo
     val c=MaterialTheme.colorScheme
     if(roles.isEmpty() && !keeper) {
         if(give) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Glyph("plus",14,c.primary,true)
-            Text(t("Nadaj rolę","Give a role"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=c.primary)
+            Glyph("plus",14,c.quiet,true)
+            Text(t("Nadaj rolę","Give a role"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=c.quiet)
         } else Text(t("Członek","Member"),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
         return
     }
     FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        if(keeper) Chip("Keeper",c.primaryContainer,c.onPrimaryContainer) { Glyph("shield",13,c.onPrimaryContainer,true) }
+        if(keeper) Chip("Keeper",if(c.dark)c.surfaceContainerHighest else c.primaryContainer,c.onPrimaryContainer) { Glyph("shield",13,c.onPrimaryContainer,true) }
         roles.take(3).forEach { role ->
             val color=roleColor(role)
             Chip(role.value("title"),color.copy(alpha=.2f),c.onSurface) { Box(Modifier.size(9.dp).background(color,CircleShape)) }
@@ -91,14 +91,14 @@ internal fun PickSheet(vm:AccountModel,pl:Boolean,title:String,note:String,searc
                     Text(note,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
                 }
             }
-            if(picks.size>8) SearchField(query,search,pl,Modifier.fillMaxWidth()){query=it}
+            if(picks.size>8) SearchField(query,search,pl,Modifier.fillMaxWidth(),c.surface){query=it}
             val found=picks.filter { it.title.contains(query.trim(),true) }
             Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                 if(found.isEmpty()) Text(if(picks.isEmpty())t("Brak ról do nadania","No roles to give") else t("Brak wyników","No matches"),color=c.onSurfaceVariant)
                 found.forEach { pick -> key(pick.id) {
                     val on=waiting[pick.id] ?: pick.on
                     val free=(pick.free || pick.id in waiting) && !vm.outdated
-                    Row(Modifier.fillMaxWidth().heightIn(min=52.dp).alpha(if(free)1f else .5f).clip(RoundedCornerShape(12.dp))
+                    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).alpha(if(free)1f else .5f).clip(RoundedCornerShape(22.dp))
                         .background(if(on)pick.color.copy(alpha=.2f) else Color.Transparent)
                         .toggleable(on,enabled=free,role=Role.Checkbox){change(pick.id,it)}.padding(horizontal=12.dp,vertical=6.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(13.dp)) {
@@ -106,7 +106,7 @@ internal fun PickSheet(vm:AccountModel,pl:Boolean,title:String,note:String,searc
                         Text(pick.title,Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
                         Box(Modifier.size(26.dp).then(if(on)Modifier.background(pick.color,CircleShape) else Modifier.border(2.dp,c.outline,CircleShape)),
                             contentAlignment=Alignment.Center) {
-                            if(on) Glyph("check",16,if(pick.color.luminance()>.3f)Color(0xff14201c) else Color.White,true)
+                            if(on) Glyph("check",16,if(pick.color.luminance()>.3f)darkInk else Color.White,true)
                             else if(!free) Glyph("lock",14,c.onSurface)
                         }
                     }

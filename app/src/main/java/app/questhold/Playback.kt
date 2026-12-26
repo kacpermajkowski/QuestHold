@@ -91,19 +91,19 @@ internal fun Playback(bytes:ByteArray,name:String,video:Boolean,pl:Boolean,save:
                 },modifier=Modifier.heightIn(max=320.dp).fillMaxWidth().aspectRatio(aspect))
                 if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else {
-                    Slider(value=position.toFloat(),valueRange=0f..duration.coerceAtLeast(1).toFloat(),
-                        onValueChange={seeking=true;position=it.toInt()},
-                        onValueChangeFinished={player.seekTo(position);seeking=false})
+                    HoldSlider(position.toFloat(),{seeking=true;position=it.toInt()},range=0f..duration.coerceAtLeast(1).toFloat()) {
+                        player.seekTo(position);seeking=false
+                    }
                     Text(clockText(position)+" / "+clockText(duration))
-                    TextButton(onClick={
+                    Action(if(playing) (if(pl)"Pauza" else "Pause") else (if(pl)"Odtwórz" else "Play"),if(playing)"pause" else "play") {
                         if(playing) pause() else {
                             if(position>=duration) { player.seekTo(0);position=0 }
                             player.start();playing=true
                         }
-                    }) { Text(if(playing) (if(pl)"Pauza" else "Pause") else (if(pl)"Odtwórz" else "Play")) }
+                    }
                 }
             }
         }
-    },confirmButton={TextButton(onClick=close){Text(if(pl)"Zamknij" else "Close")}},
-        dismissButton={TextButton(onClick={pause();save()}){Text(if(pl)"Zapisz" else "Save")}})
+    },confirmButton={OtherAnswer(if(pl)"Zamknij" else "Close",click=close)},
+        dismissButton={OtherAnswer(if(pl)"Zapisz" else "Save"){pause();save()}})
 }

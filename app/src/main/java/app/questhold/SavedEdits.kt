@@ -1,7 +1,6 @@
 package app.questhold
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -30,7 +29,7 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
     fun t(p:String,e:String)=if(pl)p else e
     val colors=MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
-    TextButton(onClick={expanded=true}) { Text(t("Nie zapisano","Not saved")+" (${edits.size})",color=colors.error) }
+    Action(t("Nie zapisano","Not saved")+" (${edits.size})",weight=Weight.TONE,danger=true,modifier=Modifier.padding(horizontal=12.dp)){expanded=true}
     if(expanded) AlertDialog(onDismissRequest={expanded=false},
         title={Text(t("Zmiany na tym urządzeniu","Changes on this device"))},
         text={LazyColumn(Modifier.heightIn(max=360.dp)) {
@@ -39,13 +38,13 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
                     Text(item.title,fontWeight=FontWeight.SemiBold)
                     Text(problemText(item.reason,pl),fontSize=13.sp,color=colors.error)
                     Row {
-                        TextButton(enabled=enabled && canReview(item),onClick={expanded=false;review(item)}) { Text(t("Sprawdź","Review")) }
-                        TextButton(enabled=enabled,onClick={expanded=false;discard(item)}) { Text(t("Odrzuć","Discard")) }
+                        Action(t("Sprawdź","Review"),enabled=enabled && canReview(item),weight=Weight.TONE){expanded=false;review(item)}
+                        OtherAnswer(t("Odrzuć","Discard"),enabled,true){expanded=false;discard(item)}
                     }
                 }
             }
         }},
-        confirmButton={TextButton(onClick={expanded=false}) { Text(t("Zamknij","Close")) }})
+        confirmButton={OtherAnswer(t("Zamknij","Close")){expanded=false}})
 }
 
 // Forms put away for later, above the board. A tap continues one.
@@ -54,17 +53,17 @@ internal fun KeptDraftsRow(drafts:List<KeptDraft>,pl:Boolean,enabled:(KeptDraft)
     if(drafts.isEmpty()) return
     fun t(p:String,e:String)=if(pl)p else e
     val colors=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(14.dp)
+    val shape=RoundedCornerShape(24.dp)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         for(item in drafts)key(item.id) {
             val name=item.title.ifEmpty { t("Bez nazwy","Untitled") }
-            Row(Modifier.clip(shape).background(colors.surfaceContainer).border(1.dp,colors.outlineVariant,shape)
-                .clickable(enabled=enabled(item),role=Role.Button,onClickLabel=t("Otwórz szkic","Open draft")){open(item)}.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.clip(shape).background(colors.surfaceContainer).dashed(colors.outline.copy(alpha=.6f),24.dp,2.dp)
+                .clickable(enabled=enabled(item),role=Role.Button,onClickLabel=t("Otwórz szkic","Open draft")){open(item)}.padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.widthIn(max=200.dp).padding(vertical=5.dp)) {
-                    Text(if(item.entry.isBlank())t("Szkic","Draft") else t("Szkic zmian","Draft changes"),color=colors.primary,fontSize=12.sp,lineHeight=16.sp,maxLines=1)
+                    Text(if(item.entry.isBlank())t("Szkic","Draft") else t("Szkic zmian","Draft changes"),color=colors.onSurfaceVariant,fontSize=12.sp,lineHeight=16.sp,maxLines=1)
                     Text(name,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                IconButton(onClick={discard(item)},modifier=Modifier.semantics { contentDescription=t("Odrzuć szkic: ","Discard draft: ")+name }) { Glyph("close",18,colors.onSurfaceVariant) }
+                IconButton(onClick={discard(item)},modifier=Modifier.semantics { contentDescription=t("Odrzuć szkic: ","Discard draft: ")+name }) { Glyph("close",15,colors.onSurfaceVariant,true) }
             }
         }
     }
@@ -106,11 +105,8 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
 @Composable
 internal fun RejectedChanges(vm:AccountModel,pl:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
-    val colors=MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick={open=true}) {
-        Text(t("Niezastosowane zmiany: ","Changes not applied: ")+vm.rejected,color=colors.error)
-    }
+    Action(t("Niezastosowane zmiany: ","Changes not applied: ")+vm.rejected,weight=Weight.TONE,danger=true,modifier=Modifier.padding(horizontal=12.dp)){open=true}
     if(open) AlertDialog(onDismissRequest={open=false},
         title={Text(t("Serwer nie przyjął zmian","The server did not accept these changes"))},
         text={LazyColumn(Modifier.heightIn(max=360.dp)) {
@@ -124,6 +120,6 @@ internal fun RejectedChanges(vm:AccountModel,pl:Boolean) {
                 }
             }
         }},
-        confirmButton={TextButton(enabled=!vm.busy,onClick={open=false;vm.dismissConflict()}) { Text(t("Rozumiem","Got it")) }},
-        dismissButton={TextButton(onClick={open=false}) { Text(t("Zamknij","Close")) }})
+        confirmButton={MainAnswer(t("Rozumiem","Got it"),!vm.busy){open=false;vm.dismissConflict()}},
+        dismissButton={OtherAnswer(t("Zamknij","Close")){open=false}})
 }

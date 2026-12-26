@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -36,9 +37,9 @@ private fun RemindSpan.look():SpanLook {
     val c=MaterialTheme.colorScheme
     val dark=boardColors().dark
     return when(this) {
-        RemindSpan.DAYS -> if(dark)SpanLook("calendar",Color(0xFF93BCEB),Color(0xFF263B4B)) else SpanLook("calendar",Color(0xFF1C64AE),Color(0xFFE6F1FB))
+        RemindSpan.DAYS -> if(dark)SpanLook("calendar",Color(0xFF9DC3F5),Color(0xFF2E3444)) else SpanLook("calendar",Color(0xFF1C64AE),Color(0xFFE6F1FB))
         RemindSpan.HOURS -> SpanLook("clock",c.primary,c.primaryContainer)
-        RemindSpan.MINUTES -> if(dark)SpanLook("timer",Color(0xFFD3DC8A),Color(0xFF3A4229)) else SpanLook("timer",Color(0xFF5F6A12),Color(0xFFF1F4DA))
+        RemindSpan.MINUTES -> if(dark)SpanLook("timer",Color(0xFFCFE08F),Color(0xFF3A3C30)) else SpanLook("timer",Color(0xFF5F6A12),Color(0xFFF1F4DA))
     }
 }
 private fun RemindSpan.label(pl:Boolean)=when(this) {
@@ -83,10 +84,11 @@ internal fun EntryDraft.reminderTitle(pl:Boolean)=when {
 @Composable
 private fun CardLine(symbol:String,text:String,filled:Boolean,open:Boolean,modifier:Modifier=Modifier.fillMaxWidth(),detail:String="",label:String=text,click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(13.dp)
-    Row(modifier.heightIn(min=if(detail.isEmpty())46.dp else 54.dp).clip(shape).background(if(filled)boardColors().high else Color.Transparent)
-        .then(if(open)Modifier.border(2.dp,c.primary,shape) else if(filled)Modifier else Modifier.dashed(c.outline.copy(alpha=.6f),13.dp,2.dp))
-        .clickable(role=Role.Button,onClick=click).semantics { contentDescription=label }.padding(horizontal=14.dp,vertical=6.dp),
+    val round=if(detail.isEmpty())23.dp else 27.dp
+    val shape=RoundedCornerShape(round)
+    Row(modifier.heightIn(min=if(detail.isEmpty())46.dp else 54.dp).clip(shape)
+        .clickable(role=Role.Button,onClick=click).semantics { contentDescription=label }
+        .then(if(open)Modifier.ringed(true,if(filled)boardColors().high else Color.Transparent,round).padding(horizontal=17.dp-RING-GAP) else (if(filled)Modifier.background(boardColors().high) else Modifier.dashed(c.outline.copy(alpha=.6f),round,2.dp)).padding(horizontal=17.dp,vertical=6.dp)),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Glyph(symbol,19,if(filled)c.primary else c.onSurfaceVariant,true)
         Column(Modifier.weight(1f)) {
@@ -114,7 +116,7 @@ internal fun EntryDraft.ReminderRows(scene:BoardScene,editable:Boolean) {
     val detail=rows.joinToString(", ") { timeBefore(it.optInt("min"),pl,true) }+t(" przed"," before")
     Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         CardLine("bell",t("Przypomnienia: ${rows.size}",if(rows.size==1)"1 reminder" else "${rows.size} reminders"),true,open,Modifier.weight(1f),detail){ openReminders() }
-        if(editable && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(boardColors().high)
+        if(editable && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(CircleShape).background(boardColors().high)
             .clickable(role=Role.Button){ openReminder(null) }.semantics { contentDescription=t("Dodaj przypomnienie","Add a reminder") },contentAlignment=Alignment.Center) {
             Glyph("plus",19,MaterialTheme.colorScheme.primary,true)
         }
@@ -151,11 +153,11 @@ private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean) {
     val rows=remindersInOrder()
     @Composable fun row(rule:JSONObject) {
         val look=RemindSpan.of(rule.optInt("min")).look()
-        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).drawBehind { val x=20.dp.toPx();drawLine(line,Offset(x,size.height/2),Offset(x,size.height+26.dp.toPx()),2.dp.toPx()) },
+        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).drawBehind { val x=20.dp.toPx();drawLine(line,Offset(x,size.height/2+18.dp.toPx()),Offset(x,size.height+8.dp.toPx()),2.5.dp.toPx()) },
             verticalAlignment=Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled=editable,role=Role.Button){ openReminder(rule) }.padding(start=2.dp,top=4.dp,bottom=4.dp),
+            Row(Modifier.weight(1f).clip(CircleShape).clickable(enabled=editable,role=Role.Button){ openReminder(rule) }.padding(start=2.dp,top=4.dp,bottom=4.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(36.dp).background(look.band,CircleShape),contentAlignment=Alignment.Center){Glyph(look.symbol,18,look.ink)}
+                Box(Modifier.size(36.dp).border(RING,look.ink,CircleShape),contentAlignment=Alignment.Center){Glyph(look.symbol,17,look.ink,true)}
                 Column(Modifier.weight(1f)) {
                     Text(rule.sentence(pl).capital(),fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                     if(deadline.isEmpty())FieldProblem(t("Wybierz termin","Choose a deadline"))
@@ -166,8 +168,8 @@ private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean) {
         }
     }
     for(rule in rows)row(rule)
-    if(rows.isNotEmpty() && deadline.isNotEmpty())Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(start=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(36.dp).background(c.surfaceContainer),contentAlignment=Alignment.Center){Glyph("deadline",17,c.onSurfaceVariant,true)}
+    if(rows.isNotEmpty() && deadline.isNotEmpty())Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(start=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).background(boardColors().high,CircleShape),contentAlignment=Alignment.Center){Glyph("deadline",16,c.onSurface,true)}
         Text(t("Termin: ","Due ")+dueText(dueShown(scene.now.atZone(scene.zone)),scene.today,pl),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
     }
     if(editable)Box(Modifier.padding(top=8.dp)){CardLine("plus",t("Dodaj przypomnienie","Add a reminder"),false,false){ openReminder(null) }}
@@ -190,31 +192,32 @@ private fun EntryDraft.ReminderTime(scene:BoardScene) {
     val span=if(chosen!=null)RemindSpan.of(chosen) else if(RemindSpan.HOURS.largest(room)>0)RemindSpan.HOURS else RemindSpan.MINUTES
     val look=span.look()
     val spans=RemindSpan.values().filter { it.largest(room)>0 }
-    if(spans.size>1)Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+    // Large names would break inside the word, so they stand under each other.
+    val stacked=largeText() || narrowScreen() && LocalDensity.current.fontScale>1.1f
+    if(spans.size>1)ChoiceTrack(stacked) { place ->
         for(one in spans) {
             val on=chosen!=null && one==span
             val own=one.look()
-            val fill by animateColorAsState(if(on)own.band else board.high,tween(260),label="span")
-            val edge by animateColorAsState(if(on)own.ink else Color.Transparent,tween(260),label="edge")
-            Row(Modifier.weight(1f).fillMaxHeight().heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(fill).border(1.5.dp,edge,RoundedCornerShape(12.dp))
+            val fill by animateColorAsState(if(on)board.high else Color.Transparent,tween(260),label="span")
+            Row(place.heightIn(min=44.dp).clip(CircleShape).background(fill)
                 .clickable(role=Role.Button){ if(!on)putReminder(one.suggest(room,alarms.filter { it!==reminding }.map { it.optInt("min") }.toSet()),now) }
-                .semantics { selected=on }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally)) {
-                Glyph(own.symbol,17,own.ink)
-                Text(one.label(pl),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant)
+                .semantics { selected=on }.padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
+                Glyph(own.symbol,18,own.ink,true)
+                Text(one.label(pl),fontSize=14.5.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant)
             }
         }
     }
     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         @Composable fun step(symbol:String,label:String,by:Int) {
             val next=chosen?.let { (span.place(it,room)+by).takeIf { place -> place in span.low()..span.high(room) } }
-            Box(Modifier.size(48.dp).alpha(if(next==null).35f else 1f).clip(RoundedCornerShape(14.dp)).background(board.high)
+            Box(Modifier.size(48.dp).alpha(if(next==null).35f else 1f).clip(CircleShape).background(board.high)
                 .clickable(enabled=next!=null,role=Role.Button){ putReminder(span.at(next!!),now) }.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph(symbol,19,c.onSurface,true)}
         }
         step("minus",t("Później","Closer to the deadline"),-1)
         Column(Modifier.weight(1f).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally) {
-            Text(chosen?.let { timeBefore(it,pl)+t(" przed"," before") } ?: t("Jeszcze nie wybrano","No reminder yet"),fontSize=24.sp,lineHeight=31.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            Text(chosen?.let { timeBefore(it,pl)+t(" przed"," before") } ?: t("Jeszcze nie wybrano","No reminder yet"),fontSize=23.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
             Text(chosen?.let { arrival(it,scene) } ?: if(spans.size>1)t("Wybierz minuty, godziny lub dni","Choose minutes, hours or days") else t("Przesuń suwak","Move the slider"),
-                fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=look.ink,textAlign=TextAlign.Center)
+                fontSize=if(chosen==null)13.sp else 14.sp,lineHeight=19.sp,fontWeight=if(chosen==null)FontWeight.Normal else FontWeight.SemiBold,color=if(chosen==null)c.onSurfaceVariant else look.ink,textAlign=TextAlign.Center)
         }
         step("plus",t("Wcześniej","Earlier"),1)
     }
@@ -249,8 +252,8 @@ private fun SpanSlider(span:RemindSpan,chosen:Int?,room:Int,pl:Boolean,enabled:B
             contentDescription=if(pl)"Ile przed terminem" else "Time before the deadline"
             stateDescription=chosen?.let { timeBefore(it,pl) }.orEmpty()
         },enabled,onValueChangeFinished={held=false},
-            thumb={ Box(Modifier.size(22.dp).background(ink,CircleShape)) },
-            track={ Box(Modifier.fillMaxWidth().height(6.dp).background(c.surface,CircleShape)) {
+            thumb={ Box(Modifier.size(26.dp).background(c.surfaceContainer,CircleShape).border(5.dp,ink,CircleShape)) },
+            track={ Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface,CircleShape)) {
                 Box(Modifier.fillMaxWidth(thumb.value.coerceIn(0f,1f)).fillMaxHeight().background(ink,CircleShape))
             } })
         AnimatedContent(scale,Modifier.fillMaxWidth().clipToBounds(),transitionSpec={

@@ -140,7 +140,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
                     wrong -> t("To nie jest kod urządzenia QuestHold.","This isn’t a QuestHold device code.")
                     invite -> t("Skieruj aparat na kod QR zaproszenia.","Point the camera at the invite QR code.")
                     else -> t("Skieruj aparat na kod QR na drugim urządzeniu.","Point the camera at the QR code on the other device.")
-                },Modifier.background(Color.Black.copy(alpha=.6f),RoundedCornerShape(12.dp)).padding(horizontal=14.dp,vertical=9.dp)
+                },Modifier.background(Color.Black.copy(alpha=.6f),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=11.dp)
                     .semantics { liveRegion=LiveRegionMode.Polite },
                     color=if(wrong)c.error else Color.White,fontSize=15.sp,textAlign=TextAlign.Center)
             }
@@ -160,12 +160,12 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
             },click=fix)
         }
         Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            IconButton(close,Modifier.semantics { contentDescription=t("Zamknij","Close") }) { Glyph("close",22,Color.White) }
+            RoundIcon("close",t("Zamknij","Close"),17,click=close)
             Text(if(invite)t("Zeskanuj zaproszenie","Scan an invite") else t("Dodaj urządzenie","Add device"),
                 Modifier.weight(1f),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
             if(torch==null) Spacer(Modifier.size(48.dp))
             else IconToggleButton(torch,{ light() },Modifier.semantics { contentDescription=t("Latarka","Flashlight") },
-                colors=IconButtonDefaults.iconToggleButtonColors(contentColor=Color.White,checkedContainerColor=Color.White,checkedContentColor=Color.Black)) {
+                colors=IconButtonDefaults.iconToggleButtonColors(contentColor=Color.White,containerColor=c.surfaceContainerHighest,checkedContainerColor=c.primary,checkedContentColor=c.onPrimary)) {
                 Glyph("torch",22)
             }
         }
@@ -176,7 +176,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
 @Composable
 private fun ScanFrame(size:Dp,color:Color) = Canvas(Modifier.fillMaxSize()) {
     val side=size.toPx()
-    val round=CornerRadius(24.dp.toPx())
+    val round=CornerRadius(30.dp.toPx())
     val box=Rect(Offset((this.size.width-side)/2,(this.size.height-side)/2),Size(side,side))
     drawPath(Path().apply {
         fillType=PathFillType.EvenOdd
