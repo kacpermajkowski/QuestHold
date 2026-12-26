@@ -67,11 +67,12 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val voice=composer.voice
     val recording=voice.phase!=VoiceRecorder.Phase.IDLE
     val dictation=remember { Dictation() }
+    LaunchedEffect(pl) { dictation.prepare(ctx,pl) }
     fun warn(text:String)=android.widget.Toast.makeText(ctx,text,android.widget.Toast.LENGTH_LONG).show()
     fun listen(record:Boolean) {
         vm.voices.stop()
         if(record) { if(!voice.start(ctx)) warn(t("Nie udało się nagrać.","Recording failed.")) }
-        else dictation.start(ctx,pl,{composer.draft}) { composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime() }
+        else dictation.start(ctx,pl,(g.rows("members").map { it.value("nickname") }+g.value("title")).filter { it.isNotBlank() },{composer.draft}) { composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime() }
     }
     var wantsRecording by remember { mutableStateOf(true) }
     val microphone=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {

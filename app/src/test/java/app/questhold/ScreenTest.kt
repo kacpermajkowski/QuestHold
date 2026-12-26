@@ -586,6 +586,9 @@ class ScreenTest {
         assertEquals(900,members.first().channel(h).download(app,file).size)
         assertTrue(app.cacheDir.listFiles()!!.none { it.name.startsWith("voice-") })
 
+        // The chat has already asked which languages work on the phone.
+        fun speech()=org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        speech().triggerSupportResult(android.speech.RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
         // A tap keeps the choices open.
         mic().performClick()
         settle(300)
@@ -594,11 +597,14 @@ class ScreenTest {
         settle()
         val composer=vm.composer(h) { error("missing") }
         fun heard(text:String,final:Boolean=false) {
-            val shadow=org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            val shadow=speech()
             val result=android.os.Bundle().apply { putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION,arrayListOf(text)) }
             if(final) shadow.triggerOnResults(result) else shadow.triggerOnPartialResults(result)
             settle(300)
         }
+        val request=speech().lastRecognizerIntent
+        assertEquals("en-US",request.getStringExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE))
+        assertTrue(request.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_BIASING_STRINGS)!!.isNotEmpty())
         heard("i will be")
         assertEquals("I will be",composer.draft)
         heard("i will be home at six")

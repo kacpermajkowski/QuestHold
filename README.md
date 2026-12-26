@@ -18,7 +18,7 @@ You need Android 9 or newer. Download the APK from [Releases](https://github.com
 
 Titles, descriptions, messages, files and profile pictures are encrypted on the device, using [libsignal](https://github.com/signalapp/libsignal) between devices. The code has not had an independent security audit.
 
-The server still sees metadata: nicknames, Hold names and icons, roles, who gave a quest to whom, deadlines and times. Push notifications go through Firebase without message content. If the phone cannot recognize your language offline, dictation may send audio to its speech service. Unlinking a device does not delete its offline copies.
+The server still sees metadata: nicknames, Hold names and icons, roles, who gave a quest to whom, deadlines and times. Push notifications go through Firebase without message content. If the phone cannot recognize your language offline, dictation may send audio to Google’s speech service or the phone’s own, and asks the phone to download the language for next time. Names of members and the Hold help only the recognizer on the phone and are never sent to such a service. Unlinking a device does not delete its offline copies.
 
 Releases connect to the author’s server. You can [build the app and run your own](AGENTS/DEVELOPMENT.md).
 
