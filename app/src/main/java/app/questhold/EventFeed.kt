@@ -17,20 +17,22 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
         val active=current.map { it.id }.toSet()
         val system=entries.flatMap { e->
             val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
-            fun event(tag:String,time:String,description:String):Letter {
+            fun event(tag:String,time:String,description:String,label:String=description):Letter {
                 val raw=JSONObject().put("id",e.id+"/"+tag+"/"+time).put("sent",time).put("name","Ganek")
                     .put("system",true).put("entry",e.id).put("role",role).put("access",true).put("removed",e.id !in active)
                 if(e.clear==null) return Letter(raw,null,null)
-                val detail=when {
-                    tag=="new" -> listOfNotNull(names[e.recipient],localTime(e.row.value("deadline"),pl))
-                    tag=="end" -> listOfNotNull(names[e.row.value("completed_by")])
-                    else -> emptyList()
-                }.filter { it.isNotBlank() }.joinToString(" · ")
+                val person=if(tag=="new")e.recipient else e.row.value("completed_by")
+                val name=names[person].orEmpty()
+                val due=if(tag=="new")e.row.value("deadline") else ""
+                val detail=listOf(name,localTime(due,pl)).filter { it.isNotBlank() }.joinToString(" · ")
                 val text=description+" · "+e.title+if(detail.isBlank()) "" else "\n"+detail
-                return Letter(raw,JSONObject().put("text",text),null)
+                // The text is for search, the record and screen readers. EventLine draws the parts.
+                val parts=JSONObject().put("state",if(tag=="new")tag else e.state).put("title",e.title).put("label",label)
+                    .put("person",person).put("name",name).put("due",due)
+                return Letter(raw,JSONObject().put("text",text).put("event",parts),null)
             }
             buildList {
-                if(e.row.value("revision_since").isBlank()) add(event("new",e.row.value("created"),t("Dodano zadanie","Quest created")))
+                if(e.row.value("revision_since").isBlank()) add(event("new",e.row.value("created"),t("Dodano zadanie","Quest created"),t("Dodano","Created")))
                 if(e.closed) add(event("end",e.row.value("changed"),when(e.state){
                     "done"->t("Wykonano","Completed");"late"->t("Wykonano po terminie","Completed late")
                     "failed"->t("Porażka","Failed");else->t("Anulowano","Cancelled")

@@ -629,7 +629,7 @@ class ScreenTest {
     }
 
     private var pressed:SemanticsNodeInteraction?=null
-    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" to scroll, "offline".
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline".
     private fun step(label:String) {
         fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
             val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
@@ -640,6 +640,8 @@ class ScreenTest {
             label=="offline" -> offline=true
             label=="down" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
                 .performTouchInput { swipeUp() }
+            label=="up" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
+                .performTouchInput { swipeDown() }
             "=" in label -> find(label.substringBefore('='),hasSetTextAction()).performTextReplacement(label.substringAfter('='))
             label.startsWith("hold ") -> { pressed=find(label.drop(5),hasClickAction()).apply { performTouchInput { down(center) } };compose.mainClock.advanceTimeBy(700);settle(200) }
             else -> find(label,hasClickAction()).performClick()

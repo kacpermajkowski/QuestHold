@@ -28,6 +28,16 @@ class EventFeedTest {
         assertTrue(result.single().raw.getBoolean("removed"))
     }
 
+    @Test fun aLineNamesWhoGotTheQuestAndWhoDidIt() {
+        val entry=revision(true)
+        entry.row.put("state","done").put("changed","2026-12-01T12:00:00Z").put("deadline","2026-12-02T10:00:00Z")
+            .put("recipient","a").put("completed_by","b")
+        val done=Entry(entry.row,entry.clear,null)
+        val (new,end)=EventFeed(listOf(done)).letters(null,mapOf("a" to "Ola","b" to "Marek"),false).map { it.payload!!.getJSONObject("event") }
+        assertEquals(listOf("new","old","Created","a","Ola","2026-12-02T10:00:00Z"),listOf("state","title","label","person","name","due").map(new::getString))
+        assertEquals(listOf("done","old","Completed","b","Marek",""),listOf("state","title","label","person","name","due").map(end::getString))
+    }
+
     @Test fun pendingKeyDoesNotExposeContent() {
         val locked=revision(true).copy(clear=null)
         val feed=EventFeed(listOf(locked)).letters(null,emptyMap(),false)

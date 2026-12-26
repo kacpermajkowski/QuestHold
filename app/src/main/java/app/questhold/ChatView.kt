@@ -348,10 +348,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                     }
                     if(m.raw.optBoolean("system") && unlocked) {
-                        Note(m.text,Modifier.fillMaxWidth().clip(fieldShape).clickable {
-                            if(m.raw.optBoolean("removed")) removedEvent=m.id
-                            else vm.openEntry(h,m.raw.getString("entry"))
-                        }.padding(vertical=7.dp,horizontal=12.dp),colors.subtle,lines=4,align=androidx.compose.ui.text.style.TextAlign.Center)
+                        EventLine(m,pl) { if(m.raw.optBoolean("removed")) removedEvent=m.id else vm.openEntry(h,m.raw.getString("entry")) }
                         return@itemsIndexed
                     }
                     val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
