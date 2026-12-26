@@ -157,7 +157,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
     val track=(if(offset>0 && mine>0)c.primary else if(c.dark)c.outlineVariant else c.outline.copy(alpha=.45f)).copy(alpha=fade)
     val green=(if(offset==0L)c.primary else lerp(c.surface,c.primary,.42f)).copy(alpha=fade)
     val red=c.error.copy(alpha=fade)
-    val dark=c.onSurface
+    val now=offset==0L
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
         .alpha(if(moving && offset<0).4f else 1f).clip(shape)
         .then(if(hit)Modifier.border(2.dp,c.primary,shape) else Modifier).clickable(role=Role.Button,onClick=click)
@@ -170,7 +170,8 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
             selected=chosen
             onClick { click();true }
         }.drawBehind {
-            if(chosen)drawCircle(dark,14.dp.toPx())
+            // Today is always marked, also when another day is chosen.
+            if(chosen || now)drawCircle(if(!chosen)c.primary.copy(alpha=.22f*fade) else if(now)c.primary else c.onSurface,14.dp.toPx())
             if(total>0) {
                 val line=(if(offset==0L)4.5.dp else 3.5.dp).toPx()
                 val across=40.dp.toPx()-line
@@ -185,7 +186,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
             }
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
-            color=if(chosen)c.surface else if(!inside)c.outline else if(offset<0)c.onSurfaceVariant else c.onSurface,
-            fontWeight=if(chosen || offset==0L)FontWeight.Bold else FontWeight.Normal,maxLines=1)
+            color=if(chosen)(if(now)c.onPrimary else c.surface) else if(now)c.primary.copy(alpha=if(inside)1f else .7f) else if(!inside)c.outline else if(offset<0)c.onSurfaceVariant else c.onSurface,
+            fontWeight=if(chosen || now)FontWeight.Bold else FontWeight.Normal,maxLines=1)
     }
 }
