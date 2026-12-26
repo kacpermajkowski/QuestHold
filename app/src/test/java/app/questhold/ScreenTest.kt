@@ -617,6 +617,38 @@ class ScreenTest {
         heard("start without me",true)
         assertEquals("I will be home at six start without me",composer.draft)
         compose.onNodeWithContentDescription("Send").assertExists()
+
+        // A speech service takes over when the phone cannot. It gets no names, and the person is told.
+        val service=android.content.pm.ResolveInfo().apply { serviceInfo=android.content.pm.ServiceInfo().apply {
+            packageName="com.google.android.tts";name="Speech";exported=true } }
+        @Suppress("DEPRECATION")
+        org.robolectric.Shadows.shadowOf(app.packageManager)
+            .addResolveInfoForIntent(android.content.Intent(android.speech.RecognitionService.SERVICE_INTERFACE),service)
+        composer.clear()
+        settle(300)
+        mic().performClick()
+        settle(300)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Dictate",useUnmergedTree=true).performClick()
+        settle()
+        val replaced=speech()
+        compose.onNodeWithText("speech service",substring=true).assertDoesNotExist()
+        replaced.triggerOnError(android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+        settle(300)
+        assertFalse(speech().lastRecognizerIntent.hasExtra(android.speech.RecognizerIntent.EXTRA_BIASING_STRINGS))
+        compose.onNodeWithText("speech service",substring=true).assertExists()
+        replaced.triggerOnPartialResults(android.os.Bundle().apply {
+            putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION,arrayListOf("too late")) })
+        settle(300)
+        assertEquals("",composer.draft)
+        heard("on my way")
+        assertEquals("On my way",composer.draft)
+        // Leaving the app lets go of the microphone.
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        assertTrue(speech().isDestroyed)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        settle()
+        compose.onNodeWithContentDescription("Stop dictating").assertDoesNotExist()
     }
 
     @Test fun notificationPromptLeavesOnceAllowed() {

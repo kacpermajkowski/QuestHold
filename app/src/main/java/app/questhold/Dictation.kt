@@ -253,6 +253,7 @@ internal class Dictation {
             override fun onSegmentResults(results:Bundle) { segments=true;heard(results,true) }
             override fun onEndOfSegmentedSession()=ended()
             override fun onResults(results:Bundle?) {
+                if(recognizer!==engine) return
                 heard(results,true,segments)
                 if(active && !segments) segmented=false
                 ended()
