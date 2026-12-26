@@ -15,8 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,9 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -69,7 +65,7 @@ private fun iconPicture(icon:String):Bitmap? {
 internal fun HoldIcon(icon:String,size:Int=34) {
     val c=MaterialTheme.colorScheme
     val picture=remember(icon) { iconPicture(icon)?.asImageBitmap() }
-    Box(Modifier.size(size.dp).clip(personShape(size)).background(if(c.dark)c.surfaceContainerHighest else c.surfaceVariant),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(personShape(size)).background(c.raised),contentAlignment=Alignment.Center) {
         if(picture!=null)Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         else if(iconText(icon).isBlank())Glyph("flag",size*3/5,c.quiet)
         else Text(icon,fontSize=fixedText(size*0.52f),maxLines=1)
@@ -139,12 +135,11 @@ internal fun squarePicture(photo:Bitmap,crop:Crop):String {
 
 @Composable
 internal fun HoldIconButton(icon:String,pl:Boolean,change:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
     val label=if(pl)"Zmień ikonę" else "Change icon"
     Box(Modifier.clip(personShape(56)).clickable(role=Role.Button){open=true}.semantics { contentDescription=label }) {
         HoldIcon(icon,56)
-        Box(Modifier.align(Alignment.BottomEnd).background(c.primary,CircleShape).padding(4.dp)){Glyph("squarePen",12,c.onPrimary,true)}
+        EditMark(12)
     }
     if(open) IconDialog(pl,{open=false}) { change(it);open=false }
 }
@@ -180,8 +175,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
             shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 val image=photo
-                Text(if(image==null)t("Ikona Holdu","Hold icon") else t("Przytnij zdjęcie","Crop photo"),
-                    fontSize=19.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold)
+                Title(if(image==null)t("Ikona Holdu","Hold icon") else t("Przytnij zdjęcie","Crop photo"))
                 if(image==null) {
                     WideButton(t("Wybierz zdjęcie","Choose a photo"),!working,outline=true){gallery.launch("image/*")}
                     EmojiGrid(pl,Modifier.fillMaxWidth().weight(1f),choose)
@@ -190,8 +184,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
                     HoldSlider(crop.zoom,{crop=crop.move(image.width,image.height,it/crop.zoom)},range=1f..5f,
                         modifier=Modifier.semantics { contentDescription=t("Powiększenie","Zoom") })
                 }
-                if(failed) Text(t("Nie udało się użyć tego zdjęcia. Wybierz inne.","Could not use this photo. Choose another one."),
-                    color=MaterialTheme.colorScheme.error,fontSize=13.sp,lineHeight=18.sp)
+                if(failed) Note(t("Nie udało się użyć tego zdjęcia. Wybierz inne.","Could not use this photo. Choose another one."),color=MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                     OtherAnswer(if(image==null)t("Anuluj","Cancel") else t("Wróć","Back")){if(image==null)close() else {photo=null;failed=false}}
                     if(image!=null) MainAnswer(t("Użyj","Use"),!working) {
@@ -208,7 +201,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
 private fun CropArea(photo:Bitmap,crop:Crop,modifier:Modifier,change:((Crop)->Crop)->Unit) {
     val image=remember(photo) { photo.asImageBitmap() }
     val update by rememberUpdatedState(change)
-    Canvas(modifier.clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceVariant).pointerInput(photo) {
+    Canvas(modifier.clip(boxShape).background(MaterialTheme.colorScheme.surfaceVariant).pointerInput(photo) {
         detectTransformGestures { center,pan,zoom,_ ->
             val side=size.width.toFloat()
             update { it.move(photo.width,photo.height,zoom,center.x/side,center.y/side,pan.x/side,pan.y/side) }

@@ -43,7 +43,7 @@ internal fun SearchField(value:String,hint:String,pl:Boolean,modifier:Modifier=M
     val c=MaterialTheme.colorScheme
     val focus=remember { FocusRequester() }
     val manager=LocalFocusManager.current
-    Row(modifier.background(fill,RoundedCornerShape(24.dp)).padding(start=16.dp),
+    Row(modifier.background(fill,rowShape).padding(start=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Glyph("search",18,c.onSurfaceVariant)
         BasicTextField(value,change,Modifier.weight(1f).heightIn(min=48.dp).focusRequester(focus)
@@ -86,6 +86,10 @@ internal fun holdColors(dark:Boolean): ColorScheme {
 internal val ColorScheme.dark get()=surface.luminance()<.5f
 // Cream belongs to the main action and to what is chosen. Other controls are plain in the dark theme and green in the light one.
 internal val ColorScheme.quiet get()=if(dark)onSurface else primary
+// The fill of fields, of what is chosen on a track and behind symbols, then of menus. Small headings are subtle.
+internal val ColorScheme.raised get()=if(dark)surfaceContainerHighest else surfaceVariant
+internal val ColorScheme.floating get()=if(dark)surfaceContainerHighest else surface
+internal val ColorScheme.subtle get()=if(dark)onSurfaceVariant else primary
 
 // Line height follows the font size, so small text stays tight at every system text size.
 // Noto Sans, under the license in assets/licenses.
@@ -100,21 +104,81 @@ internal val holdType = Typography().run {
 // A chosen thing stands in a bright ring, with a gap between them.
 internal val RING=2.5.dp
 internal val GAP=3.dp
+// The roundings of the app, from a whole card down to a field.
+internal val cardShape=RoundedCornerShape(30.dp)
+internal val menuShape=RoundedCornerShape(26.dp)
+internal val rowShape=RoundedCornerShape(24.dp)
+internal val boxShape=RoundedCornerShape(22.dp)
+internal val fieldShape=RoundedCornerShape(20.dp)
 @Composable
 internal fun Modifier.ringed(on:Boolean,fill:Color,radius:Dp)=if(!on)background(fill,RoundedCornerShape(radius))
     else border(RING,MaterialTheme.colorScheme.primary,RoundedCornerShape(radius)).padding(RING+GAP).background(fill,RoundedCornerShape(radius-RING-GAP))
+// The small text beside or under something, and the smallest one.
+@Composable
+internal fun Note(text:String,modifier:Modifier=Modifier,color:Color=MaterialTheme.colorScheme.onSurfaceVariant,strong:Boolean=false,
+                  lines:Int=Int.MAX_VALUE,align:TextAlign?=null)=Small(text,modifier,color,strong,lines,align,13,18)
+@Composable
+internal fun Caption(text:String,modifier:Modifier=Modifier,color:Color=MaterialTheme.colorScheme.onSurfaceVariant,strong:Boolean=false,
+                     lines:Int=Int.MAX_VALUE,align:TextAlign?=null)=Small(text,modifier,color,strong,lines,align,12,16)
+// A sentence that explains, one step larger.
+@Composable
+internal fun Detail(text:String,modifier:Modifier=Modifier,color:Color=MaterialTheme.colorScheme.onSurfaceVariant,strong:Boolean=false,
+                    lines:Int=Int.MAX_VALUE,align:TextAlign?=null)=Small(text,modifier,color,strong,lines,align,14,19)
+@Composable
+private fun Small(text:String,modifier:Modifier,color:Color,strong:Boolean,lines:Int,align:TextAlign?,size:Int,line:Int)=
+    Text(text,modifier,color=color,fontSize=size.sp,lineHeight=line.sp,fontWeight=if(strong)FontWeight.SemiBold else FontWeight.Normal,textAlign=align,
+        maxLines=lines,overflow=TextOverflow.Ellipsis)
+// The heading of a panel, a sheet or a card.
+@Composable
+internal fun Title(text:String,modifier:Modifier=Modifier,color:Color=Color.Unspecified,lines:Int=Int.MAX_VALUE,align:TextAlign?=null)=
+    Text(text,modifier,color=color,fontSize=19.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold,textAlign=align,maxLines=lines,overflow=TextOverflow.Ellipsis)
+// The name in a row, above its note.
+@Composable
+internal fun RowName(text:String,modifier:Modifier=Modifier,color:Color=Color.Unspecified,lines:Int=Int.MAX_VALUE)=
+    Text(text,modifier,color=color,fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold,maxLines=lines,overflow=TextOverflow.Ellipsis)
+
+// A filled circle: the color of a role, or the ground of a symbol.
+@Composable
+internal fun Dot(color:Color,size:Int)=Box(Modifier.size(size.dp).background(color,CircleShape))
+@Composable
+internal fun Disc(size:Int,fill:Color,modifier:Modifier=Modifier,content:@Composable ()->Unit)=
+    Box(modifier.size(size.dp).background(fill,CircleShape),contentAlignment=Alignment.Center){content()}
+// The pencil in the corner of a picture that a tap changes.
+@Composable
+internal fun BoxScope.EditMark(size:Int)=MaterialTheme.colorScheme.run {
+    Box(Modifier.align(Alignment.BottomEnd).background(primary,CircleShape).padding((size/3).dp)){Glyph("squarePen",size,onPrimary,true)}
+}
+// A line of text on a pill.
+@Composable
+internal fun Pill(text:String,fill:Color,ink:Color,modifier:Modifier=Modifier,mark:(@Composable ()->Unit)?=null)=
+    Row(modifier.background(fill,CircleShape).padding(horizontal=10.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        mark?.invoke()
+        Note(text,Modifier.widthIn(max=150.dp),ink,true,1)
+    }
+// A filled message across the page.
+@Composable
+internal fun Banner(fill:Color,modifier:Modifier=Modifier,click:(()->Unit)?=null,label:String?=null,content:@Composable RowScope.()->Unit)=
+    Row(modifier.fillMaxWidth().clip(rowShape).background(fill).then(if(click==null)Modifier else Modifier.clickable(onClickLabel=label,onClick=click))
+        .padding(horizontal=16.dp,vertical=12.dp).semantics { liveRegion=LiveRegionMode.Polite },
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp),content=content)
+// A filled round button of the full tapping size.
+@Composable
+internal fun SolidIcon(symbol:String,label:String,fill:Color,ink:Color,enabled:Boolean=true,modifier:Modifier=Modifier,click:()->Unit)=
+    Box(modifier.size(48.dp).clip(CircleShape).background(fill).clickable(enabled=enabled,role=Role.Button,onClick=click)
+        .semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph(symbol,20,ink,true)}
+
 // A small round control. The area to tap is larger.
 @Composable
 internal fun RoundIcon(symbol:String,label:String,size:Int=19,enabled:Boolean=true,fill:Color=MaterialTheme.colorScheme.surfaceContainerHighest,
                        ink:Color=MaterialTheme.colorScheme.onSurface,click:()->Unit)=
     Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled=enabled,role=Role.Button,onClick=click).semantics { contentDescription=label },contentAlignment=Alignment.Center) {
-        Box(Modifier.size(38.dp).background(fill,CircleShape),contentAlignment=Alignment.Center){Glyph(symbol,size,ink.copy(alpha=if(enabled)1f else .4f),true)}
+        Disc(38,fill){Glyph(symbol,size,ink.copy(alpha=if(enabled)1f else .4f),true)}
     }
 
 // A choice of a few things stands on one dark track. Stacked, each has its own line. The content gives every choice the modifier it gets.
 @Composable
 internal fun ChoiceTrack(stacked:Boolean=false,fill:Color=MaterialTheme.colorScheme.surface,content:@Composable (Modifier)->Unit) {
-    val track=Modifier.fillMaxWidth().background(fill,RoundedCornerShape(26.dp)).padding(4.dp)
+    val track=Modifier.fillMaxWidth().background(fill,menuShape).padding(4.dp)
     if(stacked)Column(track){content(Modifier.fillMaxWidth())}
     else Row(track.height(IntrinsicSize.Min)){content(Modifier.weight(1f).fillMaxHeight())}
 }
@@ -122,13 +186,13 @@ internal fun ChoiceTrack(stacked:Boolean=false,fill:Color=MaterialTheme.colorSch
 // A filled field. A bright edge marks the one being typed in.
 @Composable
 internal fun HoldField(value:String,change:(String)->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,singleLine:Boolean=false,
-                       maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,fill:Color=MaterialTheme.colorScheme.run { if(dark)surfaceContainerHighest else surfaceVariant },
+                       maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,fill:Color=MaterialTheme.colorScheme.raised,
                        keyboardOptions:KeyboardOptions=KeyboardOptions.Default,keyboardActions:KeyboardActions=KeyboardActions.Default,
                        prefix:(@Composable ()->Unit)?=null,supportingText:(@Composable ()->Unit)?=null,label:@Composable ()->Unit) {
     val c=MaterialTheme.colorScheme
     val source=remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val shape=RoundedCornerShape(20.dp)
+    val shape=fieldShape
     // The note under the field stays outside its edge.
     Column(modifier) {
         TextField(value,change,Modifier.fillMaxWidth().then(if(focused)Modifier.border(RING,c.primary,shape) else Modifier),enabled=enabled,label=label,prefix=prefix,
@@ -155,10 +219,13 @@ internal fun HoldSlider(value:Float,change:(Float)->Unit,modifier:Modifier=Modif
     val c=MaterialTheme.colorScheme
     val part=((value-range.start)/(range.endInclusive-range.start)).coerceIn(0f,1f)
     Slider(value,change,modifier,onValueChangeFinished=done,valueRange=range,
-        thumb={ Box(Modifier.size(26.dp).background(c.surface,CircleShape).border(5.dp,c.primary,CircleShape)) },
-        track={ Box(Modifier.fillMaxWidth().height(8.dp).background(c.outlineVariant,CircleShape)) {
-            Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(c.primary,CircleShape))
-        } })
+        thumb={ SliderThumb(c.primary,c.surface) },track={ SliderTrack(part,c.primary,c.outlineVariant) })
+}
+@Composable
+internal fun SliderThumb(ink:Color,hole:Color)=Box(Modifier.size(26.dp).background(hole,CircleShape).border(5.dp,ink,CircleShape))
+@Composable
+internal fun SliderTrack(part:Float,ink:Color,fill:Color)=Box(Modifier.fillMaxWidth().height(8.dp).background(fill,CircleShape)) {
+    Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(ink,CircleShape))
 }
 
 // The answers of a dialog: one main, the others plain.
@@ -171,18 +238,26 @@ internal fun OtherAnswer(label:String,enabled:Boolean=true,danger:Boolean=false,
 
 // The check of the chosen row in a menu.
 @Composable
-internal fun ChosenMark()=Box(Modifier.size(22.dp).background(MaterialTheme.colorScheme.primary,CircleShape),contentAlignment=Alignment.Center) {
+internal fun ChosenMark()=Disc(22,MaterialTheme.colorScheme.primary) {
     Glyph("check",13,MaterialTheme.colorScheme.onPrimary,true)
 }
 
 @Composable
-internal fun HoldMenu(open:Boolean,close:()->Unit,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
+internal fun HoldMenu(open:Boolean,close:()->Unit,modifier:Modifier=Modifier,offset:DpOffset=DpOffset(0.dp,0.dp),content:@Composable ColumnScope.()->Unit) {
     val c=MaterialTheme.colorScheme
-    DropdownMenu(open,close,modifier,shape=RoundedCornerShape(26.dp),containerColor=if(c.dark)c.surfaceContainerHighest else c.surface,
+    DropdownMenu(open,close,modifier,offset,shape=menuShape,containerColor=c.floating,
         border=if(c.dark)null else BorderStroke(1.dp,c.outlineVariant),content=content)
 }
-internal val holdShapes=Shapes(extraSmall=RoundedCornerShape(20.dp),small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(22.dp),
-    extraLarge=RoundedCornerShape(30.dp))
+// A panel from the bottom. One with its own list scrolls that list instead.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Sheet(close:()->Unit,scrolls:Boolean=true,content:@Composable ColumnScope.()->Unit) {
+    ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
+        Column(Modifier.fillMaxWidth().imePadding().then(if(scrolls)Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal=16.dp).padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
+    }
+}
+internal val holdShapes=Shapes(extraSmall=fieldShape,small=fieldShape,medium=boxShape,extraLarge=cardShape)
 
 // Side-by-side layouts stop fitting on a phone above this text size.
 @Composable internal fun largeText()=LocalDensity.current.fontScale>1.3f
@@ -275,9 +350,9 @@ internal fun Action(label:String, symbol:String?=null, enabled:Boolean=true, wei
         danger -> c.error
         else -> c.quiet
     }
-    Box(modifier.heightIn(min=48.dp).clip(RoundedCornerShape(24.dp))
+    Box(modifier.heightIn(min=48.dp).clip(rowShape)
         .clickable(enabled=enabled,role=Role.Button,onClick=click),contentAlignment=Alignment.Center,propagateMinConstraints=false) {
-        Row(Modifier.background(fill,RoundedCornerShape(24.dp)).heightIn(min=40.dp)
+        Row(Modifier.background(fill,rowShape).heightIn(min=40.dp)
             .padding(horizontal=if(weight==Weight.PLAIN)12.dp else 16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             if(symbol!=null) Glyph(symbol,17,ink,true)
@@ -299,27 +374,15 @@ internal fun WideButton(label:String,enabled:Boolean=true,modifier:Modifier=Modi
 }
 
 @Composable
-internal fun Toggle(label:String,checked:Boolean,enabled:Boolean=true,change:(Boolean)->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=change),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(label,Modifier.weight(1f),fontSize=15.sp)
-        HoldSwitch(checked,enabled)
-    }
-}
-
-// A row that opens more of the same form underneath.
-@Composable
-internal fun Expander(symbol:String,label:String,meta:String,open:Boolean,enabled:Boolean=true,click:()->Unit) {
+internal fun Toggle(label:String,checked:Boolean,enabled:Boolean=true,note:String="",modifier:Modifier=Modifier,change:(Boolean)->Unit) {
     val c=MaterialTheme.colorScheme
-    HorizontalDivider(color=c.outlineVariant)
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).clickable(enabled=enabled,role=Role.Button,onClick=click).padding(vertical=6.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange=change).then(modifier),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Glyph(symbol,20,c.primary)
-        Column(Modifier.weight(1f)) {
-            Text(label,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-            if(meta.isNotEmpty())Text(meta,fontSize=13.sp,color=c.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(vertical=6.dp)) {
+            Text(label,fontSize=16.sp,lineHeight=22.sp,color=if(enabled)c.onSurface else c.onSurfaceVariant)
+            if(note.isNotEmpty())Note(note)
         }
-        Glyph(if(open)"up" else "down",16,c.onSurfaceVariant)
+        HoldSwitch(checked,enabled)
     }
 }
 
@@ -358,20 +421,19 @@ internal fun personShape(size:Int)=RoundedCornerShape((size*.31f).dp)
 
 @Composable
 internal fun SectionLabel(label:String) {
-    Text(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),fontWeight=FontWeight.SemiBold,
-        fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Note(label,Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp),strong=true)
 }
 
 @Composable
 internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical=4.dp).clip(RoundedCornerShape(30.dp)).background(c.surfaceContainer)
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp).clip(cardShape).background(c.surfaceContainer)
         .clickable(role=Role.Button,onClick=click).heightIn(min=60.dp).padding(start=10.dp,top=6.dp,end=18.dp,bottom=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).background(if(c.dark)c.surfaceContainerHighest else c.surfaceVariant,CircleShape),contentAlignment=Alignment.Center){Glyph(symbol,20,c.quiet,true)}
+        Disc(40,c.raised){Glyph(symbol,20,c.quiet,true)}
         Column(Modifier.weight(1f)) {
-            Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,lineHeight=22.sp)
-            if(meta.isNotEmpty()) Text(meta,color=c.onSurfaceVariant,fontSize=13.sp,lineHeight=18.sp)
+            RowName(label)
+            if(meta.isNotEmpty()) Note(meta)
         }
         Glyph("right",16,c.onSurfaceVariant,true)
     }
@@ -382,11 +444,11 @@ internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val c=MaterialTheme.colorScheme
     val labels=if(pl) listOf("Tablica","Czat","Hold") else listOf("Board","Chat","Hold")
     val symbols=listOf("task","chat","people")
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp).background(c.surfaceContainer,RoundedCornerShape(30.dp)).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp).background(c.surfaceContainer,cardShape).padding(4.dp)) {
         sections.forEachIndexed { index,section ->
             val selected=vm.detail==section
             val ink=if(selected)c.primary else c.onSurfaceVariant
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(if(!selected)Color.Transparent else if(c.dark)c.surfaceContainerHighest else c.surfaceVariant)
+            Column(Modifier.weight(1f).clip(menuShape).background(if(selected)c.raised else Color.Transparent)
                 .selectable(selected,role=Role.Tab) { vm.detail=section;vm.notice="";vm.error=false }.heightIn(min=50.dp).padding(vertical=4.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(1.dp,Alignment.CenterVertically)) {
                 Glyph(symbols[index],21,ink,true)

@@ -11,8 +11,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -168,9 +166,9 @@ internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,send:@Composable ()-
     DisposableEffect(running) { view.keepScreenOn=running;onDispose { view.keepScreenOn=false } }
     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
         RoundIcon("bin",t("Usuń nagranie","Discard recording"),19,ink=c.error,click=recorder::discard)
-        Row(Modifier.weight(1f).heightIn(min=48.dp).background(c.surfaceContainer,RoundedCornerShape(24.dp)).padding(horizontal=14.dp),
+        Row(Modifier.weight(1f).heightIn(min=48.dp).background(c.surfaceContainer,rowShape).padding(horizontal=14.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(9.dp).background(if(running)c.error else c.outline,CircleShape))
+            Dot(if(running)c.error else c.outline,9)
             Text(voiceTime(recorder.millis),fontSize=15.sp,maxLines=1,color=if(recorder.phase==VoiceRecorder.Phase.FULL)c.error else c.onSurface)
             BoxWithConstraints(Modifier.weight(1f)) {
                 // The newest level enters on the right.
@@ -190,9 +188,8 @@ internal fun RecordingBar(recorder:VoiceRecorder,pl:Boolean,send:@Composable ()-
 internal fun UnsentVoice(note:VoiceNote,pl:Boolean,retry:()->Unit,discard:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(t("Nie wysłano nagrania ","Voice message not sent · ")+voiceTime(note.recording.ms)+". "+
-            if(note.problem==UploadProblem.OFFLINE)t("Brak połączenia.","No connection.") else t("Spróbuj ponownie.","Try again."),
-            Modifier.weight(1f),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.error)
+        Note(t("Nie wysłano nagrania ","Voice message not sent · ")+voiceTime(note.recording.ms)+". "+
+            if(note.problem==UploadProblem.OFFLINE)t("Brak połączenia.","No connection.") else t("Spróbuj ponownie.","Try again."),Modifier.weight(1f),MaterialTheme.colorScheme.error)
         Action(t("Ponów","Retry"),weight=Weight.TONE,click=retry)
         RoundIcon("bin",t("Usuń nagranie","Discard recording"),18,click=discard)
     }
@@ -292,7 +289,7 @@ internal fun VoiceMessage(player:VoicePlayer,h:String,meta:JSONObject,pl:Boolean
             IconButton({ player.toggle(h,meta) },enabled=id.isNotEmpty(),modifier=Modifier.semantics {
                 contentDescription=(if(active)t("Wstrzymaj wiadomość głosową","Pause voice message") else t("Odtwórz wiadomość głosową","Play voice message"))+meta.duration().let { if(it.isEmpty())"" else ", $it" }
             }) {
-                Box(Modifier.size(38.dp).background(if(id.isEmpty())c.outline else c.primary,CircleShape),contentAlignment=Alignment.Center) {
+                Disc(38,if(id.isEmpty())c.outline else c.primary) {
                     if(mine && player.loading) CircularProgressIndicator(Modifier.size(20.dp),c.onPrimary,2.dp)
                     else Glyph(if(active)"pause" else "play",19,c.onPrimary,true)
                 }
@@ -300,14 +297,13 @@ internal fun VoiceMessage(player:VoicePlayer,h:String,meta:JSONObject,pl:Boolean
             Wave(levels,c.primary,Modifier.weight(1f).height(32.dp).pointerInput(id) {
                 detectTapGestures(onLongPress={options()}) { player.toggle(h,meta,(it.x/size.width).coerceIn(0f,1f)) }
             },c.outline.copy(alpha=.55f),progress)
-            Text(if(mine && progress>0 && total>0)voiceTime((total*progress).toLong()) else meta.duration(),Modifier.widthIn(min=32.dp),
-                fontSize=12.sp,maxLines=1,textAlign=TextAlign.End,color=c.onSurfaceVariant)
+            Caption(if(mine && progress>0 && total>0)voiceTime((total*progress).toLong()) else meta.duration(),Modifier.widthIn(min=32.dp),lines=1,align=TextAlign.End)
         }
-        if(mine && player.problem.isNotEmpty()) Text(when(player.problem) {
+        if(mine && player.problem.isNotEmpty()) Caption(when(player.problem) {
             "waiting" -> t("Poproszono nadawcę o nagranie","Requested from the sender")
             "offline" -> t("Brak połączenia. Dotknij, aby ponowić.","No connection. Tap to retry.")
             "missing" -> t("Nadawca jest niedostępny. Dotknij, aby ponowić.","Sender unavailable. Tap to retry.")
             else -> t("Nie można odtworzyć nagrania.","This recording can’t be played.")
-        },fontSize=12.sp,lineHeight=16.sp,color=if(player.problem=="waiting")c.onSurfaceVariant else c.error)
+        },color=if(player.problem=="waiting")c.onSurfaceVariant else c.error)
     }
 }

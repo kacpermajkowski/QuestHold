@@ -220,12 +220,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         if(search) Row(full.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             SearchField(query,t("Szukaj w rozmowie","Find in chat"),pl,Modifier.weight(1f)){query=it}
             Box(Modifier.heightIn(min=48.dp).clip(CircleShape).toggleable(pinsOnly,role=Role.Checkbox){pinsOnly=it},contentAlignment=Alignment.Center) {
-                Text(t("Przypięte","Pinned"),Modifier.background(if(pinsOnly)colors.primary else colors.surfaceContainer,CircleShape).padding(horizontal=16.dp,vertical=9.dp),
-                    fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=if(pinsOnly)colors.onPrimary else colors.onSurface)
+                Detail(t("Przypięte","Pinned"),Modifier.background(if(pinsOnly)colors.primary else colors.surfaceContainer,CircleShape).padding(horizontal=16.dp,vertical=9.dp),if(pinsOnly)colors.onPrimary else colors.onSurface,strong=true)
             }
         }
         if(window!=null) Action(t("Wróć do najnowszych","Back to latest"),"down",weight=Weight.TONE){changeWindow(null)}
-        if(error.isNotBlank()) Text(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
+        if(error.isNotBlank()) Note(error,full.clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},colors.error)
         if(unsynced && !vm.offline) Action(t("Czat się nie synchronizuje · Ponów","Chat is not syncing · Retry"),weight=Weight.TONE){refresh++}
         if(loading && !known || history.busy) LinearProgressIndicator(full)
         if(history.failed) Action(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"),weight=Weight.TONE){history.attempt++}
@@ -299,12 +298,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             }
         }
         pins.firstOrNull()?.takeUnless { filter.active }?.let { first ->
-            Row(full.padding(vertical=4.dp).clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainer).clickable {
+            Row(full.padding(vertical=4.dp).clip(rowShape).background(colors.surfaceContainer).clickable {
                 if(pins.size==1) scope.launch { list.scrollToItem(first.index) }
                 else showPins=true
             }.heightIn(min=48.dp).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("📌 "+first.value.summary(pl),Modifier.weight(1f),maxLines=1,
-                    overflow=TextOverflow.Ellipsis,fontSize=13.sp)
+                Note("📌 "+first.value.summary(pl),Modifier.weight(1f),LocalContentColor.current,lines=1)
                 if(pins.size>1) Text(pins.size.toString()+t(" przypiętych"," pinned"),fontWeight=FontWeight.Bold,color=colors.quiet)
             }
         }
@@ -346,17 +344,14 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             else -> day.format(dateStyle)
                         }
                         Box(full.padding(vertical=6.dp),contentAlignment=Alignment.Center) {
-                            Text(date,Modifier.background(colors.surfaceContainer,CircleShape).padding(horizontal=14.dp,vertical=5.dp),
-                                fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=colors.onSurfaceVariant)
+                            Caption(date,Modifier.background(colors.surfaceContainer,CircleShape).padding(horizontal=14.dp,vertical=5.dp),strong=true)
                         }
                     }
                     if(m.raw.optBoolean("system") && unlocked) {
-                        Text(m.text,Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable {
+                        Note(m.text,Modifier.fillMaxWidth().clip(fieldShape).clickable {
                             if(m.raw.optBoolean("removed")) removedEvent=m.id
                             else vm.openEntry(h,m.raw.getString("entry"))
-                        }.padding(vertical=7.dp,horizontal=12.dp),color=if(colors.dark)colors.onSurfaceVariant else colors.primary,fontSize=13.sp,lineHeight=17.sp,
-                            maxLines=4,overflow=TextOverflow.Ellipsis,
-                            textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        }.padding(vertical=7.dp,horizontal=12.dp),colors.subtle,lines=4,align=androidx.compose.ui.text.style.TextAlign.Center)
                         return@itemsIndexed
                     }
                     val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
@@ -377,19 +372,18 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                 if(!unlocked) {
                                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     Glyph("lock",16,colors.onSurfaceVariant)
-                                    Text(when {
+                                    Note(when {
                                         !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
                                         else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
                                             "Waiting for a key. A device with access will send it when it comes online.")
-                                    },fontSize=13.sp,color=colors.onSurfaceVariant)
+                                    })
                                     }
                                 } else {
                                     val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
-                                    if(!grouped && (!own || m.role.isNotBlank())) Text(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=if(colors.dark)personColor(m.author)?.soft ?: colors.onSurface else colors.primary,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold)
-                                    if(parent!=null) Text("↳ "+parent.summary(pl),Modifier.clickable(
+                                    if(!grouped && (!own || m.role.isNotBlank())) Note(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=if(colors.dark)personColor(m.author)?.soft ?: colors.onSurface else colors.primary,strong=true)
+                                    if(parent!=null) Note("↳ "+parent.summary(pl),Modifier.clickable(
                                         onClickLabel=t("Przejdź do wiadomości","Jump to message")
-                                    ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),
-                                        maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant,fontSize=13.sp)
+                                    ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),lines=1)
                                     m.payload?.optJSONObject("file")?.let {if(it.isVoice())VoiceMessage(vm.voices,h,it,pl){selected=m.id;actions=true} else OpenFile(vm,h,pl,it)}
                                     m.sticker?.Art(pl,Modifier.size(124.dp))
                                     if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)
@@ -398,7 +392,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                         .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
                                         .joinToString(" ",limit=4,truncated="…") { (emoji,n) -> if(n==1) emoji else "$emoji$n" }
                                     val time=sent.format(clockStyle)
-                                    if(emojis.isNotBlank())Text(emojis,fontSize=13.sp,lineHeight=18.sp)
+                                    if(emojis.isNotBlank())Note(emojis,color=LocalContentColor.current)
                                     val read=count.count {it.optBoolean("seen")}
                                     val inspected=m.receipts.any {it.optBoolean("keeper")}
                                     val edited=if(m.raw.optBoolean("edited"))t("Edytowano · ","Edited · ") else ""
@@ -421,9 +415,8 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 }
                 if(filter.active) {
                     items(history.hits,key={it.id}) { hit ->
-                        Column(full.clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainer).clickable { changeWindow(hit.before,hit.id) }.padding(horizontal=16.dp,vertical=10.dp)) {
-                            Text((if(hit.pinned)"📌 " else "")+hit.author+" · "+localTime(hit.sent,pl),
-                                fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=if(colors.dark)colors.onSurfaceVariant else colors.primary)
+                        Column(full.clip(rowShape).background(colors.surfaceContainer).clickable { changeWindow(hit.before,hit.id) }.padding(horizontal=16.dp,vertical=10.dp)) {
+                            Note((if(hit.pinned)"📌 " else "")+hit.author+" · "+localTime(hit.sent,pl),color=colors.subtle,strong=true)
                             Text(hit.preview,maxLines=3,overflow=TextOverflow.Ellipsis)
                         }
                     }
@@ -444,11 +437,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     items(outgoing,key={it.job}) { item ->
                         Column(Modifier.padding(vertical=6.dp)) {
                             val content=item.content
-                            Text((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role),fontSize=13.sp,color=colors.onSurfaceVariant)
+                            Note((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role))
                             content?.value("text")?.takeIf { it.isNotBlank() }?.let { Text(it,maxLines=4,overflow=TextOverflow.Ellipsis) }
                             content?.optJSONObject("file")?.let { Text((if(it.isVoice())"" else "📎 ")+fileTitle(it,pl),maxLines=1,overflow=TextOverflow.Ellipsis) }
                             Sticker.find(content?.value("sticker"))?.let { Text(it.label(pl)) }
-                            Text(problemText(item.reason,pl),color=colors.error,fontSize=13.sp,lineHeight=18.sp)
+                            Note(problemText(item.reason,pl),color=colors.error)
                             FlowRow {
                                 Action(t("Ponów","Retry"),enabled=!vm.busy,weight=Weight.TONE){vm.resolveSend(item.job,true)}
                                 // Returns the text to the composer, unless something else is already there.
@@ -464,33 +457,27 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 }},
                 confirmButton={OtherAnswer(t("Zamknij","Close")){expanded=false}})
         }
-        if(can("send") && typing.isNotBlank()) Text(typing+t(" pisze…"," is typing…"),Modifier.padding(horizontal=6.dp,vertical=3.dp),
-            fontSize=12.sp,lineHeight=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=colors.onSurfaceVariant)
-        if(composer.edit.isNotEmpty() || composer.reply!=null) Row(full.padding(top=4.dp).background(colors.surfaceContainer,RoundedCornerShape(24.dp)),
+        if(can("send") && typing.isNotBlank()) Caption(typing+t(" pisze…"," is typing…"),Modifier.padding(horizontal=6.dp,vertical=3.dp),lines=1)
+        if(composer.edit.isNotEmpty() || composer.reply!=null) Row(full.padding(top=4.dp).background(colors.surfaceContainer,rowShape),
             verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start=16.dp,top=7.dp,bottom=7.dp)) {
-                Text(if(composer.edit.isNotEmpty())t("Edycja","Editing") else writing.quoted?.raw?.value("name") ?: t("Odpowiedź","Reply"),
-                    fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=if(colors.dark)colors.onSurfaceVariant else colors.primary,
-                    maxLines=1,overflow=TextOverflow.Ellipsis)
-                if(composer.reply!=null)Text(writing.quoted?.summary(pl) ?: t("Wiadomość niedostępna","Message unavailable"),
-                    maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,lineHeight=18.sp)
+                Caption(if(composer.edit.isNotEmpty())t("Edycja","Editing") else writing.quoted?.raw?.value("name") ?: t("Odpowiedź","Reply"),color=colors.subtle,strong=true,lines=1)
+                if(composer.reply!=null)Detail(writing.quoted?.summary(pl) ?: t("Wiadomość niedostępna","Message unavailable"),color=LocalContentColor.current,lines=1)
             }
             RoundIcon("close",t("Anuluj","Cancel"),15){composer.cancelContext()}
         }
-        if(!writing.valid && can("send") && !loading) Text(
-            if(composer.reply!=null || composer.edit.isNotEmpty()) t("Nie można wysłać do tej grupy.","Cannot send to this audience.")
-            else t("Wybierz dostępnych odbiorców.","Select an available audience."),
-            fontSize=13.sp,lineHeight=17.sp,color=colors.error)
+        if(!writing.valid && can("send") && !loading) Note(if(composer.reply!=null || composer.edit.isNotEmpty()) t("Nie można wysłać do tej grupy.","Cannot send to this audience.")
+            else t("Wybierz dostępnych odbiorców.","Select an available audience."),color=colors.error)
         composer.sticker?.let { art ->
             Row(verticalAlignment=Alignment.CenterVertically) {
                 art.Art(pl,Modifier.size(64.dp))
-                Text(art.label(pl),fontSize=13.sp)
+                Note(art.label(pl),color=LocalContentColor.current)
                 RoundIcon("close",t("Usuń naklejkę","Remove sticker"),15){composer.pick(null)}
             }
         }
         composer.file?.let { f ->
             Row(full,verticalAlignment=Alignment.CenterVertically) {
-                Text((if(f.isVoice())"" else "📎 ")+fileTitle(f,pl),Modifier.weight(1f),fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Detail((if(f.isVoice())"" else "📎 ")+fileTitle(f,pl),Modifier.weight(1f),LocalContentColor.current,lines=1)
                 RoundIcon("close",t("Usuń załącznik","Remove attachment"),15){composer.attach(null)}
             }
         }
@@ -507,8 +494,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             null -> if(dictation.active && dictation.service) t("Mowę rozpoznaje usługa telefonu. Dźwięk może trafić do internetu.",
                 "Your phone’s speech service is listening. It may send audio online.") else ""
         }
-        if(hint.isNotEmpty())Text(hint,Modifier.padding(horizontal=6.dp,vertical=3.dp),fontSize=12.sp,lineHeight=16.sp,
-            color=if(dictation.problem==null)colors.onSurfaceVariant else colors.error)
+        if(hint.isNotEmpty())Caption(hint,Modifier.padding(horizontal=6.dp,vertical=3.dp),if(dictation.problem==null)colors.onSurfaceVariant else colors.error)
         fun afterSending() {
             dictation.release()
             error="";composer.clear();vm.storeDrafts();query="";pinsOnly=false
@@ -533,8 +519,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 else if(fixed)warn(t("Odpowiedź zobaczą ci sami odbiorcy.","A reply goes to the same audience."))
             },::address,send)
         if(choosable && eligible.isNotEmpty() && !audienceKnown && !limited && composer.draft.isNotBlank() && !dictation.active)
-            Text(t("Przytrzymaj „Wyślij”, aby wybrać odbiorców.","Hold Send to choose who sees it."),Modifier.align(Alignment.End).alpha(if(picker.open)0f else 1f).padding(horizontal=6.dp,vertical=3.dp),
-                fontSize=12.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
+            Caption(t("Przytrzymaj „Wyślij”, aby wybrać odbiorców.","Hold Send to choose who sees it."),Modifier.align(Alignment.End).alpha(if(picker.open)0f else 1f).padding(horizontal=6.dp,vertical=3.dp))
         if(!can("send")) Text(if(vm.outdated)t("Zaktualizuj aplikację, aby pisać.","Update the app to send messages.") else t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else if(recording) {
             tag()
@@ -559,7 +544,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
             var typed by remember { mutableStateOf(TextFieldValue(composer.draft)) }
             val field=if(typed.text==composer.draft)typed else TextFieldValue(composer.draft,TextRange(composer.draft.length))
-            Column(Modifier.weight(1f).background(colors.surfaceContainer,RoundedCornerShape(24.dp))) {
+            Column(Modifier.weight(1f).background(colors.surfaceContainer,rowShape)) {
               tag()
               Row(verticalAlignment=Alignment.Bottom) {
                 BasicTextField(field,{
@@ -618,7 +603,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                     )
                     if(tags.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         if(row.optBoolean("keeper"))Glyph("shield",15,colors.quiet,true)
-                        Text(tags.joinToString(" · "),color=if(colors.dark)colors.onSurfaceVariant else colors.primary,fontSize=12.sp,lineHeight=16.sp)
+                        Caption(tags.joinToString(" · "),color=colors.subtle)
                     }
                 }
                 if(row.value("emoji").isNotBlank())Text(row.value("emoji"),fontSize=18.sp)
@@ -627,11 +612,10 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         Dialog(onDismissRequest={selected=""},properties=DialogProperties(usePlatformDefaultWidth=false)) {
           BoxWithConstraints(Modifier.padding(16.dp).imePadding()) {
           Surface(Modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=maxHeight*0.88f),
-              shape=RoundedCornerShape(30.dp),color=if(colors.dark)colors.surfaceContainer else colors.surface) {
+              shape=cardShape,color=if(colors.dark)colors.surfaceContainer else colors.surface) {
             Column(Modifier.padding(start=18.dp,top=10.dp,end=18.dp,bottom=14.dp)) {
               Row(full,verticalAlignment=Alignment.CenterVertically) {
-                  Text(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"),Modifier.weight(1f),
-                      fontSize=19.sp,lineHeight=24.sp,fontWeight=FontWeight.Bold)
+                  Title(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"),Modifier.weight(1f))
                   RoundIcon("close",t("Zamknij","Close"),16){selected=""}
               }
               LazyColumn(full.weight(1f,fill=false)) {

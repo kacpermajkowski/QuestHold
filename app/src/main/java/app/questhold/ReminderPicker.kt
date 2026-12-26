@@ -93,7 +93,7 @@ private fun CardLine(symbol:String,text:String,filled:Boolean,open:Boolean,modif
         Glyph(symbol,19,if(filled)c.primary else c.onSurfaceVariant,true)
         Column(Modifier.weight(1f)) {
             Text(text,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=if(filled)c.onSurface else c.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(detail.isNotEmpty())Text(detail,fontSize=13.sp,lineHeight=17.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(detail.isNotEmpty())Note(detail,lines=1)
         }
     }
 }
@@ -129,7 +129,7 @@ internal fun EntryDraft.RemindTray(vm:AccountModel,h:String,scene:BoardScene,edi
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(pl)p else e
     NotificationPrompt(pl)
-    if(!holdSends(vm.groups,h,NoticeType.REMINDER))Text(t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),Modifier.padding(bottom=8.dp),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+    if(!holdSends(vm.groups,h,NoticeType.REMINDER))Note(t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),Modifier.padding(bottom=8.dp))
     when(remindView) {
         RemindView.LIST -> ReminderList(scene,editable)
         RemindView.EDIT -> ReminderTime(scene)
@@ -161,7 +161,7 @@ private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean) {
                 Column(Modifier.weight(1f)) {
                     Text(rule.sentence(pl).capital(),fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
                     if(deadline.isEmpty())FieldProblem(t("Wybierz termin","Choose a deadline"))
-                    else Text(arrival(rule.optInt("min"),scene),fontSize=13.sp,lineHeight=17.sp,color=c.onSurfaceVariant)
+                    else Note(arrival(rule.optInt("min"),scene))
                 }
             }
             IconButton(onClick={dropReminder(rule);if(alarms.isEmpty())tray=""},modifier=Modifier.semantics { contentDescription=t("Usuń: ","Remove: ")+rule.sentence(pl) }){Glyph("close",15,c.onSurfaceVariant,true)}
@@ -169,8 +169,8 @@ private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean) {
     }
     for(rule in rows)row(rule)
     if(rows.isNotEmpty() && deadline.isNotEmpty())Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(start=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(36.dp).background(boardColors().high,CircleShape),contentAlignment=Alignment.Center){Glyph("deadline",16,c.onSurface,true)}
-        Text(t("Termin: ","Due ")+dueText(dueShown(scene.now.atZone(scene.zone)),scene.today,pl),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
+        Disc(36,boardColors().high){Glyph("deadline",16,c.onSurface,true)}
+        Detail(t("Termin: ","Due ")+dueText(dueShown(scene.now.atZone(scene.zone)),scene.today,pl),strong=true)
     }
     if(editable)Box(Modifier.padding(top=8.dp)){CardLine("plus",t("Dodaj przypomnienie","Add a reminder"),false,false){ openReminder(null) }}
 }
@@ -185,7 +185,7 @@ private fun EntryDraft.ReminderTime(scene:BoardScene) {
     val now=scene.now.atZone(scene.zone)
     val room=reminderRoom(now)
     if(room<1) {
-        Text(t("Termin jest za blisko, aby o nim przypomnieć.","The deadline is too close for a reminder."),Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant)
+        Detail(t("Termin jest za blisko, aby o nim przypomnieć.","The deadline is too close for a reminder."),Modifier.padding(vertical=8.dp))
         return
     }
     val chosen=reminding?.optInt("min")
@@ -210,8 +210,7 @@ private fun EntryDraft.ReminderTime(scene:BoardScene) {
     Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         @Composable fun step(symbol:String,label:String,by:Int) {
             val next=chosen?.let { (span.place(it,room)+by).takeIf { place -> place in span.low()..span.high(room) } }
-            Box(Modifier.size(48.dp).alpha(if(next==null).35f else 1f).clip(CircleShape).background(board.high)
-                .clickable(enabled=next!=null,role=Role.Button){ putReminder(span.at(next!!),now) }.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph(symbol,19,c.onSurface,true)}
+            SolidIcon(symbol,label,board.high,c.onSurface,next!=null,Modifier.alpha(if(next==null).35f else 1f)){ putReminder(span.at(next!!),now) }
         }
         step("minus",t("Później","Closer to the deadline"),-1)
         Column(Modifier.weight(1f).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally) {
@@ -252,10 +251,7 @@ private fun SpanSlider(span:RemindSpan,chosen:Int?,room:Int,pl:Boolean,enabled:B
             contentDescription=if(pl)"Ile przed terminem" else "Time before the deadline"
             stateDescription=chosen?.let { timeBefore(it,pl) }.orEmpty()
         },enabled,onValueChangeFinished={held=false},
-            thumb={ Box(Modifier.size(26.dp).background(c.surfaceContainer,CircleShape).border(5.dp,ink,CircleShape)) },
-            track={ Box(Modifier.fillMaxWidth().height(8.dp).background(c.surface,CircleShape)) {
-                Box(Modifier.fillMaxWidth(thumb.value.coerceIn(0f,1f)).fillMaxHeight().background(ink,CircleShape))
-            } })
+            thumb={ SliderThumb(ink,c.surfaceContainer) },track={ SliderTrack(thumb.value.coerceIn(0f,1f),ink,c.surface) })
         AnimatedContent(scale,Modifier.fillMaxWidth().clipToBounds(),transitionSpec={
             val side=if(targetState>initialState)1 else -1
             (slideInHorizontally(tween(420)) { it*side }+fadeIn(tween(420))) togetherWith (slideOutHorizontally(tween(420)) { -it*side }+fadeOut(tween(420)))

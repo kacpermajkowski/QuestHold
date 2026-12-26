@@ -7,7 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 internal enum class Sticker(val code:String,val en:String,val pl:String,val tint:Color,val expression:String) {
     CHEER("cheer","Hooray","Brawo",Color(0xFFFFD66E),"M29 47 Q35 36 41 47 M59 47 Q65 36 71 47 M42 53 Q50 72 58 53 Z"),
@@ -82,11 +80,11 @@ internal fun StickerPicker(pl:Boolean,close:()->Unit,pick:(Sticker)->Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for(line in Sticker.entries.chunked(3)) Row(Modifier.fillMaxWidth()) {
                     for(item in line) Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).clickable { pick(item) }.padding(4.dp),
+                        Modifier.weight(1f).clip(boxShape).clickable { pick(item) }.padding(4.dp),
                         horizontalAlignment=Alignment.CenterHorizontally
                     ) {
                         item.Art(pl,Modifier.fillMaxWidth().aspectRatio(1f))
-                        Text(item.label(pl),fontSize=12.sp)
+                        Caption(item.label(pl),color=LocalContentColor.current)
                     }
                 }
             }

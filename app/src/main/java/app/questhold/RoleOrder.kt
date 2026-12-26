@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -172,9 +171,9 @@ internal fun RoleList(hold:String,roles:List<JSONObject>,access:HoldAccess,enabl
                     scaleX=1f+.02f*lift
                     scaleY=1f+.02f*lift
                     shadowElevation=8.dp.toPx()*raised
-                    shape=RoundedCornerShape(24.dp)
+                    shape=rowShape
                 }
-                .background(if(raised>0f)lerp(colors.surface,colors.surfaceVariant,raised) else Color.Transparent,RoundedCornerShape(24.dp))) {
+                .background(if(raised>0f)lerp(colors.surface,colors.surfaceVariant,raised) else Color.Transparent,rowShape)) {
                 row(known.getValue(id),if(at<=reach.first)null else ({
                     if(!order.saving && order.dragged==null) {
                         val above=order.ids[at-1]

@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -104,7 +103,7 @@ internal fun SendButton(picker:AudiencePicker,pl:Boolean,label:String,audience:S
         onClick { tap();true }
         if(choosable) onLongClick(if(pl)"Wybierz odbiorców" else "Choose audience") { show();true }
     },contentAlignment=Alignment.Center) {
-        Box(Modifier.scale(size).size(38.dp).background(if(lit)c.primary else c.surfaceContainerHighest,CircleShape),contentAlignment=Alignment.Center) {
+        Disc(38,if(lit)c.primary else c.surfaceContainerHighest,Modifier.scale(size)) {
             Glyph(if(picker.open)"people" else symbol,20,if(lit)c.onPrimary else c.onSurfaceVariant,true)
         }
     }
@@ -125,17 +124,16 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
         // The outer padding leaves room for the shadow.
         Column(Modifier.graphicsLayer { alpha=grow;scaleX=.7f+.3f*grow;scaleY=scaleX;transformOrigin=TransformOrigin(.9f,1f) }
             .padding(start=16.dp,top=16.dp,end=2.dp,bottom=10.dp).width(256.dp)
-            .shadow(10.dp,RoundedCornerShape(28.dp)).background(if(c.dark)c.surfaceContainerHighest else c.surface)
-            .then(if(c.dark)Modifier else Modifier.border(1.dp,c.outlineVariant,RoundedCornerShape(28.dp))).padding(7.dp)) {
-            Text(if(pl)"Kto zobaczy wiadomość" else "Who sees this message",Modifier.padding(start=12.dp,top=6.dp,bottom=4.dp),
-                fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
+            .shadow(10.dp,menuShape).background(c.floating)
+            .then(if(c.dark)Modifier else Modifier.border(1.dp,c.outlineVariant,menuShape)).padding(7.dp)) {
+            Caption(if(pl)"Kto zobaczy wiadomość" else "Who sees this message",Modifier.padding(start=12.dp,top=6.dp,bottom=4.dp),strong=true)
             Column(Modifier.heightIn(max=tall).verticalScroll(rememberScrollState(Int.MAX_VALUE)).selectableGroup()) {
                 for(choice in choices) {
                     val chosen=choice.id==target
                     val over=picker.hover==choice.id
                     val ink=if(over)c.onPrimary else c.onSurface
                     DisposableEffect(choice.id) { onDispose { picker.rows.remove(choice.id) } }
-                    Row(Modifier.fillMaxWidth().onGloballyPositioned { picker.rows[choice.id]=it }.clip(RoundedCornerShape(22.dp))
+                    Row(Modifier.fillMaxWidth().onGloballyPositioned { picker.rows[choice.id]=it }.clip(boxShape)
                         .background(if(over)c.primary else if(chosen)c.outlineVariant else Color.Transparent)
                         .clickable { picker.open=false;choose(choice.id) }
                         .semantics(mergeDescendants=true) { role=Role.RadioButton;selected=chosen }
@@ -145,14 +143,13 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
                         Column(Modifier.weight(1f)) {
                             Text(choice.name,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=ink,
                                 maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text(choice.people,fontSize=12.sp,lineHeight=16.sp,color=if(over)c.onPrimary else c.onSurfaceVariant,
-                                maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Caption(choice.people,color=if(over)c.onPrimary else c.onSurfaceVariant,lines=1)
                         }
                         if(chosen) { if(over)Glyph("check",18,c.onPrimary,true) else ChosenMark() }
                     }
                 }
             }
-            if(note.isNotEmpty()) Text(note,Modifier.padding(start=12.dp,top=6.dp,end=12.dp,bottom=8.dp),fontSize=12.sp,lineHeight=16.sp,color=c.onSurfaceVariant)
+            if(note.isNotEmpty()) Caption(note,Modifier.padding(start=12.dp,top=6.dp,end=12.dp,bottom=8.dp))
         }
     }
 }
@@ -162,14 +159,13 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
 internal fun AudienceTag(name:String,color:Color?,valid:Boolean,fixed:Boolean,pl:Boolean,change:()->Unit,clear:()->Unit) {
     val c=MaterialTheme.colorScheme
     val ink=if(valid)c.onSurface else c.error
-    Row(Modifier.padding(start=6.dp,top=6.dp).clip(RoundedCornerShape(18.dp)).background(if(color==null)c.surfaceVariant else color.copy(alpha=.18f)),
+    Row(Modifier.padding(start=6.dp,top=6.dp).clip(fieldShape).background(if(color==null)c.surfaceVariant else color.copy(alpha=.18f)),
         verticalAlignment=Alignment.CenterVertically) {
         Row(Modifier.weight(1f,false).clickable(enabled=!fixed,role=Role.Button,onClickLabel=if(pl)"Zmień odbiorców" else "Change audience",onClick=change)
             .heightIn(min=34.dp).padding(start=10.dp,end=if(fixed)12.dp else 4.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-            if(fixed) Glyph("lock",14,ink) else Box(Modifier.size(9.dp).background(color ?: c.error,CircleShape))
-            Text((if(pl)"Tylko: " else "Only: ")+name,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold,color=ink,
-                maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(fixed) Glyph("lock",14,ink) else Dot(color ?: c.error,9)
+            Note((if(pl)"Tylko: " else "Only: ")+name,color=ink,strong=true,lines=1)
         }
         if(!fixed) Box(Modifier.size(40.dp,34.dp).clickable(role=Role.Button,onClick=clear)
             .semantics { contentDescription=if(pl)"Wyślij do całego Holdu" else "Send to the entire Hold" },contentAlignment=Alignment.Center) { Glyph("close",13,ink,true) }

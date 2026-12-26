@@ -2,7 +2,6 @@ package app.questhold
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,10 +22,10 @@ internal fun ConfirmDialog(request:Confirmation?,pl:Boolean,close:()->Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(request.effect.isNotBlank())Text(request.effect)
                 val c=MaterialTheme.colorScheme
-                for(choice in request.choices)Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surfaceContainerHighest)
+                for(choice in request.choices)Column(Modifier.fillMaxWidth().clip(boxShape).background(c.surfaceContainerHighest)
                     .clickable(role=Role.Button){close();choice.action()}.heightIn(min=52.dp).padding(horizontal=18.dp,vertical=9.dp),verticalArrangement=Arrangement.Center) {
                     Text(choice.label,color=c.error,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
-                    Text(choice.detail,color=c.onSurfaceVariant,fontSize=13.sp,lineHeight=18.sp)
+                    Note(choice.detail)
                 }
             }
         }),

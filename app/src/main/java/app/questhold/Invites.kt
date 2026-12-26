@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,11 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -73,16 +70,6 @@ internal fun inviteEnd(expires:String,pl:Boolean,today:LocalDate=LocalDate.now()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Sheet(close:()->Unit,content:@Composable ColumnScope.()->Unit) {
-    ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(bottom=16.dp),
-            verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
-    }
-}
-@Composable private fun SheetTitle(text:String)=Text(text,fontSize=19.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold)
-
 // People who wait for a decision. A person with a request only the Keeper can settle has no buttons.
 // Without 'report' the page around it shows problems.
 @Composable
@@ -115,24 +102,21 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
         people.forEach { member ->
             val name=member.value("nickname")
             val locked=member.optBoolean("keeperReview")
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClickLabel=t("Szczegóły","Details")){opened=member.value("person")}.padding(vertical=8.dp),
+            Row(Modifier.fillMaxWidth().clip(rowShape).clickable(onClickLabel=t("Szczegóły","Details")){opened=member.value("person")}.padding(vertical=8.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Face(member.value("person"),name,44)
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
                     Text(name,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Text(if(locked)t("Czeka na Keepera","Waiting for the Keeper") else wish(member),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                    Note(if(locked)t("Czeka na Keepera","Waiting for the Keeper") else wish(member))
                 }
                 val now=deciding?.takeIf { it.first==member.value("person") }
                 if(now!=null) {
                     CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
-                    Text(if(now.second=="approve")t("Wpuszczanie","Letting in") else t("Odrzucanie","Declining"),fontSize=13.sp,color=c.onSurfaceVariant)
+                    Note(if(now.second=="approve")t("Wpuszczanie","Letting in") else t("Odrzucanie","Declining"))
                 } else if(locked) Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) { Glyph("lock",20,c.onSurfaceVariant) }
                 else {
-                    @Composable fun decision(symbol:String,label:String,fill:Color,ink:Color,op:String) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(if(idle)fill else c.surfaceContainerHighest)
-                            .clickable(enabled=idle,role=Role.Button){decide(op,member)}.semantics { contentDescription="$label · $name" },
-                            contentAlignment=Alignment.Center) { Glyph(symbol,20,if(idle)ink else c.onSurfaceVariant,true) }
-                    }
+                    @Composable fun decision(symbol:String,label:String,fill:Color,ink:Color,op:String)=
+                        SolidIcon(symbol,"$label · $name",if(idle)fill else c.surfaceContainerHighest,if(idle)ink else c.onSurfaceVariant,idle){decide(op,member)}
                     decision("close",t("Odrzuć","Decline"),if(c.dark)c.surfaceContainerHighest else c.surfaceContainer,c.error,"reject")
                     decision("check",t("Wpuść","Let in"),c.primary,c.onPrimary,"approve")
                 }
@@ -145,11 +129,10 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
         Sheet({opened=""}) {
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Face(member.value("person"),name,72)
-                Text(name,fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                Text(wish(member)+"."+if(member.optBoolean("keeperReview"))
+                Title(name,align=TextAlign.Center)
+                Detail(wish(member)+"."+if(member.optBoolean("keeperReview"))
                     t(" Osoba, która zaprosiła, nie może już jej nadać, więc przyjąć lub odrzucić może tylko Keeper.",
-                        " The person who invited $name can no longer give it, so only the Keeper can accept or decline.") else "",
-                    color=c.onSurfaceVariant,fontSize=14.sp,textAlign=TextAlign.Center)
+                        " The person who invited $name can no longer give it, so only the Keeper can accept or decline.") else "",align=TextAlign.Center)
             }
             if(member.optBoolean("keeperReview")) WideButton("OK",outline=true){opened=""}
             else {
@@ -166,12 +149,11 @@ private fun CountTabs(tabs:List<Triple<String,String,Int>>,selected:String,choos
     Box(Modifier.padding(horizontal=12.dp,vertical=4.dp)) { ChoiceTrack(fill=c.surfaceContainer) { place ->
         tabs.forEach { (key,label,count) ->
             val on=key==selected
-            Row(place.clip(CircleShape).background(if(!on)Color.Transparent else if(c.dark)c.surfaceContainerHighest else c.surfaceVariant).selectable(on,role=Role.Tab){choose(key)}
+            Row(place.clip(CircleShape).background(if(on)c.raised else Color.Transparent).selectable(on,role=Role.Tab){choose(key)}
                 .heightIn(min=48.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
                     Text(label,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant,fontSize=15.sp,maxLines=1)
-                    Text(count.toString(),Modifier.background(if(on)c.primary else c.surfaceVariant,CircleShape).defaultMinSize(minWidth=22.dp)
-                        .padding(horizontal=6.dp,vertical=2.dp),fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Bold,
-                        textAlign=TextAlign.Center,color=if(on)c.onPrimary else c.onSurfaceVariant)
+                    Caption(count.toString(),Modifier.background(if(on)c.primary else c.surfaceVariant,CircleShape).defaultMinSize(minWidth=22.dp)
+                        .padding(horizontal=6.dp,vertical=2.dp),if(on)c.onPrimary else c.onSurfaceVariant,strong=true,align=TextAlign.Center)
             }
         }
     } }
@@ -184,15 +166,14 @@ private fun Blank(symbol:String,title:String,text:String,action:@Composable ()->
         verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterVertically)) {
         Box(Modifier.size(84.dp).dashed(c.outline.copy(alpha=.6f),42.dp,2.dp),contentAlignment=Alignment.Center){Glyph(symbol,36,c.onSurfaceVariant)}
         Text(title,fontSize=17.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-        Text(text,fontSize=14.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)
+        Detail(text,align=TextAlign.Center)
         action()
     }
 }
 
 @Composable private fun LeftPill(invite:JSONObject,pl:Boolean) {
     val c=MaterialTheme.colorScheme
-    Text(usesLeft(invite.optInt("remaining"),pl),Modifier.background(c.surfaceVariant,CircleShape).padding(horizontal=9.dp,vertical=3.dp),
-        fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.SemiBold,color=c.quiet,maxLines=1)
+    Pill(usesLeft(invite.optInt("remaining"),pl),c.surfaceVariant,c.quiet)
 }
 
 // The whole invitations page. The detail "invite" is the same page with the form for a new link open.
@@ -259,7 +240,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                     Requests(vm,pl,h,access.waiting) { reason,name ->
                         toast=if("no rows" in reason)Toast(t("$name już nie czeka","$name is no longer waiting"),true) else Toast(problem(reason),reason!="queued")
                     }
-                    Text(t("Dotknij osoby, aby zobaczyć szczegóły.","Tap a person for details."),Modifier.padding(vertical=12.dp),fontSize=13.sp,color=c.onSurfaceVariant)
+                    Note(t("Dotknij osoby, aby zobaczyć szczegóły.","Tap a person for details."),Modifier.padding(vertical=12.dp))
                 }
             } else if(links.isEmpty()) Blank("link",t("Brak aktywnych linków","No active links"),
                 if(creates)t("Utwórz link, aby zaprosić pierwszą osobę.","Create one to invite the first person.") else "")
@@ -272,13 +253,10 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                 }
             }
             toast?.let { note ->
-                Row(Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth()
-                    .background(if(note.bad)c.errorContainer else c.onSurface,RoundedCornerShape(24.dp)).clickable{toast=null}
-                    .padding(horizontal=18.dp,vertical=14.dp).semantics { liveRegion=LiveRegionMode.Polite },
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Banner(if(note.bad)c.errorContainer else c.onSurface,Modifier.align(Alignment.BottomCenter).padding(16.dp),{toast=null}) {
                     val ink=if(note.bad)c.onErrorContainer else c.surface
                     Glyph(if(note.bad)"warn" else "check",18,ink,true)
-                    Text(note.text,color=ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+                    Detail(note.text,color=ink)
                 }
             }
         }
@@ -294,7 +272,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             Column(Modifier.weight(1f)) {
                 Text(if(person==me)t("Twój link","Created by you") else t("Tworzy: ","Created by ")+(names[person] ?: "?"),
                     fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(meta(invite),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                Note(meta(invite))
             }
             LeftPill(invite,pl)
         }
@@ -302,9 +280,9 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     links.find { it.value("code")==code }?.let { invite ->
         val link=InviteLink.of(code)
         Sheet({code=""}) {
-            SheetTitle(t("Daj do zeskanowania","Let them scan this"))
+            Title(t("Daj do zeskanowania","Let them scan this"))
             val image=remember(link) { BarcodeEncoder().encodeBitmap(link,BarcodeFormat.QR_CODE,720,720).asImageBitmap() }
-            Image(image,"QR",Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(24.dp)))
+            Image(image,"QR",Modifier.align(Alignment.CenterHorizontally).widthIn(max=320.dp).fillMaxWidth(.8f).aspectRatio(1f).clip(rowShape))
             creator(invite)
         }
     }
@@ -331,10 +309,10 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
                      revoke:()->Unit,share:()->Unit,copy:()->Unit,qr:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(30.dp)
+    val shape=cardShape
     val stacked=largeText()
     // On white the fill alone is too faint, so the light theme adds an outline and darker lines.
-    val light=c.surface.luminance()>.5f
+    val light=!c.dark
     val edge=when {
         fresh -> Modifier.border(RING,c.primary,shape)
         light -> Modifier.border(1.dp,c.outline.copy(alpha=.45f),shape)
@@ -349,7 +327,7 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
                     Text(name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                     if(!stacked) LeftPill(invite,pl)
                 }
-                Text(meta,fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
+                Note(meta)
                 if(stacked) LeftPill(invite,pl)
             }
             if(revocable) RoundIcon("bin",t("Cofnij link","Revoke link")+" · "+name,18,idle,click=revoke)
@@ -357,11 +335,11 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
         }
         Row(Modifier.fillMaxWidth().padding(start=8.dp,top=4.dp,end=8.dp,bottom=8.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             @Composable fun RowScope.act(symbol:String,label:String,click:()->Unit) {
-                Row(Modifier.weight(1f).heightIn(min=48.dp).clip(CircleShape).background(if(light)c.surfaceVariant else c.surfaceContainerHighest)
+                Row(Modifier.weight(1f).heightIn(min=48.dp).clip(CircleShape).background(c.raised)
                     .clickable(role=Role.Button,onClick=click).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
                     if(!stacked) Glyph(symbol,18,c.quiet,true)
-                    Text(label,color=c.quiet,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Detail(label,color=c.quiet,strong=true,lines=1)
                 }
             }
             act("share",t("Wyślij","Share"),share)
@@ -393,17 +371,13 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
     @Composable fun dot(role:JSONObject?,size:Int)=Box(Modifier.size(size.dp).then(
         if(role==null)Modifier.border(2.dp,c.outline,CircleShape) else Modifier.background(color(role),CircleShape)))
     val current=roles.find { it.value("id")==chosen }
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(24.dp)).clickable(role=Role.DropdownList){open=true},
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(rowShape).clickable(role=Role.DropdownList){open=true},
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
         Box(Modifier.weight(1f,false)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(current==null) Text(none,color=c.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
-                else Row(Modifier.weight(1f,false).background(color(current).copy(alpha=.2f),RoundedCornerShape(14.dp)).padding(horizontal=10.dp,vertical=4.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    dot(current,10)
-                    Text(current.value("title"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                }
+                else Pill(current.value("title"),color(current).copy(alpha=.2f),c.onSurface,Modifier.weight(1f,false)) { dot(current,10) }
                 Glyph(if(open)"up" else "down",16,c.quiet,true)
             }
             HoldMenu(open,{open=false},Modifier.width(236.dp).heightIn(max=300.dp)) {
@@ -416,7 +390,7 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
                         leadingIcon={dot(role,14)},
                         trailingIcon={
                             if(on) ChosenMark()
-                            else if(role!=null) Text(people.count { id in it.strings("roles") }.toString(),fontSize=13.sp,color=c.onSurfaceVariant)
+                            else if(role!=null) Note(people.count { id in it.strings("roles") }.toString())
                         })
                 }
             }
@@ -442,24 +416,24 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     // An empty box must not mean "no limit".
     val complete=form.valid && !(multi && uses.isEmpty()) && days.isNotEmpty()
     Sheet(close) {
-        SheetTitle(t("Nowy link","New link"))
+        Title(t("Nowy link","New link"))
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "",fontSize=13.sp,color=c.onSurfaceVariant)
+            Note(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "")
             Amount(t("Osoby","People"),uses,32,t("Bez limitu","No limit")){uses=it}
         }
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "",fontSize=13.sp,color=c.onSurfaceVariant)
+            Note(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "")
             Amount(t("Dni","Days"),days,30,t("Bez końca","No end")){days=it}
         }
         if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
         if(instant) {
             Toggle(t("Zatwierdzanie","Approval"),review){review=it}
-            Text(if(review)t("Prośby pojawią się w pierwszej karcie.","Requests appear in the first tab.")
-                else t("Wyłączone: każdy z linkiem wchodzi od razu.","Off: anyone with the link enters at once."),fontSize=13.sp,color=c.onSurfaceVariant)
+            Note(if(review)t("Prośby pojawią się w pierwszej karcie.","Requests appear in the first tab.")
+                else t("Wyłączone: każdy z linkiem wchodzi od razu.","Off: anyone with the link enters at once."))
         }
-        if(!multi && !instant && given.isEmpty()) Text(t("Możesz tworzyć linki dla jednej osoby, z zatwierdzaniem. Keeper może zezwolić na więcej.",
-            "You can make links for one person, with approval. The Keeper can allow more."),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
-        if(failure.isNotEmpty()) Text(failure,Modifier.semantics { liveRegion=LiveRegionMode.Polite },color=c.error,fontSize=14.sp)
+        if(!multi && !instant && given.isEmpty()) Note(t("Możesz tworzyć linki dla jednej osoby, z zatwierdzaniem. Keeper może zezwolić na więcej.",
+            "You can make links for one person, with approval. The Keeper can allow more."))
+        if(failure.isNotEmpty()) Detail(failure,Modifier.semantics { liveRegion=LiveRegionMode.Polite },c.error)
         WideButton(if(creating)t("Tworzenie…","Creating…") else t("Utwórz link","Create link"),complete && !creating) {
             creating=true
             failure=""

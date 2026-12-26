@@ -56,23 +56,20 @@ private const val PAGE_MAIN=1
 private const val PAGE_ROLES=2
 
 @Composable
-private fun RoleDot(color:Color?)=Box(Modifier.size(11.dp).background(color ?: MaterialTheme.colorScheme.outline,CircleShape))
+private fun RoleDot(color:Color?)=Dot(color ?: MaterialTheme.colorScheme.outline,11)
 
 @Composable
-private fun SheetMenu(open:Boolean,close:()->Unit,content:@Composable ColumnScope.()->Unit) {
-    val c=MaterialTheme.colorScheme
-    DropdownMenu(open,close,Modifier.width(222.dp),offset=DpOffset(0.dp,4.dp),shape=RoundedCornerShape(26.dp),containerColor=if(boardColors().dark)boardColors().high else c.surface,
-        content=content)
-}
+private fun SheetMenu(open:Boolean,close:()->Unit,content:@Composable ColumnScope.()->Unit)=
+    HoldMenu(open,close,Modifier.width(222.dp),DpOffset(0.dp,4.dp),content)
 @Composable
 private fun SheetRow(label:String,chosen:Boolean,mark:@Composable ()->Unit,end:String=if(chosen)"check" else "",detail:String="",click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal=7.dp).clip(RoundedCornerShape(20.dp)).background(if(chosen)c.outlineVariant else Color.Transparent)
+    Row(Modifier.fillMaxWidth().padding(horizontal=7.dp).clip(fieldShape).background(if(chosen)c.outlineVariant else Color.Transparent)
         .clickable(role=Role.Button,onClick=click).semantics { selected=chosen }.heightIn(min=46.dp).padding(horizontal=12.dp,vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
         Box(Modifier.width(19.dp),contentAlignment=Alignment.Center){mark()}
         Text(label,Modifier.weight(1f),fontSize=15.sp,lineHeight=20.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
-        if(detail.isNotEmpty())Text(detail,Modifier.widthIn(max=76.dp),fontSize=13.sp,color=c.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(detail.isNotEmpty())Note(detail,Modifier.widthIn(max=76.dp),lines=1)
         if(end=="check")ChosenMark()
         else if(end.isNotEmpty())Glyph(end,17,c.onSurfaceVariant,true)
     }
@@ -87,7 +84,7 @@ private fun EntryDraft.SeenBy(audience:EntryAudience,pl:Boolean,usable:Boolean,p
     val private=t("Prywatne","Private")
     val now=when(visibility){"all"->everyone;"private"->private;else->audience.roles[role] ?: t("Wybierz rolę","Choose a role")}
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        if(!largeText() && !narrowScreen())Text(t("Widzi","Seen by"),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.Medium,color=c.onSurfaceVariant)
+        if(!largeText() && !narrowScreen())Note(t("Widzi","Seen by"))
         Box {
             Box(Modifier.heightIn(min=48.dp).clip(CircleShape).clickable(enabled=usable,role=Role.DropdownList){turn(PAGE_MAIN)}
                 .semantics { contentDescription=t("Widzi: ","Seen by: ")+now },contentAlignment=Alignment.Center) {
@@ -238,9 +235,9 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     .heightIn(min=48.dp).padding(horizontal=4.dp),verticalArrangement=Arrangement.Center) {
                     Text(if(current?.repeats==true)t("Edytuj to i następne","Edit this and later") else if(current!=null)t("Edytuj zadanie","Edit quest") else t("Nowe zadanie","New quest"),Modifier.semantics { heading() },fontSize=18.sp,lineHeight=23.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(gives)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Text(t("Jako","Posting as"),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant,maxLines=1)
+                        Note(t("Jako","Posting as"),lines=1)
                         PersonMark(scene,giver,RoundedCornerShape(5.dp),DpSize(17.dp,17.dp),10.5f)
-                        Text(from,Modifier.weight(1f,false),fontSize=13.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Note(from,Modifier.weight(1f,false),LocalContentColor.current,strong=true,lines=1)
                     }
                 }
                 SheetMenu(posting && gives,{posting=false}) {
@@ -266,9 +263,9 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=16.dp,top=4.dp,end=16.dp,bottom=14.dp)) {
             failure?.let { FieldProblem(problemText(it,pl)) }
             if(latest!=null)LatestVersion(draft,latest,people,roles,units,pl)
-            val shape=RoundedCornerShape(30.dp)
+            val shape=cardShape
             Column(full.background(c.surfaceContainer,shape).clip(shape).heightIn(min=least).padding(8.dp),verticalArrangement=Arrangement.SpaceBetween) {
-                val inner=RoundedCornerShape(22.dp)
+                val inner=boxShape
                 val quiet=c.outline.copy(alpha=.6f)
                 @Composable fun Modifier.edge(on:Boolean,filled:Boolean,bad:Boolean,fill:Color,across:Dp):Modifier=when {
                     on -> ringed(true,if(filled)fill else Color.Transparent,22.dp).padding(horizontal=across-RING-GAP)
@@ -372,7 +369,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                             Text(t("Możesz wybrać tylko osoby z rolą","You can only pick people from"),Modifier.weight(1f,false),fontSize=13.5.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
                             RoleDot(audience.colors[role])
-                            Text(roles[role].orEmpty(),Modifier.widthIn(max=104.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            Detail(roles[role].orEmpty(),Modifier.widthIn(max=104.dp),LocalContentColor.current,strong=true,lines=1)
                         }
                         PersonTray(scene,listOf("")+allowed.keys.sortedBy { it!=me },if(target.isEmpty() && !picked)null else target) { target=it;picked=true }
                     }
@@ -403,7 +400,7 @@ private fun PersonTray(scene:BoardScene,ids:List<String>,chosen:String?,choose:(
         val columns=(maxWidth/(if(largeText())96.dp else 62.dp)).toInt().coerceIn(1,maxOf(1,minOf(ids.size,8)))
         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
             for(line in ids.chunked(columns))Row {
-                for(id in line)Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(role=Role.Button){choose(id)}
+                for(id in line)Column(Modifier.weight(1f).clip(fieldShape).clickable(role=Role.Button){choose(id)}
                     .semantics(mergeDescendants=true) { selected=id==chosen }.padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     val on=id==chosen
                     Box(Modifier.then(if(on)Modifier.border(RING,c.primary,RoundedCornerShape(19.dp)) else Modifier).padding(RING+GAP)){PersonMark(scene,id,RoundedCornerShape(14.dp),DpSize(46.dp,46.dp),20f)}

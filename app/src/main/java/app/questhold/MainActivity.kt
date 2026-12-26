@@ -10,8 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,8 +36,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -623,7 +619,7 @@ fun QuestHold(vm:AccountModel) {
                     if(root) {
                         var switch by remember { mutableStateOf(false) }
                         Box(Modifier.weight(1f)) {
-                            Row(Modifier.heightIn(min=50.dp).clip(RoundedCornerShape(25.dp)).clickable{switch=true}.padding(start=8.dp,end=12.dp),
+                            Row(Modifier.heightIn(min=50.dp).clip(rowShape).clickable{switch=true}.padding(start=8.dp,end=12.dp),
                                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 HoldIcon(chosen!!.value("icon"))
                                 Text(chosen.value("title"),Modifier.weight(1f,false),maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold)
@@ -664,36 +660,31 @@ fun QuestHold(vm:AccountModel) {
                       if(vm.panel) leavePanel { vm.closePanel() }
                       else { focus.clearFocus();vm.openPanel() }
                   }) {
-                      if(vm.panel) Box(Modifier.size(36.dp).background(colors.primaryContainer,CircleShape)
-                          .semantics {contentDescription=t("Zamknij","Close")},contentAlignment=Alignment.Center) {Glyph("close",17,colors.quiet,true)}
+                      if(vm.panel) Disc(36,colors.primaryContainer,Modifier.semantics {contentDescription=t("Zamknij","Close")}) {Glyph("close",17,colors.quiet,true)}
                       else Box(Modifier.semantics {contentDescription=t("Profil","Profile")}) {Avatar(profile.name,profile.avatar,36,personColor(vm.groups.value("me")))}
                   }
                 }
                 if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else Spacer(Modifier.height(2.dp))
-                if(vm.outdated) Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).background(colors.primaryContainer,RoundedCornerShape(24.dp))
-                    .padding(horizontal=16.dp,vertical=12.dp).semantics { liveRegion=LiveRegionMode.Polite }) {
-                    Text(t("Zaktualizuj QuestHold","Update QuestHold"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.onPrimaryContainer)
-                    Text(t("Ta wersja jest za stara, więc wysyłanie i odświeżanie wstrzymano. Możesz przeglądać zapisane dane.",
+                if(vm.outdated) Banner(colors.primaryContainer,Modifier.padding(horizontal=12.dp,vertical=4.dp)) { Column {
+                    Detail(t("Zaktualizuj QuestHold","Update QuestHold"),color=colors.onPrimaryContainer,strong=true)
+                    Note(t("Ta wersja jest za stara, więc wysyłanie i odświeżanie wstrzymano. Możesz przeglądać zapisane dane.",
                         "This version is too old, so sending and refreshing are paused. You can still browse saved content."),
-                        fontSize=13.sp,lineHeight=18.sp,color=colors.onPrimaryContainer)
-                }
+                        color=colors.onPrimaryContainer)
+                } }
                 val connection=listOfNotNull(if(vm.offline && !vm.outdated)t("Offline · ostatnie zapisane dane","Offline · cached data") else null,
                     if(vm.pendingCount>0)t("Oczekujące zmiany: ","Pending changes: ")+vm.pendingCount else null)
-                if(connection.isNotEmpty()) Text(connection.joinToString(" · "),Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).background(colors.surfaceContainer,RoundedCornerShape(18.dp))
-                    .padding(horizontal=16.dp,vertical=8.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
+                if(connection.isNotEmpty()) Note(connection.joinToString(" · "),Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).background(colors.surfaceContainer,fieldShape)
+                    .padding(horizontal=16.dp,vertical=8.dp))
               Box(Modifier.weight(1f).fillMaxWidth()) {
                Column(Modifier.fillMaxSize().then(covered)) {
                 Column(Modifier.weight(1f)) {
                 if(vm.rejected>0) RejectedChanges(vm,pl)
                 vm.refusal?.let { item ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp).clip(RoundedCornerShape(24.dp)).background(colors.errorContainer)
-                        .clickable(onClickLabel=t("Zamknij","Close")){vm.refusal=null}.padding(horizontal=16.dp,vertical=12.dp).semantics { liveRegion=LiveRegionMode.Polite },
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Banner(colors.errorContainer,Modifier.padding(horizontal=12.dp,vertical=4.dp),{vm.refusal=null},t("Zamknij","Close")) {
                         Column(Modifier.weight(1f)) {
-                            Text(t("Cofnięto","Undone")+" · "+listOf(commandLabel(item.kind,item.command,pl),item.title).filter { it.isNotBlank() }.joinToString(" · "),
-                                fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=colors.onErrorContainer)
-                            Text(problemText(item.reason,pl),fontSize=13.sp,lineHeight=18.sp,color=colors.onErrorContainer)
+                            Detail(t("Cofnięto","Undone")+" · "+listOf(commandLabel(item.kind,item.command,pl),item.title).filter { it.isNotBlank() }.joinToString(" · "),color=colors.onErrorContainer,strong=true)
+                            Note(problemText(item.reason,pl),color=colors.onErrorContainer)
                         }
                         Glyph("close",18,colors.onErrorContainer)
                     }
@@ -727,12 +718,10 @@ fun QuestHold(vm:AccountModel) {
                     if(profile==null) Action(t("Spróbuj ponownie","Retry"),click=vm::load)
                 }
                 if(!vm.panel) when(vm.notice) {
-                    "queued" -> Text(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
-                        "Saved on this device. The change will be sent when you’re back online."),fontSize=14.sp)
-                    "update" -> Text(t("Nie zapisano. Najpierw zaktualizuj aplikację.","Not saved. Update the app first."),
-                        color=colors.error,fontSize=14.sp)
-                    "offline" -> Text(t("Nie zapisano. Ta zmiana wymaga połączenia.","Not saved. This change needs a connection."),
-                        color=colors.error,fontSize=14.sp)
+                    "queued" -> Detail(t("Zapisano na tym urządzeniu. Zmiana zostanie wysłana po odzyskaniu sieci.",
+                        "Saved on this device. The change will be sent when you’re back online."),color=LocalContentColor.current)
+                    "update" -> Detail(t("Nie zapisano. Najpierw zaktualizuj aplikację.","Not saved. Update the app first."),color=colors.error)
+                    "offline" -> Detail(t("Nie zapisano. Ta zmiana wymaga połączenia.","Not saved. This change needs a connection."),color=colors.error)
                 }
                 if(profile == null) return@Column
                 if(profile.name.isNotBlank() && vm.detail=="notices") NotificationPrompt(pl)
@@ -760,7 +749,7 @@ fun QuestHold(vm:AccountModel) {
                         Text(t("Na połączonym telefonie wybierz „Dodaj urządzenie”. Zeskanuj kod i porównaj znaki na obu ekranach.",
                             "Select “Add device” on a linked phone. Scan the QR code and compare both displays."))
                         val bitmap = remember(invitation) { BarcodeEncoder().encodeBitmap(invitation.qr,BarcodeFormat.QR_CODE,640,640) }
-                        Image(bitmap.asImageBitmap(),"QR",Modifier.size(244.dp).clip(RoundedCornerShape(24.dp)))
+                        Image(bitmap.asImageBitmap(),"QR",Modifier.size(244.dp).clip(rowShape))
                         Text(invitation.code,letterSpacing=3.sp,fontWeight=FontWeight.Bold,fontSize=24.sp)
                         val status=if(vm.error || vm.offline)t("Ponawianie połączenia","Reconnecting") else t("Czekam na zatwierdzenie","Awaiting approval")
                         Text(status+" · %d:%02d".format(left/60,left%60))
@@ -823,6 +812,6 @@ fun QuestHold(vm:AccountModel) {
     }
 }
 @Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,RoundedCornerShape(30.dp)).padding(horizontal=18.dp,vertical=16.dp),
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,cardShape).padding(horizontal=18.dp,vertical=16.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
 }

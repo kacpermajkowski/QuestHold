@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,7 +26,6 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -140,7 +138,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
                     wrong -> t("To nie jest kod urządzenia QuestHold.","This isn’t a QuestHold device code.")
                     invite -> t("Skieruj aparat na kod QR zaproszenia.","Point the camera at the invite QR code.")
                     else -> t("Skieruj aparat na kod QR na drugim urządzeniu.","Point the camera at the QR code on the other device.")
-                },Modifier.background(Color.Black.copy(alpha=.6f),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=11.dp)
+                },Modifier.background(Color.Black.copy(alpha=.6f),boxShape).padding(horizontal=18.dp,vertical=11.dp)
                     .semantics { liveRegion=LiveRegionMode.Polite },
                     color=if(wrong)c.error else Color.White,fontSize=15.sp,textAlign=TextAlign.Center)
             }
@@ -148,8 +146,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
         if(problem!=null) Column(Modifier.align(Alignment.Center).widthIn(max=420.dp).padding(24.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
             val broken=problem==ScanProblem.BROKEN
-            Text(if(broken)t("Aparat nie działa","The camera isn’t working") else t("Brak dostępu do aparatu","No camera access"),
-                color=c.onBackground,fontSize=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            Title(if(broken)t("Aparat nie działa","The camera isn’t working") else t("Brak dostępu do aparatu","No camera access"),color=c.onBackground,align=TextAlign.Center)
             Text(if(broken)t("Zamknij inne aplikacje, które używają aparatu, i spróbuj ponownie.","Close other apps that use the camera and try again.")
                 else t("QuestHold używa aparatu tylko do skanowania kodów QR.","QuestHold uses the camera only to scan QR codes."),
                 color=c.onSurfaceVariant,textAlign=TextAlign.Center)
@@ -161,8 +158,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
         }
         Row(Modifier.fillMaxWidth().safeDrawingPadding().padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
             RoundIcon("close",t("Zamknij","Close"),17,click=close)
-            Text(if(invite)t("Zeskanuj zaproszenie","Scan an invite") else t("Dodaj urządzenie","Add device"),
-                Modifier.weight(1f),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            Title(if(invite)t("Zeskanuj zaproszenie","Scan an invite") else t("Dodaj urządzenie","Add device"),Modifier.weight(1f),Color.White,align=TextAlign.Center)
             if(torch==null) Spacer(Modifier.size(48.dp))
             else IconToggleButton(torch,{ light() },Modifier.semantics { contentDescription=t("Latarka","Flashlight") },
                 colors=IconButtonDefaults.iconToggleButtonColors(contentColor=Color.White,containerColor=c.surfaceContainerHighest,checkedContainerColor=c.primary,checkedContentColor=c.onPrimary)) {

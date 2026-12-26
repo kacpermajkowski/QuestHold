@@ -72,7 +72,7 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
             down?.let { start -> CustomAccessibilityAction(t("Nagraj wiadomość","Record a message")) { choose(start);true } },
             CustomAccessibilityAction(t("Dyktuj","Dictate")) { choose(up);true })
     },contentAlignment=Alignment.Center) {
-        Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest,CircleShape),contentAlignment=Alignment.Center) { Glyph("mic",20,bold=true) }
+        Disc(38,MaterialTheme.colorScheme.surfaceContainerHighest) { Glyph("mic",20,bold=true) }
     }
     if(!open && grow==0f) return
     val shift=with(density) { ((PILL_WIDTH-48.dp)/2).roundToPx() }
@@ -92,7 +92,7 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
                         color=c.inverseOnSurface,fontSize=14.sp,fontWeight=FontWeight.Medium,maxLines=1)
                     Box(Modifier.width(PILL_WIDTH),contentAlignment=Alignment.Center) {
                         val near=(reach/limit).coerceIn(0f,1f)
-                        Box(Modifier.size(42.dp).background(c.primary.copy(alpha=near),CircleShape),contentAlignment=Alignment.Center) {
+                        Disc(42,c.primary.copy(alpha=near)) {
                             Glyph(symbol,21,if(near>.5f)c.onPrimary else c.quiet,true)
                         }
                     }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,9 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 // Changes the server refused. Those still waiting already appear in the list.
 @Composable
@@ -36,7 +33,7 @@ internal fun SavedEditsRow(edits:List<SavedEdit>,pl:Boolean,enabled:Boolean,canR
             items(edits,key={it.job}) { item ->
                 Column(Modifier.padding(vertical=6.dp)) {
                     Text(item.title,fontWeight=FontWeight.SemiBold)
-                    Text(problemText(item.reason,pl),fontSize=13.sp,color=colors.error)
+                    Note(problemText(item.reason,pl),color=colors.error)
                     Row {
                         Action(t("Sprawdź","Review"),enabled=enabled && canReview(item),weight=Weight.TONE){expanded=false;review(item)}
                         OtherAnswer(t("Odrzuć","Discard"),enabled,true){expanded=false;discard(item)}
@@ -53,15 +50,15 @@ internal fun KeptDraftsRow(drafts:List<KeptDraft>,pl:Boolean,enabled:(KeptDraft)
     if(drafts.isEmpty()) return
     fun t(p:String,e:String)=if(pl)p else e
     val colors=MaterialTheme.colorScheme
-    val shape=RoundedCornerShape(24.dp)
+    val shape=rowShape
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=12.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         for(item in drafts)key(item.id) {
             val name=item.title.ifEmpty { t("Bez nazwy","Untitled") }
             Row(Modifier.clip(shape).background(colors.surfaceContainer).dashed(colors.outline.copy(alpha=.6f),24.dp,2.dp)
                 .clickable(enabled=enabled(item),role=Role.Button,onClickLabel=t("Otwórz szkic","Open draft")){open(item)}.padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.widthIn(max=200.dp).padding(vertical=5.dp)) {
-                    Text(if(item.entry.isBlank())t("Szkic","Draft") else t("Szkic zmian","Draft changes"),color=colors.onSurfaceVariant,fontSize=12.sp,lineHeight=16.sp,maxLines=1)
-                    Text(name,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Caption(if(item.entry.isBlank())t("Szkic","Draft") else t("Szkic zmian","Draft changes"),lines=1)
+                    Detail(name,color=LocalContentColor.current,strong=true,lines=1)
                 }
                 IconButton(onClick={discard(item)},modifier=Modifier.semantics { contentDescription=t("Odrzuć szkic: ","Discard draft: ")+name }) { Glyph("close",15,colors.onSurfaceVariant,true) }
             }
@@ -76,9 +73,8 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
     val none=t("brak","none")
     val changes=draft.differences(latest)
     Panel {
-        Text(if(changes.isEmpty())t("Zmiany są już w najnowszej wersji.","The latest version already has these changes.")
-            else t("Zapis zastąpi te wartości z najnowszej wersji:","Saving replaces these values from the latest version:"),
-            fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        Note(if(changes.isEmpty())t("Zmiany są już w najnowszej wersji.","The latest version already has these changes.")
+            else t("Zapis zastąpi te wartości z najnowszej wersji:","Saving replaces these values from the latest version:"),color=LocalContentColor.current,strong=true)
         for(field in changes) {
             val (label,value)=when(field) {
                 EntryField.TITLE -> t("Nazwa","Name") to latest.title
@@ -97,7 +93,7 @@ internal fun LatestVersion(draft:EntryDraft,latest:EntryDraft,people:Map<String,
                     else units[latest.unit]+" · ${latest.every} · "+if(latest.schedule=="after")t("Po zamknięciu","After closing") else t("O stałej porze","On a fixed schedule")
                 EntryField.REMINDERS -> t("Przypomnienia","Reminders") to latest.alarms.joinToString { it.reminderLabel(pl) }
             }
-            Text("$label: "+value.ifBlank { none },fontSize=13.sp,lineHeight=18.sp)
+            Note("$label: "+value.ifBlank { none },color=LocalContentColor.current)
         }
     }
 }
@@ -116,7 +112,7 @@ internal fun RejectedChanges(vm:AccountModel,pl:Boolean) {
                 Column(Modifier.padding(vertical=6.dp)) {
                     Text(listOf(commandLabel(item.kind,item.command,pl),item.title,hold).filter { it.isNotBlank() }.joinToString(" · "),
                         fontWeight=FontWeight.SemiBold)
-                    Text(problemText(item.reason,pl),fontSize=13.sp,lineHeight=18.sp)
+                    Note(problemText(item.reason,pl),color=LocalContentColor.current)
                 }
             }
         }},

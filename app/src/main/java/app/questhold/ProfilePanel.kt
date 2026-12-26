@@ -10,7 +10,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,9 +60,8 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
                     key(vm.panelPage) {
                         Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(start=10.dp,end=10.dp,top=8.dp,bottom=8.dp),
                             verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            if(vm.error) Text(if(pl)"Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł."
-                                else "Operation failed. Check your connection or generate a new code if the previous one expired.",
-                                Modifier.padding(horizontal=4.dp).semantics { liveRegion=LiveRegionMode.Polite },color=c.error,fontSize=14.sp)
+                            if(vm.error) Detail(if(pl)"Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł."
+                                else "Operation failed. Check your connection or generate a new code if the previous one expired.",Modifier.padding(horizontal=4.dp).semantics { liveRegion=LiveRegionMode.Polite },c.error)
                             when(vm.panelPage) {
                                 PanelPage.TILES -> Tiles(vm,profile,pl)
                                 PanelPage.NAME -> NamePage(vm,profile,pl,pickPhoto)
@@ -90,8 +88,8 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             Avatar(profile.name,profile.avatar,64,personColor(vm.groups.value("me")))
             Column(Modifier.weight(1f)) {
-                Text(profile.name,fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.Bold)
-                Meta(t("Zmień nazwę lub zdjęcie","Change name or photo"))
+                Title(profile.name)
+                Detail(t("Zmień nazwę lub zdjęcie","Change name or photo"))
             }
             Glyph("squarePen",20,c.quiet,true)
         }
@@ -101,8 +99,8 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Glyph("bell",24,c.quiet,true)
                 Column(Modifier.weight(1f)) {
-                    Text(t("Powiadomienia są wyłączone","Notifications are off"),fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold)
-                    Meta(t("na tym urządzeniu","on this device"))
+                    RowName(t("Powiadomienia są wyłączone","Notifications are off"))
+                    Detail(t("na tym urządzeniu","on this device"))
                 }
                 if(!large) Action(t("Włącz","Enable"),click=enable)
             }
@@ -126,7 +124,7 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
             }
             Text(if(only)t("Tylko to urządzenie","Only this device") else t("Urządzenia","Devices")+" · "+profile.devices.size,
                 fontSize=17.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold)
-            Meta(if(only)t("Jeśli je utracisz, stracisz profil. Połącz drugie.","Lose it and your profile is gone. Link another.")
+            Detail(if(only)t("Jeśli je utracisz, stracisz profil. Połącz drugie.","Lose it and your profile is gone. Link another.")
                 else t("Dodaj lub odłącz","Add or unlink"))
         }
     }
@@ -169,12 +167,11 @@ private fun NamePage(vm:AccountModel,profile:Snapshot,pl:Boolean,pickPhoto:()->U
 
 // Also the first form of a new person.
 @Composable
-internal fun NameAndPhoto(name:String,avatar:String,pl:Boolean,enabled:Boolean,pickPhoto:()->Unit,done:()->Unit,me:String="",fill:Color=MaterialTheme.colorScheme.run { if(dark)surfaceContainerHighest else surfaceVariant },change:(String)->Unit) {
-    val c=MaterialTheme.colorScheme
+internal fun NameAndPhoto(name:String,avatar:String,pl:Boolean,enabled:Boolean,pickPhoto:()->Unit,done:()->Unit,me:String="",fill:Color=MaterialTheme.colorScheme.raised,change:(String)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.clip(personShape(64)).clickable(enabled,onClickLabel=if(pl)"Zmień zdjęcie" else "Change photo",role=Role.Button,onClick=pickPhoto)) {
             Avatar(name,avatar,64,personColor(me))
-            Box(Modifier.align(Alignment.BottomEnd).background(c.primary,CircleShape).padding(5.dp)){Glyph("squarePen",14,c.onPrimary,true)}
+            EditMark(14)
         }
         HoldField(name,{ if(it.length<=40)change(it) },Modifier.weight(1f),enabled=enabled,singleLine=true,fill=fill,
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={done()}),
@@ -199,7 +196,7 @@ private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()
     Row(full,verticalAlignment=Alignment.CenterVertically) {
         RoundIcon("left",t("Wstecz","Back")){vm.openPanel()}
         Spacer(Modifier.width(6.dp))
-        Text(t("Urządzenia","Devices")+" · "+profile.devices.size,Modifier.weight(1f),fontSize=19.sp,lineHeight=25.sp,fontWeight=FontWeight.Bold)
+        Title(t("Urządzenia","Devices")+" · "+profile.devices.size,Modifier.weight(1f))
         if(vm.online) RoundIcon("refresh",t("Odśwież","Refresh"),18,!vm.busy,click=vm::refresh)
     }
     profile.devices.forEach { device ->
@@ -207,50 +204,44 @@ private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()
             Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Glyph("phone",24,c.quiet,true)
                 Column(Modifier.weight(1f)) {
-                    Text(device.name,fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold)
+                    RowName(device.name)
                     val seen=if(device.id==profile.id)t("To urządzenie","This device") else localTime(device.seen,pl)
-                    if(seen.isNotEmpty()) Meta(seen)
+                    if(seen.isNotEmpty()) Detail(seen)
                 }
                 if(device.id!=profile.id) Action(t("Odłącz","Unlink"),enabled=!vm.busy,weight=Weight.PLAIN,danger=true,click={unlink=device.id})
             }
         }
     }
     if(vm.online && profile.devices.size==1) Tile(full,boardColors().goldBand) {
-        Text(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
-            "This is the only device with access to your profile. Link another so you don’t lose it."),fontSize=14.sp,lineHeight=20.sp)
+        Detail(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
+            "This is the only device with access to your profile. Link another so you don’t lose it."),color=LocalContentColor.current)
     }
     if(vm.notice=="approved") Tile(full.semantics { liveRegion=LiveRegionMode.Polite },c.primaryContainer) {
-        Text(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.","Finish linking on the other device, then refresh."),
-            fontSize=14.sp,lineHeight=20.sp)
+        Detail(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.","Finish linking on the other device, then refresh."),color=LocalContentColor.current)
     }
     if(profile.linked) {
         WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,click=addDevice)
-        Meta(t("Otwórz QuestHold na nowym urządzeniu, wybierz „Mam już profil” i zeskanuj tutaj jego kod.",
+        Detail(t("Otwórz QuestHold na nowym urządzeniu, wybierz „Mam już profil” i zeskanuj tutaj jego kod.",
             "Open QuestHold on the new device, choose “I already have a profile” and scan its code here."),Modifier.padding(horizontal=4.dp))
     }
 }
 
 @Composable
 internal fun ServerNote(vm:AccountModel,pl:Boolean) {
-    if(!vm.online) Meta(if(pl)"Wersja lokalna · Bez połączenia z Supabase. Parowanie jest niedostępne."
+    if(!vm.online) Detail(if(pl)"Wersja lokalna · Bez połączenia z Supabase. Parowanie jest niedostępne."
         else "Local build · Supabase is not configured. Pairing is unavailable.",Modifier.padding(horizontal=4.dp))
-    else if(vm.relay) Meta(if(pl)"Serwer testowy na komputerze" else "Local test server",Modifier.padding(horizontal=4.dp))
+    else if(vm.relay) Detail(if(pl)"Serwer testowy na komputerze" else "Local test server",Modifier.padding(horizontal=4.dp))
 }
 
 @Composable
 private fun Tile(modifier:Modifier,fill:Color=MaterialTheme.colorScheme.surfaceContainerHighest,click:(()->Unit)?=null,
                  content:@Composable ColumnScope.()->Unit) {
-    Column(modifier.clip(RoundedCornerShape(26.dp)).background(fill)
+    Column(modifier.clip(menuShape).background(fill)
         .then(if(click==null)Modifier else Modifier.clickable(role=Role.Button,onClick=click)).padding(14.dp),content=content)
 }
 
 @Composable
-private fun TileLabel(label:String)=Text(label,Modifier.padding(bottom=8.dp),fontSize=14.sp,lineHeight=20.sp,
-    fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun Meta(text:String,modifier:Modifier=Modifier)=Text(text,modifier,fontSize=14.sp,lineHeight=19.sp,
-    color=MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TileLabel(label:String)=Detail(label,Modifier.padding(bottom=8.dp),strong=true)
 
 // One of a few settings. A tall one has its symbol above the name.
 @Composable

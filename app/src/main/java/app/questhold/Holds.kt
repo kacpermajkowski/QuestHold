@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -79,21 +78,21 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     Panel {
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                             HoldIcon(info.value("icon"),40)
-                            Text(info.value("title"),fontWeight=FontWeight.Bold,fontSize=18.sp)
+                            Title(info.value("title"))
                         }
                         Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
                         if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires"),pl))
                         if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
-                        if(review) Text(if(info.optInt("remaining")>0)
+                        if(review) Detail(if(info.optInt("remaining")>0)
                             t("Wysłanie prośby zużyje jedno użycie, nawet jeśli prośba zostanie odrzucona.",
                               "Sending a request uses one invitation use, even if declined.")
-                            else t("Dołączenie wymaga akceptacji.","Joining requires approval."),fontSize=14.sp)
+                            else t("Dołączenie wymaga akceptacji.","Joining requires approval."),color=LocalContentColor.current)
                     }
                     if(available) WideButton(if(review)t("Wyślij prośbę","Send request") else t("Dołącz","Join"),!vm.busy){send("join",JSONObject().put("code",token))}
                     else Action(t("Sprawdź ponownie","Check again"),weight=Weight.TONE){attempt++}
                 }
             }
-        } else if(code.isNotBlank()) Text(t("Wklej cały link albo zeskanuj kod QR.","Paste the whole link or scan the QR code."),fontSize=13.sp)
+        } else if(code.isNotBlank()) Note(t("Wklej cały link albo zeskanuj kod QR.","Paste the whole link or scan the QR code."),color=LocalContentColor.current)
         WideButton(t("Skanuj QR","Scan QR"),!vm.busy,outline=true){scan.launch(ScanKind.INVITE)}
         return
     }
@@ -132,14 +131,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(requests.isNotEmpty()) {
             SectionLabel(t("Oczekujące prośby","Pending requests"))
             requests.forEach { request ->
-                Row(full.background(MaterialTheme.colorScheme.surfaceContainer,RoundedCornerShape(26.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(full.background(MaterialTheme.colorScheme.surfaceContainer,menuShape).padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     HoldIcon(request.value("icon"))
                     Text(listOf(request.value("title"),request.value("role")).filter{it.isNotBlank()}.joinToString(" · "),fontWeight=FontWeight.Medium)
                 }
             }
         }
         if(groups.isEmpty() && requests.isEmpty()) Panel {
-            Text(t("Zacznij od grupy","Start with a group"),fontSize=18.sp,fontWeight=FontWeight.Bold)
+            Title(t("Zacznij od grupy","Start with a group"))
             Text(t("Utwórz Hold lub dołącz przez zaproszenie.","Create a Hold or use an invitation."))
         }
         groups.forEach { row ->
@@ -148,7 +147,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             val waiting=people.filter {it.value("status")=="pending"}
             val count=people.count {it.value("status")=="active"}
             fun open(where:String){vm.active=id;page(where)}
-            Column(full.clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(full.clip(cardShape).background(MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(full) {
                     Row(Modifier.padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(start=14.dp,top=14.dp,bottom=14.dp),
@@ -157,8 +156,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(row.value("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Text((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"),
-                                    fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                Note((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"))
                             }
                         }
                         RoundIcon("chat",t("Czat","Chat")){open("chat")}
@@ -204,7 +202,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 t("Szukaj roli","Find role"),roles.filter { it.optInt("priority")>0 }.map { role ->
                     val on=role.value("id") in mine
                     Pick(role.value("id"),role.value("title"),on,access.canAssign(role,person,!on),roleColor(role)) {
-                        Box(Modifier.size(16.dp).background(roleColor(role),CircleShape))
+                        Dot(roleColor(role),16)
                     }
                 },{Face(person,member.value("nickname"),44)},{ id,on ->
                     vm.settled("assign",JSONObject().put("person",person).put("role",id).put("enabled",on),h)
@@ -232,12 +230,12 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=60.dp).clip(RoundedCornerShape(24.dp)).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(full.heightIn(min=60.dp).clip(rowShape).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),44)}
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                         Text(m.value("nickname")+if(person==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        if(banned) Text(t("Zablokowany","Banned"),fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(banned) Note(t("Zablokowany","Banned"))
                         else RoleChips(own,person==g.value("keeper"),roles.any { access.canAssign(it,person,true) },pl)
                     }
                     if(!banned && actions.isEmpty()) Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Glyph("right",16,MaterialTheme.colorScheme.onSurfaceVariant,true)}
@@ -265,15 +263,15 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         val quiet=MaterialTheme.colorScheme.onSurfaceVariant
         val drag=can("reorder") && roles.indices.any { access.reach(roles,it).run { first<last } }
-        Text(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides.")+
-            if(drag)t(" Przytrzymaj rolę, aby ją przesunąć."," Hold a role to move it.") else "",full,fontSize=13.sp,color=quiet)
+        Note(t("Gdy role się różnią, decyduje ta wyżej.","When roles disagree, the higher one decides.")+
+            if(drag)t(" Przytrzymaj rolę, aby ją przesunąć."," Hold a role to move it.") else "",full,quiet)
         @Composable fun row(title:String,meta:String,mark:@Composable ()->Unit,end:@Composable ()->Unit={}) {
             Row(full.heightIn(min=58.dp).padding(top=4.dp,end=6.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){mark()}
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text(meta,fontSize=13.sp,color=quiet)
+                    Note(meta,color=quiet)
                 }
                 end()
             }
@@ -288,7 +286,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }) { r,up ->
                 val count=active.count {r.value("id") in it.strings("roles")}
                 row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy w Holdzie","Everyone in the Hold") else t("Osoby: ","People: ")+count,
-                    {Box(Modifier.size(16.dp).background(Color(r.optInt("color") or 0xff000000.toInt()),CircleShape))}) {
+                    {Dot(Color(r.optInt("color") or 0xff000000.toInt()),16)}) {
                     if(up!=null) RoundIcon("up",t("Przesuń wyżej · ","Move up · ")+r.value("title"),18,click=up)
                     Glyph("right",16,quiet)
                 }
@@ -344,12 +342,12 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     val person=m.value("person")
                     val on=id in m.strings("roles")
                     Pick(person,m.value("nickname"),on,access.canAssign(r,person,!on),roleColor(r)) { Face(person,m.value("nickname"),36) }
-                },{Box(Modifier.size(44.dp).background(roleColor(r),CircleShape))},{ person,on ->
+                },{Dot(roleColor(r),44)},{ person,on ->
                     vm.settled("assign",data().put("person",person).put("enabled",on),h)
                 }){showMembers=false}
         }
         Field(t("Szukaj uprawnienia","Find permission"),query){query=it}
-        Text(if(default)t("✓ Tak    × Nie","✓ Yes    × No") else t("✓ Tak    × Nie    — Dziedzicz","✓ Yes    × No    — Inherit"),fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Caption(if(default)t("✓ Tak    × Nie","✓ Yes    × No") else t("✓ Tak    × Nie    — Dziedzicz","✓ Yes    × No    — Inherit"))
         val rules=r.optJSONObject("rules") ?: JSONObject()
         val fallback=roles.firstOrNull { it.optInt("priority")==0 }?.optJSONObject("rules")
         val groups=permissionGroups(query)
@@ -362,8 +360,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             Row(full.heightIn(min=58.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(t(perm.pl,perm.en),fontSize=15.sp,lineHeight=19.sp)
-                    if(choice=="unset") Text(if(fallback?.optBoolean(key)==true)t("Domyślna · Tak","Default · Yes")
-                        else t("Domyślna · Nie","Default · No"),fontSize=12.sp,lineHeight=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(choice=="unset") Caption(if(fallback?.optBoolean(key)==true)t("Domyślna · Tak","Default · Yes")
+                        else t("Domyślna · Nie","Default · No"))
                 }
                 Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainer,CircleShape)) {
                     val options=if(default)listOf("yes","no") else listOf("yes","no","unset")
@@ -377,7 +375,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                                 if(!isOn) send("rules",data().put("key",key).put("value",option)
                                     .put("was",JSONObject().put("value",choice)))
                             },contentAlignment=Alignment.Center) {
-                            Box(Modifier.size(36.dp).background(if(isOn)shade else Color.Transparent,CircleShape),contentAlignment=Alignment.Center) {
+                            Disc(36,if(isOn)shade else Color.Transparent) {
                                 val tint=if(isOn) MaterialTheme.colorScheme.run { if(option=="unset")surface else onPrimary } else MaterialTheme.colorScheme.onSurfaceVariant
                                 if(option=="unset") Text("—",color=tint,modifier=Modifier.semantics { contentDescription=description })
                                 else Box(Modifier.semantics { contentDescription=description }){Glyph(if(option=="yes")"check" else "close",if(option=="yes")17 else 14,tint,true)}

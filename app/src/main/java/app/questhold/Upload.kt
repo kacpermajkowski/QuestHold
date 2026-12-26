@@ -6,8 +6,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import java.io.IOException
 
 internal class FileTooLarge:Exception()
@@ -39,12 +37,12 @@ internal fun FailedUploadRow(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot
     val failure=slot.failed ?: return
     fun t(p:String,e:String)=if(pl)p else e
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Text(t("Nie dodano pliku. ","File not added. ")+when(failure.problem) {
+        Note(t("Nie dodano pliku. ","File not added. ")+when(failure.problem) {
             UploadProblem.SIZE -> t("Limit to 8 MB.","The limit is 8 MB.")
             UploadProblem.UNREADABLE -> t("Nie można go odczytać.","It could not be read.")
             UploadProblem.OFFLINE -> t("Brak połączenia.","No connection.")
             UploadProblem.DENIED -> t("Brak uprawnień.","Permission denied.")
-        },Modifier.weight(1f),fontSize=13.sp,lineHeight=18.sp,maxLines=3,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.error)
+        },Modifier.weight(1f),MaterialTheme.colorScheme.error,lines=3)
         if(failure.problem!=UploadProblem.SIZE) Action(t("Ponów","Retry"),weight=Weight.TONE){vm.upload(h,slot,failure.uri,failure.photo,onFile)}
         RoundIcon("close",t("Odrzuć plik","Discard file"),15,click=slot::discard)
     }

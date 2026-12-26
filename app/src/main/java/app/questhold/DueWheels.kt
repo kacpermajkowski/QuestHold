@@ -289,7 +289,7 @@ private fun EntryDraft.ComingPath(scene:BoardScene,current:Entry?) {
         else coming(current,scene.zone).map { val at=it.atZone(scene.zone).toLocalDateTime()
             shortDay(at.toLocalDate(),scene.today,pl)+if(unit=="hour")", "+clockText(at) else "" }
     Column {
-        Text(if(pl)"Pierwsza powtórka" else "First repeat",fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold,color=c.primary)
+        Note(if(pl)"Pierwsza powtórka" else "First repeat",color=c.primary,strong=true)
         days.forEachIndexed { index,label ->
             val first=index==0
             // A dotted line leads from the heading to the first day, then the days follow each other.
