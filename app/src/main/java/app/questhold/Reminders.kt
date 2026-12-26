@@ -53,6 +53,19 @@ object Sync {
     }
     // Pass the Holds when the caller has just listed them.
     fun run(c:Context,holds:List<String>?=null):Job=coordinator(c).request(holds)
+    // Reads the quests of a Hold and takes back notifications that no longer apply. A list saved on this device may be
+    // outdated, so it changes nothing. The caller holds the lock.
+    internal fun quests(c:Context,repo:DeviceRepository,ch:Channel,previous:List<Entry>):List<Entry> {
+        val before=repo.questLists
+        val entries=ch.entries(previous)
+        repo.keepEntries(ch.h,entries)
+        if(repo.questLists!=before) {
+            val holds=repo.cachedHolds()
+            Reminders.reconcile(c,ch,entries,holdSends(holds,ch.h,NoticeType.REMINDER))
+            Notices.revoke(c,holds,ch.h,entries,ch.me)
+        }
+        return entries
+    }
     fun run(c:Context,done:()->Unit):Job=worker.launch { run(c).join();done() }
 
     // The caller holds the lock.
@@ -98,11 +111,15 @@ object Sync {
                 nextSweep.remove(hold)
                 runCatching { channel.sweepFiles(c.blobs()) }.onSuccess { nextSweep[hold]=now+3600000 }
             }
-            val entries=channel.entries(repo.shown[hold]?.entries.orEmpty())
-            repo.keepEntries(hold,entries)
-            Reminders.reconcile(c,channel,entries,holdSends(repo.cachedHolds(),hold,NoticeType.REMINDER))
+            val entries=quests(c,repo,channel,repo.shown[hold]?.entries.orEmpty())
             repo.cachedHolds().rows("holds").find { it.value("id")==hold }?.let { group ->
-                runCatching { repo.notices(hold) }.onSuccess { Notices.show(c,group,it,entries) }
+                runCatching { repo.notices(hold) }.onSuccess { items ->
+                    // The news can be newer than the quests, so it is judged by quests read after it.
+                    val before=repo.questLists
+                    val latest=if(items.none { it.aboutQuest })null else runCatching { quests(c,repo,channel,entries) }.getOrNull()
+                    val current=latest!=null && repo.questLists!=before
+                    Notices.show(c,group,if(current)items.current(latest.orEmpty(),channel.me) else items,latest ?: entries)
+                }
             }
             // A missing attachment must not repeat the whole Hold.
             runCatching { channel.restoreFiles(c) }
@@ -182,6 +199,7 @@ object Reminders {
         ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,time,pending(ctx,key))
     }
     @Synchronized fun retain(ctx:Context,holds:Set<String>){
+        Notices.retain(ctx,holds)
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
         val invalid=all.keys().asSequence().filter{all.getJSONObject(it).value("h") !in holds}.toList()
@@ -192,33 +210,47 @@ object Reminders {
         val vault=Vault(ctx,"alarms")
         val all=vault.read()
         val before=all.toString()
-        val enabled=ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        val nm=ctx.getSystemService(NotificationManager::class.java)
+        val enabled=nm.areNotificationsEnabled()
         val stale=all.keys().asSequence().filter{all.getJSONObject(it).value("h")==ch.h}.toMutableSet()
+        val byQuest=stale.groupBy { all.getJSONObject(it).value("quest") }
         // Reminders that are turned off count as stale and are cancelled below.
-        for(e in entries.filter{wanted && !it.closed && it.clear!=null}) {
+        if(wanted) for(e in entries) {
+            val saved=byQuest[e.id].orEmpty().associateWith { all.getJSONObject(it) }
+            val shown=saved.filterValues { it.delivered }.keys
+            // A quest this device cannot open yet keeps what it has shown.
+            if(e.clear==null) {
+                stale.removeAll(shown)
+                continue
+            }
+            if(e.closed)continue
             val deadline=e.row.value("deadline").takeIf{it!=""}?.let{instant(it).toEpochMilli()} ?: continue
             val now=System.currentTimeMillis()
             val autoFail=e.cfg.optBoolean("autoFail")
             if(autoFail && deadline<=now)continue
-            for(rule in e.cfg.reminders()) {
-                val key=e.reminderKey(rule)
-                val previous=all.optJSONObject(key)
-                if(!e.concerns(ch.me)) {
-                    // Remembered once shown, so it does not come twice when the quest concerns this person again.
-                    if(previous?.delivered==true) {
-                        stale.remove(key)
-                        ctx.getSystemService(NotificationManager::class.java).cancel(key,23)
-                    }
-                    continue
-                }
+            if(!e.concerns(ch.me)) {
+                // Remembered once shown, so it does not come twice when the quest concerns this person again.
+                stale.removeAll(shown)
+                shown.forEach { nm.cancel(it,23) }
+                continue
+            }
+            val times=e.cfg.reminders().map { ReminderTime(it.value("id"),deadline-it.optLong("min")*60000L) }
+            val keys=matchReminders(times,saved,now)
+            for(time in times) {
+                val key=keys[time.rule] ?: newReminderKey(e.id,time.rule,all::has)
+                val previous=saved[key]
                 stale.remove(key)
-                val state=JSONObject().put("h",ch.h).put("quest",e.id).put("title",e.title).put("due",deadline)
-                    .put("when",previous?.optLong("when") ?: (deadline-rule.optLong("min")*60000L)).put("end",if(autoFail)deadline else null)
-                if(previous!=null && previous.value("title")==e.title && previous.cutoff()==state.cutoff()) {
+                val state=JSONObject().put("h",ch.h).put("quest",e.id).put("rule",time.rule).put("title",e.title).put("due",deadline)
+                    .put("at",time.at).put("end",if(autoFail)deadline else null).continues(previous,now)
+                if(previous!=null && previous.sameReminder(state)) {
                     if(previous.reminderAction(now,enabled)==ReminderAction.SHOW) fire(ctx,key,previous)
                     continue
                 }
-                if(previous?.optBoolean("blocked")==true)state.put("blocked",true)
+                if(previous?.delivered==true) {
+                    if(!state.delivered) nm.cancel(key,23)
+                    // Still on screen, so only its content changes. One that was swiped away stays away.
+                    else nm.activeNotifications.find { it.id==23 && it.tag==key }?.let { post(ctx,key,state,it.notification.`when`) }
+                }
                 all.put(key,state)
                 fire(ctx,key,state)
             }
@@ -267,6 +299,15 @@ object Reminders {
             plan(ctx,key,state.nextWake())
             return
         }
+        post(ctx,key,state,now)
+        state.afterDelivery(now,true)
+        val next=state.nextWake()
+        if(next>0)plan(ctx,key,next)
+    }
+    // Replacing one that is still on screen makes no sound.
+    @SuppressLint("MissingPermission")
+    private fun post(ctx:Context,key:String,state:JSONObject,time:Long) {
+        val nm=ctx.getSystemService(NotificationManager::class.java)
         val pl=ctx.usesPolish()
         val sound=Settings.System.DEFAULT_NOTIFICATION_URI
         val spec=NotificationChannel(CHANNEL,if(pl)"Przypomnienia" else "Reminders",NotificationManager.IMPORTANCE_DEFAULT)
@@ -278,12 +319,9 @@ object Reminders {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification=Notification.Builder(ctx,CHANNEL).look(ctx,NoticeLook(R.drawable.notice_reminder,NoticeTone.PLAIN,
             if(pl)"Przypomnienie o zadaniu" else "Quest reminder",state.value("title"),due=state.optLong("due")))
-            .setCategory(Notification.CATEGORY_REMINDER).setShowWhen(true)
+            .setCategory(Notification.CATEGORY_REMINDER).setShowWhen(true).setWhen(time).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open).setAutoCancel(true).build()
         nm.notify(key,23,notification)
-        state.afterDelivery(now,true)
-        val next=state.nextWake()
-        if(next>0)plan(ctx,key,next)
     }
 }

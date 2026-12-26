@@ -5,7 +5,9 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import org.json.JSONObject
+import java.time.Instant
 
 internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
     QUESTS("task","Zadania","Quests"),
@@ -32,6 +34,42 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
 // Only the Keeper turns types off, for everyone in the Hold.
 internal fun holdSends(groups:JSONObject,h:String,type:NoticeType)=
     type.key !in groups.rows("holds").find { it.value("id")==h }?.strings("silenced").orEmpty()
+
+private fun questNotice(type:String)=NoticeType.entries.any { it.key==type && it.group==NoticeGroup.QUESTS }
+internal val JSONObject.aboutQuest get()=questNotice(value("type"))
+
+// With the quest as it is now, would this person have received this news by now? "quest" is null when it is gone or hidden.
+// The rules for who hears about what match qh_private.note_entry on the server.
+internal fun stillNews(type:String,event:String,quest:Entry?,me:String,now:Instant=Instant.now()):Boolean {
+    // That a quest was cancelled or deleted stays true without it.
+    if(event=="cancelled" || event=="removed") return true
+    if(quest==null || quest.removed) return false
+    // This device cannot open it yet.
+    if(quest.clear==null) return true
+    val concerned=quest.concerns(me)
+    val creator=quest.row.value("creator")==me
+    return when("$type/$event") {
+        "quest_assigned/new" -> quest.recipient==me
+        "quest_new/new","quest_changed/edited" -> concerned
+        "quest_changed/taken" -> concerned && (quest.row.strings("volunteers")-me).isNotEmpty()
+        "quest_done/done" -> quest.completed && (concerned || creator) && quest.row.value("done_by")!=me
+        "quest_done/undone" -> !quest.closed && concerned
+        "quest_missed/overdue" -> quest.missedDeadline(now) && (concerned || creator)
+        "quest_missed/failed" -> quest.state=="failed" && (concerned || creator)
+        else -> true
+    }
+}
+// The server keeps "overdue" when the deadline moves, so a moved one counts only once it has passed too.
+private fun Entry.missedDeadline(now:Instant):Boolean {
+    if(!row.optBoolean("overdue")) return false
+    val due=row.value("deadline")
+    return !postponed || due.isNotBlank() && instant(due)<=(if(closed)instant(row.value("changed")) else now)
+}
+// Leaves out news that was overtaken before this device could show it.
+internal fun List<JSONObject>.current(entries:List<Entry>,me:String):List<JSONObject> {
+    val quests=entries.associateBy { it.id }
+    return filter { !it.aboutQuest || stillNews(it.value("type"),it.value("event"),quests[it.value("item")],me) }
+}
 
 internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
@@ -66,6 +104,34 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
 }
 
 internal object Notices {
+    // What a notification about a quest says, kept in it so that it can be checked again later.
+    private const val TYPE="qh.type"
+    private const val EVENT="qh.event"
+    private const val ITEM="qh.item"
+
+    // Takes back news about quests that this person would not have received with the quests as they are now.
+    fun revoke(ctx:Context,holds:JSONObject,h:String,entries:List<Entry>,me:String) {
+        val quests=entries.associateBy { it.id }
+        withdraw(ctx) { hold,news ->
+            val type=news.getString(TYPE).orEmpty()
+            hold==h && (NoticeType.entries.any { it.key==type && !holdSends(holds,h,it) } ||
+                !stillNews(type,news.getString(EVENT).orEmpty(),quests[news.getString(ITEM).orEmpty()],me))
+        }
+    }
+    // Takes back news about quests in every other Hold.
+    fun retain(ctx:Context,holds:Set<String>)=withdraw(ctx) { hold,_ -> hold !in holds }
+
+    private fun withdraw(ctx:Context,gone:(String,Bundle)->Boolean) {
+        val nm=ctx.getSystemService(NotificationManager::class.java)
+        fun hold(tag:String?)=tag.orEmpty().substringBefore('/')
+        val (old,kept)=nm.activeNotifications.filter { it.id==24 }.partition { shown ->
+            shown.notification.extras.let { it.containsKey(TYPE) && gone(hold(shown.tag),it) }
+        }
+        old.forEach { nm.cancel(it.tag,24) }
+        // Android removes an empty group by itself only when the person dismisses its last notification.
+        (old.map { hold(it.tag) }.toSet()-kept.map { hold(it.tag) }.toSet()).forEach { nm.cancel(it,25) }
+    }
+
     // News about Holds this person lost. Their content is already gone, so only the name is shown.
     fun lost(ctx:Context,items:List<JSONObject>) {
         val pl=ctx.usesPolish()
@@ -104,9 +170,12 @@ internal object Notices {
                 else -> R.drawable.notice_quest
             }
             val tone=if(type==NoticeType.MISSED)NoticeTone.ALERT else NoticeTone.PLAIN
+            val origin=if(type.group==NoticeGroup.QUESTS) Bundle().apply {
+                putString(TYPE,type.key);putString(EVENT,item.value("event"));putString(ITEM,id)
+            } else Bundle.EMPTY
             // A newer event about the same item replaces the older one.
             poster.show(id.ifBlank { item.value("event")+item.value("subject") },type.group,symbol,tone,noticeLabel(type.key,item.value("event"),pl),
-                entry?.title.orEmpty().ifBlank { role },person,target)
+                entry?.title.orEmpty().ifBlank { role },person,target,origin)
         }
     }
     private fun open(ctx:Context,h:String)=Intent(ctx,MainActivity::class.java).putExtra("hold",h)
@@ -116,7 +185,7 @@ internal object Notices {
         private val badge by lazy { holdBadge(icon) }
 
         @SuppressLint("MissingPermission")
-        fun show(item:String,group:NoticeGroup,symbol:Int,tone:NoticeTone,label:String,text:String,person:String,target:Intent) {
+        fun show(item:String,group:NoticeGroup,symbol:Int,tone:NoticeTone,label:String,text:String,person:String,target:Intent,origin:Bundle=Bundle.EMPTY) {
             val nm=ctx.getSystemService(NotificationManager::class.java)
             if(!nm.areNotificationsEnabled()) return
             val channel=if(group==NoticeGroup.CHAT)"chat" else "notice-"+group.name.lowercase()
@@ -130,7 +199,7 @@ internal object Notices {
             // The Hold's name is in the header, or in the text when there is nothing else to say.
             val body=text.ifBlank { person.ifBlank { name } }
             val news=builder().look(ctx,NoticeLook(symbol,tone,label,body,person.takeIf { text.isNotBlank() }.orEmpty(),badge))
-                .setSubText(name.takeIf { it.isNotBlank() && it!=body }).setShowWhen(true).setContentIntent(tap)
+                .setSubText(name.takeIf { it.isNotBlank() && it!=body }).setShowWhen(true).setContentIntent(tap).addExtras(origin)
             if(group==NoticeGroup.CHAT) news.setCategory(Notification.CATEGORY_MESSAGE)
             nm.notify(tag,24,news.build())
             // Android needs a silent summary to fold the group. It disappears with the last notification.

@@ -281,7 +281,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             while(isActive) {
                 val previous=fetched
                 try {
-                    vm.fetch(h,"game",{entries(previous).also { vm.keepEntries(h,it);Reminders.reconcile(ctx,this,it,holdSends(vm.groups,h,NoticeType.REMINDER)) }}) { fetched=it }
+                    vm.fetch(h,"game",{ vm.quests(this,previous) }) { fetched=it }
                     loaded=true
                     unsynced=false
                 }

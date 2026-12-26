@@ -269,7 +269,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     internal suspend fun <T:Any> shown(h:String,part:(Shown)->T?):T=snapshotFlow { shown(h)?.let(part) }.filterNotNull().first()
     // Call these only while reading, under the lock.
     internal fun keepChat(h:String,letters:List<Letter>,events:EventFeed)=repo.keepChat(h,letters,events)
-    internal fun keepEntries(h:String,entries:List<Entry>)=repo.keepEntries(h,entries)
+    internal fun quests(channel:Channel,previous:List<Entry>)=Sync.quests(getApplication(),repo,channel,previous)
     internal fun upload(h:String,slot:UploadSlot,uri:android.net.Uri,photo:Boolean,onFile:(JSONObject)->Unit) {
         if(slot.busy) return
         slot.busy=true

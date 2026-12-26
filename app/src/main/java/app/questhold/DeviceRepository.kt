@@ -298,6 +298,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     // Counts lists that came from the server, not from the copy on this device.
     internal var refreshes=0L
         private set
+    // The same for quest lists alone.
+    internal var questLists=0L
+        private set
     // Keeps a message the server refused, so it can be corrected or sent again.
     internal fun keepUnsent(change:LocalChange,reason:String) {
         val note=change.content ?: return
@@ -442,6 +445,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(name=="events") args.put("liveTag",quests?.value("tag").orEmpty())
         val answer=call(name,"list",args)
         refreshes++
+        if(name=="game") questLists++
         // Events carry the complete quest list. Keep it once, shared with the quest screen.
         val live=answer.remove("live") as? JSONObject
         val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer

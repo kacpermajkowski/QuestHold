@@ -29,9 +29,6 @@ internal fun Entry.day(zone:ZoneId):LocalDate? = row.value("deadline").ifBlank {
 internal fun Entry.concerns(me:String)=if(recipient.isNotEmpty())recipient==me
     else row.strings("volunteers").let { it.isEmpty() || me in it }
 
-internal fun Entry.reminderKey(rule:JSONObject)=
-    fingerprint(listOf(id,rule.value("id"),"before",rule.optLong("min").toString(),row.value("deadline")).joinToString("/"))
-
 fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject(),title:String=""):JSONObject {
     if(id.isNotBlank()) args.put("id",id)
     return if(title.isEmpty()) rpc("game",op,args) else submit("game",op,args,JSONObject().put("title",title))

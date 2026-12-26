@@ -16,7 +16,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Own profile, language, look, devices | `ProfilePanel` |
 | Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one Hold: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |
-| Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries` |
+| Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
 | Chat | `ChatView`, `ChatComposer`, `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content), `EventLine` (drawing) |
 | Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView`, `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar`, `BoardMonth` |
 | Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |

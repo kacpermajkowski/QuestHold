@@ -29,5 +29,5 @@ An unchanged list returns only its `tag`. In roles, the first explicit Yes or No
 - **Action on a quest or message** — A migration, a branch in `LocalChange`, the button (`CardAction` in `EntryView` for a quest), `commandLabel`, `problemText`.
 - **Field in a quest** — Private text goes into the encrypted `payload` (`clear` in the app), what the server acts on into `config` or a column.
 - **Permission** — `Permissions.kt`, its group in `RoleAccess.kt` and the check in SQL.
-- **Notification** — `qh_private.note` in a trigger and `noticeText`. A new type also needs `notice_types()` and `NoticeType`.
+- **Notification** — `qh_private.note` in a trigger and `noticeText`. A new type also needs `notice_types()` and `NoticeType`, a new quest event its condition in `stillNews`.
 - **RPC** — A migration with its grant, `DeviceRepository` and the list in `tests/relay.mjs`.

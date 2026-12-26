@@ -37,13 +37,51 @@ class ReminderScheduleTest {
         assertEquals("a" to 60,rule.value("id") to rule.getInt("min"))
     }
 
-    @Test fun aNewDeadlineIsANewReminder() {
-        val rule=JSONObject().put("id","a").put("min",60)
-        val quest=quest()
-        val key=quest.reminderKey(rule)
-        assertEquals(key,quest("bob").reminderKey(rule))
-        quest.row.put("deadline","2026-12-25T10:00:00Z")
-        assertNotEquals(key,quest.reminderKey(rule))
+    private fun saved(rule:String,at:Long,time:Long=at)=JSONObject().put("rule",rule).put("title","Quest").put("due",now+5000).put("at",at).put("when",time)
+    private fun next(at:Long,prior:JSONObject?)=JSONObject().put("rule","a").put("title","Quest").put("due",now+5000).put("at",at).continues(prior,now)
+
+    @Test fun aShownReminderStaysShownWhenItsNewTimeHasPassedToo() {
+        val shown=saved("a",now-2000,0)
+        val moved=next(now-1000,shown)
+        assertTrue(moved.delivered)
+        assertEquals(ReminderAction.IDLE,moved.reminderAction(now,true))
+        assertFalse(shown.sameReminder(moved))
+        assertTrue(shown.sameReminder(next(now-2000,shown)))
+    }
+
+    @Test fun aShownReminderIsPlannedAgainWhenItsNewTimeIsAhead() {
+        val moved=next(now+1000,saved("a",now-2000,0))
+        assertFalse(moved.delivered)
+        assertEquals(ReminderAction.WAIT,moved.reminderAction(now,true))
+        assertEquals(ReminderAction.SHOW,moved.reminderAction(now+1000,true))
+    }
+
+    @Test fun aReminderNotYetShownFollowsItsNewTime() {
+        assertEquals(now-1000,next(now-1000,saved("a",now+2000)).getLong("when"))
+        assertEquals(now+3000,next(now+3000,saved("a",now+2000)).getLong("when"))
+        assertEquals(now+3000,next(now+3000,null).getLong("when"))
+        // One that Android blocked keeps its retry only while its time is the same.
+        val blocked=saved("a",now-1000,now+RETRY_MS).put("blocked",true)
+        assertTrue(blocked.sameReminder(next(now-1000,blocked)))
+        assertTrue(next(now-1000,blocked).optBoolean("blocked"))
+        assertEquals(ReminderAction.WAIT,next(now+1000,blocked).reminderAction(now,true))
+    }
+
+    @Test fun aReplacedRuleTakesOverTheShownReminder() {
+        val kept=mapOf("x" to saved("a",now-2000,0),"y" to saved("b",now+2000))
+        assertEquals(mapOf("a" to "x","b" to "y"),matchReminders(listOf(ReminderTime("b",now+1),ReminderTime("a",now-1)),kept,now))
+        assertEquals(mapOf("c" to "x"),matchReminders(listOf(ReminderTime("c",now-1)),kept,now))
+        // Its time is still ahead, so it is a new reminder.
+        assertEquals(emptyMap<String,String>(),matchReminders(listOf(ReminderTime("c",now+1)),kept,now))
+        // One shown reminder counts for one rule.
+        assertEquals(mapOf("c" to "x"),matchReminders(listOf(ReminderTime("c",now-1),ReminderTime("d",now-1)),kept,now))
+    }
+
+    @Test fun aReminderKeyIsNeverShared() {
+        val key=newReminderKey("q","a") { false }
+        assertEquals(key,newReminderKey("q","a") { false })
+        assertNotEquals(key,newReminderKey("q","b") { false })
+        assertNotEquals(key,newReminderKey("q","a") { it==key })
     }
 
     @Test fun delayedBroadcastAfterRefreshCannotReplayDelivery() {
