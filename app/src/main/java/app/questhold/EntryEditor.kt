@@ -159,8 +159,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         text=if(latestWanted)null else ({Text(t("Szkic będzie czekał na górze tablicy, tylko na tym urządzeniu.","The draft will wait at the top of the board, only on this device."))}),
         confirmButton={
             if(latestWanted)TextButton(onClick={discard=false;leave()}){Text(t("Odrzuć","Discard"),color=c.error)}
-            // A file still being sent would be missing from the draft.
-            else TextButton(enabled=!draft.uploadingAudio,onClick={discard=false;report("");vm.keepDraft(draft)}){Text(if(draft.uploadingAudio)t("Wysyłanie pliku…","Uploading file…") else t("Zachowaj szkic","Keep draft"))}
+            else TextButton(onClick={discard=false;report("");vm.keepDraft(draft)}){Text(t("Zachowaj szkic","Keep draft"))}
         },
         dismissButton={
             if(latestWanted)TextButton(onClick={discard=false}){Text(t("Wróć","Go back"))}
@@ -179,14 +178,14 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         return
     }
     with(draft) {
-    val canRemind=can("notify") || can("lasting")
-    val check=draft.check(current,audience,canRemind)
+    val canRemind=can("notify")
+    val check=draft.check(current,audience)
     val people=audience.people
     val roles=audience.roles
     val allowed=audience.questees(if(visibility=="role")role else "")
     val chooses=can("target")
     val units=mapOf("" to t("Nigdy","Never"),"hour" to t("Godziny","Hours"),"day" to t("Dni","Days"),"week" to t("Tygodnie","Weeks"),"month" to t("Miesiące","Months"),"year" to t("Co rok","Annually"))
-    val latest=remember(draft,current) { current?.takeIf { draft.saved!=null }?.let { EntryDraft(key,it,false) } }
+    val latest=remember(draft,current) { current?.takeIf { draft.saved!=null }?.let { EntryDraft(key,it) } }
     val gives=can("giver")
     val limitsView=can("visibility")
     var seenPage by remember(draft) { mutableIntStateOf(PAGE_CLOSED) }
@@ -207,9 +206,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         check.invalidTarget -> Problem(if(visibility=="role")t("${scene.name(target)} nie ma roli ${roles[role]}","${scene.name(target)} isn’t in ${roles[role]}") else t("Wybierz inną osobę","Choose someone else"),person=true,fix=fix(Tray.WHO))
         check.missingPerson -> Problem(t("Prywatne zadanie wymaga osoby","A private quest needs a person"),person=true,fix=fix(Tray.WHO))
         check.invalidPeriod -> Problem(t("Powtarzanie: wybierz od 1 do ","Repeat: choose from 1 to ")+repeatLimits[unit],fix=fix(Tray.REPEAT))
-        check.invalidReminder && alarms.any { it.optBoolean("only") } && target.isEmpty() -> Problem(t("Przypomnienie wymaga osoby","A reminder needs a person"),person=true,fix=fix(Tray.WHO))
         check.invalidReminder -> Problem(t("Przypomnienie wymaga terminu","A reminder needs a deadline"),day=true,fix=fix(Tray.WHEN))
-        check.pendingNote -> Problem(t("Dodaj przypomnienie lub wyczyść treść","Add the reminder or clear its message")){remindView=RemindView.CUSTOM;reminding=null;tray=Tray.REMIND}
         else -> null
     }
     val badPerson=tried && problem?.person==true
@@ -223,7 +220,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
             return
         }
         // The wheels may have just stopped on another time.
-        if(!draft.check(current,audience,canRemind).ok)return
+        if(!draft.check(current,audience).ok)return
         tidyReminders()
         fun send() {
             // The person may have changed the quest in the meantime, so read it again.
@@ -333,12 +330,12 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                         full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.take(5000) }
                 }
                 }
-                if(remind)ReminderRows(scene,canRemind,can("notify"))
+                if(remind)ReminderRows(scene,canRemind)
             }
-            val ready=problem==null && !uploadingAudio
+            val ready=problem==null
             Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(RoundedCornerShape(16.dp)).background(if(ready)c.primary else c.surfaceContainer)
-                .clickable(enabled=!uploadingAudio && (problem==null || !check.changed || problem.fix!=null),role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                Text(if(uploadingAudio)t("Wysyłanie pliku…","Uploading the file…") else problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
+                .clickable(enabled=problem==null || !check.changed || problem.fix!=null,role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+                Text(problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
                     fontWeight=if(ready)FontWeight.Bold else FontWeight.SemiBold,textAlign=TextAlign.Center)
             }
         }
@@ -380,7 +377,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     }
                     Tray.WHEN -> DueTray(scene,wheels,can("repeat")){tray=Tray.REPEAT}
                     Tray.REPEAT -> RepeatTray(scene,wheels,current)
-                    Tray.REMIND -> RemindTray(vm,h,scene,can)
+                    Tray.REMIND -> RemindTray(vm,h,scene,canRemind)
                 }
             }
         } }

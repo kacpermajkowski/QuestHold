@@ -22,27 +22,27 @@ class QuestMovesTest {
     private fun EntryDraft.problem(quest:Entry)=check(quest,audience).moveProblem()
 
     @Test fun handingOverKeepsEverythingButThePerson() {
-        val quest=quest { alarms(JSONObject().put("id","a").put("type","cycle").put("only",true)) }
+        val quest=quest { alarms(JSONObject().put("id","a").put("type","before").put("min",60)) }
         val given=quest.handedTo("bob","me")
         assertEquals("bob",given.target)
         assertEquals(quest.row.value("deadline"),given.deadline)
         assertEquals(1,given.alarms.size)
         assertNull(given.problem(quest))
         val free=quest.handedTo("","me")
-        assertTrue(free.alarms.isEmpty())
+        assertEquals(1,free.alarms.size)
         assertNull(free.problem(quest))
     }
 
     @Test fun movingKeepsTheTimeAndDropsWhatNeedsADay() {
-        val quest=quest { alarms(JSONObject().put("id","b").put("type","before"),JSONObject().put("id","c").put("type","cycle"));getJSONObject("config").put("autoFail",true) }
+        val quest=quest { alarms(JSONObject().put("id","b").put("type","before").put("min",60));getJSONObject("config").put("autoFail",true) }
         val later=quest.movedTo(today.plusDays(3),"me",now,ZoneOffset.UTC)
         assertEquals("2026-12-27T18:00:00Z",later.deadline)
         assertTrue(later.fail)
-        assertEquals(2,later.alarms.size)
+        assertEquals(1,later.alarms.size)
         val free=quest.movedTo(null,"me",now,ZoneOffset.UTC)
         assertEquals("",free.deadline)
         assertFalse(free.fail)
-        assertEquals(listOf("c"),free.alarms.map { it.value("id") })
+        assertTrue(free.alarms.isEmpty())
         assertNull(free.problem(quest))
     }
 

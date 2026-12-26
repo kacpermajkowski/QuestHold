@@ -97,7 +97,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(sending())return
         // An edit put away earlier continues where it was left.
         val kept=vm.drafts.kept(me,h).find { if(saved!=null)it.job==saved.job else item!=null && it.job.isEmpty() && it.entry==item.id }
-        if(kept!=null)vm.resumeDraft(kept) else vm.drafts.open(EntryDraft(DraftKey(me,h),item,can("notify"),saved))
+        if(kept!=null)vm.resumeDraft(kept) else vm.drafts.open(EntryDraft(DraftKey(me,h),item,saved))
     }
     val savedEdits=vm.savedEdits.filter { it.hold==h }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
@@ -180,7 +180,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // The latest state of an entry. Buttons in a message can outlive the list they were made from.
     val current=rememberUpdatedState(entries)
     fun changed(before:Entry,text:String,once:Boolean=false):BoardMessage {
-        val old=EntryDraft(DraftKey(me,h),before,false)
+        val old=EntryDraft(DraftKey(me,h),before)
         val command=old.command(zone.id)
         if(once)command.args.put("once",true)
         return BoardMessage(text) { current.value.find { it.id==before.id && !it.closed }?.let { vm.revise(it,command);fresh="" } }
@@ -249,7 +249,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun begin(person:String,day:LocalDate) {
         if(sending())return
         message=null;fresh=""
-        val next=EntryDraft(DraftKey(me,h),null,can("notify"))
+        val next=EntryDraft(DraftKey(me,h),null)
         next.preset {
             if(can("target"))target=person
             deadline=defaultDue(day,LocalDateTime.now(zone)).atZone(zone).toInstant().toString()

@@ -47,33 +47,23 @@ const create=async (config={},opts={})=>{
 
 await game(b,'list')
 await db.query("select public.qh_register_push('btoken')")
-function memberQuest(alarm) {
+// Only plain reminders before a deadline, whatever a modified app sends.
+const plain={id:'a',type:'before',min:10}
+const memberQuest=(alarms,deadline='2100-01-01')=>{
   const q=randomUUID()
-  return game(b,'new',{visibility:'all',config:{alarms:[alarm]},id:q,
-    payload:{source:b,key:b,ref:q,packets:{}}})
+  return game(b,'new',{visibility:'all',config:{alarms},id:q,deadline,payload:{source:b,key:b,ref:q,packets:{}}}).then(()=>q)
 }
-const looping={type:'lasting',loop:true,sound:'default'}
-await assert.rejects(memberQuest(looping),/alarm/)
-const roleToGrant=(await hold(a,'createRole',{h,title:'Audio',color:1})).holds[0].roles[0].id
-await hold(a,'rules',{h,role:roleToGrant,key:'loop',value:'yes'})
-await hold(a,'assign',{h,role:roleToGrant,person,enabled:true})
-await memberQuest(looping)
-await assert.rejects(memberQuest({type:'cycle',min:10,loop:true}),/alarm/)
-await assert.rejects(memberQuest({type:'before',min:10}),/alarm/)
-await assert.rejects(memberQuest({type:'cycle',min:10,only:true}),/alarm/)
-await hold(a,'assign',{h,role:roleToGrant,person,enabled:false})
-await assert.rejects(memberQuest(looping),/alarm/)
-const lasting={id:'lasting',type:'lasting',loop:true,started:'2000-01-01'}
-const task=await create({alarms:[lasting]})
-const original=(await list()).find(row=>row.id===task)
-assert.equal(original.config.alarms[0].started,original.created)
-const edit=alarms=>game(a,'edit',{id:task,visibility:'all',config:{alarms},
-  payload:{source:a,key:a,ref:task,packets:{},signature:randomUUID()}})
-await assert.rejects(edit([lasting,lasting]),/duplicate reminder/)
-await edit([{id:'repeat',type:'cycle',min:10},lasting])
-const [addedRule,retained]=(await list()).find(row=>row.id===task).config.alarms
-assert.equal(retained.started,original.created)
-assert.ok(Date.parse(addedRule.started)>Date.parse(original.created))
+for(const alarm of [{...plain,type:'cycle'},{...plain,type:'lasting'},{...plain,type:undefined},{...plain,min:0},{...plain,id:''}])
+  await assert.rejects(memberQuest([alarm]),/alarm/)
+await assert.rejects(memberQuest([plain],null),/alarm/)
+await assert.rejects(memberQuest([plain,plain]),/alarm/)
+const set=await memberQuest([{...plain,sound:'custom',only:true,loop:true},{...plain,id:'b',min:20}])
+assert.deepEqual((await list()).find(row=>row.id===set).config.alarms,[plain,{...plain,id:'b',min:20}])
+const defaults=(await hold(a,'list')).holds[0].roles.find(r=>r.priority===0).id
+await hold(a,'rules',{h,role:defaults,key:'notify',value:'no'})
+await assert.rejects(memberQuest([plain]),/alarm/)
+await hold(a,'rules',{h,role:defaults,key:'notify',value:'yes'})
+for(const key of ['lasting','sound','loop']) await assert.rejects(hold(a,'rules',{h,role:defaults,key,value:'yes'}),/rule/)
 await assert.rejects(db.query('select public.qh_dispatch()'))
 await db.exec('reset role; set role service_role')
 const result=(await db.query('select public.qh_dispatch() as batch')).rows[0].batch
@@ -93,5 +83,5 @@ const role=added.holds[0].roles[0].id
 await expectSync(()=>hold(a,'assign',{h,role,person,enabled:true}))
 await expectSync(()=>hold(a,'assign',{h,role,person,enabled:false}))
 await expectSync(()=>hold(a,'kick',{h,person}))
-console.log('PASS default loop denied, keeper allowed, push queued, admin-only dispatch, acknowledgment')
+console.log('PASS only plain reminders, their permission, push queued, admin-only dispatch, acknowledgment')
 await db.close()

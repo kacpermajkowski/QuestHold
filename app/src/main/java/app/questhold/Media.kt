@@ -111,24 +111,22 @@ internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
 }
 
 @Composable
-internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,chat:Boolean=false,audioOnly:Boolean=false,onFile:(JSONObject)->Unit) {
+internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onFile:(JSONObject)->Unit) {
     var menu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,false,onFile)}}
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,true,onFile)}}
     Box {
         if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
             .semantics { contentDescription=if(pl)"Wysyłanie pliku" else "Uploading file" })
-        else IconButton(onClick={if(audioOnly)picker.launch("audio/*") else menu=true}) {
+        else IconButton(onClick={menu=true}) {
             Icon(Icons.Default.Add,if(pl)"Załącz plik" else "Attach file")
         }
         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
             DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})
             DropdownMenuItem(text={Text(if(pl)"Wideo · do 8 MB" else "Video · up to 8 MB")},onClick={menu=false;picker.launch("video/*")})
             DropdownMenuItem(text={Text(if(pl)"Oryginalny plik · do 8 MB" else "Original file · up to 8 MB")},onClick={menu=false;picker.launch("*/*")})
-            if(chat) {
-                DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
-                DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
-            }
+            DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
+            DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
         }
     }
 }

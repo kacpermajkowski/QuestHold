@@ -96,24 +96,6 @@ class LocalIntegrationTest {
             val sent=recipient.inbox(emptyList(),10).single()
             sender.send("","Removed file","",sent.id)
             assertThrows(IllegalStateException::class.java){recipient.read(chatFile)}
-            val audio=upload()
-            val unused=upload()
-            val rule=JSONObject().put("id","sound").put("type","cycle").put("min",15).put("sound","custom")
-            val config=JSONObject().put("notify",true).put("sound",true).put("alarms",org.json.JSONArray().put(rule))
-            val data=JSONObject().put("visibility","private").put("recipient",b.owner)
-                .put("giver",a.owner).put("config",config)
-            val clear=JSONObject().put("title","Private quest").put("audio",unused)
-                .put("sounds",JSONObject().put("sound",audio).put("obsolete",unused))
-            sender.storeEntry(data,clear,"")
-            val entry=recipient.entries(emptyList()).single()
-            assertEquals(cipher,recipient.read(audio))
-            assertThrows(IllegalStateException::class.java){other.read(audio)}
-            assertThrows(IllegalStateException::class.java){recipient.read(unused)}
-            sender.storeEntry(data.put("recipient",c.owner),clear,entry.id)
-            assertThrows(IllegalStateException::class.java){recipient.read(audio)}
-            assertEquals(cipher,other.read(audio))
-            sender.game("remove",entry.id)
-            assertThrows(IllegalStateException::class.java){other.read(audio)}
         } finally { a.hold("delete",JSONObject().put("h",h)) }
     }
 
@@ -157,7 +139,7 @@ class LocalIntegrationTest {
                 if(restricted) args.put("role",role)
                 author.storeEntry(args,JSONObject().put("title",title),id)
             }
-            fun Channel.feed()=timeline(EventFeed()).letters(me,null,emptyMap(),false,20)
+            fun Channel.feed()=timeline(EventFeed()).letters(null,emptyMap(),false)
             post("Original")
             val id=author.entries(emptyList()).single().id
             post("Updated",id)

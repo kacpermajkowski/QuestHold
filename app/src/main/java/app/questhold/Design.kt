@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
@@ -222,51 +221,6 @@ internal fun Expander(symbol:String,label:String,meta:String,open:Boolean,enable
 }
 
 // Splits stored minutes into the largest unit that shows them exactly.
-internal const val HOUR=60L
-internal const val DAY=1440L
-internal fun durationUnit(minutes:String,chosen:Long):Long {
-    val total=minutes.toLongOrNull() ?: return chosen
-    return if(total%chosen==0L)chosen else 1L
-}
-internal fun naturalUnit(minutes:String):Long {
-    val total=minutes.toLongOrNull()?.takeIf { it>0 } ?: return 1L
-    return if(total%DAY==0L)DAY else if(total%HOUR==0L)HOUR else 1L
-}
-internal fun durationMinutes(amount:String,unit:Long):String? {
-    val digits=amount.filter(Char::isDigit).take(6)
-    if(digits.isEmpty()) return ""
-    return (digits.toLong()*unit).takeIf { it<=999999 }?.toString()
-}
-
-@Composable
-internal fun DurationField(label:String,minutes:String,pl:Boolean,modifier:Modifier=Modifier.fillMaxWidth(),hint:String="",change:(String)->Unit) {
-    var chosen by remember { mutableLongStateOf(naturalUnit(minutes)) }
-    var open by remember { mutableStateOf(false) }
-    val unit=durationUnit(minutes,chosen)
-    val names=linkedMapOf(1L to "min",HOUR to if(pl)"godz." else "hours",DAY to if(pl)"dni" else "days")
-    val amount=minutes.toLongOrNull()?.let { (it/unit).toString() }.orEmpty()
-    OutlinedTextField(amount,{ typed -> durationMinutes(typed,unit)?.let(change) },modifier,singleLine=true,label={Text(label)},
-        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done),
-        supportingText=if(hint.isEmpty())null else ({Text(hint)}),
-        trailingIcon={
-            Box {
-                Row(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClickLabel=if(pl)"Zmień jednostkę" else "Change unit"){open=true}
-                    .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(names.getValue(unit),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                    Glyph("down",14,MaterialTheme.colorScheme.primary)
-                }
-                DropdownMenu(open,{open=false}) {
-                    names.forEach { (size,name) ->
-                        DropdownMenuItem(text={Text(name)},trailingIcon={if(size==unit)Glyph("check",18,MaterialTheme.colorScheme.primary)},onClick={
-                            open=false
-                            durationMinutes(amount,size)?.let { chosen=size;change(it) }
-                        })
-                    }
-                }
-            }
-        })
-}
-
 internal const val ENDLESS="∞"
 internal fun amountText(typed:String,most:Int)=typed.filter(Char::isDigit).take(4).let { if((it.toIntOrNull() ?: 0)>most)most.toString() else it }
 

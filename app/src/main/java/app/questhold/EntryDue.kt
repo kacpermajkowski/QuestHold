@@ -80,23 +80,18 @@ internal fun EntryDraft.reminderRoom(now:ZonedDateTime)=minutesLeft(dueShown(now
 // A reminder for a time that has passed steps aside. A repeating quest still needs it on its later days.
 internal fun EntryDraft.fitReminders(now:Instant) {
     val room=if(deadline.isEmpty())-1 else if(unit.isNotEmpty())Int.MAX_VALUE else minutesLeft(instant(deadline),now)
-    val (kept,left)=(alarms+aside).partition { it.value("type")!="before" || it.optInt("min")<=room }
+    val (kept,left)=(alarms+aside).partition { it.optInt("min")<=room }
     if(left.isEmpty() && aside.isEmpty())return
     alarms=kept
     aside=left
 }
 internal fun EntryDraft.dropReminder(rule:JSONObject) {
-    messages.remove(rule.value("id"))
-    soundsByRule.remove(rule.value("id"))
     alarms=alarms.filter { it!==rule }
 }
-// Changes only the time of the edited reminder, so its sound, message and audience stay.
 internal fun EntryDraft.putReminder(minutes:Int,now:ZonedDateTime) {
     if(deadline.isEmpty())placeDue(firstDay(now.toLocalDateTime()),now)
     val old=reminding
-    val next=old?.let { JSONObject(it.toString()) } ?: JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("type","before")
-        .put("only",false).put("sound","default").put("loop",false)
-    next.put("min",minutes)
+    val next=JSONObject().put("id",old?.value("id") ?: java.util.UUID.randomUUID().toString()).put("type","before").put("min",minutes)
     alarms=if(alarms.any { it===old })alarms.map { if(it===old)next else it } else alarms+next
     reminding=next
 }
@@ -105,12 +100,10 @@ internal fun EntryDraft.firstReminder(now:ZonedDateTime) {
     val room=reminderRoom(now)
     if(room>0)putReminder((if(room>=60)RemindSpan.HOURS else RemindSpan.MINUTES).suggest(room,emptySet()),now)
 }
-// Two plain reminders for the same time are one.
+// Two reminders for the same time are one.
 internal fun EntryDraft.tidyReminders() {
-    val seen=HashSet<List<Any>>()
-    val twice=alarms.filter { it.value("type")=="before" && it.value("sound")!="custom" && messages.value(it.value("id")).isBlank() &&
-        !seen.add(listOf(it.optInt("min"),it.optBoolean("only"),it.value("sound"))) }
-    twice.forEach(::dropReminder)
+    val once=alarms.distinctBy { it.optInt("min") }
+    if(once.size<alarms.size)alarms=once
 }
 
 // Minutes, hours or days. Each range also reaches the nearest value of its neighbors, which leads over to them.

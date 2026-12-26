@@ -15,7 +15,7 @@ internal val Permission.group:PermissionGroup get()=when(key) {
     "edit","limit","kick","ban","unban" -> PermissionGroup.PEOPLE
     "createRole","editRole","rules","reorder","deleteRole","assign" -> PermissionGroup.ROLES
     "invite","multi","instant","inviteRole","cancelInvite","manageInvites","review" -> PermissionGroup.INVITES
-    "notify","lasting","sound","loop" -> PermissionGroup.ALERTS
+    "notify" -> PermissionGroup.ALERTS
     "send","sendRole","attach","react","editMessage","removeMessage","moderate","pin" -> PermissionGroup.CHAT
     else -> PermissionGroup.QUESTS
 }

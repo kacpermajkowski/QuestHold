@@ -65,7 +65,7 @@ internal fun QuestSeals(e:Entry,pl:Boolean) {
     if(e.clear==null) return
     fun t(p:String,en:String)=if(pl)p else en
     val repeat=e.cfg.repeatLabel(pl)
-    val alarms=e.cfg.rows("alarms")
+    val alarms=e.cfg.reminders()
     if(repeat.isBlank() && alarms.isEmpty()) return
     var visible by remember(e.id){mutableStateOf(false)}
     Column(Modifier.fillMaxWidth().padding(start=16.dp,end=16.dp,bottom=14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -76,13 +76,8 @@ internal fun QuestSeals(e:Entry,pl:Boolean) {
             }
             if(repeat.isNotBlank())seal("repeat",repeat)
             if(alarms.isNotEmpty())seal("bell",if(alarms.size==1)alarms[0].reminderLabel(pl) else t("Przypomnienia: ${alarms.size}","${alarms.size} reminders"),
-                Modifier.clickable(role=Role.Button,onClickLabel=if(visible)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){visible=!visible})
+                if(alarms.size==1)Modifier else Modifier.clickable(role=Role.Button,onClickLabel=if(visible)t("Zwiń","Collapse") else t("Pokaż szczegóły","Show details")){visible=!visible})
         }
-        if(visible)for(alarm in alarms) {
-            Column(Modifier.fillMaxWidth().padding(start=54.dp,bottom=6.dp)) {
-                Text(alarm.reminderLabel(pl),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                Text(alarm.reminderDetails(pl),fontSize=13.sp,lineHeight=18.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        if(visible && alarms.size>1)for(alarm in alarms)Text(alarm.reminderLabel(pl),Modifier.padding(start=54.dp,bottom=6.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
     }
 }

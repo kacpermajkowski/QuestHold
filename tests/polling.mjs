@@ -111,11 +111,11 @@ assert.equal((await poll(c,{pending:true})).history.length,0)
 await call(b,'events','share',{h,id:pending.history[0].revision,signature:pending.history[0].data.signature,packets:{[c]:'shared'}})
 assert.ok(!(await poll(b,{pending:true,size:5})).history.some(r=>r.revision===pending.history[0].revision))
 
-// Cached files follow the current message or quest.
+// Cached files follow the current message.
 const [file,loose,foreign]=[randomUUID(),randomUUID(),randomUUID()]
 for(const id of [file,loose]) await call(a,'blob','put',{h,id,cipher:'c'.repeat(60)})
 const attached=randomUUID()
-await save('new',attached,'file',{visibility:'role',role,payload:payload(attached,'file',{fileIds:[file]})})
+await call(a,'chat','send',{h,id:attached,body:'c'.repeat(40),signature:'c'.repeat(40),packets:{[a]:'c'.repeat(40)},role,fileId:file})
 const check=(user,ids=[file,loose,foreign])=>call(user,'files','check',{h,ids})
 assert.deepEqual(await check(a),{visible:[file],recover:[file,loose]})
 assert.deepEqual(await check(b),{visible:[],recover:[]})

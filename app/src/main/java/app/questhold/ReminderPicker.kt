@@ -8,7 +8,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,16 +21,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.util.UUID
 import kotlin.math.roundToInt
 
-internal enum class RemindView { LIST, EDIT, CUSTOM }
+internal enum class RemindView { LIST, EDIT }
 
 private class SpanLook(val symbol:String,val ink:Color,val band:Color)
 @Composable
@@ -50,19 +47,18 @@ private fun RemindSpan.label(pl:Boolean)=when(this) {
     RemindSpan.DAYS -> if(pl)"Dni" else "Days"
 }
 
-private val JSONObject.early get()=value("type")=="before"
-// The earliest first. Recurring and persistent ones have no place before the deadline, so they follow.
-private fun EntryDraft.remindersInOrder()=alarms.sortedByDescending { if(it.early)it.optInt("min") else -1 }
-private fun JSONObject.sentence(pl:Boolean)=if(early)timeBefore(optInt("min"),pl)+(if(pl)" przed" else " before") else reminderLabel(pl)
+// The earliest first.
+private fun EntryDraft.remindersInOrder()=alarms.sortedByDescending { it.optInt("min") }
+private fun JSONObject.sentence(pl:Boolean)=timeBefore(optInt("min"),pl)+if(pl)" przed" else " before"
 private fun String.capital()=replaceFirstChar { it.titlecase() }
 
 private const val REMIND="remind"
-internal fun EntryDraft.openReminder(rule:JSONObject?,editable:Boolean) {
+internal fun EntryDraft.openReminder(rule:JSONObject?) {
     val open=tray==REMIND
     if(open && remindView==RemindView.EDIT && reminding===rule){ tray="";return }
     remindBack=open && remindView==RemindView.LIST
     reminding=rule
-    remindView=if(!editable)(if(rule==null)RemindView.CUSTOM else RemindView.LIST) else if(rule==null || rule.early)RemindView.EDIT else RemindView.LIST
+    remindView=RemindView.EDIT
     tray=REMIND
 }
 internal fun EntryDraft.openReminders() {
@@ -76,10 +72,9 @@ internal fun EntryDraft.reminderBack():Boolean {
     remindView=RemindView.LIST;reminding=null
     return true
 }
-internal fun EntryDraft.canGoBack()=remindView==RemindView.CUSTOM && alarms.isNotEmpty() || remindView==RemindView.EDIT && remindBack
+internal fun EntryDraft.canGoBack()=remindView==RemindView.EDIT && remindBack
 internal fun EntryDraft.reminderTitle(pl:Boolean)=when {
     remindView==RemindView.LIST -> if(pl)"Przypomnienia" else "Reminders"
-    remindView==RemindView.CUSTOM -> if(pl)"Własne przypomnienie" else "Custom reminder"
     reminding==null -> if(remindBack || alarms.isNotEmpty())(if(pl)"Nowe przypomnienie" else "New reminder") else if(pl)"Kiedy przypomnieć?" else "When to remind?"
     remindBack -> if(pl)"Przypomnienie" else "Reminder"
     else -> if(pl)"Kiedy przypomnieć?" else "When to remind?"
@@ -103,47 +98,39 @@ private fun CardLine(symbol:String,text:String,filled:Boolean,open:Boolean,modif
 
 // Before the first reminder the card offers to add one. Then one line sums them up, with a button for the next.
 @Composable
-internal fun EntryDraft.ReminderRows(scene:BoardScene,add:Boolean,editable:Boolean) {
+internal fun EntryDraft.ReminderRows(scene:BoardScene,editable:Boolean) {
     val pl=scene.pl
     fun t(p:String,e:String)=if(pl)p else e
     val open=tray==REMIND
     val rows=remindersInOrder()
     if(rows.isEmpty()) {
-        if(add)CardLine("bell",t("Dodaj przypomnienie","Add a reminder"),false,open) {
-            openReminder(null,editable)
+        if(editable)CardLine("bell",t("Dodaj przypomnienie","Add a reminder"),false,open) {
+            openReminder(null)
             // Something is chosen from the start, and the tray opens to change it.
-            if(editable && tray==REMIND)firstReminder(scene.now.atZone(scene.zone))
+            if(tray==REMIND)firstReminder(scene.now.atZone(scene.zone))
         }
         return
     }
-    val (early,other)=rows.partition { it.early }
-    val times=early.joinToString(", ") { timeBefore(it.optInt("min"),pl,true) }
-    val detail=(listOfNotNull(times.takeIf { it.isNotEmpty() }?.plus(t(" przed"," before")))+other.map { it.reminderLabel(pl).lowercase() }).joinToString(", ")
+    val detail=rows.joinToString(", ") { timeBefore(it.optInt("min"),pl,true) }+t(" przed"," before")
     Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         CardLine("bell",t("Przypomnienia: ${rows.size}",if(rows.size==1)"1 reminder" else "${rows.size} reminders"),true,open,Modifier.weight(1f),detail){ openReminders() }
-        if(add && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(boardColors().high)
-            .clickable(role=Role.Button){ openReminder(null,editable) }.semantics { contentDescription=t("Dodaj przypomnienie","Add a reminder") },contentAlignment=Alignment.Center) {
+        if(editable && (tray.isEmpty() || open))Box(Modifier.width(54.dp).fillMaxHeight().clip(RoundedCornerShape(13.dp)).background(boardColors().high)
+            .clickable(role=Role.Button){ openReminder(null) }.semantics { contentDescription=t("Dodaj przypomnienie","Add a reminder") },contentAlignment=Alignment.Center) {
             Glyph("plus",19,MaterialTheme.colorScheme.primary,true)
         }
     }
 }
 
 @Composable
-internal fun EntryDraft.RemindTray(vm:AccountModel,h:String,scene:BoardScene,can:(String)->Boolean) {
+internal fun EntryDraft.RemindTray(vm:AccountModel,h:String,scene:BoardScene,editable:Boolean) {
     val pl=scene.pl
     val c=MaterialTheme.colorScheme
-    val editable=can("notify")
     fun t(p:String,e:String)=if(pl)p else e
     NotificationPrompt(pl)
     if(!holdSends(vm.groups,h,NoticeType.REMINDER))Text(t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),Modifier.padding(bottom=8.dp),fontSize=13.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
     when(remindView) {
-        RemindView.LIST -> ReminderList(scene,editable,editable || can("lasting"))
+        RemindView.LIST -> ReminderList(scene,editable)
         RemindView.EDIT -> ReminderTime(scene)
-        RemindView.CUSTOM -> CustomReminder(vm,h,pl,can)
-    }
-    // The slider covers the usual reminder. The others keep their own form.
-    if(remindView!=RemindView.CUSTOM && (editable || can("lasting")))TextButton(onClick={remindView=RemindView.CUSTOM},Modifier.fillMaxWidth(),enabled=!uploadingAudio) {
-        Text(t("Cykliczne, trwałe, dźwięk lub treść","Recurring, persistent, sound or message"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
     }
 }
 
@@ -156,41 +143,34 @@ private fun EntryDraft.arrival(minutes:Int,scene:BoardScene):String {
 
 // The path to the deadline: the reminders on one line that ends with it.
 @Composable
-private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean,add:Boolean) {
+private fun EntryDraft.ReminderList(scene:BoardScene,editable:Boolean) {
     val c=MaterialTheme.colorScheme
     val pl=scene.pl
     val line=c.outlineVariant
     fun t(p:String,e:String)=if(pl)p else e
-    val (early,other)=remindersInOrder().partition { it.early }
+    val rows=remindersInOrder()
     @Composable fun row(rule:JSONObject) {
-        val look=if(rule.early)RemindSpan.of(rule.optInt("min")).look() else SpanLook("bell",c.primary,c.primaryContainer)
-        // What differs from a plain reminder shows next to its time.
-        val special=!rule.early || rule.optBoolean("only") || rule.value("sound").let { it.isNotEmpty() && it!="default" }
-        val note=messages.value(rule.value("id"))
-        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).drawBehind { if(rule.early){ val x=20.dp.toPx();drawLine(line,Offset(x,size.height/2),Offset(x,size.height+26.dp.toPx()),2.dp.toPx()) } },
+        val look=RemindSpan.of(rule.optInt("min")).look()
+        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).drawBehind { val x=20.dp.toPx();drawLine(line,Offset(x,size.height/2),Offset(x,size.height+26.dp.toPx()),2.dp.toPx()) },
             verticalAlignment=Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled=editable && rule.early,role=Role.Button){ openReminder(rule,editable) }.padding(start=2.dp,top=4.dp,bottom=4.dp),
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled=editable,role=Role.Button){ openReminder(rule) }.padding(start=2.dp,top=4.dp,bottom=4.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(36.dp).background(look.band,CircleShape),contentAlignment=Alignment.Center){Glyph(look.symbol,18,look.ink)}
                 Column(Modifier.weight(1f)) {
                     Text(rule.sentence(pl).capital(),fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold)
-                    if(rule.early && deadline.isEmpty())FieldProblem(t("Wybierz termin","Choose a deadline"))
-                    else Text(listOfNotNull(if(rule.early)arrival(rule.optInt("min"),scene) else null,if(special)rule.reminderDetails(pl) else null).joinToString(" · "),
-                        fontSize=13.sp,lineHeight=17.sp,color=c.onSurfaceVariant)
-                    if(rule.optBoolean("only") && target.isEmpty())FieldProblem(t("Wybierz wykonawcę","Choose a questee"))
-                    if(note.isNotBlank())Text(note,fontSize=13.sp,lineHeight=17.sp)
+                    if(deadline.isEmpty())FieldProblem(t("Wybierz termin","Choose a deadline"))
+                    else Text(arrival(rule.optInt("min"),scene),fontSize=13.sp,lineHeight=17.sp,color=c.onSurfaceVariant)
                 }
             }
             IconButton(onClick={dropReminder(rule);if(alarms.isEmpty())tray=""},modifier=Modifier.semantics { contentDescription=t("Usuń: ","Remove: ")+rule.sentence(pl) }){Glyph("close",15,c.onSurfaceVariant,true)}
         }
     }
-    for(rule in early)row(rule)
-    if(early.isNotEmpty() && deadline.isNotEmpty())Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(start=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+    for(rule in rows)row(rule)
+    if(rows.isNotEmpty() && deadline.isNotEmpty())Row(Modifier.fillMaxWidth().heightIn(min=40.dp).padding(start=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(36.dp).background(c.surfaceContainer),contentAlignment=Alignment.Center){Glyph("deadline",17,c.onSurfaceVariant,true)}
         Text(t("Termin: ","Due ")+dueText(dueShown(scene.now.atZone(scene.zone)),scene.today,pl),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.SemiBold,color=c.onSurfaceVariant)
     }
-    for(rule in other)row(rule)
-    if(add)Box(Modifier.padding(top=8.dp)){CardLine("plus",t("Dodaj przypomnienie","Add a reminder"),false,false){ openReminder(null,editable) }}
+    if(editable)Box(Modifier.padding(top=8.dp)){CardLine("plus",t("Dodaj przypomnienie","Add a reminder"),false,false){ openReminder(null) }}
 }
 
 // Minutes, hours or days first, then the exact number.
@@ -217,7 +197,7 @@ private fun EntryDraft.ReminderTime(scene:BoardScene) {
             val fill by animateColorAsState(if(on)own.band else board.high,tween(260),label="span")
             val edge by animateColorAsState(if(on)own.ink else Color.Transparent,tween(260),label="edge")
             Row(Modifier.weight(1f).fillMaxHeight().heightIn(min=44.dp).clip(RoundedCornerShape(12.dp)).background(fill).border(1.5.dp,edge,RoundedCornerShape(12.dp))
-                .clickable(role=Role.Button){ if(!on)putReminder(one.suggest(room,alarms.filter { it.early && it!==reminding }.map { it.optInt("min") }.toSet()),now) }
+                .clickable(role=Role.Button){ if(!on)putReminder(one.suggest(room,alarms.filter { it!==reminding }.map { it.optInt("min") }.toSet()),now) }
                 .semantics { selected=on }.padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally)) {
                 Glyph(own.symbol,17,own.ink)
                 Text(one.label(pl),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant)
@@ -299,41 +279,5 @@ private fun SpanSlider(span:RemindSpan,chosen:Int?,room:Int,pl:Boolean,enabled:B
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun EntryDraft.CustomReminder(vm:AccountModel,h:String,pl:Boolean,can:(String)->Boolean) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val types=linkedMapOf<String,String>()
-    if(can("notify")) {
-        types["cycle"]=t("Cykliczne","Recurring")
-        if(deadline!="")types["before"]=t("Przed terminem","Before due")
-    }
-    if(can("lasting"))types["lasting"]=t("Trwałe","Persistent")
-    val sounds=linkedMapOf("quiet" to t("Cichy","Silent"),"default" to t("Systemowy","System"))
-    if(can("sound"))sounds["custom"]=t("Własny","Custom")
-    Choice(t("Typ","Type"),typ,types,pl){typ=it}
-    if(typ!="lasting")DurationField(if(typ=="before")t("Ile przed terminem","Time before the deadline") else t("Powtarzaj co","Repeat every"),mins,pl){mins=it}
-    Choice(t("Dźwięk","Sound"),sound,sounds,pl){sound=it}
-    if(sound=="custom") {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            AddFile(vm,h,pl,audioUpload,audioOnly=true){audio=it}
-            Text(audio?.value("name") ?: t("Wybierz plik dźwiękowy","Choose an audio file"))
-        }
-        FailedUploadRow(vm,h,pl,audioUpload){audio=it}
-    }
-    if(typ=="lasting" && can("loop") && sound!="quiet")Toggle(t("Zapętl dźwięk","Loop sound"),loop){loop=it}
-    if(target!="")Toggle(t("Tylko wykonawca","Questee only"),only){only=it}
-    OutlinedTextField(reminderText,{reminderText=it.take(240)},Modifier.fillMaxWidth(),label={Text(t("Treść przypomnienia na czacie (opcjonalna)","Chat reminder (optional)"))},
-        keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences))
-    Action(t("Dodaj przypomnienie","Add reminder"),"plus",!uploadingAudio && typ in types && (typ=="lasting" || (mins.toIntOrNull() ?: 0)>0) && (sound!="custom" || audio!=null),Weight.TONE) {
-        val id=UUID.randomUUID().toString()
-        if(sound=="custom")soundsByRule.put(id,audio)
-        if(reminderText.isNotBlank())messages=JSONObject(messages.toString()).put(id,reminderText.trim())
-        reminderText=""
-        alarms=alarms+JSONObject().put("id",id).put("type",typ).put("min",if(typ!="lasting")mins.toInt() else null)
-            .put("only",only && target!="").put("sound",sound).put("loop",can("loop") && loop && typ=="lasting" && sound!="quiet")
-        openReminders()
     }
 }

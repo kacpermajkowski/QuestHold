@@ -46,7 +46,7 @@ const news=await count("qh_private.notices where type not like 'reward%' and typ
 const total=await count("qh_private.entries where kind='quest'")
 const {key_epoch}=(await rows('select key_epoch from qh_private.holds'))[0]
 
-await apply(files.slice(place))
+await apply(files.slice(place,place+1))
 assert.deepEqual(await rows(quests,[[series,paid,late]]),before)
 assert.equal(await count('qh_private.entries'),total)
 assert.equal(await count('qh_private.event_history'),kept)

@@ -9,8 +9,7 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
     // An event is never newer than the moment its revision was retired, so events after the cursor are complete.
     val horizon=cursor?.let { java.time.OffsetDateTime.parse(it.sent).toInstant() }
     fun covers(since:Instant?)=horizon==null || since==null || horizon<since
-    fun letters(me:String,defaultRole:String?,names:Map<String,String>,pl:Boolean,limit:Int,
-                now:Instant=Instant.now()):List<Letter> {
+    fun letters(defaultRole:String?,names:Map<String,String>,pl:Boolean):List<Letter> {
         fun t(polish:String,english:String)=if(pl)polish else english
         val current=entries.filterNot { it.row.has("revision") }
         val active=current.map { it.id }.toSet()
@@ -34,7 +33,6 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
                     "done"->t("Wykonano","Completed");"late"->t("Wykonano po terminie","Completed late")
                     "failed"->t("Porażka","Failed");else->t("Anulowano","Cancelled")
                 }))
-                for(reminder in e.chatReminders(me,limit,now)) add(event(reminder.id,reminder.time.toString(),reminder.text))
             }
         }
         return system+hidden.map {

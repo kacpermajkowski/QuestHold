@@ -24,45 +24,13 @@ internal fun Entry.canUndo(me:String,now:Instant)=completed && (row.value("done_
 internal fun Entry.day(zone:ZoneId):LocalDate? = row.value("deadline").ifBlank { if(closed)row.value("changed") else "" }
     .takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalDate() }
 
-internal fun Entry.reminderKey(rule:JSONObject):String {
-    val deadline=if(rule.value("type")=="before") row.value("deadline") else ""
-    return fingerprint(listOf(id,rule.value("id"),rule.value("type"),rule.optLong("min").toString(),deadline).joinToString("/"))
-}
+// Who gets the notifications about a quest: the assigned person, otherwise the volunteers, otherwise everyone who sees it.
+// The server applies the same rule to its events in qh_private.concerned, and lists only volunteers who still see the quest.
+internal fun Entry.concerns(me:String)=if(recipient.isNotEmpty())recipient==me
+    else row.strings("volunteers").let { it.isEmpty() || me in it }
 
-internal data class ChatReminder(val id:String,val time:Instant,val text:String)
-
-// Each schedule runs only within the lifetime of the corresponding revision.
-internal fun Entry.chatReminders(me:String,limit:Int,now:Instant=Instant.now()):List<ChatReminder> {
-    val notes=clear?.optJSONObject("reminderText") ?: return emptyList()
-    val created=instant(row.value("created"))
-    val since=row.value("revision_since").takeIf { it.isNotBlank() }?.let(::instant) ?: created
-    val retired=row.value("retired").takeIf { it.isNotBlank() }?.let(::instant)
-    val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(::instant)
-    val end=when {
-        closed -> instant(row.value("changed"))
-        cfg.optBoolean("autoFail") && due!=null -> due
-        else -> now
-    }.coerceAtMost(now).coerceAtMost(retired?.minusNanos(1) ?: now)
-    return buildList {
-        for(rule in cfg.rows("alarms")) {
-            if(rule.optBoolean("only") && recipient!=me) continue
-            val key=rule.value("id")
-            val text=notes.value(key)
-            if(text.isBlank()) continue
-            val start=rule.value("started").takeIf { it.isNotBlank() }?.let(::instant) ?: created
-            val seconds=rule.optLong("min")*60L
-            val first=if(rule.value("type")=="before") (due ?: continue).minusSeconds(seconds).coerceAtLeast(start) else start
-            if(first>end) continue
-            val repeat=rule.value("type")=="cycle" && seconds>0
-            val last=if(repeat) java.time.Duration.between(first,end).seconds/seconds else 0L
-            for(index in last downTo maxOf(0L,last-limit+1)) {
-                val time=first.plusSeconds(index*seconds)
-                if(time<since) break
-                add(ChatReminder("$key/$index",time,text))
-            }
-        }
-    }
-}
+internal fun Entry.reminderKey(rule:JSONObject)=
+    fingerprint(listOf(id,rule.value("id"),"before",rule.optLong("min").toString(),row.value("deadline")).joinToString("/"))
 
 fun Channel.game(op:String,id:String="",args:JSONObject=JSONObject(),title:String=""):JSONObject {
     if(id.isNotBlank()) args.put("id",id)
@@ -85,7 +53,6 @@ fun Channel.storeEntry(args:JSONObject,clear:JSONObject,id:String,baseSignature:
     val source=JSONObject(crypto.bundle)
     val payload=crypto.encrypt(h,"entry",ref,clear.toString(),"",targets)
         .put("ref",ref).put("source",source.value("device")).put("key",source.value("identity"))
-    payload.put("fileIds",org.json.JSONArray(clear.soundFiles(args.optJSONObject("config") ?: JSONObject())))
     if(id.isNotBlank() && baseSignature!=null) payload.put("baseSignature",baseSignature)
     val packets=payload.getJSONObject("packets")
     for(recipient in targets) {

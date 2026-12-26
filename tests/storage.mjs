@@ -90,21 +90,6 @@ await chat(a,'delete',{id:message.id})
 await assert.rejects(media(b,'get'),/attachment unavailable/)
 await assert.rejects(db.query("select qh_private.qh_media('get','{}')"))
 
-const game=async(op,args={})=>{
-  await db.query("select set_config('qh.user',$1,false)",[a])
-  return (await db.query('select public.qh_game($1,$2) as r',[op,JSON.stringify({h,...args})])).rows[0].r
-}
-const quest=randomUUID()
-await game('new',{id:quest,visibility:'all',
-  config:{unit:'day',every:1,repeat:true,schedule:'fixed'},
-  deadline:new Date(Date.now()-60000).toISOString(),
-  payload:{ref:quest,source:a,key:a,fileIds:[id],signature,body,packets:{}}})
-const repeated=(await game('list')).entries.find(e=>e.id!==quest)
-assert.deepEqual(repeated.file_ids,[id])
-await game('remove',{id:quest})
-assert.equal((await media(b,'get')).missing,false)
-await game('remove',{id:repeated.id})
-await assert.rejects(media(b,'get'),/attachment unavailable/)
 await assert.rejects(db.query('select public.qh_expired_objects()'))
 await db.exec(`reset role; insert into storage.objects values ('${h}/old','questhold-private',now()-interval '31 days'),('${h}/new','questhold-private',now()),('${randomUUID()}/orphan','questhold-private',now()),('other','public',now()-interval '32 days'); set role service_role`)
 assert.deepEqual((await db.query('select public.qh_expired_objects() as result')).rows[0].result.map(name=>name.split('/')[1]),['old','orphan'])

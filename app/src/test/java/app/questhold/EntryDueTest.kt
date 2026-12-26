@@ -9,10 +9,10 @@ import java.time.*
 class EntryDueTest {
     private val zone=ZoneId.of("Europe/Warsaw")
     private val now=ZonedDateTime.of(2026,12,25,12,0,0,0,zone)
-    private fun draft(edit:EntryDraft.()->Unit={})=EntryDraft(DraftKey("me","h"),null,true).apply(edit)
+    private fun draft(edit:EntryDraft.()->Unit={})=EntryDraft(DraftKey("me","h"),null).apply(edit)
     private fun EntryDraft.due()=dueAt(zone).toString()
     private fun day(text:String)=LocalDate.parse(text)
-    private fun before(id:String,min:Int)=JSONObject().put("id",id).put("type","before").put("min",min).put("sound","default")
+    private fun before(id:String,min:Int)=JSONObject().put("id",id).put("type","before").put("min",min)
     private fun EntryDraft.ids()=alarms.map { it.value("id") }
 
     @Test fun theDefaultHourIsSixHoursAwayOrTheEndOfTheDay() {
@@ -87,19 +87,17 @@ class EntryDueTest {
     }
 
     @Test fun remindersThatNoLongerFitStepAsideAndReturn() {
-        val draft=draft { setDueDay(day("2026-12-28"),now);alarms=listOf(before("day",1440),before("ten",10),JSONObject().put("id","cycle").put("type","cycle").put("min",60)) }
-        draft.messages=JSONObject().put("day","Pack")
+        val draft=draft { setDueDay(day("2026-12-28"),now);alarms=listOf(before("day",1440),before("ten",10)) }
         draft.setDueDay(day("2026-12-25"),now)
-        assertEquals(setOf("ten","cycle"),draft.ids().toSet())
-        assertFalse(draft.command("UTC").clear.getJSONObject("reminderText").has("day"))
+        assertEquals(setOf("ten"),draft.ids().toSet())
+        assertEquals(1,draft.command("UTC").args.getJSONObject("config").getJSONArray("alarms").length())
         val stored=EntryDrafts().apply { restore(listOf(JSONObject(draft.store().toString())),emptyList()) }[draft.key]!!
         for(one in listOf(draft,stored)) {
             one.setDueDay(day("2026-12-28"),now)
-            assertEquals(setOf("day","ten","cycle"),one.ids().toSet())
-            assertEquals("Pack",one.command("UTC").clear.getJSONObject("reminderText").value("day"))
+            assertEquals(setOf("day","ten"),one.ids().toSet())
         }
         draft.clearDue(now)
-        assertEquals(listOf("cycle"),draft.ids())
+        assertTrue(draft.ids().isEmpty())
         assertFalse(draft.check(null,EntryAudience(JSONObject())).invalidReminder)
     }
 
@@ -111,10 +109,10 @@ class EntryDueTest {
         assertTrue(draft.alarms.isEmpty())
     }
 
-    @Test fun changingAReminderKeepsItsOtherSettings() {
-        val rule=before("a",60).put("sound","quiet").put("only",true)
+    @Test fun changingAReminderReplacesItAndEqualOnesBecomeOne() {
+        val rule=before("a",60)
         val draft=draft { setDueDay(day("2026-12-28"),now);alarms=listOf(rule);reminding=rule;putReminder(90,now) }
-        assertEquals(listOf("a","90","quiet","true"),draft.alarms.single().let { a -> listOf("id","min","sound","only").map { a.get(it).toString() } })
+        assertEquals(listOf("a","90"),draft.alarms.single().let { a -> listOf("id","min").map { a.get(it).toString() } })
         assertEquals(60,rule.getInt("min"))
         draft.reminding=null
         draft.putReminder(30,now)
@@ -171,7 +169,7 @@ class EntryDueTest {
             .put("series_anchor","2027-01-31T17:00:00Z").put("series_index",1).put("series_slot","2027-02-28T17:00:00Z")
             .put("config",JSONObject().put("unit","month").put("every",1).put("schedule","fixed").put("zone","Europe/Warsaw"))
         val quest=Entry(row,JSONObject().put("title","Rent"),null)
-        val edit=EntryDraft(DraftKey("me","h"),quest,true)
+        val edit=EntryDraft(DraftKey("me","h"),quest)
         assertEquals("2027-03-31",edit.coming(quest,zone).first().atZone(zone).toLocalDate().toString())
     }
 

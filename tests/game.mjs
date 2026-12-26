@@ -126,7 +126,7 @@ for(const [unit,max] of Object.entries({hour:167,day:30,week:53,month:11,year:1}
   await assert.rejects(create({repeat:true,unit,every:0,schedule:'fixed'}),/period/)
   await create({repeat:true,unit,every:max,schedule:'fixed'})
 }
-const alarm={id:randomUUID(),type:'cycle',min:20,sound:'quiet'}
+const alarm={id:randomUUID(),type:'before',min:20}
 const due=new Date(Date.now()-10000)
 const series=await create({repeat:true,unit:'day',every:1,schedule:'fixed',autoFail:true,alarms:[alarm]},
   {recipient:person,deadline:due})
@@ -138,7 +138,7 @@ const next=fixed.find(x=>x.id!==series)
 assert.equal(next.state,'active')
 assert.equal(Date.parse(next.created),due.getTime())
 assert.equal(Date.parse(next.deadline),due.getTime()+86400000)
-assert.equal(Date.parse(next.config.alarms[0].started),Date.parse(next.created))
+assert.deepEqual(next.config.alarms,[alarm])
 assert.equal((await occurrences(series)).length,2)
 const after=await create({repeat:true,unit:'hour',every:1,schedule:'after'})
 await game(b,'complete',{id:after})

@@ -16,7 +16,7 @@ internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
 // The keys match qh_private.notice_types() on the server.
 internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:String,val en:String,val plNote:String="",val enNote:String="") {
     ASSIGNED("quest_assigned",NoticeGroup.QUESTS,"Przydzielone zadania","Assigned quests","Dla osoby, która je dostała","For the person who got them"),
-    NEW("quest_new",NoticeGroup.QUESTS,"Inne nowe zadania","Other new quests"),
+    NEW("quest_new",NoticeGroup.QUESTS,"Inne nowe zadania","Other new quests","Bez przydzielonej osoby","Not assigned to anyone"),
     CHANGED("quest_changed",NoticeGroup.QUESTS,"Zmiany zadań","Quest changes","Edycja, zgłoszenia i anulowanie","Edits, volunteers and cancellations"),
     DONE("quest_done",NoticeGroup.QUESTS,"Wykonane zadania","Completed quests"),
     MISSED("quest_missed",NoticeGroup.QUESTS,"Niewykonane zadania","Missed quests","Po terminie lub nieudane","Past the deadline or failed"),

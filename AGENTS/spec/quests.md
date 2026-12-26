@@ -2,7 +2,7 @@
 
 - The giver, the Keeper and the audience see a quest. A delegated creator gets no extra visibility. The questee must be able to see it. Never silently widen an audience.
 - Only the giver edits, moves, hands over or cancels an active quest, not even the Keeper. Choosing the questee also needs its permission. Ask first when someone already has the quest, or when people volunteered for it.
-- Anyone who sees a quest for anyone can volunteer. That only tells others they intend to do it: it is reversible, reserves nothing and never looks like being assigned. Changing the questee removes all volunteers. An assigned quest has no volunteers. The assignee completes it, or anyone who sees it when nobody is assigned. The first completion counts.
+- Anyone who sees a quest for anyone can volunteer. That only tells others they intend to do it, and moves the notifications about it to the volunteers: it is reversible, reserves nothing and never looks like being assigned. Changing the questee removes all volunteers. An assigned quest has no volunteers. The assignee completes it, or anyone who sees it when nobody is assigned. The first completion counts.
 - For 24 hours only the person who marked it done or its creator can undo that. Undoing applies a passed deadline.
 - An overdue quest stays open or fails, as chosen.
 - Repeating quests renew on a schedule or after closure, keep their calendar day and time zone, and settle separately.

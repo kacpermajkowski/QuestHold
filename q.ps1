@@ -133,7 +133,7 @@ try {
         results { Show-QuestResults }
         sql {
             if ($Value -eq 'all') {
-                foreach ($suite in 'devices','holds','game','chat','alerts','storage','sync','blobs','polling','rules','notices','faces','removal') {
+                foreach ($suite in 'devices','holds','game','chat','alerts','storage','sync','blobs','polling','rules','notices','faces','removal','reminders') {
                     Write-Output "Running $suite"
                     & .\scripts\Sql.ps1 $suite
                 }

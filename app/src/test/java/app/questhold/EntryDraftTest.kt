@@ -9,13 +9,13 @@ class EntryDraftTest {
     private fun quest(signature:String="original",visible:Boolean=true,giver:String="alice"):Entry {
         val row=JSONObject().put("id","q").put("giver",giver).put("state","active")
             .put("config",JSONObject()).put("data",JSONObject().put("signature",signature))
-        val clear=JSONObject().put("title","Walk").put("reminderText",JSONObject().put("alarm","Shoes"))
+        val clear=JSONObject().put("title","Walk")
         return Entry(row,clear.takeIf { visible },null)
     }
 
     @Test fun interruptedFormKeepsTextWithoutCrossingScopes() {
         val drafts=EntryDrafts()
-        val draft=EntryDraft(key,null,true)
+        val draft=EntryDraft(key,null)
         drafts.open(draft)
         assertFalse(draft.dirty())
         draft.title="Groceries"
@@ -36,15 +36,13 @@ class EntryDraftTest {
     @Test fun storedDraftReturnsAfterRestart() {
         val drafts=EntryDrafts()
         val source=quest()
-        val draft=EntryDraft(key,source,true)
+        val draft=EntryDraft(key,source)
         drafts.open(draft)
         assertTrue(drafts.unsaved().isEmpty())
         draft.title="Long walk"
         draft.unit="week"
         draft.fail=true
-        draft.alarms=listOf(JSONObject().put("id","r").put("type","cycle"))
-        draft.messages=JSONObject().put("r","Shoes")
-        draft.soundsByRule.put("r",JSONObject().put("id","f"))
+        draft.alarms=listOf(JSONObject().put("id","r").put("type","before").put("min",15))
         draft.description="Park\nUnfinished"
         val stored=drafts.unsaved().map { JSONObject(it.toString()) }
         val resumed=EntryDrafts().apply { restore(stored,emptyList()) }[key]!!
@@ -58,7 +56,7 @@ class EntryDraftTest {
 
     @Test fun verifyAccessAndOriginalVersionBeforeShowingAnEdit() {
         val source=quest()
-        val edit=EntryDraft(key,source,true)
+        val edit=EntryDraft(key,source)
         assertFalse(edit.dirty())
         assertFalse(edit.stale(quest()))
         assertTrue(edit.stale(quest("changed")))
@@ -66,31 +64,26 @@ class EntryDraftTest {
         assertFalse(edit.readable(null,"alice"))
         assertFalse(edit.readable(quest(visible=false),"alice"))
         assertFalse(edit.readable(quest(giver="bob"),"alice"))
-        edit.messages.remove("alarm")
-        assertEquals("Shoes",source.clear!!.getJSONObject("reminderText").getString("alarm"))
     }
 
     @Test fun protectChangesBeforeTheEntryReloadsAndDuringSubmission() {
-        val edit=EntryDraft(key,quest(),true)
+        val edit=EntryDraft(key,quest())
         assertEquals(DraftExit.LEAVE,edit.exitAction())
-        edit.mins="30"
+        edit.title="Run"
         assertFalse(edit.readable(null,"alice"))
         assertEquals(DraftExit.CONFIRM,edit.exitAction())
         edit.submitting=true
         assertEquals(DraftExit.WAIT,edit.exitAction())
         edit.submitting=false
-        edit.mins="15"
-        edit.uploadingAudio=true
-        assertEquals(DraftExit.CONFIRM,edit.exitAction())
-        edit.uploadingAudio=false
+        edit.title="Walk"
         assertEquals(DraftExit.LEAVE,edit.exitAction())
     }
 
     @Test fun revokeOnlyRemovedHoldsAndIgnoreStaleSaveCallbacks() {
         val drafts=EntryDrafts()
-        val old=EntryDraft(key,null,true)
-        val newer=EntryDraft(key,null,true)
-        val outside=EntryDraft(key.copy(hold="work"),null,false)
+        val old=EntryDraft(key,null)
+        val newer=EntryDraft(key,null)
+        val outside=EntryDraft(key.copy(hold="work"),null)
         listOf(old,newer,outside).forEach(drafts::open)
         drafts.close(old)
         drafts.retain(JSONObject("""{"me":"alice","holds":[{"id":"home"}]}"""))
@@ -102,7 +95,7 @@ class EntryDraftTest {
 
     @Test fun aFormBeingSavedHidesUntilItIsRefused() {
         val drafts=EntryDrafts()
-        val quest=EntryDraft(key,null,true).apply { submitting=true }
+        val quest=EntryDraft(key,null).apply { submitting=true }
         drafts.open(quest)
         assertNull(drafts.current("alice","home"))
         quest.submitting=false
@@ -111,35 +104,34 @@ class EntryDraftTest {
     }
 
     @Test fun reviewedEditStartsFromSavedTextAndTargetsTheLatestRevision() {
-        val alarm=JSONObject().put("id","alarm").put("type","lasting")
+        val alarm=JSONObject().put("id","alarm").put("type","before").put("min",60)
         val saved=SavedEdit("job","home","q",
             JSONObject().put("giver","alice").put("recipient","bob").put("visibility","all").put("deadline","2026-12-24T10:00:00Z")
                 .put("config",JSONObject().put("alarms",org.json.JSONArray().put(alarm))).toString(),
-            JSONObject().put("title","Walk the dog").put("desc","Park")
-                .put("reminderText",JSONObject().put("alarm","Shoes")).toString(),true,"quest changed")
+            JSONObject().put("title","Walk the dog").put("desc","Park").toString(),true,"quest changed")
         val latest=quest("newer")
         latest.row.put("visibility","all").put("deadline","2026-12-24T11:00:00+01:00")
-        latest.cfg.put("alarms",org.json.JSONArray().put(JSONObject(alarm.toString()).put("started","2026-12-23T10:00:00Z")))
-        val review=EntryDraft(key,latest,true,saved)
+        latest.cfg.put("alarms",org.json.JSONArray().put(JSONObject(alarm.toString())))
+        val review=EntryDraft(key,latest,saved)
         assertEquals("Walk the dog",review.title)
         assertEquals("newer",review.original)
         assertFalse(review.stale(latest))
         assertTrue(review.stale(quest("newest")))
         assertFalse(review.readable(quest(giver="bob"),"alice"))
-        val current=EntryDraft(key,latest,false)
+        val current=EntryDraft(key,latest)
         assertEquals(listOf(EntryField.TITLE,EntryField.DESCRIPTION,EntryField.QUESTEE),review.differences(current))
         review.title="Walk"
         review.target=""
         review.description=""
         assertTrue(review.differences(current).isEmpty())
-        review.messages.put("alarm","Boots")
+        review.alarms=listOf(JSONObject(alarm.toString()).put("min",30))
         assertEquals(listOf(EntryField.REMINDERS),review.differences(current))
     }
 
     @Test fun rejectedNewQuestReopensAsANewDraft() {
         val saved=SavedEdit("job","home","",JSONObject().put("giver","alice").put("visibility","private")
             .put("recipient","bob").put("config",JSONObject()).toString(),JSONObject().put("title","Tea").toString(),true,"role")
-        val draft=EntryDraft(key,null,true,saved)
+        val draft=EntryDraft(key,null,saved)
         assertEquals("",draft.entryId)
         assertNull(draft.original)
         assertEquals("Tea" to "private",draft.title to draft.visibility)
@@ -152,7 +144,7 @@ class EntryDraftTest {
     @Test fun keptDraftsWaitThroughARestartUntilOpenedOrDiscarded() {
         val drafts=EntryDrafts()
         for(name in listOf("Groceries","Cinema")) {
-            val draft=EntryDraft(key,null,true).apply { title=name }
+            val draft=EntryDraft(key,null).apply { title=name }
             drafts.open(draft)
             drafts.keep(draft)
         }
@@ -180,7 +172,7 @@ class EntryDraftTest {
     @Test fun aKeptEditLeavesWithItsQuest() {
         val drafts=EntryDrafts()
         for(entry in listOf(quest(),null)) {
-            val draft=EntryDraft(key,entry,true).apply { title="Later" }
+            val draft=EntryDraft(key,entry).apply { title="Later" }
             drafts.open(draft)
             drafts.keep(draft)
         }
@@ -190,7 +182,7 @@ class EntryDraftTest {
     }
 
     @Test fun aPersonTappedOnTheBoardIsNoUnsavedChange() {
-        val quest=EntryDraft(key,null,true).apply { preset { target="bob" } }
+        val quest=EntryDraft(key,null).apply { preset { target="bob" } }
         assertEquals(DraftExit.LEAVE,quest.exitAction())
         quest.title="Cinema"
         assertEquals(DraftExit.CONFIRM,quest.exitAction())

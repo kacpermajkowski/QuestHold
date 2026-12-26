@@ -28,7 +28,7 @@ internal class EntryDrafts {
     }
     fun resume(item:KeptDraft,edits:List<SavedEdit>) {
         if(item.key in drafts || !kept.remove(item))return
-        open(EntryDraft(item.key,null,true,edits.find { it.job==item.job },item.content).apply { resumed() })
+        open(EntryDraft(item.key,null,edits.find { it.job==item.job },item.content).apply { resumed() })
     }
     fun discard(item:KeptDraft){kept.remove(item)}
     // Changes to quests that are gone or no longer mine cannot be saved. Returns whether any were dropped.
@@ -49,7 +49,7 @@ internal class EntryDrafts {
                 continue
             }
             val key=DraftKey(item.value("person"),item.value("h"))
-            if(key !in drafts) open(EntryDraft(key,null,true,edits.find { it.job==item.value("job") },item))
+            if(key !in drafts) open(EntryDraft(key,null,edits.find { it.job==item.value("job") },item))
         }
     }
     fun retain(groups:JSONObject) {
@@ -64,7 +64,7 @@ internal class EntryDrafts {
 // or draft text go into the saved activity bundle or unprotected preferences.
 // A saved edit supplies the content, while the current entry supplies the revision it will replace.
 // A stored draft returns after the system closed the app. The form still checks access and the revision.
-internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val saved:SavedEdit?=null,stored:JSONObject?=null) {
+internal class EntryDraft(val key:DraftKey,current:Entry?,val saved:SavedEdit?=null,stored:JSONObject?=null) {
     private val args=saved?.let { JSONObject(it.args) }
     val entryId=stored?.value("entry") ?: saved?.entry ?: current?.id.orEmpty()
     val original=if(stored!=null) stored.value("original").ifEmpty { null } else current?.row?.optJSONObject("data")?.value("signature")
@@ -73,20 +73,9 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     var focusTitle by mutableStateOf(current==null && saved==null && stored==null)
     val cfg=stored?.optJSONObject("cfg") ?: args?.optJSONObject("config") ?: current?.cfg ?: JSONObject()
     val old=stored?.optJSONObject("old") ?: saved?.let { JSONObject(it.clear) } ?: current?.clear ?: JSONObject()
-    var alarms by mutableStateOf(cfg.rows("alarms"))
-    var messages by mutableStateOf(JSONObject(old.optJSONObject("reminderText")?.toString() ?: "{}"))
-    var reminderText by mutableStateOf("")
-    var audio by mutableStateOf(old.optJSONObject("audio"))
-    val soundsByRule=JSONObject(old.optJSONObject("sounds")?.toString() ?: "{}")
-    val audioUpload=UploadSlot()
-    var uploadingAudio by audioUpload::busy
+    var alarms by mutableStateOf(cfg.reminders())
     // Reminders that would come too early for the chosen deadline. They return when it moves back.
     var aside by mutableStateOf(emptyList<JSONObject>())
-    var typ by mutableStateOf(if(canNotify)"cycle" else "lasting")
-    var mins by mutableStateOf("15")
-    var sound by mutableStateOf("default")
-    var loop by mutableStateOf(false)
-    var only by mutableStateOf(false)
     var title by mutableStateOf(old.value("title"))
     var description by mutableStateOf(old.value("desc"))
     var giver by mutableStateOf(args?.value("giver") ?: current?.giver ?: key.person)
@@ -115,7 +104,7 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     // The reminder being edited, or null for a new one.
     var reminding by mutableStateOf<JSONObject?>(null)
 
-    private fun snapshot()=listOf(title,giver,target,visibility,role,deadline,fail,unit,every,schedule,description,alarms,reminderText,audio,typ,mins,sound,loop,only)
+    private fun snapshot()=listOf(title,giver,target,visibility,role,deadline,fail,unit,every,schedule,description,alarms)
     private var initial=snapshot()
     // Filled in by a tap on a person or column, so leaving needs no question.
     fun preset(change:EntryDraft.()->Unit){change();initial=snapshot()}
@@ -123,36 +112,28 @@ internal class EntryDraft(val key:DraftKey,current:Entry?,canNotify:Boolean,val 
     private var before:List<Any?>?=null
     fun resumed(){before=snapshot()}
     private val texts get()=mapOf("title" to ::title,"desc" to ::description,"giver" to ::giver,"target" to ::target,"visibility" to ::visibility,
-        "role" to ::role,"deadline" to ::deadline,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule,"reminderText" to ::reminderText,
-        "typ" to ::typ,"mins" to ::mins,"sound" to ::sound)
-    private val flags get()=mapOf("fail" to ::fail,"loop" to ::loop,"only" to ::only)
+        "role" to ::role,"deadline" to ::deadline,"unit" to ::unit,"every" to ::every,"schedule" to ::schedule)
     init {
         if(stored!=null) {
             texts.forEach { (name,field) -> field.set(stored.value(name)) }
-            flags.forEach { (name,field) -> field.set(stored.optBoolean(name)) }
-            alarms=stored.rows("alarms")
+            fail=stored.optBoolean("fail")
+            alarms=stored.reminders()
             aside=stored.rows("aside")
             timeSet=deadline.isNotBlank()
             minuteSet=timeSet
-            messages=stored.getJSONObject("messages")
-            audio=stored.optJSONObject("audio")
-            val sounds=stored.getJSONObject("sounds")
-            soundsByRule.keys().asSequence().toList().forEach { soundsByRule.remove(it) }
-            sounds.keys().forEach { soundsByRule.put(it,sounds.get(it)) }
         }
     }
     fun store():JSONObject {
         val result=JSONObject().put("h",key.hold).put("person",key.person).put("kind","quest").put("entry",entryId)
             .put("original",original).put("job",saved?.job).put("cfg",cfg).put("old",old).put("alarms",org.json.JSONArray(alarms)).put("aside",org.json.JSONArray(aside))
-            .put("messages",messages).put("audio",audio).put("sounds",soundsByRule)
+            .put("fail",fail)
         texts.forEach { (name,field) -> result.put(name,field.get()) }
-        flags.forEach { (name,field) -> result.put(name,field.get()) }
         return JSONObject(result.toString())
     }
-    fun dirty()=uploadingAudio || initial!=snapshot()
+    fun dirty()=initial!=snapshot()
     fun exitAction()=when {
         submitting -> DraftExit.WAIT
-        !uploadingAudio && before==snapshot() -> DraftExit.KEEP
+        before==snapshot() -> DraftExit.KEEP
         dirty() -> DraftExit.CONFIRM
         else -> DraftExit.LEAVE
     }
@@ -168,10 +149,7 @@ internal enum class EntryField { TITLE, DESCRIPTION, GIVER, QUESTEE, VISIBILITY,
 // Lists what saving this draft would change in the latest revision, including fields the author never touched.
 internal fun EntryDraft.differences(latest:EntryDraft):List<EntryField> {
     fun time(s:String)=if(s.isBlank())null else java.time.OffsetDateTime.parse(s).toInstant()
-    // The server adds the start time of each reminder.
-    fun EntryDraft.reminders()=alarms.map { rule ->
-        rule.keys().asSequence().filter { it!="started" }.associateWith { rule.get(it).toString() } to messages.value(rule.value("id"))
-    }
+    fun EntryDraft.reminders()=alarms.map { it.value("id") to it.optInt("min") }
     fun EntryDraft.repeats()=if(unit.isBlank())null else Triple(unit,every,schedule)
     return EntryField.values().filter {
         when(it) {

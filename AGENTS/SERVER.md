@@ -11,7 +11,7 @@ Open this only when you change SQL or what the app sends to it.
 | `qh_game` | Quests, see below |
 | `qh_sync` | Queued writes, each accepted once |
 | `qh_files`, `qh_media`, `qh_blob` | Attachments. Function `media` moves the bytes, `qh_blob` is only for the test server. |
-| `qh_notify` | Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices. |
+| `qh_notify` | Triggers `note_*` record events in `notices`, `sends` applies the Keeper’s choices. `concerned` says who hears about a quest. `Entry.concerns` in the app mirrors it for reminders, so change both together. |
 | `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup, run every minute by function `deliver` |
 | `qh_check_app` | Refuses app versions that are too old, before every request |
 

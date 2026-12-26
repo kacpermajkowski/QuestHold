@@ -14,16 +14,9 @@ internal enum class MoveProblem { PRIVATE_PERSON, ROLE, OTHER;
     }
 }
 
-private fun Entry.draft(me:String)=EntryDraft(DraftKey(me,row.value("h")),this,false)
-private fun EntryDraft.dropAlarms(match:(org.json.JSONObject)->Boolean) {
-    alarms.filter(match).forEach { messages.remove(it.value("id"));soundsByRule.remove(it.value("id")) }
-    alarms=alarms.filterNot(match)
-}
+private fun Entry.draft(me:String)=EntryDraft(DraftKey(me,row.value("h")),this)
 
-internal fun Entry.handedTo(person:String,me:String)=draft(me).apply {
-    target=person
-    if(person.isBlank()) dropAlarms { it.optBoolean("only") }
-}
+internal fun Entry.handedTo(person:String,me:String)=draft(me).apply { target=person }
 
 // Keeps the time of day. Without one, or when it has already passed, the quest is due by the end of the day.
 internal fun dueOn(day:LocalDate,time:LocalTime?,now:Instant,zone:ZoneId):String {
@@ -34,12 +27,12 @@ internal fun dueOn(day:LocalDate,time:LocalTime?,now:Instant,zone:ZoneId):String
 internal fun Entry.movedTo(day:LocalDate?,me:String,now:Instant,zone:ZoneId)=draft(me).apply {
     val time=deadline.takeIf { it.isNotBlank() }?.let { instant(it).atZone(zone).toLocalTime() }
     deadline=if(day==null) "" else dueOn(day,time,now,zone)
-    if(day==null) { fail=false;dropAlarms { it.value("type")=="before" } }
+    if(day==null) { fail=false;alarms=emptyList() }
 }
 
-internal fun EntryDraft.check(current:Entry?,audience:EntryAudience,canRemind:Boolean=true)=
+internal fun EntryDraft.check(current:Entry?,audience:EntryAudience)=
     EntryCheck(this,current,audience.people.keys,audience.roles.keys,
-        audience.questees(if(visibility=="role")role else "").keys,canRemind)
+        audience.questees(if(visibility=="role")role else "").keys)
 
 internal fun EntryCheck.moveProblem():MoveProblem? = when {
     ok -> null

@@ -1,61 +1,72 @@
 package app.questhold
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class ReminderScheduleTest {
     private val now=1_800_000_000_000L
-    private fun alarm(type:String)=JSONObject().put("type",type).put("when",now)
+    private fun alarm()=JSONObject().put("when",now)
+    private fun quest(recipient:String="",vararg volunteers:String)=Entry(JSONObject().put("id","q").put("state","active")
+        .put("recipient",recipient).put("volunteers",JSONArray(volunteers.toList())).put("deadline","2026-12-24T10:00:00Z")
+        .put("config",JSONObject()),JSONObject(),null)
+    private fun heard(quest:Entry)=listOf("ann","bob","cid").filter(quest::concerns)
+
+    // tests/notices.mjs checks the same order on the server.
+    @Test fun theAssignedPersonThenVolunteersThenEveryoneIsReminded() {
+        assertEquals(listOf("bob"),heard(quest("bob")))
+        assertEquals(listOf("ann","bob","cid"),heard(quest()))
+        assertEquals(listOf("ann","cid"),heard(quest("","cid","ann")))
+        // Volunteers of a quest that was assigned later no longer count.
+        assertEquals(listOf("bob"),heard(quest("bob","ann")))
+    }
+
+    @Test fun volunteeringAndWithdrawingChangeWhoIsReminded() {
+        fun take(on:Boolean)=LocalChange("h","game","take","q",JSONObject().put("on",on))
+        val taken=quest().after(take(true),"ann")!!
+        assertEquals(listOf("ann"),heard(taken))
+        assertEquals(listOf("ann","bob"),heard(taken.after(take(true),"bob")!!))
+        assertEquals(listOf("ann","bob","cid"),heard(taken.after(take(false),"ann")!!))
+    }
+
+    @Test fun onlyPlainRemindersCount() {
+        val config=JSONObject("""{"alarms":[{"id":"a","type":"before","min":60,"sound":"quiet"},{"id":"b","type":"cycle","min":5}]}""")
+        val rule=config.reminders().single()
+        assertEquals(setOf("id","type","min"),rule.keys().asSequence().toSet())
+        assertEquals("a" to 60,rule.value("id") to rule.getInt("min"))
+    }
+
+    @Test fun aNewDeadlineIsANewReminder() {
+        val rule=JSONObject().put("id","a").put("min",60)
+        val quest=quest()
+        val key=quest.reminderKey(rule)
+        assertEquals(key,quest("bob").reminderKey(rule))
+        quest.row.put("deadline","2026-12-25T10:00:00Z")
+        assertNotEquals(key,quest.reminderKey(rule))
+    }
 
     @Test fun delayedBroadcastAfterRefreshCannotReplayDelivery() {
-        val once=alarm("before")
+        val once=alarm()
+        assertFalse(once.delivered)
+        assertEquals(ReminderAction.WAIT,once.reminderAction(now-1,true))
         assertEquals(ReminderAction.SHOW,once.reminderAction(now,true))
         once.afterDelivery(now,true)
+        assertTrue(once.delivered)
         assertEquals(ReminderAction.IDLE,once.reminderAction(now+100,true))
-        assertEquals(ReminderAction.IDLE,once.reminderAction(now+200,true,restore=true))
-        val cycle=alarm("cycle").put("min",12)
-        cycle.afterDelivery(now,true)
-        assertEquals(now+720000,cycle.nextWake())
-        assertEquals(ReminderAction.WAIT,cycle.reminderAction(now+1000,true))
-        assertEquals(ReminderAction.SHOW,cycle.reminderAction(now+780000,true))
-        cycle.afterDelivery(now+780000,true)
-        assertEquals(now+1500000,cycle.nextWake())
     }
 
-    @Test fun muteSurvivesRebootAndCannotBeExtendedByDuplicateTap() {
-        val rule=alarm("lasting")
-        rule.afterDelivery(now,true)
-        assertTrue(rule.muteReminder(now))
-        val saved=JSONObject(rule.toString())
-        assertFalse(saved.muteReminder(now+5000))
-        assertEquals(now+900000,saved.nextWake())
-        assertEquals(ReminderAction.WAIT,saved.reminderAction(now+899999,true,restore=true))
-        assertEquals(ReminderAction.SHOW,saved.reminderAction(now+900000,true))
-        saved.afterDelivery(now+900000,true)
-        assertFalse(saved.has("mutedUntil"))
-        assertEquals(ReminderAction.IDLE,saved.reminderAction(now+900001,true))
-        assertEquals(ReminderAction.SHOW,saved.reminderAction(now+900001,true,restore=true))
-        assertFalse(alarm("cycle").muteReminder(now))
-    }
-
-    @Test fun autoFailureCancelsEvenDuringMuteAndAfterSingleDelivery() {
+    @Test fun autoFailureCancelsAlsoAfterDelivery() {
         val end=now+120000
-        for(type in listOf("before","cycle","lasting")) {
-            val rule=alarm(type).put("end",end).put("min",30)
-            rule.afterDelivery(now,true)
-            if(type=="lasting") rule.muteReminder(now)
-            assertEquals(end,rule.nextWake())
-            assertEquals(ReminderAction.WAIT,rule.reminderAction(end-1,true))
-            assertEquals(ReminderAction.CANCEL,rule.reminderAction(end,true,restore=true))
-        }
-        val overdue=alarm("lasting")
-        overdue.afterDelivery(now,true)
-        assertEquals(ReminderAction.SHOW,overdue.reminderAction(end,true,restore=true))
+        val rule=alarm().put("end",end)
+        rule.afterDelivery(now,true)
+        assertEquals(end,rule.nextWake())
+        assertEquals(ReminderAction.WAIT,rule.reminderAction(end-1,true))
+        assertEquals(ReminderAction.CANCEL,rule.reminderAction(end,true))
     }
 
     @Test fun permissionRecoveryDoesNotWaitForNextRetryOrFireEarly() {
-        val rule=alarm("before")
+        val rule=alarm()
         assertEquals(ReminderAction.WAIT,rule.reminderAction(now-1000,true))
         rule.afterDelivery(now,false)
         assertEquals(ReminderAction.WAIT,rule.reminderAction(now+1,false))
@@ -64,11 +75,9 @@ class ReminderScheduleTest {
         assertEquals(ReminderAction.IDLE,rule.reminderAction(now+2,true))
     }
 
-    @Test fun summaryNamesAudienceSoundAndUnits() {
-        val rule=alarm("cycle").put("min",15).put("sound","quiet")
-        assertEquals("Every 15 min",rule.reminderLabel(false))
-        assertEquals("Wszyscy z dostępem · Ciche",rule.reminderDetails(true))
-        rule.put("type","lasting").put("only",true).put("sound","custom").put("loop",true)
-        assertEquals("Questee only · Custom sound · Loop",rule.reminderDetails(false))
+    @Test fun theLabelSaysHowLongBefore() {
+        val rule=JSONObject().put("min",90)
+        assertEquals("1 h 30 min before due",rule.reminderLabel(false))
+        assertEquals("1 h 30 min przed terminem",rule.reminderLabel(true))
     }
 }

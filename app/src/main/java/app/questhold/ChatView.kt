@@ -228,9 +228,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         if(history.failed) TextButton(onClick={history.attempt++}) {
             Text(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"))
         }
-        val system=remember(events,me,defaultRole,g,pl,limit) {
+        val system=remember(events,defaultRole,g,pl) {
             val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
-            events.letters(me,defaultRole,names,pl,limit)
+            events.letters(defaultRole,names,pl)
         }
         system.firstOrNull { it.id==removedEvent }?.let { record ->
             AlertDialog(onDismissRequest={removedEvent=""},
@@ -558,7 +558,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         }
         else Row(full.padding(vertical=5.dp),verticalAlignment=Alignment.Bottom) {
             if(can("attach") && composer.edit.isBlank() && !dictation.active)
-                AddFile(vm,h,pl,composer.upload,chat=true){composer.attach(it)}
+                AddFile(vm,h,pl,composer.upload){composer.attach(it)}
             val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")
             // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
             var typed by remember { mutableStateOf(TextFieldValue(composer.draft)) }
