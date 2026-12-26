@@ -1,4 +1,4 @@
-# QuestHold product rules
+# Ganek product rules
 
 What the user decided and the code alone does not explain. Undecided points are in the [backlog](BACKLOG.md).
 

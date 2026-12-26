@@ -1,6 +1,8 @@
-# QuestHold brief
+# Ganek brief
 
 Android app (Kotlin, Compose, one module) for shared quests and chat, on Supabase with Firebase push. Content is end-to-end encrypted, so the server sees only metadata.
+
+The app is called **Ganek**. Only technical names still say QuestHold: the repo, the package, links, headers, the server and file names. In Polish: „w Ganku”, „do Ganku”.
 
 A **Hold** is a group and its owner is the **Keeper**. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
 
@@ -25,6 +27,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |
 | Color of a person (`personColor`), avatars | `Faces` |
+| Logo | `drawable/mark` (in the app and the launcher icon `mipmap-anydpi/launcher`), `mark_plain` (the same cat in one color, for themed icons). Change both together |
 
 ## Server
 

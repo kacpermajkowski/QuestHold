@@ -221,8 +221,8 @@ private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()
     }
     if(profile.linked) {
         WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,click=addDevice)
-        Detail(t("Otwórz QuestHold na nowym urządzeniu, wybierz „Mam już profil” i zeskanuj tutaj jego kod.",
-            "Open QuestHold on the new device, choose “I already have a profile” and scan its code here."),Modifier.padding(horizontal=4.dp))
+        Detail(t("Otwórz Ganek na nowym urządzeniu, wybierz „Mam już profil” i zeskanuj tutaj jego kod.",
+            "Open Ganek on the new device, choose “I already have a profile” and scan its code here."),Modifier.padding(horizontal=4.dp))
     }
 }
 

@@ -134,8 +134,8 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
             ScanFrame(frame,if(wrong)c.error else c.primary)
             Box(Modifier.fillMaxWidth().padding(top=maxHeight/2+frame/2+24.dp,start=24.dp,end=24.dp),contentAlignment=Alignment.TopCenter) {
                 Text(when {
-                    wrong && invite -> t("To nie jest zaproszenie QuestHold.","This isn’t a QuestHold invite.")
-                    wrong -> t("To nie jest kod urządzenia QuestHold.","This isn’t a QuestHold device code.")
+                    wrong && invite -> t("To nie jest zaproszenie do Ganku.","This isn’t a Ganek invite.")
+                    wrong -> t("To nie jest kod urządzenia z Gankiem.","This isn’t a Ganek device code.")
                     invite -> t("Skieruj aparat na kod QR zaproszenia.","Point the camera at the invite QR code.")
                     else -> t("Skieruj aparat na kod QR na drugim urządzeniu.","Point the camera at the QR code on the other device.")
                 },Modifier.background(Color.Black.copy(alpha=.6f),boxShape).padding(horizontal=18.dp,vertical=11.dp)
@@ -148,7 +148,7 @@ internal fun ScanScreen(kind:ScanKind,pl:Boolean,allowed:Boolean,problem:ScanPro
             val broken=problem==ScanProblem.BROKEN
             Title(if(broken)t("Aparat nie działa","The camera isn’t working") else t("Brak dostępu do aparatu","No camera access"),color=c.onBackground,align=TextAlign.Center)
             Text(if(broken)t("Zamknij inne aplikacje, które używają aparatu, i spróbuj ponownie.","Close other apps that use the camera and try again.")
-                else t("QuestHold używa aparatu tylko do skanowania kodów QR.","QuestHold uses the camera only to scan QR codes."),
+                else t("Ganek używa aparatu tylko do skanowania kodów QR.","Ganek uses the camera only to scan QR codes."),
                 color=c.onSurfaceVariant,textAlign=TextAlign.Center)
             WideButton(when(problem) {
                 ScanProblem.DENIED -> t("Zezwól na aparat","Allow camera")

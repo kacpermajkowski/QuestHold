@@ -12,7 +12,7 @@ if ($BootOnly) { $label = 'Boot only' }
 else {
     . "$PSScriptRoot\Launch.ps1"
     $build = Get-QuestHoldBuild
-    $label = "QuestHold $($build.Version)"
+    $label = "Ganek $($build.Version)"
 }
 if (!(Test-Path "$env:ANDROID_HOME\system-images\android-33\google_apis\x86_64\system.img")) { throw "Missing Android 33 image" }
 $indices = if ($Single) { 0 } else { 0,1 }

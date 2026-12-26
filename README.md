@@ -1,4 +1,4 @@
-# QuestHold
+# Ganek
 
 Shared quests and chat for families, couples and friends. An Android app in English and Polish.
 

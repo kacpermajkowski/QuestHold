@@ -18,7 +18,7 @@ internal class EventFeed(val entries:List<Entry> = emptyList(),val hidden:List<J
         val system=entries.flatMap { e->
             val role=if(e.row.value("visibility")=="role")e.row.value("audience").takeUnless { it==defaultRole }.orEmpty() else ""
             fun event(tag:String,time:String,description:String):Letter {
-                val raw=JSONObject().put("id",e.id+"/"+tag+"/"+time).put("sent",time).put("name","QuestHold")
+                val raw=JSONObject().put("id",e.id+"/"+tag+"/"+time).put("sent",time).put("name","Ganek")
                     .put("system",true).put("entry",e.id).put("role",role).put("access",true).put("removed",e.id !in active)
                 if(e.clear==null) return Letter(raw,null,null)
                 val detail=when {

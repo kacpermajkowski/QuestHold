@@ -8,7 +8,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- Lets dictation find the phone's speech service. -->
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
-    <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@drawable/mark" android:label="QuestHold" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>

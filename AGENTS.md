@@ -1,4 +1,4 @@
-# QuestHold rules
+# Ganek rules
 
 **Project status: ACTIVE DEVELOPMENT** (only the user changes this)
 

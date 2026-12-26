@@ -42,7 +42,7 @@ try {
             $text=$was[0] -replace 'versionCode = \d+',"versionCode = $code" -replace 'versionName = "[\d.]+"',"versionName = `"$version`""
             [IO.File]::WriteAllText($gradle,$text,$utf8)
         }
-        [IO.File]::WriteAllText($status,([regex]'(?m)^(# QuestHold \S+ v)[\d.]+').Replace($was[1],"`${1}$version",1),$utf8)
+        [IO.File]::WriteAllText($status,([regex]'(?m)^(# Ganek \S+ v)[\d.]+').Replace($was[1],"`${1}$version",1),$utf8)
         git add app/build.gradle.kts AGENTS/STATUS.md
         Save-Commit
         $done=$true

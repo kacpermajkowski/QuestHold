@@ -1,5 +1,14 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#006B60" android:pathData="M14,0 H34 Q48,0 48,14 V34 Q48,48 34,48 H14 Q0,48 0,34 V14 Q0,0 14,0"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M34,23 A11,11 0,1 0,12 23 A11,11 0,1 0,34 23 M29,29 L36,36"/>
-    <path android:fillColor="#00000000" android:strokeColor="#95EAD7" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M18,23 L22,27 L28,20"/>
+<!-- The cat curled into a G. The launcher icon uses it too, on a background of the tile's color. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:fillColor="@color/mark_tile" android:pathData="M52,0 H148 A52,52 0,0 1,200 52 V148 A52,52 0,0 1,148 200 H52 A52,52 0,0 1,0 148 V52 A52,52 0,0 1,52 0 Z"/>
+    <path android:strokeColor="#FFE2B2" android:strokeWidth="36" android:strokeLineCap="round" android:pathData="M133.25,57.45 A54,54 0,0 0,114.88 48.09"/>
+    <path android:strokeColor="#F6B79E" android:strokeWidth="36" android:pathData="M115.79,48.36 A54,54 0,1 0,147.23 126.18"/>
+    <path android:strokeColor="#D48A6E" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M74.53,36.95 L79.02,48.08 M47.91,56.29 L57.1,64 M33.49,85.86 L45.22,88.36"/>
+    <group android:translateX="-13.91" android:translateY="-2.83" android:scaleX="1.17" android:scaleY="1.17">
+        <path android:fillColor="#F6B79E" android:strokeColor="@color/mark_tile" android:strokeWidth="12" android:strokeLineJoin="round" android:pathData="M94,84 L99,70 L113,80 H133 L147,70 L152,84 V108 Q152,128 123,128 Q94,128 94,108 Z"/>
+        <path android:fillColor="#F6B79E" android:pathData="M94,84 L99,70 L113,80 H133 L147,70 L152,84 V108 Q152,128 123,128 Q94,128 94,108 Z"/>
+        <path android:fillColor="#F9B4C6" android:pathData="M99,74 L111,83 L98,90 Z M147,74 L135,83 L148,90 Z"/>
+        <path android:strokeColor="@color/mark_tile" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M103,101 Q109,107 115,101 M131,101 Q137,107 143,101"/>
+        <path android:fillColor="@color/mark_tile" android:pathData="M119,108 H127 L123,113 Z"/>
+    </group>
 </vector>

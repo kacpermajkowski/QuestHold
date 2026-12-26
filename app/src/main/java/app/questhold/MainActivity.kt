@@ -647,7 +647,7 @@ fun QuestHold(vm:AccountModel) {
                         HoldIcon(selected.value("icon"),30)
                         Spacer(Modifier.width(8.dp))
                     }
-                    val label=if(ready && selected!=null) selected.optString("title") else "QuestHold"
+                    val label=if(ready && selected!=null) selected.optString("title") else "Ganek"
                     Text(label,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(profile!=null && !ready) {
@@ -667,7 +667,7 @@ fun QuestHold(vm:AccountModel) {
                 if(vm.busy && !vm.quiet) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 else Spacer(Modifier.height(2.dp))
                 if(vm.outdated) Banner(colors.primaryContainer,Modifier.padding(horizontal=12.dp,vertical=4.dp)) { Column {
-                    Detail(t("Zaktualizuj QuestHold","Update QuestHold"),color=colors.onPrimaryContainer,strong=true)
+                    Detail(t("Zaktualizuj Ganek","Update Ganek"),color=colors.onPrimaryContainer,strong=true)
                     Note(t("Ta wersja jest za stara, więc wysyłanie i odświeżanie wstrzymano. Możesz przeglądać zapisane dane.",
                         "This version is too old, so sending and refreshing are paused. You can still browse saved content."),
                         color=colors.onPrimaryContainer)
@@ -768,7 +768,7 @@ fun QuestHold(vm:AccountModel) {
                     var name by rememberSaveable { mutableStateOf("") }
                     val avatar = vm.photo.orEmpty()
                     val valid = name.isNotBlank() && !vm.busy
-                    Heading(t("Witaj w QuestHold","Welcome to QuestHold"))
+                    Heading(t("Witaj w Ganku","Welcome to Ganek"))
                     NameAndPhoto(name,avatar,pl,true,{picker.launch("image/*")},{if(valid) vm.save(name,avatar)}) { name=it }
                     if(avatar.isNotEmpty()) Action(t("Usuń zdjęcie","Remove photo"),weight=Weight.TONE){vm.photo=""}
                     Panel {
@@ -789,7 +789,7 @@ fun QuestHold(vm:AccountModel) {
             }
         }
         var prompted by rememberSaveable { mutableStateOf(false) }
-        if(vm.outdated && !prompted) AlertDialog(onDismissRequest={prompted=true},title={Text(t("Zaktualizuj QuestHold","Update QuestHold"))},
+        if(vm.outdated && !prompted) AlertDialog(onDismissRequest={prompted=true},title={Text(t("Zaktualizuj Ganek","Update Ganek"))},
             text={Text(t("Serwer wymaga nowszej wersji aplikacji. Do czasu aktualizacji możesz przeglądać zapisane dane, ale nic nie zostanie wysłane ani odświeżone.",
                 "The server needs a newer version of the app. Until you update, you can browse saved content, but nothing is sent or refreshed."))},
             confirmButton={MainAnswer("OK"){prompted=true}})

@@ -595,7 +595,7 @@ class ScreenTest {
             shot("scan-$lang-1",page)
             page.onActivity { it.found("https://example.com");assertFalse(it.isFinishing) }
             shot("scan-$lang-2-wrong",page)
-            compose.onNodeWithText(if(pl)"To nie jest zaproszenie QuestHold." else "This isn’t a QuestHold invite.").assertExists()
+            compose.onNodeWithText(if(pl)"To nie jest zaproszenie do Ganku." else "This isn’t a Ganek invite.").assertExists()
             val link=InviteLink.of("0123456789abcdef".repeat(2))
             page.onActivity { it.found(link);assertTrue(it.isFinishing) }
             assertEquals(link,ScanCode(pl).parseResult(page.result.resultCode,page.result.resultData))

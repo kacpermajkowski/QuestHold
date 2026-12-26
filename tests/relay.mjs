@@ -47,5 +47,5 @@ const server=createServer(async(req,res)=>{
   } catch(e) {res.statusCode=e.status??(e.code==='PT426'?426:400);res.end(JSON.stringify({message:e.message}))}
 })
 server.listen(temporary?0:17841,'127.0.0.1',()=>{
-    console.log(temporary ? server.address().port : 'QuestHold local relay ready')
+    console.log(temporary ? server.address().port : 'Ganek local relay ready')
 })

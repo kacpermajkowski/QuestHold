@@ -211,7 +211,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
         }
     }
     fun copy(text:String,told:String) {
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("QuestHold",text))
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Ganek",text))
         toast=Toast(told)
     }
     fun share(link:String)=context.startActivity(Intent.createChooser(
