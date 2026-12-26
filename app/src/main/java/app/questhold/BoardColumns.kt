@@ -4,23 +4,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// The columns of the board, from left to right.
-internal enum class BoardColumn(private val pl:String,private val en:String) {
-    OVERDUE("Zaległe","Overdue"),
-    TODAY("Dzisiaj","Today"),
-    TOMORROW("Jutro","Tomorrow"),
-    LATER("Później","Later"),
-    UNDATED("Bez terminu","No deadline"),
-    DONE("Gotowe","Done");
-    fun label(polish:Boolean)=if(polish)pl else en
-    // The day a quest gets when it is added here. Null means no deadline.
-    fun day(today:LocalDate):LocalDate? = when(this) {
-        TOMORROW -> today.plusDays(1)
-        LATER -> today.plusDays(2)
-        UNDATED -> null
-        else -> today
-    }
-}
+// Where an entry belongs on the board.
+internal enum class BoardColumn { OVERDUE,TODAY,TOMORROW,LATER,UNDATED,DONE }
 
 // The giver can move a missed quest to a later day. It still counts as overdue.
 internal val Entry.postponed get()=row.optBoolean("overdue") && row.value("overdue_at").let { missed ->

@@ -41,7 +41,7 @@ class BoardMonthTest {
             activity.get().setContent {
                 MaterialTheme {
                     Column(Modifier.fillMaxSize()) {
-                        QuestStrip(scene,BoardMode.MONTH,day,{ day=day.withDayOfMonth(1).plusMonths(it.toLong()) },{ day=scene.today },{})
+                        MonthBar(scene,day,{ day=day.withDayOfMonth(1).plusMonths(it.toLong()) },{ day=scene.today })
                         UnderCalendar({
                             MonthCalendar(scene,day,{day},{null},targets,null,false,Modifier.testTag("calendar")){day=it}
                         }) {
@@ -52,18 +52,18 @@ class BoardMonthTest {
             }
             val calendar=compose.onNodeWithTag("calendar")
             calendar.performTouchInput { swipeLeft() }
-            compose.onNodeWithText("February 2026").assertIsDisplayed()
+            compose.onNodeWithText("February").assertIsDisplayed()
             compose.onNodeWithContentDescription("Next month").performClick().performClick()
-            compose.onNodeWithText("April 2026").assertIsDisplayed()
+            compose.onNodeWithText("April").assertIsDisplayed()
             compose.onNodeWithContentDescription("Previous month").performClick()
-            compose.onNodeWithText("March 2026").assertIsDisplayed()
+            compose.onNodeWithText("March").assertIsDisplayed()
             compose.onNodeWithContentDescription("Sunday, 1 March 2026",substring=true).assertIsDisplayed()
 
             val list=compose.onNodeWithText("Quest list")
             val before=list.getUnclippedBoundsInRoot().top
             calendar.performTouchInput { swipe(center,center+Offset(-width*.18f,-height*.35f),400) }
             assertTrue(list.getUnclippedBoundsInRoot().top<before)
-            compose.onNodeWithText("March 2026").assertIsDisplayed()
+            compose.onNodeWithText("March").assertIsDisplayed()
         } finally {
             activity.pause().stop().destroy()
         }

@@ -16,8 +16,8 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries` |
 | Chat | `ChatView`, `ChatComposer`, `EventFeed` |
-| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView`, `BoardBar` (views), `PeopleBar`, `BoardMonth` |
-| Card, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
+| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView`, `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar`, `BoardMonth` |
+| Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
 | Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |

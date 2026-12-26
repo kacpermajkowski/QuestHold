@@ -191,14 +191,11 @@ class ScreenTest {
         if(person!="anyone")tap("Show: $person")
         tap("New quest for $person")
     }
-    // Brings the card of a quest on screen, for everyone if needed.
+    // Brings the card of a quest on screen, for everyone or from the given ones if needed.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
-        if(gone(title))tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone")
-        if(gone(title)) {
-            compose.onNode(hasClickAction() and SemanticsMatcher("changes the view") { node -> node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("View") || it.startsWith("Widok") } }).performClick();settle(400)
-            compose.onAllNodesWithText(if(pl)"Wszystko" else "All").onLast().performClick();settle()
-        }
-        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(title))
+        val list=hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
+        fun found()=runCatching { compose.onNode(list).performScrollToNode(hasText(title)) }.isSuccess
+        if(!found()) { tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone");if(!found()) { tap(if(pl)"Zlecone" else "Given");found() } }
         return compose.onNodeWithText(title)
     }
 
@@ -395,9 +392,9 @@ class ScreenTest {
         assertEquals("active",server("Tidy the garage").state)
 
         tap("Show: Everyone")
-        compose.onNode(hasText("Done (",substring=true) and hasClickAction()).performScrollTo().performClick();settle()
+        tap("Archive")
         reveal("Order pizza").performClick();settle()
-        compose.onNodeWithText("Close").performClick();settle()
+        tap("Close")
         tap("Search")
         compose.onNodeWithContentDescription("Title, description or person").performTextInput("receipt in chat");settle()
         compose.onNodeWithText("Do the weekend shopping").performClick();settle()
