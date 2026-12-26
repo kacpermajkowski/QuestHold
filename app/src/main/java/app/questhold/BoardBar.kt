@@ -87,15 +87,17 @@ internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,today:()->
     val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     val label=day.format(DateTimeFormatter.ofPattern(if(day.year==scene.today.year)"LLLL" else "LLLL yyyy",locale)).replaceFirstChar { it.titlecase(locale) }
     val large=largeText()
+    // A long month with its year needs the whole row, so the button goes below it.
+    val below=large || label.length>if(narrowScreen())10 else 13
     @Composable fun back()=PillButton(scene.t("Dziś","Today"),click=today)
     Column(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             Text(label,Modifier.weight(1f).semantics { heading();liveRegion=LiveRegionMode.Polite },fontSize=if(large)19.sp else if(label.length>10)21.sp else 24.sp,
                 fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(day!=scene.today && !large)back()
+            if(day!=scene.today && !below)back()
             RoundIcon("left",scene.t("Poprzedni miesiąc","Previous month"),22,fill=Color.Transparent,ink=c.quiet){step(-1)}
             RoundIcon("right",scene.t("Następny miesiąc","Next month"),22,fill=Color.Transparent,ink=c.quiet){step(1)}
         }
-        if(day!=scene.today && large)back()
+        if(day!=scene.today && below)back()
     }
 }
