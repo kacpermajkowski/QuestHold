@@ -9,14 +9,20 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -68,7 +74,9 @@ private fun Context.readSmall(uri:Uri):ByteArray {
     }
     return result.toByteArray()
 }
-fun Channel.upload(ctx:Context,uri:Uri,photo:Boolean=false):JSONObject {
+fun Channel.upload(ctx:Context,uri:Uri,still:Boolean=false):JSONObject {
+    // A GIF keeps its original file, otherwise it would stop moving.
+    val photo=still && ctx.contentResolver.getType(uri)!="image/gif"
     val voice=uri.scheme=="file"
     val name=if(photo)"photo.jpg" else if(voice)"voice.m4a" else ctx.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
         if(it.moveToFirst())it.getString(0) else null
@@ -110,20 +118,37 @@ internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
 
 @Composable
 internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onFile:(JSONObject)->Unit) {
+    fun t(p:String,e:String)=if(pl)p else e
     var menu by remember{mutableStateOf(false)}
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,false,onFile)}}
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->uri?.let{vm.upload(h,slot,it,true,onFile)}}
-    Box {
-        if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
-            .semantics { contentDescription=if(pl)"Wysyłanie pliku" else "Uploading file" })
-        else RoundIcon("plus",if(pl)"Załącz plik" else "Attach file"){menu=true}
-        HoldMenu(menu,{menu=false}){
-            DropdownMenuItem(text={Text(if(pl)"Zdjęcie · kompresja JPEG" else "Photo · compressed JPEG")},onClick={menu=false;photoPicker.launch("image/*")})
-            DropdownMenuItem(text={Text(if(pl)"Wideo · do 8 MB" else "Video · up to 8 MB")},onClick={menu=false;picker.launch("video/*")})
-            DropdownMenuItem(text={Text(if(pl)"Oryginalny plik · do 8 MB" else "Original file · up to 8 MB")},onClick={menu=false;picker.launch("*/*")})
-            DropdownMenuItem(text={Text("GIF")},onClick={menu=false;picker.launch("image/gif")})
-            DropdownMenuItem(text={Text(if(pl)"Naklejka z pliku" else "Sticker from file")},onClick={menu=false;picker.launch("image/webp")})
+    if(slot.busy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp)
+        .semantics { contentDescription=t("Wysyłanie pliku","Uploading file") })
+    else RoundIcon("plus",t("Załącz plik","Attach file")){menu=true}
+    if(menu) Sheet({menu=false}) {
+        val stacked=largeText()
+        @Composable fun tiles(size:Modifier) {
+            AttachTile("photo",t("Zdjęcie","Photo"),personColors[1],stacked,size){menu=false;photoPicker.launch("image/*")}
+            AttachTile("video",t("Wideo","Video"),personColors[2],stacked,size){menu=false;picker.launch("video/*")}
+            AttachTile("file",t("Plik","File"),personColors[3],stacked,size){menu=false;picker.launch("*/*")}
         }
+        if(stacked) Column(verticalArrangement=Arrangement.spacedBy(8.dp)) { tiles(Modifier.fillMaxWidth()) }
+        else Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) { tiles(Modifier.weight(1f)) }
+        Note(t("Wideo i pliki do 8 MB","Videos and files up to 8 MB"),Modifier.fillMaxWidth(),align=TextAlign.Center)
+    }
+}
+
+// One kind of attachment, large enough to hit without looking. With large text it is a row.
+@Composable
+private fun AttachTile(symbol:String,label:String,color:PersonColor,stacked:Boolean,modifier:Modifier,click:()->Unit) {
+    val tile=modifier.clip(cardShape).background(MaterialTheme.colorScheme.raised).clickable(role=Role.Button,onClick=click)
+    @Composable fun mark(size:Int)=Disc(size,color.soft){Glyph(symbol,size/2,darkInk,true)}
+    if(stacked) Row(tile.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+        mark(52)
+        RowName(label,lines=1)
+    } else Column(tile.padding(vertical=18.dp,horizontal=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        mark(64)
+        RowName(label,lines=1)
     }
 }
 
