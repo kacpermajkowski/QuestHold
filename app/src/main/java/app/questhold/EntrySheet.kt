@@ -29,7 +29,8 @@ import kotlinx.coroutines.delay
 internal class CardAction(val label:String,val enabled:Boolean=true,val main:Boolean=false,val side:Boolean=false,val danger:Boolean=false,val run:()->Unit)
 
 // The width that keeps the longest word of a pill whole.
-private fun CardAction.need(scale:Float)=maxOf(66f,label.split(' ').maxOf { it.length }*8.6f*scale+16)
+// With large text the symbol stands beside the label.
+private fun CardAction.need(scale:Float)=maxOf(66f,label.split(' ').maxOf { it.length }*8.6f*scale+16+if(scale>1.3f)34 else 0)
 // As many pills in a row as fit with whole words. The first row leaves "taken" for the menu.
 internal fun pillRows(actions:List<CardAction>,width:Float,scale:Float,taken:Float=0f):List<List<CardAction>> {
     val rows=mutableListOf<MutableList<CardAction>>()
