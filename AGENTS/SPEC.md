@@ -9,7 +9,7 @@ The files below are optional. Open only the one for the feature you are changing
 - [Quests](spec/quests.md) — Who sees, edits and completes one, volunteers, undo, overdue, handover, repeating.
 - [Chat](spec/chat.md) — Audience of a message, read receipts, recordings, history for new members.
 - [Notifications](spec/notifications.md) — Who gets reminders and notifications, and who chooses them.
-- [Board](spec/board.md) — People bar, day, month and list views, adding, dragging.
+- [Board](spec/board.md) — People bar, the tabs Quests, Calendar, Given and Archive, adding, dragging.
 - [Interface](spec/interface.md) — Look, colors, accessibility, loading, confirmations, Back, the quest form.
 
 ## Every feature

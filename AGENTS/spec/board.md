@@ -1,12 +1,13 @@
 # Board
 
-- The people bar starts on You and offers Everyone. By you shows assigned quests you created, including those assigned to yourself. Those assigned to yourself also appear under You and Everyone, the others only there. Other assigned quests appear under their assignee and Everyone. Quests open to anyone appear only under You and Everyone, whoever created them. The bar also shows the number of overdue quests.
-- The board has three views, and the last one used is remembered:
-  - **Day** — One day. A swipe or the arrows change it. Today also has the overdue quests first and those without a deadline last.
-  - **Month** — A calendar with a ring for each day, split by the number of its quests that are done (green), overdue or failed (red) and still to do (pale yellow), and the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
-  - **All** — Overdue, Today, Tomorrow, Later and No deadline in one list, then Done with an archive by month.
+- The people bar starts on You and offers Everyone. Assigned quests you created appear in Given, not under their assignee or Everyone. Those assigned to yourself also appear under You and Everyone. Other assigned quests appear under their assignee and Everyone. Quests open to anyone appear only under You and Everyone, whoever created them. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
+- The board has four tabs. It opens on Quests or Calendar, whichever was used last:
+  - **Quests** — One list by day. Today has a ring with the part that is done, and starts with the overdue quests. Then come the later days and No deadline.
+  - **Calendar** — A month with a ring for each day, split by the number of its quests that are done (cream, dimmed on other days than today), overdue or failed (coral) and still to do (grey, or bright cream on later days with your own quests). Under it are the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
+  - **Given** — Assigned quests you created, listed like Quests, then Done with those closed earlier. The people bar does not filter it: a tap on a person opens their quests in Quests.
+  - **Archive** — Closed quests by month, for the person chosen in the people bar.
 - There is no week view.
 - A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.
-- A closed quest stays on its day, or in place until the view changes.
-- The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone.
+- A closed quest stays on its day in the Calendar. One closed in a list stays in place until the view changes, and those of today stay at the end of Today.
+- The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you.
 - The giver drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.

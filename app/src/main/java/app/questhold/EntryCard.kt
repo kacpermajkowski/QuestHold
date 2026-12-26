@@ -24,17 +24,15 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import java.time.*
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 // The colors of the board that the shared theme lacks.
-internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val high:Color,val card:Color,val anyone:Color,
+internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val high:Color,val anyone:Color,
                            // Volunteering is blue in the opened quest, so it never looks like being assigned.
-                           val volunteer:Color,val volunteerBand:Color,val onVolunteer:Color)
-private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF352D34),Color(0xFF4C424A),
-    Color(0xFF8FC4F7),Color(0xFF20374B),Color(0xFF151E1C))
-private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFFFFFFF),Color(0xFFE9EFEC),
-    Color(0xFF1C64AE),Color(0xFFE6F1FB),Color(0xFFFFFFFF))
+                           val volunteer:Color,val volunteerBand:Color)
+private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF4C424A),
+    Color(0xFF8FC4F7),Color(0xFF20374B))
+private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFE9EFEC),
+    Color(0xFF1C64AE),Color(0xFFE6F1FB))
 @Composable internal fun boardColors()=if(MaterialTheme.colorScheme.surface.luminance()<.5f)darkBoard else lightBoard
 
 // Each person keeps one color on every device. The deep tone marks people on a light background.
@@ -129,73 +127,11 @@ internal fun PersonMark(scene:BoardScene,person:String,shape:Shape,size:DpSize,l
     }
 }
 
-@Composable
-internal fun Stamp(label:String,size:Int=15) {
-    val ink=MaterialTheme.colorScheme.primary
-    val large=size>20
-    Box(Modifier.rotate(-9f).border(2.5.dp,ink,RoundedCornerShape(7.dp)).padding(4.5.dp)) {
-        Text(label,Modifier.border(1.dp,ink,RoundedCornerShape(3.dp)).padding(horizontal=if(large)14.dp else 8.dp,vertical=if(large)3.dp else 0.dp),
-            color=ink,fontWeight=FontWeight.Bold,fontSize=size.sp,lineHeight=(size+6).sp,letterSpacing=.4.sp,maxLines=1)
-    }
-}
-
-// A round seal with a wavy edge, for repetition and reminders.
-@Composable
-internal fun Seal(symbol:String,size:Int) {
-    val c=MaterialTheme.colorScheme
-    Box(Modifier.size(size.dp).drawBehind {
-        val unit=this.size.width/48f
-        val path=Path()
-        for(i in 0..96) {
-            val angle=i/96.0*PI*2
-            val radius=22+1.6*cos(angle*14)
-            val x=((24+radius*cos(angle))*unit).toFloat()
-            val y=((24+radius*sin(angle))*unit).toFloat()
-            if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
-        }
-        path.close()
-        drawPath(path,c.primaryContainer)
-        drawPath(path,c.primary,style=Stroke((if(size>30)1.6f else 2.6f)*unit))
-    },contentAlignment=Alignment.Center){Glyph(symbol,size/2,c.primary,true)}
-}
-
 internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
     val line=width.toPx()
     drawRoundRect(color,Offset(line/2,line/2),androidx.compose.ui.geometry.Size(size.width-line,size.height-line),
         androidx.compose.ui.geometry.CornerRadius(radius.toPx()-line/2),
         Stroke(line,pathEffect=PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx()))))
-}
-
-// The face of a volunteer, with a raised hand on its corner.
-@Composable
-internal fun VolunteerMark(scene:BoardScene,person:String,size:Dp=28.dp) {
-    val board=boardColors()
-    Box(Modifier.padding(end=5.dp,bottom=3.dp)) {
-        PersonMark(scene,person,CircleShape,DpSize(size,size),12f)
-        Box(Modifier.align(Alignment.BottomEnd).offset(5.dp,3.dp).size(17.dp).background(board.volunteer,CircleShape),contentAlignment=Alignment.Center) {
-            Glyph("hand",11,board.onVolunteer,true)
-        }
-    }
-}
-
-// "strong" is the full button of the opened card.
-@Composable
-internal fun VolunteerButton(scene:BoardScene,e:Entry,modifier:Modifier=Modifier,strong:Boolean=false,click:()->Unit) {
-    val c=MaterialTheme.colorScheme
-    val board=boardColors()
-    val on=scene.me in e.volunteers(scene.me)
-    val idle=scene.idle(e)
-    val label=if(on)scene.t("Wycofaj się","Withdraw") else scene.t("Zgłaszam się","Volunteer")
-    val shape=RoundedCornerShape(if(strong)14.dp else 11.dp)
-    val ink=if(!idle)c.onSurfaceVariant else if(strong && !on)board.onVolunteer else board.volunteer
-    Row(modifier.heightIn(min=if(strong)52.dp else 44.dp).clip(shape)
-        .background(when { on -> Color.Transparent; !strong -> board.volunteerBand; idle -> board.volunteer; else -> board.high })
-        .then(if(strong && on)Modifier.border(1.5.dp,ink,shape) else Modifier)
-        .clickable(enabled=idle,role=Role.Button,onClick=click).semantics { contentDescription=label+" · "+e.title }.padding(horizontal=12.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
-        if(!on)Glyph("hand",if(strong)19 else 16,ink,true)
-        Text(label,color=ink,fontSize=if(strong)16.sp else 14.sp,lineHeight=20.sp,fontWeight=FontWeight.Bold)
-    }
 }
 
 // "day" is the heading the entry stands under.
