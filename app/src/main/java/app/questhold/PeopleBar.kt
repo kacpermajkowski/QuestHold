@@ -1,5 +1,6 @@
 package app.questhold
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -18,10 +19,12 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlin.math.roundToInt
 
 // Given has the assigned quests that are from this person, even when someone else posted them. Elsewhere Everyone has every quest,
 // a person those assigned to them whoever gave them, and You also the open ones.
@@ -65,10 +68,17 @@ private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawB
     }
 }
 
+// Takes only this part of its width, cut off on the right and as faint as it is narrow.
+private fun Modifier.squeeze(part:()->Float)=graphicsLayer { val p=part();alpha=p;clip=p<1f }.layout { content,limits ->
+    val whole=content.measure(limits)
+    layout((whole.width*part()).roundToInt(),whole.height){whole.place(0,0)}
+}
+
 // Only people and Anyone are drop targets. Without "everyone" the bar has no Everyone, but a dragged quest can still be dropped on Anyone.
 // The chosen tile, or the one under a dragged quest, is wider and shows its name.
 // While dragging, names take between 56 and 112 dp. The difference is smaller than a tile (62 dp), so when one closes and the next
 // opens, the finger is still on the next one.
+// Outside dragging, a name and the tile of Everyone open and close in the same time, so the other tiles glide. Dragging does it at once.
 // "create" is what a double tap on a person or Everyone does, offered to screen readers as an action.
 @Composable
 internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyone:Boolean,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
@@ -76,17 +86,21 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
     val anyone=everyone || moving!=null
-    val ids=remember(scene.people,scene.me,anyone){(if(anyone)listOf("") else emptyList())+scene.people.keys.sortedBy { it!=scene.me }}
+    val glide:AnimationSpec<Float> = if(moving!=null)snap() else tween(240)
+    val room=animateFloatAsState(if(anyone)1f else 0f,glide,label="everyone")
+    val leaving by remember { derivedStateOf { room.value>0f } }
+    val ids=remember(scene.people,scene.me,anyone || leaving){(if(anyone || leaving)listOf("") else emptyList())+scene.people.keys.sortedBy { it!=scene.me }}
     // The tiles move when another one opens, so a second quick tap in the same place counts for the person tapped first.
     val pick by rememberUpdatedState(choose)
     val dragging by rememberUpdatedState(moving!=null)
+    val offered by rememberUpdatedState(anyone)
     val tap=remember { LastTap() }
     fun tapped(id:String){tap.id=id.takeIf { moving==null };tap.time=android.os.SystemClock.uptimeMillis();choose(id)}
     val again=Modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down=awaitFirstDown(false,PointerEventPass.Initial)
             val id=tap.id
-            val second=id!=null && !dragging && down.uptimeMillis-tap.time<=viewConfiguration.doubleTapTimeoutMillis && (down.position-tap.at).getDistance()<24.dp.toPx()
+            val second=id!=null && (id.isNotEmpty() || offered) && !dragging && down.uptimeMillis-tap.time<=viewConfiguration.doubleTapTimeoutMillis && (down.position-tap.at).getDistance()<24.dp.toPx()
             tap.id=null
             tap.at=down.position
             if(second) {
@@ -97,17 +111,34 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
     }
     Row(Modifier.fillMaxWidth().then(again).horizontalScroll(scroll).padding(start=10.dp,top=4.dp,end=10.dp,bottom=6.dp)) {
         for(id in ids) key(id) {
+            // A tile that is leaving is only a picture: no taps, no drops, nothing for screen readers.
+            val there=id.isNotEmpty() || anyone
+            fun width()=if(id.isEmpty() && moving==null)room.value else 1f
             val load=remember(entries,scene,id){personLoad(entries,id,scene)}
             val target="p:$id"
             val hit=over==target
             val on=moving==null && id==chosen
-            val name=if(id=="" && moving==null)t("Wszyscy","Everyone") else scene.you(id)
+            val called=if(id=="" && moving==null)t("Wszyscy","Everyone") else scene.you(id)
+            val kept=remember { arrayOf(called) }
+            if(there)kept[0]=called
+            val name=kept[0]
+            val open=animateFloatAsState(if(on || hit)1f else 0f,glide,label="name")
+            val named by remember { derivedStateOf { open.value>0f } }
             val view=remember { BringIntoViewRequester() }
-            // One frame later the tile has its full width.
-            LaunchedEffect(on) { if(on) { withFrameNanos {};view.bringIntoView() } }
-            Box(Modifier.bringIntoViewRequester(view).drop(targets,target)) {
-              Box(Modifier.clip(RoundedCornerShape(22.dp)).clickable(role=if(moving==null)Role.Tab else Role.Button){tapped(id)}
+            // Follows the tile while it grows. A new width is laid out one frame later.
+            LaunchedEffect(on) {
+                while(on) {
+                    val grown=open.value==1f && width()==1f
+                    withFrameNanos {}
+                    view.bringIntoView()
+                    if(grown)break
+                }
+            }
+            if(there)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
+            Box(Modifier.bringIntoViewRequester(view).then(if(there)Modifier.drop(targets,target) else Modifier).squeeze(::width)) {
+              Box(Modifier.clip(RoundedCornerShape(22.dp)).clickable(there,role=if(moving==null)Role.Tab else Role.Button){tapped(id)}
                 .clearAndSetSemantics {
+                    if(!there)return@clearAndSetSemantics
                     contentDescription=(if(moving!=null)t("Przekaż: ","Give to ") else t("Pokaż: ","Show: "))+name
                     val facts=listOfNotNull(if(load.done+load.open>0)t("Dzisiaj ${load.done} z ${load.done+load.open}","${load.done} of ${load.done+load.open} done today") else null,
                         if(load.late>0)t("Zaległe: ${load.late}","${load.late} overdue") else null)
@@ -122,7 +153,7 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                 val part=if(moving==null && today+load.late>0)load.done/(today+load.late).toFloat() else null
                 Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,if(hit)c.primary else if(on)c.onSurface else null).padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
                     PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f,deep=true)
-                    if(on || hit)Text(name,Modifier.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp),
+                    if(on || hit || moving==null && named)Text(name,Modifier.squeeze { if(moving!=null)1f else open.value }.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp),
                         color=c.onSurface,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
               }
