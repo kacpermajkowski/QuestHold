@@ -42,8 +42,8 @@ internal fun EventLine(m:Letter,pl:Boolean,open:()->Unit) {
             }
             Column(Modifier.weight(1f)) {
                 Text(event.value("title"),fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=c.onSurface,
-                    maxLines=2,overflow=TextOverflow.Ellipsis)
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),itemVerticalAlignment=Alignment.CenterVertically) {
+                    maxLines=if(largeText())3 else 2,overflow=TextOverflow.Ellipsis)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),itemVerticalAlignment=Alignment.CenterVertically) {
                     Note(event.value("label"),color=if(state=="failed")c.error else c.onSurfaceVariant)
                     if(name.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                         // The arrow tells the person who got the quest from one who did it.
@@ -51,7 +51,11 @@ internal fun EventLine(m:Letter,pl:Boolean,open:()->Unit) {
                         Face(person,name,18)
                         Note(name,Modifier.weight(1f,false),c.onSurface,lines=1)
                     }
-                    if(due.isNotBlank()) Note("· $due")
+                    // The sign tells the deadline from the time of the event.
+                    if(due.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Glyph("calendar",13,c.onSurfaceVariant,true)
+                        Note(due,Modifier.weight(1f,false))
+                    }
                 }
             }
         }
