@@ -178,7 +178,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
                 Title(if(image==null)t("Ikona Holdu","Hold icon") else t("Przytnij zdjęcie","Crop photo"))
                 if(image==null) {
                     WideButton(t("Wybierz zdjęcie","Choose a photo"),!working,outline=true){gallery.launch("image/*")}
-                    EmojiGrid(pl,Modifier.fillMaxWidth().weight(1f),choose)
+                    EmojiGrid(pl,Modifier.fillMaxWidth().weight(1f),choose=choose)
                 } else {
                     CropArea(image,crop,Modifier.weight(1f,false).aspectRatio(1f).align(Alignment.CenterHorizontally)){crop=it(crop)}
                     HoldSlider(crop.zoom,{crop=crop.move(image.width,image.height,it/crop.zoom)},range=1f..5f,
@@ -218,7 +218,7 @@ private fun CropArea(photo:Bitmap,crop:Crop,modifier:Modifier,change:((Crop)->Cr
 
 // The AndroidX picker lists every emoji this phone can draw, with skin tones and recent ones.
 @Composable
-private fun EmojiGrid(pl:Boolean,modifier:Modifier,choose:(String)->Unit) {
+internal fun EmojiGrid(pl:Boolean,modifier:Modifier,columns:Int=9,choose:(String)->Unit) {
     val dark=MaterialTheme.colorScheme.surface.luminance()<.5f
     val picked by rememberUpdatedState(choose)
     AndroidView(factory={ context ->
@@ -230,6 +230,6 @@ private fun EmojiGrid(pl:Boolean,modifier:Modifier,choose:(String)->Unit) {
                 uiMode=if(dark)Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
             })
         }
-        EmojiPickerView(themed).apply { setOnEmojiPickedListener { picked(it.emoji) } }
+        EmojiPickerView(themed).apply { emojiGridColumns=columns;setOnEmojiPickedListener { picked(it.emoji) } }
     },modifier=modifier)
 }

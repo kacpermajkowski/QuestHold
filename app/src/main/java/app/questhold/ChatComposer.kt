@@ -16,7 +16,7 @@ internal class ChatAccess(g:JSONObject,val me:String) {
     fun canSendTo(role:String)=role.isBlank() || role==defaultRole || role in eligible
 }
 
-internal class ChatMessage(val role:String,val text:String,val reply:String,val edit:String,val file:JSONObject?,val sticker:String?)
+internal class ChatMessage(val role:String,val text:String,val reply:String,val edit:String,val file:JSONObject?)
 
 internal class ChatComposer(audience:String) {
     var audience by mutableStateOf(audience)
@@ -38,20 +38,16 @@ internal class ChatComposer(audience:String) {
     var draft by mutableStateOf("")
     var file by mutableStateOf<JSONObject?>(null)
         private set
-    var sticker by mutableStateOf<Sticker?>(null)
-        private set
 
-    fun attach(value:JSONObject?) { file=value;if(value!=null) sticker=null }
-    fun pick(value:Sticker?) { sticker=value;if(value!=null) file=null }
+    fun attach(value:JSONObject?) { file=value }
     fun replyTo(letter:Letter) { reply=ReplyTarget(letter.id,letter.role);edit="" }
     fun edit(letter:Letter) {
         edit=letter.id
         reply=null
-        draft=letter.caption
-        sticker=letter.sticker
+        draft=letter.text
         file=letter.payload?.optJSONObject("file")
     }
-    fun clear() { draft="";file=null;sticker=null;reply=null;edit="" }
+    fun clear() { draft="";file=null;reply=null;edit="" }
     // Leaving an edit drops its content. A reply keeps the text already written.
     fun cancelContext() { if(edit.isNotEmpty()) clear() else reply=null }
     // Edited text is existing private content, so it does not stay on screen in the background.
@@ -59,15 +55,14 @@ internal class ChatComposer(audience:String) {
 
     // Null when there is nothing to keep.
     fun store(h:String):JSONObject? {
-        if(edit.isNotEmpty() || draft.isBlank() && file==null && sticker==null) return null
+        if(edit.isNotEmpty() || draft.isBlank() && file==null) return null
         return JSONObject().put("h",h).put("kind","chat").put("audience",audience).put("text",draft).put("file",file)
-            .put("sticker",sticker?.code).put("reply",reply?.id).put("replyRole",reply?.role)
+            .put("reply",reply?.id).put("replyRole",reply?.role)
     }
     fun restore(item:JSONObject) {
         audience=item.value("audience")
         draft=item.value("text")
         file=item.optJSONObject("file")
-        sticker=Sticker.find(item.value("sticker"))
         reply=item.value("reply").takeIf { it.isNotEmpty() }?.let { ReplyTarget(it,item.value("replyRole")) }
     }
 
@@ -82,10 +77,9 @@ internal class ComposerState(composer:ChatComposer,letters:List<Letter>,access:C
         (composer.reply==null || quoted!=null)
     // Null means nothing may be announced.
     val typingTarget=target.takeIf { valid && access.can("send") && composer.draft.isNotBlank() }
-    private val media=composer.file!=null || composer.sticker!=null
-    val message=if(!valid || !access.can("send") || composer.draft.isBlank() && !media || media && !access.can("attach")) null
+    val message=if(!valid || !access.can("send") || composer.draft.isBlank() && composer.file==null || composer.file!=null && !access.can("attach")) null
         else ChatMessage(target,composer.draft.trim(),editing?.payload?.value("reply") ?: composer.reply?.id.orEmpty(),
-            composer.edit,composer.file,composer.sticker?.code)
+            composer.edit,composer.file)
 }
 
-internal val ChatMessage.note get()=JSONObject().put("role",role).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker)
+internal val ChatMessage.note get()=JSONObject().put("role",role).put("text",text).put("reply",reply).put("file",file)

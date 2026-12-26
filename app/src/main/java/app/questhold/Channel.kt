@@ -5,11 +5,9 @@ import java.util.UUID
 
 data class Letter(val raw:JSONObject,val payload:JSONObject?,val key:ByteArray?) {
     val id=raw.getString("id")
-    internal val sticker=Sticker.find(payload?.value("sticker"))
     val text=payload?.value("text").orEmpty()
-    val caption=if(sticker!=null) payload?.value("caption").orEmpty() else text
-    fun summary(pl:Boolean):String=caption.ifBlank {
-        sticker?.label(pl) ?: payload?.optJSONObject("file")?.let { fileTitle(it,pl) }.orEmpty()
+    fun summary(pl:Boolean):String=text.ifBlank {
+        payload?.optJSONObject("file")?.let { fileTitle(it,pl) }.orEmpty()
     }
     val role=raw.value("role").takeUnless {raw.optBoolean("defaultAudience")}.orEmpty()
     val receipts=raw.rows("receipts")
@@ -30,9 +28,9 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
     fun directory(limit:Int=1)=action("list",args=JSONObject().put("limit",limit))
     // Chat and background sync share one cached page. A smaller read would shorten offline history.
     fun recent()=directory(CHAT_WINDOW)
-    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null,sticker:String?=null)=
+    fun send(scope:String,text:String,reply:String,edit:String,file:JSONObject?=null)=
         send(edit.ifEmpty { UUID.randomUUID().toString() },edit.isNotEmpty(),
-            JSONObject().put("role",scope).put("text",text).put("reply",reply).put("file",file).put("sticker",sticker))
+            JSONObject().put("role",scope).put("text",text).put("reply",reply).put("file",file))
     fun send(id:String,edit:Boolean,note:JSONObject)=submit("chat",if(edit)"edit" else "send",compose(id,note),note)
     // Encrypts for the current audience. A queued message repeats this if the audience changed while it waited.
     internal fun compose(id:String,note:JSONObject):JSONObject {
@@ -41,7 +39,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
         val directory=directory()
         val targets=crypto.recipients(directory,scope)
         val data=crypto.encrypt(h,scope,id,note.value("text"),note.value("reply"),targets,file,
-            directory.value("epoch"),note.value("sticker").ifEmpty { null })
+            directory.value("epoch"))
         if(file!=null) data.put("fileId",file.getString("id"))
         return data
     }

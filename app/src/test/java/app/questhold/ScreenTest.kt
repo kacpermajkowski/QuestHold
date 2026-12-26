@@ -432,6 +432,31 @@ class ScreenTest {
         scenario.close()
     }
 
+    @Test fun emojiPickerOpensAndCloses() {
+        seed("en")
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        // A draft kept from before gets the next character at its end.
+        val composer=vm.composer(h) { ChatComposer("") }
+        composer.draft="Hi "
+        open("chat")
+        fun shown(open:Boolean) {
+            val back=compose.onNodeWithContentDescription("Delete")
+            if(open) back.assertExists() else back.assertDoesNotExist()
+        }
+        shown(false)
+        tap("Emoji");shown(true)
+        tap("Delete")
+        assertEquals("Hi",composer.draft)
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() };settle()
+        shown(false)
+        assertEquals("chat",vm.detail)
+        tap("Emoji");shown(true)
+        // It does not wait for the next visit.
+        open("board");open("chat")
+        shown(false)
+        scenario.close()
+    }
+
     @Test fun formCreatesAndEditsAQuest() {
         seed("en")
         launch("en",2,"w360dp-h800dp-xhdpi",1f)

@@ -75,17 +75,14 @@ internal fun List<Letter>.with(changes:List<LocalChange>,me:String,name:String,d
             val row=JSONObject().put("id",change.id).put("author",me).put("name",name).put("sent",sent.toString()).put("role",role)
                 .put("access",true).put("pending",true)
             if(role.isNotEmpty() && role==defaultRole) row.put("defaultAudience",true)
-            listOf(Letter(row,change.content.shown(),null))+list
+            listOf(Letter(row,change.content,null))+list
         }
     }
-
-// A sticker message carries its words separately from the text older versions show.
-private fun JSONObject.shown()=if(value("sticker").isEmpty()) this else with("caption" to value("text"))
 
 private fun Letter.after(change:LocalChange,me:String,name:String):Letter? = when(change.command) {
     "delete" -> null
     "pin" -> copy(raw=raw.with("pin" to change.args.optBoolean("on")))
-    "edit" -> if(change.content==null) this else copy(raw=raw.with("edited" to true,"pending" to true),payload=change.content.shown())
+    "edit" -> if(change.content==null) this else copy(raw=raw.with("edited" to true,"pending" to true),payload=change.content)
     "react" -> {
         val emoji="emoji" to change.args.value("emoji")
         val mine=receipts.find { it.value("id")==me }?.with(emoji) ?: JSONObject().put("id",me).put("name",name).put("seen",true).with(emoji)

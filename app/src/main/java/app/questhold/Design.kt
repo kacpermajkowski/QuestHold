@@ -306,6 +306,8 @@ private val outlines = mapOf(
     "lock" to "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 15v2",
     "send" to "m3 3 18 9-18 9 3-9zM6 12h15",
     "smile" to "M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20ZM8.5 9v1m7-1v1M8 14q4 5 8 0",
+    "keyboard" to "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.500h8",
+    "backspace" to "M9 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-7-7zM12 9l6 6M18 9l-6 6",
     "shield" to "m12 2 8 3v6q0 6-8 11-8-5-8-11V5zM9 11l2 2 4-4",
     "sun" to "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
     "moon" to "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",

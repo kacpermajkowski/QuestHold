@@ -222,7 +222,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     internal val voices by lazy { VoicePlayer(this,app,viewModelScope) }
     // The message appears at once. The recording is uploaded first, then the message that points to it.
     internal fun sendVoice(h:String,note:VoiceNote) {
-        val message=ChatMessage(note.role,"",note.reply,"",note.meta,null)
+        val message=ChatMessage(note.role,"",note.reply,"",note.meta)
         val item=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=message.note)
         var uploaded:JSONObject?=null
         change(item,{
@@ -606,6 +606,7 @@ fun QuestHold(vm:AccountModel) {
             val root=ready && chosen!=null && vm.detail in sections
             var search by remember(vm.active,vm.detail){mutableStateOf(false)}
             var editingEntry by remember(vm.active,vm.detail){mutableStateOf(false)}
+            val emojis=remember(vm.active,vm.detail){EmojiPanelState()}
             val states=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             // Under the open panel nothing can be tapped or read aloud.
             val covered=if(vm.panel)Modifier.clearAndSetSemantics {} else Modifier
@@ -709,7 +710,7 @@ fun QuestHold(vm:AccountModel) {
                 }
                 if(ready && vm.detail=="chat") {
                     val group=vm.groups.rows("holds").find{it.value("id")==vm.active}
-                    if(group!=null) key(vm.active){ ChatView(vm,group,pl,search){search=false} }
+                    if(group!=null) key(vm.active){ ChatView(vm,group,pl,emojis,search){search=false} }
                     return@Column
                 }
                 if(ready && vm.online && vm.detail in setOf("invites","invite")) {
@@ -790,7 +791,7 @@ fun QuestHold(vm:AccountModel) {
                 ServerNote(vm,pl)
                 }
                 }
-              if(root && !editingEntry && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
+              if(root && !editingEntry && !emojis.open && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
                }
                if(profile!=null && ready) ProfilePanel(vm,profile,pl,editingEntry,{picker.launch("image/*")},{scan.launch(ScanKind.DEVICE)}) { leavePanel(it) }
               }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +32,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalFoundationApi::class,ExperimentalLayoutApi::class)
 @Composable
-fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:()->Unit) {
+internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPanelState,search:Boolean,closeSearch:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val ctx=LocalContext.current
     val lifecycle=(ctx as MainActivity).lifecycle
@@ -62,7 +63,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     var loading by remember { mutableStateOf(true) }
     var known by remember { mutableStateOf(start?.letters!=null) }
     var error by remember { mutableStateOf("") }
-    var pickingSticker by remember { mutableStateOf(false) }
     val uploading=composer.upload.busy
     val voice=composer.voice
     val recording=voice.phase!=VoiceRecorder.Phase.IDLE
@@ -79,12 +79,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
     }
     fun speak(record:Boolean) { wantsRecording=record;microphone.launch(android.Manifest.permission.RECORD_AUDIO) }
     var unsynced by remember { mutableStateOf(false) }
-    if(pickingSticker && can("attach") && can("send")) {
-        StickerPicker(pl,{pickingSticker=false}) {
-            composer.pick(it)
-            pickingSticker=false
-        }
-    }
     var selected by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
     val picker=remember { AudiencePicker() }
@@ -271,7 +265,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
         val rendered by rememberUpdatedState(shown)
-        val obscured by rememberUpdatedState(vm.panel || showPins || pickingSticker || removedEvent.isNotBlank())
+        val obscured by rememberUpdatedState(vm.panel || showPins || removedEvent.isNotBlank())
         LaunchedEffect(h,me,lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 val sent=mutableMapOf<String,String>()
@@ -382,8 +376,7 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                                         onClickLabel=t("Przejdź do wiadomości","Jump to message")
                                     ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),lines=1)
                                     m.payload?.optJSONObject("file")?.let {if(it.isVoice())VoiceMessage(vm.voices,h,it,pl){selected=m.id;actions=true} else OpenFile(vm,h,pl,it)}
-                                    m.sticker?.Art(pl,Modifier.size(124.dp))
-                                    if(m.caption!="") Text(linkedText(m.caption),fontSize=15.sp,lineHeight=21.sp)
+                                    if(m.text!="") Text(linkedText(m.text),fontSize=15.sp,lineHeight=21.sp)
                                     val count=m.receipts.filter {it.value("id")!=m.author}
                                     val emojis=m.receipts.map { it.value("emoji") }.filter { it.isNotBlank() }
                                         .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
@@ -437,7 +430,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             Note((if(item.edit)t("Edycja","Edit") else t("Wiadomość","Message"))+" · "+label(item.role))
                             content?.value("text")?.takeIf { it.isNotBlank() }?.let { Text(it,maxLines=4,overflow=TextOverflow.Ellipsis) }
                             content?.optJSONObject("file")?.let { Text((if(it.isVoice())"" else "📎 ")+fileTitle(it,pl),maxLines=1,overflow=TextOverflow.Ellipsis) }
-                            Sticker.find(content?.value("sticker"))?.let { Text(it.label(pl)) }
                             Note(problemText(item.reason,pl),color=colors.error)
                             FlowRow {
                                 Action(t("Ponów","Retry"),enabled=!vm.busy,weight=Weight.TONE){vm.resolveSend(item.job,true)}
@@ -465,13 +457,6 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
         }
         if(!writing.valid && can("send") && !loading) Note(if(composer.reply!=null || composer.edit.isNotEmpty()) t("Nie można wysłać do tej grupy.","Cannot send to this audience.")
             else t("Wybierz dostępnych odbiorców.","Select an available audience."),color=colors.error)
-        composer.sticker?.let { art ->
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                art.Art(pl,Modifier.size(64.dp))
-                Note(art.label(pl),color=LocalContentColor.current)
-                RoundIcon("close",t("Usuń naklejkę","Remove sticker"),15){composer.pick(null)}
-            }
-        }
         composer.file?.let { f ->
             Row(full,verticalAlignment=Alignment.CenterVertically) {
                 Detail((if(f.isVoice())"" else "📎 ")+fileTitle(f,pl),Modifier.weight(1f),LocalContentColor.current,lines=1)
@@ -517,6 +502,15 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             },::address,send)
         if(choosable && eligible.isNotEmpty() && !audienceKnown && !limited && composer.draft.isNotBlank() && !dictation.active)
             Caption(t("Przytrzymaj „Wyślij”, aby wybrać odbiorców.","Hold Send to choose who sees it."),Modifier.align(Alignment.End).alpha(if(picker.open)0f else 1f).padding(horizontal=6.dp,vertical=3.dp))
+        // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
+        fun atEnd()=TextFieldValue(composer.draft,TextRange(composer.draft.length))
+        var typed by remember { mutableStateOf(atEnd()) }
+        fun written()=if(typed.text==composer.draft)typed else atEnd()
+        fun write(value:TextFieldValue) {
+            if(value.text.length>MESSAGE_LIMIT) return
+            if(value.text!=composer.draft) {composer.draft=value.text;dictation.problem=null;lastTyped=android.os.SystemClock.elapsedRealtime()}
+            typed=value
+        }
         if(!can("send")) Text(if(vm.outdated)t("Zaktualizuj aplikację, aby pisać.","Update the app to send messages.") else t("Tylko odczyt","Read only"),Modifier.padding(12.dp))
         else if(recording) {
             tag()
@@ -538,19 +532,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
             if(can("attach") && composer.edit.isBlank() && !dictation.active)
                 AddFile(vm,h,pl,composer.upload){composer.attach(it)}
             val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")
-            // Text that arrives from elsewhere, such as dictation, moves the cursor to its end.
-            var typed by remember { mutableStateOf(TextFieldValue(composer.draft)) }
-            val field=if(typed.text==composer.draft)typed else TextFieldValue(composer.draft,TextRange(composer.draft.length))
             Column(Modifier.weight(1f).background(colors.surfaceContainer,rowShape)) {
               tag()
               Row(verticalAlignment=Alignment.Bottom) {
-                BasicTextField(field,{
-                    if(it.text.length<=MESSAGE_LIMIT) {
-                        if(it.text!=composer.draft) {composer.draft=it.text;dictation.problem=null;lastTyped=android.os.SystemClock.elapsedRealtime()}
-                        typed=it
-                    }
-                },
-                    Modifier.weight(1f).heightIn(min=48.dp).semantics{contentDescription=placeholder},
+                BasicTextField(written(),::write,
+                    Modifier.weight(1f).heightIn(min=48.dp).focusRequester(emojiPanel.focus).semantics{contentDescription=placeholder},
                     maxLines=5,cursorBrush=SolidColor(colors.primary),
                     textStyle=MaterialTheme.typography.bodyLarge.copy(color=colors.onSurface,fontSize=16.sp,lineHeight=22.sp),
                     decorationBox={field ->
@@ -560,15 +546,12 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                             field()
                         }
                     })
-                if(can("attach") && !uploading && composer.edit.isBlank() && !dictation.active)
-                    IconButton(onClick={pickingSticker=true},modifier=Modifier.semantics { contentDescription=t("Naklejki","Stickers") }) {
-                        Glyph("smile",22,colors.onSurfaceVariant)
-                    }
+                if(!dictation.active) EmojiButton(emojiPanel,pl)
               }
             }
             val message=writing.message
             val ready=message!=null && !uploading
-            val untouched=composer.draft.isBlank() && composer.file==null && composer.sticker==null && composer.edit.isEmpty()
+            val untouched=composer.draft.isBlank() && composer.file==null && composer.edit.isEmpty()
             Box {
                 if(dictation.active) StopDictation(dictation,pl)
                 else if(untouched && writing.valid && !uploading)
@@ -582,6 +565,9 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                 panel()
             }
         }
+        val picking=can("send") && !recording && !dictation.active
+        LaunchedEffect(picking) { if(!picking)emojiPanel.close() }
+        if(emojiPanel.open && picking) EmojiPanel(emojiPanel,pl,!picker.open,{write(written().insert(it))}) { write(written().backspace()) }
     }
     if(current!=null) {
         val id=current.id
@@ -639,11 +625,11 @@ fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch:
                         }
                         OtherAnswer(if(expanded)t("Zwiń","Show less") else t("Więcej reakcji","More reactions")){expanded=!expanded}
                     }
-                    if(current.caption.isNotBlank()) {
+                    if(current.text.isNotBlank()) {
                         var allText by remember(id){mutableStateOf(false)}
-                        var clipped by remember(current.caption){mutableStateOf(false)}
+                        var clipped by remember(current.text){mutableStateOf(false)}
                         androidx.compose.foundation.text.selection.SelectionContainer {
-                            Text(current.caption,full.padding(vertical=6.dp),fontSize=14.sp,lineHeight=19.sp,
+                            Text(current.text,full.padding(vertical=6.dp),fontSize=14.sp,lineHeight=19.sp,
                                 maxLines=if(allText)Int.MAX_VALUE else 3,overflow=TextOverflow.Ellipsis,
                                 onTextLayout={if(!allText)clipped=it.hasVisualOverflow})
                         }
