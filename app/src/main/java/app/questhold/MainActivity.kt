@@ -328,6 +328,11 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         if(busy || state?.linked!=true || revoked) return
         val deviceCheck=android.os.SystemClock.elapsedRealtime()>=nextDeviceCheck
         if(!deviceCheck && !relay && pendingCount==0 && !offline) return
+        read(deviceCheck)
+    }
+    // Houses, members, roles, invitations and devices, straight from the server. Returns after the answer or a failure.
+    suspend fun reload() = viewModelScope.launch { read(true) }.join()
+    private suspend fun read(deviceCheck:Boolean) {
         try {
             io.withLock {
                 val fresh = withContext(Dispatchers.IO) {
@@ -717,7 +722,10 @@ fun QuestHold(vm:AccountModel) {
                     if(chosen!=null) Invites(vm,chosen,pl)
                     return@Column
                 }
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal=12.dp,vertical=6.dp),
+                // Not on forms.
+                val live=ready && vm.online && !vm.finishingLink && (vm.detail in setOf("","members","roles","notices") || vm.detail.startsWith("role:"))
+                PullToRefresh(pl,vm::reload,enabled=live) {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal=12.dp,vertical=6.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error && !vm.panel && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
@@ -789,6 +797,7 @@ fun QuestHold(vm:AccountModel) {
                     if(vm.online) WideButton(t("Mam już profil","I already have a profile"),!vm.busy,outline=true,click=vm::start)
                 }
                 ServerNote(vm,pl)
+                }
                 }
                 }
               if(root && !editingEntry && !emojis.open && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)

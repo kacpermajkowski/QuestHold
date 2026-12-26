@@ -27,6 +27,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |
 | Color of a person (`personColor`), avatars | `Faces` |
+| Swipe down to refresh, and when it may start (`PullRule`) | `PullToRefresh`. An open form inside it calls `PausePull` |
 | Logo | `drawable/mark` (in the app and the launcher icon `mipmap-anydpi/launcher`), `mark_plain` (the same cat in one color, for themed icons). Change both together |
 
 ## Server

@@ -318,6 +318,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             if(!create && access.canEdit(r))Action(if(config)t("Zwiń","Close") else t("Edytuj","Edit"),weight=Weight.TONE){config=!config}
         }
         if(config) {
+        PausePull()
         if(create || (access.canEdit(r))) {
             Field(t("Nazwa roli","Role name"),title){title=it.take(40)}
             ColorChoice(color,pl){color=it}

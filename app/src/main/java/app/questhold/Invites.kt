@@ -231,7 +231,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.padding(horizontal=16.dp,vertical=8.dp)) { Heading(t("Zaproszenia","Invitations")) }
         if(reviews) CountTabs(listOf(Triple("requests",t("Prośby","Requests"),access.waiting.size),Triple("links",t("Linki","Links"),links.size)),tab){chosen=it}
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        PullToRefresh(pl,vm::reload,Modifier.fillMaxWidth().weight(1f),vm.online && vm.detail=="invites") {
             if(tab=="requests") {
                 if(access.waiting.isEmpty()) Blank("door",t("Nikt nie czeka","Nobody is at the door"),
                     t("Osoby, które użyją linku z zatwierdzaniem, czekają tu na decyzję.","People who use a link with approval wait here for your decision.")) {

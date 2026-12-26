@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -103,6 +104,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     var returning by remember { mutableStateOf(composer.place.isNotEmpty()) }
     val filter=HistoryFilter(query,pinsOnly,pl)
     var refresh by remember { mutableIntStateOf(0) }
+    var rounds by remember { mutableIntStateOf(0) }
     val list=rememberLazyListState()
     fun keepPlace() {
         if(jumpTo.isNotEmpty() || letters.isEmpty()) return
@@ -199,6 +201,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                     unsynced=false
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception){loading=false;unsynced=true}
+                rounds++
                 delay(if(!complete) 150 else if(vm.relay)1600 else 6000)
             }
         }
@@ -316,7 +319,13 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
             },
             confirmButton={OtherAnswer(t("Zamknij","Close")){showPins=false}}
         )
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // The chat rests at its newest message, where swiping down scrolls to older ones. It refreshes only from the top of what is loaded.
+        PullToRefresh(pl,{
+            val seen=rounds
+            refresh++
+            vm.reload()
+            snapshotFlow { rounds }.first { it!=seen }
+        },Modifier.weight(1f).fillMaxWidth(),vm.online && !emojiPanel.open) {
             if(!loading && shown.isEmpty() && history.hits.isEmpty() && !history.busy && !history.failed) Text(if(!filter.active)t("Napisz pierwszą wiadomość","Start the conversation") else t("Brak wyników","No matches"),
                 Modifier.align(Alignment.Center),color=colors.onSurfaceVariant)
             val zone=ZoneId.systemDefault()

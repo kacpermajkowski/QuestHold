@@ -330,6 +330,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(vm.entryTarget==target)vm.entryTarget=null
     }
+    suspend fun reload() {
+        val seen=rounds
+        refresh++
+        vm.reload()
+        snapshotFlow { rounds }.first { it!=seen }
+    }
     // Someone who left the Hold can no longer be chosen.
     LaunchedEffect(people){if(person!="" && person !in people)person=me}
     // The board that was left on Today opens on the new day.
@@ -429,10 +435,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 entries.filter { matchesBoard(it) && it.matchesSearch(query,people) }
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
-            if(found.isEmpty())Text(t("Brak wyników","No matches"),full.padding(24.dp),color=colors.onSurfaceVariant)
-            LazyColumn(contentPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=12.dp)) {
+            PullToRefresh(pl,::reload,enabled=vm.online) { LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+                if(found.isEmpty())item("empty") { Text(t("Brak wyników","No matches"),full.padding(horizontal=18.dp,vertical=16.dp),color=colors.onSurfaceVariant) }
                 items(found,key={it.id}) { e -> if(e.closed)PastRow(scene,e){opened=e.id} else card(e,null,false) }
-            }
+            } }
             return@Column
         }
         val bar=rememberScrollState()
@@ -518,7 +524,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         listOfNotNull(days[null]?.let { QuestGroup(t("Bez terminu","No deadline"),it.sortedWith(order)) })
                 }
                 val draw:@Composable (Entry,LocalDate?,Modifier)->Unit={ e,date,modifier -> card(e,date,true,modifier) }
-                when(tab) {
+                PullToRefresh(pl,::reload,Modifier.weight(1f).fillMaxWidth(),vm.online && moving==null) { when(tab) {
                     BoardTab.QUESTS,BoardTab.GIVEN -> key(tab) { QuestList(scene,board(),draw) }
                     BoardTab.ARCHIVE -> key(tab) { ArchiveList(scene,quests.filter { it.closed }){opened=it.id} }
                     BoardTab.CALENDAR -> UnderCalendar({
@@ -537,7 +543,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                             QuestList(scene,listOf(group(date,(ahead(date)+dated[date].orEmpty()).sortedWith(order))),draw)
                         }
                     }
-                }
+                } }
             }
             if(moved!=null) {
                 MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}

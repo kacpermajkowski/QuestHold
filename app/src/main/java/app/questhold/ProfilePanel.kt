@@ -58,7 +58,8 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
                 shape=RoundedCornerShape(bottomStart=30.dp,bottomEnd=30.dp),color=c.surfaceContainerHigh,shadowElevation=if(c.dark)0.dp else 8.dp) {
                 Column {
                     key(vm.panelPage) {
-                        Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(start=10.dp,end=10.dp,top=8.dp,bottom=8.dp),
+                        PullToRefresh(pl,vm::reload,Modifier.weight(1f,fill=false),vm.online && vm.panelPage!=PanelPage.NAME) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(start=10.dp,end=10.dp,top=8.dp,bottom=8.dp),
                             verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             if(vm.error) Detail(if(pl)"Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł."
                                 else "Operation failed. Check your connection or generate a new code if the previous one expired.",Modifier.padding(horizontal=4.dp).semantics { liveRegion=LiveRegionMode.Polite },c.error)
@@ -67,6 +68,7 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
                                 PanelPage.NAME -> NamePage(vm,profile,pl,pickPhoto)
                                 PanelPage.DEVICES -> DevicesPage(vm,profile,pl,addDevice)
                             }
+                        }
                         }
                     }
                     if(vm.panelPage!=PanelPage.NAME) Box(Modifier.fillMaxWidth().heightIn(min=48.dp)
