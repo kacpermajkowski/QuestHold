@@ -77,6 +77,14 @@ class ReminderScheduleTest {
         assertEquals(mapOf("c" to "x"),matchReminders(listOf(ReminderTime("c",now-1),ReminderTime("d",now-1)),kept,now))
     }
 
+    @Test fun remindersAreRememberedWhileACompletionCanBeUndone() {
+        fun done(changed:String,state:String="done")=quest().let { Entry(it.row.put("state",state).put("changed",changed),it.clear,null) }
+        val at=java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()
+        assertTrue(done("2026-12-25T13:00:00Z").canReturn(at))
+        assertFalse(done("2026-12-25T10:00:00Z").canReturn(at))
+        assertFalse(done("2026-12-26T11:00:00Z","active").canReturn(at))
+    }
+
     @Test fun aReminderKeyIsNeverShared() {
         val key=newReminderKey("q","a") { false }
         assertEquals(key,newReminderKey("q","a") { false })

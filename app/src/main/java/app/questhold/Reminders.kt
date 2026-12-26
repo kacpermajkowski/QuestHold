@@ -223,7 +223,14 @@ object Reminders {
                 stale.removeAll(shown)
                 continue
             }
-            if(e.closed)continue
+            if(e.closed) {
+                // Remembered while the completion can be undone, so that it does not ring again.
+                if(e.canReturn(System.currentTimeMillis())) {
+                    stale.removeAll(shown)
+                    shown.forEach { nm.cancel(it,23) }
+                }
+                continue
+            }
             val deadline=e.row.value("deadline").takeIf{it!=""}?.let{instant(it).toEpochMilli()} ?: continue
             val now=System.currentTimeMillis()
             val autoFail=e.cfg.optBoolean("autoFail")

@@ -33,6 +33,9 @@ internal fun JSONObject.afterDelivery(now:Long,enabled:Boolean) {
     put("when",if(enabled)0L else now+RETRY_MS)
 }
 
+// The server lets a completion be undone for 24 hours. The clocks may differ a little.
+internal fun Entry.canReturn(now:Long)=closed && row.value("changed").let { it.isNotBlank() && now-instant(it).toEpochMilli()<25*3600_000L }
+
 // One reminder of a quest: the rule it comes from and its time.
 internal data class ReminderTime(val rule:String,val at:Long)
 
