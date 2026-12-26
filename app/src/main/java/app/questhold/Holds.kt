@@ -113,7 +113,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             HoldField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
         }
-        if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od 8 do 1024","From 8 to 1024"),true){limit=it.filter(Char::isDigit).take(4)}
+        if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od ${HoldForm.SEATS.first} do ${HoldForm.SEATS.last}","From ${HoldForm.SEATS.first} to ${HoldForm.SEATS.last}"),true){limit=it.filter(Char::isDigit).take(2)}
         val form=HoldForm(title,icon,info,limit)
         if(create || can("edit") || can("limit")) WideButton(if(create)t("Utwórz","Create") else t("Zapisz","Save"),!vm.busy && form.valid) {
             send(screen,form.args().put("was",opened?.pick("title","icon","description","capacity")))

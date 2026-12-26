@@ -89,7 +89,7 @@ try {
   assert.equal(await active(full),8)
 
   // Two uses left.
-  const limited=await create('Limited',1024)
+  const limited=await create('Limited',32)
   const code=await invite(limited,2)
   assert.equal(wins(await race(limited,others.map(join(code)))),2)
   assert.equal(await active(limited),3)
@@ -104,7 +104,7 @@ try {
   assert.equal(wins(last),1)
   assert.equal(await active(mixed),8)
 
-  const h=await create('Quests',1024)
+  const h=await create('Quests',32)
   const open=await invite(h,-1)
   const ids=[]
   for(const user of others) ids.push((await call(user,'hold','join',{nick:'n',code:open})).me)
@@ -156,7 +156,7 @@ try {
   assert.deepEqual(reasons(edits),['quest changed'])
 
   // Administration based on the same values: the first change wins.
-  const was={title:'Quests',icon:'🏠',description:'',capacity:1024}
+  const was={title:'Quests',icon:'🏠',description:'',capacity:32}
   const settings=await race(h,['One','Two','Three'].map(title=>as(a,'sync','commit',{h,job:randomUUID(),kind:'hold',
     command:'settings',data:{...was,h,nick:'a',title,was}})))
   assert.equal(wins(settings),1,JSON.stringify(settings))

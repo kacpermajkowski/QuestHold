@@ -55,9 +55,11 @@ internal class HoldAccess(private val g:JSONObject?,val me:String) {
 }
 
 internal data class HoldForm(val title:String,val icon:String,val description:String,val capacity:String) {
-    val valid=title.isNotBlank() && (capacity.toIntOrNull() ?: 0) in 8..1024
+    val valid=title.isNotBlank() && (capacity.toIntOrNull() ?: 0) in SEATS
     fun args()=JSONObject().put("title",title.trim()).put("icon",icon).put("description",description)
         .put("capacity",capacity.toInt())
+    // The server refuses any other number, so change both together.
+    companion object { val SEATS=8..32 }
 }
 internal data class InviteForm(val uses:String,val days:String,val review:Boolean,val role:String) {
     val valid=uses.toIntOrNull()!=0 && days.toIntOrNull()!=0

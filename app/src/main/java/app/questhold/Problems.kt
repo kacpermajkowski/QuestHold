@@ -13,6 +13,8 @@ internal fun problemText(code:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
     return when(code) {
         "full" -> t("Brak wolnych miejsc w Holdzie.","The Hold is full.")
+        "capacity" -> t("Limit osób może wynosić od ${HoldForm.SEATS.first} do ${HoldForm.SEATS.last}.",
+            "Capacity can be from ${HoldForm.SEATS.first} to ${HoldForm.SEATS.last}.")
         "unavailable" -> t("Nie możesz dołączyć ponownie.","You cannot join again.")
         "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
         "invite no longer authorized" -> t("Zaproszenie straciło ważność. Poproś o nowe.","This invite is no longer valid. Ask for a new one.")

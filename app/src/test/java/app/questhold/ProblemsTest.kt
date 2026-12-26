@@ -15,7 +15,7 @@ class ProblemsTest {
 
     @Test fun newRefusalsHaveTheirOwnText() {
         for(pl in listOf(true,false)) {
-            val texts=listOf("edit","closed","rank","period","unknown").map { problemText(it,pl) }
+            val texts=listOf("edit","closed","rank","period","full","capacity","unknown").map { problemText(it,pl) }
             assertEquals(texts.size,texts.toSet().size)
         }
     }
