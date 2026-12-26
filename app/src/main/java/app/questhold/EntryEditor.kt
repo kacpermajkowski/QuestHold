@@ -369,7 +369,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                             Text(t("Możesz wybrać tylko osoby z rolą","You can only pick people from"),Modifier.weight(1f,false),fontSize=13.5.sp,lineHeight=18.sp,color=c.onSurfaceVariant)
                             RoleDot(audience.colors[role])
-                            Detail(roles[role].orEmpty(),Modifier.widthIn(max=104.dp),LocalContentColor.current,strong=true,lines=1)
+                            Detail(roles[role].orEmpty(),Modifier.widthIn(max=if(largeText())160.dp else 104.dp),LocalContentColor.current,strong=true,lines=1)
                         }
                         PersonTray(scene,listOf("")+allowed.keys.sortedBy { it!=me },if(target.isEmpty() && !picked)null else target) { target=it;picked=true }
                     }

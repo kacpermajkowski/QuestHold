@@ -146,12 +146,12 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
 @Composable
 private fun CountTabs(tabs:List<Triple<String,String,Int>>,selected:String,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
-    Box(Modifier.padding(horizontal=12.dp,vertical=4.dp)) { ChoiceTrack(fill=c.surfaceContainer) { place ->
+    Box(Modifier.padding(horizontal=12.dp,vertical=4.dp)) { ChoiceTrack(largeText(),c.surfaceContainer) { place ->
         tabs.forEach { (key,label,count) ->
             val on=key==selected
             Row(place.clip(CircleShape).background(if(on)c.raised else Color.Transparent).selectable(on,role=Role.Tab){choose(key)}
                 .heightIn(min=48.dp).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterHorizontally)) {
-                    Text(label,fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant,fontSize=15.sp,maxLines=1)
+                    Text(label,Modifier.weight(1f,false),fontWeight=FontWeight.SemiBold,color=if(on)c.onSurface else c.onSurfaceVariant,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     Caption(count.toString(),Modifier.background(if(on)c.primary else c.surfaceVariant,CircleShape).defaultMinSize(minWidth=22.dp)
                         .padding(horizontal=6.dp,vertical=2.dp),if(on)c.onPrimary else c.onSurfaceVariant,strong=true,align=TextAlign.Center)
             }
@@ -253,8 +253,8 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                 }
             }
             toast?.let { note ->
-                Banner(if(note.bad)c.errorContainer else c.onSurface,Modifier.align(Alignment.BottomCenter).padding(16.dp),{toast=null}) {
-                    val ink=if(note.bad)c.onErrorContainer else c.surface
+                Banner(if(note.bad)c.errorContainer else if(c.dark)c.raised else c.onSurface,Modifier.align(Alignment.BottomCenter).padding(16.dp),{toast=null}) {
+                    val ink=if(note.bad)c.onErrorContainer else if(c.dark)c.onSurface else c.surface
                     Glyph(if(note.bad)"warn" else "check",18,ink,true)
                     Detail(note.text,color=ink)
                 }
@@ -273,8 +273,9 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                 Text(if(person==me)t("Twój link","Created by you") else t("Tworzy: ","Created by ")+(names[person] ?: "?"),
                     fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Note(meta(invite))
+                if(largeText()) LeftPill(invite,pl)
             }
-            LeftPill(invite,pl)
+            if(!largeText()) LeftPill(invite,pl)
         }
     }
     links.find { it.value("code")==code }?.let { invite ->
@@ -374,7 +375,8 @@ private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:Strin
     Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(rowShape).clickable(role=Role.DropdownList){open=true},
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-        Box(Modifier.weight(1f,false)) {
+        // The value stands at the end of the row, like every other one.
+        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(current==null) Text(none,color=c.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
                 else Pill(current.value("title"),color(current).copy(alpha=.2f),c.onSurface,Modifier.weight(1f,false)) { dot(current,10) }

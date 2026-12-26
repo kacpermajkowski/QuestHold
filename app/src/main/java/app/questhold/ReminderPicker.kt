@@ -90,7 +90,8 @@ private fun CardLine(symbol:String,text:String,filled:Boolean,open:Boolean,modif
         .clickable(role=Role.Button,onClick=click).semantics { contentDescription=label }
         .then(if(open)Modifier.ringed(true,if(filled)boardColors().high else Color.Transparent,round).padding(horizontal=17.dp-RING-GAP) else (if(filled)Modifier.background(boardColors().high) else Modifier.dashed(c.outline.copy(alpha=.6f),round,2.dp)).padding(horizontal=17.dp,vertical=6.dp)),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        Glyph(symbol,19,if(filled)c.primary else c.onSurfaceVariant,true)
+        // Next to the button for another one, large text needs the room of the symbol to keep its words whole.
+        if(detail.isEmpty() || !largeText())Glyph(symbol,19,if(filled)c.primary else c.onSurfaceVariant,true)
         Column(Modifier.weight(1f)) {
             Text(text,fontSize=15.sp,lineHeight=20.sp,fontWeight=FontWeight.SemiBold,color=if(filled)c.onSurface else c.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
             if(detail.isNotEmpty())Note(detail,lines=1)

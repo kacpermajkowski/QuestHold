@@ -88,6 +88,7 @@ internal fun ColorChoice(color:Int,pl:Boolean,change:(Int)->Unit) {
 private val rainbow=(0..6).map { Color.hsv(it*60f%360f,1f,1f) }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun ColorDialog(start:Int,pl:Boolean,close:()->Unit,choose:(Int)->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
     val first=remember { FloatArray(3).also { android.graphics.Color.colorToHSV(start or 0xff000000.toInt(),it) } }
@@ -123,15 +124,16 @@ private fun ColorDialog(start:Int,pl:Boolean,close:()->Unit,choose:(Int)->Unit) 
                 drawRect(Color.hsv(hue.coerceIn(0f,360f),1f,1f))
                 drawRect(Brush.horizontalGradient(listOf(Color.White,Color.White.copy(alpha=0f))))
                 drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.Black)))
-                val at=Offset(saturation*size.width,(1f-brightness)*size.height)
+                // At the edge the marker still shows whole.
+                val edge=11.dp.toPx()
+                val at=Offset((saturation*size.width).coerceIn(edge,size.width-edge),((1f-brightness)*size.height).coerceIn(edge,size.height-edge))
                 drawCircle(current,10.dp.toPx(),at)
                 drawCircle(inkOn(current),10.dp.toPx(),at,style=Stroke(2.dp.toPx()))
             }
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                 Box(Modifier.fillMaxWidth().height(16.dp).background(Brush.horizontalGradient(rainbow),CircleShape))
                 Slider(hue,{hue=it;picked()},Modifier.fillMaxWidth().semantics { contentDescription=t("Odcień","Hue") },valueRange=0f..360f,
-                    colors=SliderDefaults.colors(thumbColor=MaterialTheme.colorScheme.onSurface,
-                        activeTrackColor=Color.Transparent,inactiveTrackColor=Color.Transparent))
+                    thumb={ SliderThumb(MaterialTheme.colorScheme.onSurface,Color.hsv(hue.coerceIn(0f,360f),1f,1f)) },track={ Spacer(Modifier.fillMaxWidth().height(16.dp)) })
             }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Dot(current,48)

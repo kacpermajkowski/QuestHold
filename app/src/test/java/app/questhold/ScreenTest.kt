@@ -188,7 +188,7 @@ class ScreenTest {
     }
     // Starts a quest for a person, who stays chosen.
     private fun add(person:String) {
-        if(person!="anyone")tap("Show: $person")
+        tap("Show: "+if(person=="anyone")"Everyone" else person)
         tap("New quest for $person")
     }
     // Brings the card of a quest on screen, for everyone or from the given ones if needed.
@@ -201,7 +201,7 @@ class ScreenTest {
 
     @Test fun resultsAppearBeforeTheServerAnswers() {
         seed("en")
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         open("board")
         slowly {
@@ -210,7 +210,7 @@ class ScreenTest {
             compose.waitForIdle()
             compose.onNodeWithContentDescription("Undo completion · Tidy the garage").assertExists();shot("instant-01-ticked")
             assertEquals("active",server("Tidy the garage").state)
-            tap("New quest for anyone")
+            add("anyone")
             compose.onNodeWithContentDescription("Title").performTextInput("Call the plumber")
             tap("Save")
             compose.onNodeWithText("Added: Call the plumber").assertExists()
@@ -259,8 +259,8 @@ class ScreenTest {
 
     @Test fun savedContentOpensWithoutALoadingBar() {
         seed("en")
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
-        val tabs=listOf("board" to "Take out the rubbish","chat" to "Who’s cooking tonight?")
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        val tabs=listOf("board" to "Return the library books","chat" to "Who’s cooking tonight?")
         fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
         fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
         fun check(stage:String) {
@@ -293,7 +293,7 @@ class ScreenTest {
         fun restart() {
             mine=phone(store)
             val requests=mine.refreshes
-            launch("en",1,"w360dp-h800dp-xhdpi",1f)
+            launch("en",2,"w360dp-h800dp-xhdpi",1f)
             assertEquals(0,bars())
             assertEquals(requests,mine.refreshes)
         }
@@ -320,7 +320,7 @@ class ScreenTest {
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         val (ola,marek)=listOf("Ola","Marek").map(people::getValue)
         home.add("Fix the gate",marek,Duration.ofHours(-30))
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         fun server()=members.first().channel(h).entries(emptyList())
         fun server(title:String)=server().first { it.title==title }
         fun due(title:String)=instant(server(title).row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -363,11 +363,16 @@ class ScreenTest {
         tap("Undo",2500)
         assertEquals("",server("Tidy the garage").row.value("deadline"))
 
-        // Only the giver moves a quest.
+        // Only the giver moves a quest. The person who has it completes it, and one open to anyone takes volunteers.
         reveal("Book the boiler service and check whether the warranty still applies").performClick();settle()
         compose.onNodeWithText("Move").assertDoesNotExist()
-        compose.onNodeWithText("Volunteer").assertExists()
+        compose.onNodeWithText("Mark done",useUnmergedTree=true).assertExists()
         closeCard()
+        reveal("Do the weekend shopping").performClick();settle()
+        compose.onNodeWithText("Volunteer",useUnmergedTree=true).assertExists()
+        closeCard()
+        // The people bar shows only pictures, so a screen reader gets the names.
+        for(name in listOf("Ola","Marek","Aleksandra Wiśniewska-Nowakowska")) compose.onNodeWithContentDescription("Show: $name").assertExists()
 
         // Someone already has it, so the app asks first.
         reveal("Fix the gate").performClick();settle()
@@ -404,7 +409,7 @@ class ScreenTest {
 
     @Test fun formCreatesAndEditsAQuest() {
         seed("en")
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         fun type(label:String,text:String) { compose.onNodeWithContentDescription(label).performTextReplacement(text);settle(300) }
@@ -420,7 +425,7 @@ class ScreenTest {
         turn("How many",1)
         compose.onNodeWithText("First repeat").assertExists()
         tap("Back to the deadline")
-        compose.onNodeWithText("Every week").assertExists()
+        compose.onNode(hasContentDescription("When") and hasText("Every week")).assertExists()
         tap("Add a reminder")
         compose.onNodeWithContentDescription("1 reminder").assertExists()
         // Alarms need the key store of a real device, so the saved quest has no reminder.
@@ -445,7 +450,7 @@ class ScreenTest {
     @Test fun audienceOnTheSendButton() {
         seed("en")
         org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         open("chat")
         settle(1500)
         val composer=vm.composer(h) { error("missing") }
@@ -492,11 +497,13 @@ class ScreenTest {
         val app=RuntimeEnvironment.getApplication()
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         open("chat")
         settle(1500)
         fun mic()=compose.onNodeWithContentDescription("Voice")
         val dp=2f
+        // The microphone appears once the chat has loaded.
+        repeat(10) { if(compose.onAllNodesWithContentDescription("Voice").fetchSemanticsNodes().isEmpty()) settle(500) }
         mic().performTouchInput { down(center);moveBy(androidx.compose.ui.geometry.Offset(0f,22*dp)) }
         compose.mainClock.advanceTimeBy(300)
         shot("voice-1-open")
@@ -560,7 +567,7 @@ class ScreenTest {
         seed("en")
         val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
         system.setNotificationsEnabled(false)
-        launch("en",1,"w360dp-h800dp-xhdpi",1f)
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
         openProfile()
         compose.onNodeWithText("Notifications are off").assertExists()
         // The permission dialog covers the app, which then returns to the same screen.
@@ -596,7 +603,35 @@ class ScreenTest {
         }
     }
 
-    // Draws only the screens named in QH_LOOK, each followed by the labels to tap: "chat; board > New quest for Ola|Nowe zadanie: Ola".
+    private var pressed:SemanticsNodeInteraction?=null
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" to scroll, "offline".
+    private fun step(label:String) {
+        fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
+            val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
+                .firstOrNull { compose.onAllNodes(it and action).fetchSemanticsNodes().isNotEmpty() }
+            return compose.onAllNodes(checkNotNull(found) { "Nothing here: $names" } and action).onFirst().also { runCatching { it.performScrollTo() } }
+        }
+        when {
+            label=="offline" -> offline=true
+            label=="down" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
+                .performTouchInput { swipeUp() }
+            "=" in label -> find(label.substringBefore('='),hasSetTextAction()).performTextReplacement(label.substringAfter('='))
+            label.startsWith("hold ") -> { pressed=find(label.drop(5),hasClickAction()).apply { performTouchInput { down(center) } };compose.mainClock.advanceTimeBy(700);settle(200) }
+            else -> find(label,hasClickAction()).performClick()
+        }
+        settle(600)
+    }
+
+    // Closes dialogs and menus, the newest first, as the Back key does.
+    private fun leaveWindows() {
+        val global=Class.forName("android.view.WindowManagerGlobal")
+        @Suppress("UNCHECKED_CAST")
+        val views=(global.getDeclaredField("mViews").apply { isAccessible=true }.get(global.getMethod("getInstance").invoke(null)) as List<android.view.View>).toList()
+        for(view in views.drop(1).reversed()) for(action in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))
+            view.dispatchKeyEvent(android.view.KeyEvent(action,android.view.KeyEvent.KEYCODE_BACK))
+    }
+
+    // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for Ola|Nowe zadanie: Ola > Title=Milk".
     @Test fun look() {
         val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
         Assume.assumeTrue(paths.isNotEmpty())
@@ -608,26 +643,28 @@ class ScreenTest {
             seed(lang)
             launch(lang,if("dark" in options) 2 else 1,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
             paths.forEachIndexed { index,path ->
-                when(val name=path[0]) {
-                    "holds" -> openHolds()
-                    "profile" -> openProfile()
-                    "hold" -> open("")
-                    "role" -> open("role:"+vm.groups.rows("holds").first { it.value("id")==h }.rows("roles").first { it.optInt("priority")>0 }.value("id"))
-                    else -> open(name)
-                }
-                if(path[0]=="chat") settle(1500)
-                for(label in path.drop(1)) {
-                    val found=listOf(false,true).flatMap { part -> label.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
-                        .firstOrNull { compose.onAllNodes(it and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-                    val node=compose.onAllNodes(checkNotNull(found) { "Nothing to tap: $label in $variant" } and hasClickAction()).onFirst()
-                    runCatching { node.performScrollTo() }
-                    node.performClick()
-                    settle(600)
-                }
-                val file="$variant-${index+1}-"+path.joinToString("-").replace(Regex("[^\\p{L}\\d]+"),"-").take(40)
+                // A path that does not work is reported and drawn as far as it got, so the other pictures are still made.
+                try {
+                    when(val name=path[0]) {
+                        "holds" -> openHolds()
+                        "newHold" -> openHolds("create")
+                        "profile" -> openProfile()
+                        "hold" -> open("")
+                        "role" -> open("role:"+vm.groups.rows("holds").first { it.value("id")==h }.rows("roles").first { it.optInt("priority")>0 }.value("id"))
+                        else -> open(name)
+                    }
+                    if(path[0]=="chat") settle(1500)
+                    // The board remembers its tab and person.
+                    if(path[0]=="board") { step("Quests|Zadania");step("Show: You|Pokaż: Ty") }
+                    path.drop(1).forEach { step(it) }
+                } catch(e:Throwable) { println("LOOK $variant ${path.joinToString(" > ")}: ${e.message?.lineSequence()?.first()}") }
+                val file="$variant-%02d-".format(index+1)+path.joinToString("-") { it.substringBefore('|') }.replace(Regex("[^\\p{L}\\d]+"),"-").take(60)
                 shot(file,folder=folder)
                 // Leaves forms and menus, so the next path starts from a clean screen.
-                scenario.onActivity { vm.drafts.retain(JSONObject());vm.active="";vm.detail="" }
+                offline=false
+                pressed?.let { runCatching { it.performTouchInput { up() } } }
+                pressed=null
+                scenario.onActivity { leaveWindows();vm.drafts.retain(JSONObject());vm.active="";vm.detail="" }
                 settle(300)
             }
             scenario.close()
@@ -653,7 +690,8 @@ class ScreenTest {
         reveal(t("Zrobić zakupy na weekend","Do the weekend shopping"),pl).performClick();settle(400);save("03-quest-open")
         tap(t("Edytuj","Edit"));save("04-quest-edit")
         tap(t("Widzi: Wszyscy","Seen by: Everyone"));save("05-quest-seen-by")
-        tap(t("Prywatne","Private"));tap(t("Widzi: Prywatne","Seen by: Private"));tap(t("Wszyscy","Everyone"))
+        tap(t("Prywatne","Private"));tap(t("Widzi: Prywatne","Seen by: Private"))
+        compose.onNode(hasText(t("Wszyscy","Everyone")) and hasClickAction() and hasAnyAncestor(isPopup())).performClick();settle(500)
         for((label,name) in listOf(t("Kiedy","When") to "32-quest-when",t("Dodaj przypomnienie","Add a reminder") to "06-quest-reminders")) {
             compose.onNodeWithContentDescription(label).performScrollTo().performClick();settle(400);save(name)
         }

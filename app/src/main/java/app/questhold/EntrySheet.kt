@@ -121,8 +121,7 @@ private fun QuestHeader(scene:BoardScene,e:Entry,close:()->Unit) {
 }
 
 @Composable
-private fun RingLabel(label:String,ink:Color,sign:@Composable ()->Unit)=Column(horizontalAlignment=Alignment.CenterHorizontally) {
-    val size=if(largeText())24f else 18f
+private fun RingLabel(label:String,ink:Color,size:Float,sign:@Composable ()->Unit)=Column(horizontalAlignment=Alignment.CenterHorizontally) {
     sign()
     Text(label,color=ink,fontSize=fixedText(size),lineHeight=fixedText(size*1.2f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
 }
@@ -134,7 +133,7 @@ private fun ActionRing(action:CardAction,title:String,color:Color,size:Dp,click:
     val ink=if(action.enabled)color else c.onSurfaceVariant
     Box(Modifier.size(size).clip(CircleShape).background(ink.copy(alpha=.1f)).border(8.dp,if(action.enabled)color else c.outlineVariant,CircleShape)
         .clickable(enabled=action.enabled,role=Role.Button,onClick=click).semantics { contentDescription=action.label+" · "+title }.padding(14.dp),contentAlignment=Alignment.Center) {
-        RingLabel(action.label,ink) { ActionSign(action.label,42,ink) }
+        RingLabel(action.label,ink,if(largeText())24f else 18f) { ActionSign(action.label,42,ink) }
     }
 }
 
@@ -143,7 +142,7 @@ private fun ActionRing(action:CardAction,title:String,color:Color,size:Dp,click:
 private fun ResultRing(e:Entry,pl:Boolean,size:Dp) {
     val ink=stateColor(e)
     Box(Modifier.size(size).border(3.dp,ink.copy(alpha=.6f),CircleShape).padding(8.dp),contentAlignment=Alignment.Center) {
-        RingLabel(stateLabel(e,pl),ink) { Glyph(stateSymbol(e),34,ink,true) }
+        RingLabel(stateLabel(e,pl),ink,if(largeText())20f else 18f) { Glyph(stateSymbol(e),34,ink,true) }
     }
 }
 
@@ -247,7 +246,7 @@ internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:
                 }
                 val size=if(narrow)132.dp else if(large)172.dp else 148.dp
                 val ring:(@Composable ()->Unit)?=if(main!=null)({ ActionRing(main,e.title,if(main===offer)boardColors().volunteer else c.primary,size,press(main)) })
-                    else if(e.closed)({ ResultRing(e,pl,if(narrow)112.dp else 124.dp) }) else null
+                    else if(e.closed)({ ResultRing(e,pl,if(narrow)112.dp else if(large)144.dp else 124.dp) }) else null
                 if(large) { if(ring!=null)Box(Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp)){ring()} }
                 else Row(side.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)14.dp else 20.dp)) {
                     ring?.invoke()

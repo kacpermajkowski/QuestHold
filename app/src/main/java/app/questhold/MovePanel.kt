@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -155,8 +156,8 @@ internal fun BoardToast(message:BoardMessage,pl:Boolean,modifier:Modifier,close:
     Row(modifier.fillMaxWidth().padding(12.dp).shadow(10.dp,shape).background(if(c.dark)c.surfaceContainerHighest else c.onSurface).heightIn(min=56.dp).padding(start=20.dp,top=4.dp,end=6.dp,bottom=4.dp)
         .semantics { liveRegion=LiveRegionMode.Polite },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Text(message.text,Modifier.weight(1f),color=if(c.dark)c.onSurface else c.surface,fontSize=16.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-        if(message.undo!=null)TextButton(onClick={close();message.undo.invoke()}) {
-            Text(if(pl)"Cofnij" else "Undo",color=if(c.dark)c.primary else Color(0xFF8DDCC1),fontSize=16.sp,fontWeight=FontWeight.Bold)
+        if(message.undo!=null)Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button){close();message.undo.invoke()}.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
+            Text(if(pl)"Cofnij" else "Undo",color=Color(0xFFFFE2B2),fontSize=16.sp,fontWeight=FontWeight.Bold)
         }
     }
 }

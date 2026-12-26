@@ -374,7 +374,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     Column(Modifier.fillMaxSize()) {
         if(error!="") Text(error,full.padding(horizontal=16.dp,vertical=4.dp).clickable(onClickLabel=t("Zamknij i odśwież","Dismiss and refresh")){error="";refresh++},color=colors.error,fontSize=13.sp)
-        if(unsynced && !vm.offline) TextButton(onClick={refresh++}) { Text(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),fontSize=13.sp) }
+        if(unsynced && !vm.offline) Action(t("Nie udało się odświeżyć · Ponów","Refresh failed · Retry"),"refresh",weight=Weight.PLAIN,modifier=Modifier.padding(horizontal=4.dp)){refresh++}
         SavedEditsRow(savedEdits.filter { it.failed },pl,!sending() && !vm.busy,{ item ->
             if(item.entry.isBlank())creates() else upcoming.find(item.entry)?.let { it.clear!=null && it.giver==me }==true
         },{ item -> edit(upcoming.find(item.entry),item) }) { item ->
