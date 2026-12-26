@@ -68,9 +68,6 @@ private fun ArchiveGlyph(size:Int,tint:Color) {
     }
 }
 
-// Small controls and chosen tabs stand out from the background with this.
-internal val ColorScheme.raised get()=if(dark)surfaceContainerHighest else surfaceVariant
-
 // A small button with a word, and an arrow when it opens a menu.
 @Composable
 internal fun PillButton(label:String,menu:Boolean=false,click:()->Unit) {
