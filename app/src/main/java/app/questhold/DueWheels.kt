@@ -163,9 +163,6 @@ private fun Modifier.band(color:Color)=drawBehind {
     drawRoundRect(color,Offset(0f,(size.height-high)/2),androidx.compose.ui.geometry.Size(size.width,high),androidx.compose.ui.geometry.CornerRadius(high/2))
 }
 
-@Composable
-internal fun Divide(modifier:Modifier=Modifier)=Box(modifier.width(1.dp).height(64.dp).background(MaterialTheme.colorScheme.outlineVariant))
-
 // Off it asks, with a dashed edge. On it states what will happen.
 @Composable
 private fun AskButton(symbol:String,label:String,on:Boolean,enabled:Boolean,modifier:Modifier,click:()->Unit) {

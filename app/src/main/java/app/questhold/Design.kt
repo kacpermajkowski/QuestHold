@@ -178,7 +178,8 @@ internal fun ChosenMark()=Box(Modifier.size(22.dp).background(MaterialTheme.colo
 @Composable
 internal fun HoldMenu(open:Boolean,close:()->Unit,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
     val c=MaterialTheme.colorScheme
-    DropdownMenu(open,close,modifier,shape=RoundedCornerShape(26.dp),containerColor=if(c.dark)c.surfaceContainerHighest else c.surface,content=content)
+    DropdownMenu(open,close,modifier,shape=RoundedCornerShape(26.dp),containerColor=if(c.dark)c.surfaceContainerHighest else c.surface,
+        border=if(c.dark)null else BorderStroke(1.dp,c.outlineVariant),content=content)
 }
 internal val holdShapes=Shapes(extraSmall=RoundedCornerShape(20.dp),small=RoundedCornerShape(20.dp),medium=RoundedCornerShape(22.dp),
     extraLarge=RoundedCornerShape(30.dp))

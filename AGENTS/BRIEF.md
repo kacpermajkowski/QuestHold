@@ -23,7 +23,8 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |
 | Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
-| Theme and shared components, refusal texts | `Design`, `Problems` |
+| Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |
+| Color of a person (`personColor`), avatars | `Faces` |
 
 ## Server
 
