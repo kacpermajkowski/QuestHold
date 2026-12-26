@@ -4,8 +4,8 @@ What the user decided and the code alone does not explain. Undecided points are 
 
 The files below are optional. Open only the one for the feature you are changing, and none if the task does not depend on the rules.
 
-- [Holds](spec/holds.md) — Linking devices, seats, invites, returning members.
-- [Permissions](spec/permissions.md) — Keeper, Default, custom roles, delegated rights, read-only chat.
+- [Houses](spec/holds.md) — Linking devices, seats, invites, returning members.
+- [Permissions](spec/permissions.md) — Host, Default, custom roles, delegated rights, read-only chat.
 - [Quests](spec/quests.md) — Who sees, edits and completes one, volunteers, undo, overdue, handover, repeating.
 - [Chat](spec/chat.md) — Audience of a message, read receipts, recordings, history for new members.
 - [Notifications](spec/notifications.md) — Who gets reminders and notifications, and who chooses them.

@@ -12,7 +12,7 @@ import java.time.Instant
 internal enum class NoticeGroup(val symbol:String,val pl:String,val en:String) {
     QUESTS("task","Zadania","Quests"),
     CHAT("chat","Czat","Chat"),
-    PEOPLE("people","Hold i członkowie","Hold and members")
+    PEOPLE("people","Dom i członkowie","House and members")
 }
 
 // The keys match qh_private.notice_types() on the server.
@@ -27,8 +27,8 @@ internal enum class NoticeType(val key:String,val group:NoticeGroup,val pl:Strin
     REACTION("reaction",NoticeGroup.CHAT,"Reakcje","Reactions","Dla autora wiadomości","For the message author"),
     PIN("pin",NoticeGroup.CHAT,"Przypięte wiadomości","Pinned messages"),
     REQUEST("request",NoticeGroup.PEOPLE,"Prośby o dołączenie","Join requests","Dla osób, które mogą je przyjąć","For people who can approve them"),
-    MEMBER("member",NoticeGroup.PEOPLE,"Członkowie","Members","Dołączenia, odejścia i nowy Keeper","Joining, leaving and a new Keeper"),
-    ACCESS("access",NoticeGroup.PEOPLE,"Dostęp do Holdu","Hold access","Dla osoby, której zmieniono członkostwo lub role","For the person whose membership or roles changed")
+    MEMBER("member",NoticeGroup.PEOPLE,"Członkowie","Members","Dołączenia, odejścia i nowy Gospodarz","Joining, leaving and a new Host"),
+    ACCESS("access",NoticeGroup.PEOPLE,"Dostęp do Domu","House access","Dla osoby, której zmieniono członkostwo lub role","For the person whose membership or roles changed")
 }
 
 // Only the Keeper turns types off, for everyone in the Hold.
@@ -88,15 +88,15 @@ internal fun noticeLabel(type:String,event:String,pl:Boolean):String {
         "reaction/new" -> t("Reakcja na Twoją wiadomość","Reaction to your message")
         "pin/pinned" -> t("Przypięto wiadomość","Message pinned")
         "request/new" -> t("Prośba o dołączenie","Join request")
-        "member/joined" -> t("Nowa osoba w Holdzie","New member")
-        "member/left" -> t("Odejście z Holdu","Left the Hold")
-        "member/removed" -> t("Usunięcie z Holdu","Removed from the Hold")
-        "member/keeper" -> t("Nowy Keeper","New Keeper")
+        "member/joined" -> t("Nowy członek Domu","New member")
+        "member/left" -> t("Odejście członka","Member left")
+        "member/removed" -> t("Usunięcie z Domu","Removed from the House")
+        "member/keeper" -> t("Nowy Gospodarz","New Host")
         "access/accepted" -> t("Przyjęto Twoją prośbę o dołączenie","Your join request was approved")
         "access/declined" -> t("Odrzucono Twoją prośbę o dołączenie","Your join request was declined")
-        "access/removed" -> t("Nie należysz już do tego Holdu","You are no longer in this Hold")
-        "access/deleted" -> t("Hold został usunięty","The Hold was deleted")
-        "access/keeper" -> t("Jesteś teraz Keeperem","You are now the Keeper")
+        "access/removed" -> t("Nie należysz już do tego Domu","You are no longer in this House")
+        "access/deleted" -> t("Dom został usunięty","The House was deleted")
+        "access/keeper" -> t("Jesteś teraz Gospodarzem","You are now the Host")
         "access/role_added" -> t("Masz nową rolę","You have a new role")
         "access/role_removed" -> t("Odebrano Ci rolę","A role was taken from you")
         else -> t("Nowe zdarzenie","New activity")

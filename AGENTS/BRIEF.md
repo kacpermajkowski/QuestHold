@@ -4,7 +4,7 @@ Android app (Kotlin, Compose, one module) for shared quests and chat, on Supabas
 
 The app is called **Ganek**. Only technical names still say QuestHold: the repo, the package, links, headers, the server and file names. In Polish: „w Ganku”, „do Ganku”.
 
-A **Hold** is a group and its owner is the **Keeper**. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
+A **House** (in Polish „Dom”) is a group and its owner is the **Host** („Gospodarz”). The code and the server call them hold and keeper. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
 
 ## App
 
@@ -14,7 +14,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 |---|---|
 | App shell, first start, the only view model (`AccountModel`) | `MainActivity` |
 | Own profile, language, look, devices | `ProfilePanel` |
-| Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one Hold: `Channel` (chat), `Entries` |
+| Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one House: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
 | Chat | `ChatView`, `ChatComposer`, `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content), `EventLine` (drawing) |
@@ -23,7 +23,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
 | Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |
-| Holds, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
+| Houses, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
 | Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |
 | Color of a person (`personColor`), avatars | `Faces` |

@@ -531,7 +531,7 @@ class ScreenTest {
         // The tag stays, opens the choice and returns to the entire Hold.
         compose.onNodeWithText("Only: Parents").performClick()
         compose.mainClock.advanceTimeBy(300);settle(300)
-        compose.onNodeWithText("Entire Hold",useUnmergedTree=true).performClick()
+        compose.onNodeWithText("Entire House",useUnmergedTree=true).performClick()
         compose.mainClock.advanceTimeBy(300);settle(300)
         assertEquals("",composer.audience)
         compose.onNodeWithText("Only: Parents").assertDoesNotExist()

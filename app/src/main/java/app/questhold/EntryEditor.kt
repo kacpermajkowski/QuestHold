@@ -220,7 +220,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
         check.missingGiver -> Problem(t("Wybierz, od kogo to jest","Choose who it is from"),fix=if(gives)({posting=true}) else null)
         check.missingRole -> Problem(if(roles.isEmpty())t("Brak ról, zmień, kto to widzi","No roles left, change who sees it") else t("Wybierz rolę, która to widzi","Choose which role sees it"),
             fix=if(limitsView)({seenPage=if(roles.isEmpty())PAGE_MAIN else PAGE_ROLES}) else null)
-        check.invalidTarget && target !in people -> Problem(t("Tej osoby nie ma już w Holdzie","This person left the Hold"),person=true,fix=fix(Tray.WHO))
+        check.invalidTarget && target !in people -> Problem(t("Ta osoba nie należy już do Domu","This person is no longer a member"),person=true,fix=fix(Tray.WHO))
         check.invalidTarget -> Problem(if(visibility=="role")t("${scene.name(target)} nie ma roli ${roles[role]}","${scene.name(target)} isn’t in ${roles[role]}") else t("Wybierz inną osobę","Choose someone else"),person=true,fix=fix(Tray.WHO))
         check.missingPerson -> Problem(t("Prywatne zadanie wymaga osoby","A private quest needs a person"),person=true,fix=fix(Tray.WHO))
         check.invalidPeriod -> Problem(t("Powtarzanie: wybierz od 1 do ","Repeat: choose from 1 to ")+repeatLimits[unit],fix=fix(Tray.REPEAT))

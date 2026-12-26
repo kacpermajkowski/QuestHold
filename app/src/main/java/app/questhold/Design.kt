@@ -447,7 +447,7 @@ internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
 @Composable
 internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
     val c=MaterialTheme.colorScheme
-    val labels=if(pl) listOf("Tablica","Czat","Hold") else listOf("Board","Chat","Hold")
+    val labels=if(pl) listOf("Tablica","Czat","Dom") else listOf("Board","Chat","House")
     val symbols=listOf("task","chat","people")
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp).background(c.surfaceContainer,cardShape).padding(4.dp)) {
         sections.forEachIndexed { index,section ->

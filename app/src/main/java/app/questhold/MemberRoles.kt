@@ -42,7 +42,7 @@ internal fun RoleChips(roles:List<JSONObject>,keeper:Boolean,give:Boolean,pl:Boo
         return
     }
     FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        if(keeper) Pill("Keeper",c.raised,c.onPrimaryContainer) { Glyph("shield",13,c.onPrimaryContainer,true) }
+        if(keeper) Pill(if(pl)"Gospodarz" else "Host",c.raised,c.onPrimaryContainer) { Glyph("shield",13,c.onPrimaryContainer,true) }
         roles.take(3).forEach { role ->
             val color=roleColor(role)
             Pill(role.value("title"),color.copy(alpha=.2f),c.onSurface) { Dot(color,9) }

@@ -6,7 +6,7 @@ Remove finished items.
 
 The current behavior stays until the user decides.
 
-- **Role requests** — If the inviter loses authority after a request was sent, only the Keeper can decide on it. Should reviewers be able to admit the person with Default alone?
+- **Role requests** — If the inviter loses authority after a request was sent, only the Host can decide on it. Should reviewers be able to admit the person with Default alone?
 - **Permission defaults** — The user has not confirmed the defaults and the limits of delegation. Are they right?
 - **Chat scope** — Does the first public release need private threads, calls, disappearing messages or view-once media?
 - **History after deletion** — Chat keeps the event and its encrypted revision after a quest is deleted. Should deletion purge it and leave a generic notice?
@@ -14,7 +14,7 @@ The current behavior stays until the user decides.
 
 ## Known gaps
 
-- Deleting a role, changing its permissions and editing Hold settings send no notification.
+- Deleting a role, changing its permissions and editing House settings send no notification.
 - The role list does not scroll during a drag. The emoji picker has no search.
 - A reminder countdown left on screen goes below zero after the deadline.
 

@@ -130,7 +130,7 @@ internal fun EntryDraft.RemindTray(vm:AccountModel,h:String,scene:BoardScene,edi
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(pl)p else e
     NotificationPrompt(pl)
-    if(!holdSends(vm.groups,h,NoticeType.REMINDER))Note(t("Ten Hold nie wysyła teraz przypomnień.","This Hold doesn’t send reminders right now."),Modifier.padding(bottom=8.dp))
+    if(!holdSends(vm.groups,h,NoticeType.REMINDER))Note(t("Ten Dom nie wysyła teraz przypomnień.","This House doesn’t send reminders right now."),Modifier.padding(bottom=8.dp))
     when(remindView) {
         RemindView.LIST -> ReminderList(scene,editable)
         RemindView.EDIT -> ReminderTime(scene)

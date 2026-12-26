@@ -175,7 +175,7 @@ private fun IconDialog(pl:Boolean,close:()->Unit,choose:(String)->Unit) {
             shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 val image=photo
-                Title(if(image==null)t("Ikona Holdu","Hold icon") else t("Przytnij zdjęcie","Crop photo"))
+                Title(if(image==null)t("Ikona Domu","House icon") else t("Przytnij zdjęcie","Crop photo"))
                 if(image==null) {
                     WideButton(t("Wybierz zdjęcie","Choose a photo"),!working,outline=true){gallery.launch("image/*")}
                     EmojiGrid(pl,Modifier.fillMaxWidth().weight(1f),choose=choose)

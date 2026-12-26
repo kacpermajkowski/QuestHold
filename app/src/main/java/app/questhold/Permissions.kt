@@ -2,7 +2,7 @@ package app.questhold
 
 data class Permission(val key:String,val pl:String,val en:String,val initial:Boolean)
 val permissions = listOf(
-    Permission("edit", "Zmiana nazwy, ikony i opisu", "Edit Hold", false),
+    Permission("edit", "Zmiana nazwy, ikony i opisu", "Edit House", false),
     Permission("limit", "Zmiana limitu członków", "Change capacity", false),
     Permission("kick", "Usuwanie członków", "Remove members", false),
     Permission("ban", "Banowanie", "Ban members", false),

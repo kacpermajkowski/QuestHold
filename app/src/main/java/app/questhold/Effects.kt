@@ -43,14 +43,14 @@ internal fun memberEffect(op:String,pl:Boolean):String {
     return when(op) {
         "leave" -> t("Stracisz dostęp do zadań i czatu na wszystkich swoich urządzeniach. Do powrotu potrzebujesz zaproszenia. Przypisane role wrócą razem z Tobą.",
             "You lose access to quests and chat on all your devices. You need an invite to return. Your assigned roles come back with you.")
-        "delete" -> t("Zadania, czat i pliki znikną wszystkim. Tego nie można cofnąć. Aby odejść bez usuwania, najpierw przekaż Hold innej osobie.",
-            "Quests, chat and files disappear for everyone. This cannot be undone. To leave without deleting, transfer the Hold first.")
+        "delete" -> t("Zadania, czat i pliki znikną wszystkim. Tego nie można cofnąć. Aby odejść bez usuwania, najpierw przekaż Dom innej osobie.",
+            "Quests, chat and files disappear for everyone. This cannot be undone. To leave without deleting, transfer the House first.")
         "kick" -> t("Osoba straci dostęp, a jej zaproszenia przestaną działać. Może wrócić z nowym zaproszeniem.",
             "This person loses access and their invites stop working. They can return with a new invite.")
         "ban" -> t("Osoba straci dostęp i nie wróci, dopóki jej nie odblokujesz.","This person loses access and cannot return until unbanned.")
         "unban" -> t("Osoba nie wraca od razu. Będzie mogła dołączyć z nowym zaproszeniem.","This person does not return right away. They can join with a new invite.")
-        "transfer" -> t("Ta osoba zostanie Keeperem z pełnym dostępem. Ty zostaniesz zwykłym członkiem. Tylko nowy Keeper może to odwrócić.",
-            "This person becomes the Keeper with full access. You become a regular member. Only the new Keeper can reverse this.")
+        "transfer" -> t("Ta osoba zostanie Gospodarzem z pełnym dostępem. Ty zostaniesz zwykłym członkiem. Tylko nowy Gospodarz może to odwrócić.",
+            "This person becomes the Host with full access. You become a regular member. Only the new Host can reverse this.")
         else -> ""
     }
 }

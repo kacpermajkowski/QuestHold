@@ -107,7 +107,7 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
                 Face(member.value("person"),name,44)
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
                     Text(name,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Note(if(locked)t("Czeka na Keepera","Waiting for the Keeper") else wish(member))
+                    Note(if(locked)t("Czeka na Gospodarza","Waiting for the Host") else wish(member))
                 }
                 val now=deciding?.takeIf { it.first==member.value("person") }
                 if(now!=null) {
@@ -131,8 +131,8 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
                 Face(member.value("person"),name,72)
                 Title(name,align=TextAlign.Center)
                 Detail(wish(member)+"."+if(member.optBoolean("keeperReview"))
-                    t(" Osoba, która zaprosiła, nie może już jej nadać, więc przyjąć lub odrzucić może tylko Keeper.",
-                        " The person who invited $name can no longer give it, so only the Keeper can accept or decline.") else "",align=TextAlign.Center)
+                    t(" Osoba, która zaprosiła, nie może już jej nadać, więc przyjąć lub odrzucić może tylko Gospodarz.",
+                        " The person who invited $name can no longer give it, so only the Host can accept or decline.") else "",align=TextAlign.Center)
             }
             if(member.optBoolean("keeperReview")) WideButton("OK",outline=true){opened=""}
             else {
@@ -433,8 +433,8 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
             Note(if(review)t("Prośby pojawią się w pierwszej karcie.","Requests appear in the first tab.")
                 else t("Wyłączone: każdy z linkiem wchodzi od razu.","Off: anyone with the link enters at once."))
         }
-        if(!multi && !instant && given.isEmpty()) Note(t("Możesz tworzyć linki dla jednej osoby, z zatwierdzaniem. Keeper może zezwolić na więcej.",
-            "You can make links for one person, with approval. The Keeper can allow more."))
+        if(!multi && !instant && given.isEmpty()) Note(t("Możesz tworzyć linki dla jednej osoby, z zatwierdzaniem. Gospodarz może zezwolić na więcej.",
+            "You can make links for one person, with approval. The Host can allow more."))
         if(failure.isNotEmpty()) Detail(failure,Modifier.semantics { liveRegion=LiveRegionMode.Polite },c.error)
         WideButton(if(creating)t("Tworzenie…","Creating…") else t("Utwórz link","Create link"),complete && !creating) {
             creating=true

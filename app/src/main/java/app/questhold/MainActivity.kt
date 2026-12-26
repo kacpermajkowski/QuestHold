@@ -636,7 +636,7 @@ fun QuestHold(vm:AccountModel) {
                                         onClick={switch=false;vm.active=group.value("id");vm.notice="";vm.error=false})
                                 }
                                 HorizontalDivider()
-                                DropdownMenuItem(text={Text(t("Wszystkie Holdy","All Holds"))},onClick={switch=false;vm.back()})
+                                DropdownMenuItem(text={Text(t("Wszystkie Domy","All Houses"))},onClick={switch=false;vm.back()})
                                 DropdownMenuItem(text={Text(t("Odśwież","Refresh"))},onClick={switch=false;vm.hold("list")})
                             }
                         }

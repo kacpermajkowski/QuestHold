@@ -45,14 +45,14 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     val roles=access.roles
     val name=if(g==null) "" else listOf(iconText(g.value("icon")),g.value("title")).filter { it.isNotBlank() }.joinToString("  ")
     @Composable fun leave() {
-        val action=if(boss)t("Usuń Hold","Delete Hold") else t("Opuść Hold","Leave Hold")
+        val action=if(boss)t("Usuń Dom","Delete House") else t("Opuść Dom","Leave House")
         Spacer(Modifier.height(8.dp))
         Action(action,weight=Weight.PLAIN,danger=true,click={confirm=Confirmation("$action · $name?",memberEffect(if(boss)"delete" else "leave",pl),danger=true) { send(if(boss)"delete" else "leave") }})
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
         val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.take(256) } }
-        Heading(t("Dołącz do Holdu","Join a Hold"))
+        Heading(t("Dołącz do Domu","Join a House"))
         HoldField(code,{code=it.take(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
         val token=InviteLink.code(code)
         if(token.isNotBlank()) {
@@ -70,8 +70,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             when {
                 failed -> Action(t("Nie udało się sprawdzić · Ponów","Could not check invite · Retry"),weight=Weight.TONE){attempt++}
                 info==null -> LinearProgressIndicator(full)
-                info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje Holdy i prośby.",
-                    "Invite unavailable. Check your Holds and pending requests."),color=MaterialTheme.colorScheme.error)
+                info.value("title").isEmpty() -> Text(t("Zaproszenie niedostępne. Sprawdź też swoje Domy i prośby.",
+                    "Invite unavailable. Check your Houses and pending requests."),color=MaterialTheme.colorScheme.error)
                 else -> {
                     val review=info.optBoolean("review")
                     val available=!info.optBoolean("full") || review
@@ -82,7 +82,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         }
                         Text(t("Rola · ","Role · ")+info.value("role").ifBlank { t("Domyślna","Default") })
                         if(info.value("expires").isNotBlank()) Text(t("Wygasa · ","Expires · ")+localTime(info.value("expires"),pl))
-                        if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","Hold is full"),color=MaterialTheme.colorScheme.error)
+                        if(info.optBoolean("full")) Text(t("Brak wolnych miejsc","House is full"),color=MaterialTheme.colorScheme.error)
                         if(review) Detail(if(info.optInt("remaining")>0)
                             t("Wysłanie prośby zużyje jedno użycie, nawet jeśli prośba zostanie odrzucona.",
                               "Sending a request uses one invitation use, even if declined.")
@@ -105,7 +105,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         var opened by remember { mutableStateOf(g) }
         // After a conflict, saving again replaces the latest values.
         LaunchedEffect(vm.notice,g) { if(vm.notice=="changed") opened=g }
-        Heading(if(create)t("Nowy Hold","New Hold") else t("Ustawienia","Settings"))
+        Heading(if(create)t("Nowy Dom","New House") else t("Ustawienia","Settings"))
         if(create || can("edit")) {
             Row(full,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 HoldIconButton(icon,pl){icon=it}
@@ -122,7 +122,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         return
     }
     if(g==null) {
-        Heading(t("Holdy","Holds")) {
+        Heading(t("Domy","Houses")) {
             Action(t("Dołącz","Join"),weight=Weight.PLAIN){vm.incoming="";vm.active="";page("join")}
             Spacer(Modifier.width(4.dp))
             Action(t("Nowy","New"),"plus"){vm.active="";page("create")}
@@ -139,7 +139,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         if(groups.isEmpty() && requests.isEmpty()) Panel {
             Title(t("Zacznij od grupy","Start with a group"))
-            Text(t("Utwórz Hold lub dołącz przez zaproszenie.","Create a Hold or use an invitation."))
+            Text(t("Utwórz Dom lub dołącz przez zaproszenie.","Create a House or use an invitation."))
         }
         groups.forEach { row ->
             val id=row.value("id")
@@ -152,15 +152,15 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     Row(Modifier.padding(end=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).clickable {vm.openBoard(id);page("board")}.padding(start=14.dp,top=14.dp,bottom=14.dp),
                             verticalAlignment=Alignment.CenterVertically) {
-                            HoldIcon(row.value("icon"),46)
-                            Spacer(Modifier.width(12.dp))
+                            HoldIcon(row.value("icon"),if(largeText())32 else 46)
+                            Spacer(Modifier.width(if(largeText())8.dp else 12.dp))
                             Column {
                                 Text(row.value("title"),fontWeight=FontWeight.Bold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                Note((if(row.value("keeper")==me)"Keeper" else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"))
+                                Note((if(row.value("keeper")==me)t("Gospodarz","Host") else t("Członek","Member"))+" · "+count+"/"+row.optInt("capacity"))
                             }
                         }
                         RoundIcon("chat",t("Czat","Chat")){open("chat")}
-                        RoundIcon("people","Hold"){open("")}
+                        RoundIcon("people",t("Dom","House")){open("")}
                     }
                     if(waiting.isNotEmpty()) Box(Modifier.padding(start=14.dp,end=8.dp,bottom=8.dp)){Requests(vm,pl,id,waiting)}
                 }
@@ -170,7 +170,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="") {
         Column(full) {
-            Heading("Hold") {
+            Heading(t("Dom","House")) {
                 if(can("invite")) Action(t("Zaproś","Invite"),"plus"){page("invites")}
             }
             if(g.value("description").isNotBlank()) Text(g.value("description"),fontSize=15.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -185,7 +185,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
             SectionLabel(t("Ustawienia","Settings"))
             MenuRow("bell",t("Powiadomienia","Notifications")){page("notices")}
-            MenuRow("filter",t("Ustawienia Holdu","Hold settings")){page("settings")}
+            MenuRow("filter",t("Ustawienia Domu","House settings")){page("settings")}
         }
         return
     }
@@ -198,7 +198,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         active.find {it.value("person")==selected}?.let { member -> key(selected) {
             val person=selected
             val mine=member.strings("roles")
-            PickSheet(vm,pl,member.value("nickname"),if(person==g.value("keeper"))t("Keeper · pełny dostęp","Keeper · full access") else t("Zmiany zapisują się od razu","Changes save at once"),
+            PickSheet(vm,pl,member.value("nickname"),if(person==g.value("keeper"))t("Gospodarz · pełny dostęp","Host · full access") else t("Zmiany zapisują się od razu","Changes save at once"),
                 t("Szukaj roli","Find role"),roles.filter { it.optInt("priority")>0 }.map { role ->
                     val on=role.value("id") in mine
                     Pick(role.value("id"),role.value("title"),on,access.canAssign(role,person,!on),roleColor(role)) {
@@ -220,7 +220,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         val results=access.members.filter { it.value("status")!="pending" && it.matchesMember(query) }
         var limit by remember(query) { mutableIntStateOf(24) }
         Column(full) {
-            SectionLabel(t("W Holdzie","In this Hold")+" · "+active.size+" / "+g.optInt("capacity"))
+            SectionLabel(t("W tym Domu","In this House")+" · "+active.size+" / "+g.optInt("capacity"))
             if(results.isEmpty()) Text(t("Brak wyników","No matches"))
             results.take(limit).forEach { m ->
                 val person=m.value("person")
@@ -228,7 +228,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 // Everyone has the default role, so naming it says nothing.
                 val own=roles.filter {(it.value("id") in m.strings("roles")) && it.optInt("priority")>0}
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
-                    "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Hold","Transfer Hold"))
+                    "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Dom","Transfer House"))
                 val actions=access.actions(m)
                 Row(full.heightIn(min=60.dp).clip(rowShape).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),44)}
@@ -277,7 +277,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             }
         }
         Column(full) {
-            row("Keeper",t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.quiet,true)})
+            row(t("Gospodarz","Host"),t("Pełny dostęp","Full access"),{Glyph("shield",22,MaterialTheme.colorScheme.quiet,true)})
             RoleList(h,roles,access,can("reorder"),{page("role:"+it)},{ id,passed ->
                 // Another request may hold the queue. Wait for it, then for the answer.
                 snapshotFlow{vm.busy}.first{!it}
@@ -285,7 +285,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 snapshotFlow{vm.busy}.first{!it}
             }) { r,up ->
                 val count=active.count {r.value("id") in it.strings("roles")}
-                row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy w Holdzie","Everyone in the Hold") else t("Osoby: ","People: ")+count,
+                row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy członkowie Domu","All members of the House") else t("Osoby: ","People: ")+count,
                     {Dot(Color(r.optInt("color") or 0xff000000.toInt()),16)}) {
                     if(up!=null) RoundIcon("up",t("Przesuń wyżej · ","Move up · ")+r.value("title"),18,click=up)
                     Glyph("right",16,quiet)
@@ -388,8 +388,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         }
         if(access.canDelete(r)) Action(t("Usuń rolę","Delete role"),weight=Weight.PLAIN,danger=true) {
             confirm=Confirmation(t("Usunąć rolę · ","Delete role · ")+r.value("title")+"?",
-                t("Jej członkowie stracą uprawnienia i dostęp z tej roli. Wiadomości i zadania widoczne tylko dla niej zobaczą już tylko uczestnicy i Keeper.",
-                    "Its members lose the permissions and access it gave. Messages and quests visible only to it remain available only to participants and the Keeper."),danger=true) {send("deleteRole",data())}
+                t("Jej członkowie stracą uprawnienia i dostęp z tej roli. Wiadomości i zadania widoczne tylko dla niej zobaczą już tylko uczestnicy i Gospodarz.",
+                    "Its members lose the permissions and access it gave. Messages and quests visible only to it remain available only to participants and the Host."),danger=true) {send("deleteRole",data())}
         }
     }
 }

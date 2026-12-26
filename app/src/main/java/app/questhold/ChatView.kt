@@ -45,7 +45,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val roles=access.roles
     val defaultRole=access.defaultRole
     val eligible=access.eligible
-    fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Hold","Entire Hold") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
+    fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Dom","Entire House") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
     val composer=remember { vm.composer(h) { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) } }
     val start=remember { vm.shown(h) }
     var fetched by remember { mutableStateOf(start?.letters.orEmpty().take(composer.depth)) }
@@ -88,7 +88,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         eligible.map { id ->
             val people=g.rows("members").filter { id in it.strings("roles") }.map { if(it.value("person")==me)t("Ty","You") else it.value("nickname") }
             // The Keeper reads messages for roles they are not in.
-            val reader=if(keeper || g.rows("members").any { it.value("person")==g.value("keeper") && id in it.strings("roles") }) "" else "Keeper"
+            val reader=if(keeper || g.rows("members").any { it.value("person")==g.value("keeper") && id in it.strings("roles") }) "" else t("Gospodarz","Host")
             Audience(id,label(id),listOf(people.joinToString(),reader).filter { it.isNotEmpty() }.joinToString(" + ").ifEmpty { t("Na razie nikt","No one yet") },
                 androidx.compose.ui.graphics.Color(roles.first { it.value("id")==id }.optInt("color") or 0xff000000.toInt()))
         }+Audience("",label(""),t("Wszyscy członkowie","All members"),null)
@@ -390,7 +390,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                                     val pending=m.raw.optBoolean("pending")
                                     val details=edited+time+
                                         (if(pending)t(", wysyłanie",", sending") else if(own)t(", dostarczono: ",", delivered: ")+count.size+t(", odczytano: ",", read: ")+read else "")+
-                                        (if(inspected)t(", odczytane przez Keepera",", read by Keeper") else "")
+                                        (if(inspected)t(", odczytane przez Gospodarza",", read by the Host") else "")
                                     Row(Modifier.align(Alignment.End).clearAndSetSemantics {contentDescription=details},
                                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                         Text(edited+time,fontSize=11.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
@@ -492,8 +492,8 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         }
         @Composable fun panel() { if(!fixed)AudiencePanel(picker,audiences,if(limited)target else "",when {
             eligible.isNotEmpty() -> ""
-            roles.none { it.value("id")!=defaultRole } && can("createRole") -> t("Dodaj rolę w zakładce Hold, aby pisać tylko do wybranych osób.","Add a role in the Hold tab to write only to some people.")
-            roles.none { it.value("id")!=defaultRole } -> t("Ten Hold nie ma jeszcze ról.","This Hold has no roles yet.")
+            roles.none { it.value("id")!=defaultRole } && can("createRole") -> t("Dodaj rolę w zakładce Dom, aby pisać tylko do wybranych osób.","Add a role in the House tab to write only to some people.")
+            roles.none { it.value("id")!=defaultRole } -> t("Ten Dom nie ma jeszcze ról.","This House has no roles yet.")
             else -> t("Nie możesz pisać do żadnej roli osobno.","You can’t write to a single role.")
         },pl,::address) }
         @Composable fun sender(name:String,symbol:String,ready:Boolean,send:()->Unit) =
@@ -582,7 +582,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                 Column(Modifier.weight(1f)) {
                     Text(row.value("name")+if(row.value("id")==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium)
                     val tags=listOfNotNull(
-                        if(row.optBoolean("keeper")) "Keeper" else null,
+                        if(row.optBoolean("keeper")) t("Gospodarz","Host") else null,
                         if(row.value("id")==current.author)t("Nadawca","Sender") else null
                     )
                     if(tags.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {

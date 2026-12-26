@@ -28,9 +28,9 @@ private fun NoticeList(pl:Boolean,row:@Composable (NoticeType,String,String)->Un
 internal fun HoldNotices(vm:AccountModel,pl:Boolean,h:String,boss:Boolean) {
     fun t(p:String,e:String)=if(pl)p else e
     Heading(t("Powiadomienia","Notifications"))
-    Note(if(boss)t("Wybierz, co wysyła ten Hold. Dotyczy wszystkich członków, także Ciebie.",
-        "Choose what this Hold sends. This applies to every member, including you.")
-    else t("O tym, co wysyła ten Hold, decyduje Keeper.","The Keeper decides what this Hold sends."))
+    Note(if(boss)t("Wybierz, co wysyła ten Dom. Dotyczy wszystkich członków, także Ciebie.",
+        "Choose what this House sends. This applies to every member, including you.")
+    else t("O tym, co wysyła ten Dom, decyduje Gospodarz.","The Host decides what this House sends."))
     // The text starts under the group name.
     NoticeList(pl) { type,label,about ->
         Toggle(label,vm.noticeEdit(h,type.key) ?: holdSends(vm.groups,h,type),boss && !vm.outdated,about,Modifier.heightIn(min=56.dp).padding(start=33.dp)) { vm.setNotice(h,type.key,it) }

@@ -3,7 +3,7 @@ package app.questhold
 import org.json.JSONObject
 
 internal enum class PermissionGroup(val pl:String,val en:String) {
-    PEOPLE("Hold i członkowie","Hold and members"),
+    PEOPLE("Dom i członkowie","House and members"),
     ROLES("Role","Roles"),
     INVITES("Zaproszenia","Invitations"),
     QUESTS("Zadania","Quests"),

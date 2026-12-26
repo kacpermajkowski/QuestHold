@@ -168,6 +168,6 @@ internal fun AudienceTag(name:String,color:Color?,valid:Boolean,fixed:Boolean,pl
             Note((if(pl)"Tylko: " else "Only: ")+name,color=ink,strong=true,lines=1)
         }
         if(!fixed) Box(Modifier.size(40.dp,34.dp).clickable(role=Role.Button,onClick=clear)
-            .semantics { contentDescription=if(pl)"Wyślij do całego Holdu" else "Send to the entire Hold" },contentAlignment=Alignment.Center) { Glyph("close",13,ink,true) }
+            .semantics { contentDescription=if(pl)"Wyślij do całego Domu" else "Send to the entire House" },contentAlignment=Alignment.Center) { Glyph("close",13,ink,true) }
     }
 }

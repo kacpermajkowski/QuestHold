@@ -187,8 +187,8 @@ private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()
     var unlink by rememberSaveable { mutableStateOf("") }
     ConfirmDialog(profile.devices.find { it.id==unlink }?.let { device ->
         Confirmation(t("Odłączyć urządzenie?","Unlink device?"),
-            device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i Holdów. Ponowne połączenie wymaga innego połączonego urządzenia.",
-                "This device will lose access to your profile and Holds. Linking it again requires another linked device.")+
+            device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i Domów. Ponowne połączenie wymaga innego połączonego urządzenia.",
+                "This device will lose access to your profile and Houses. Linking it again requires another linked device.")+
                 if(profile.devices.size<=2) "\n\n"+t("To urządzenie zostanie jedynym. Jeśli je utracisz lub wyczyścisz dane aplikacji, stracisz profil na zawsze.",
                     "This phone will be your only device. If you lose it or clear the app’s data, your profile is lost for good.") else "",
             t("Odłącz","Unlink"),t("Anuluj","Cancel"),danger=true) { vm.remove(device) }

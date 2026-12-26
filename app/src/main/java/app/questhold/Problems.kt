@@ -12,14 +12,14 @@ import java.util.Locale
 internal fun problemText(code:String,pl:Boolean):String {
     fun t(p:String,e:String)=if(pl)p else e
     return when(code) {
-        "full" -> t("Brak wolnych miejsc w Holdzie.","The Hold is full.")
+        "full" -> t("Brak wolnych miejsc w Domu.","The House is full.")
         "capacity" -> t("Limit osób może wynosić od ${HoldForm.SEATS.first} do ${HoldForm.SEATS.last}.",
             "Capacity can be from ${HoldForm.SEATS.first} to ${HoldForm.SEATS.last}.")
         "unavailable" -> t("Nie możesz dołączyć ponownie.","You cannot join again.")
-        "invite limit" -> t("Hold ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This Hold already has 256 active invites. Revoke one first.")
+        "invite limit" -> t("Dom ma już 256 aktywnych zaproszeń. Cofnij któreś z nich.","This House already has 256 active invites. Revoke one first.")
         "invite no longer authorized" -> t("Zaproszenie straciło ważność. Poproś o nowe.","This invite is no longer valid. Ask for a new one.")
-        "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć lub odrzucić tylko Keeper.",
-            "The inviter can no longer grant this role. Only the Keeper can accept or decline the request.")
+        "role sponsorship expired" -> t("Zapraszający stracił prawo do nadania tej roli. Prośbę może przyjąć lub odrzucić tylko Gospodarz.",
+            "The inviter can no longer grant this role. Only the Host can accept or decline the request.")
         "changed","quest changed","stale" -> t("Ktoś zmienił to w międzyczasie. Sprawdź aktualny stan i spróbuj ponownie.",
             "Someone changed this in the meantime. Check the current state, then try again.")
         "audience changed" -> t("Zmienił się skład odbiorców. Wyślij ponownie.","The audience changed. Send it again.")
@@ -33,7 +33,7 @@ internal fun problemText(code:String,pl:Boolean):String {
         "undo time" -> t("Minęły 24 godziny od wykonania. Nie można go już cofnąć.","24 hours have passed since completion. It can no longer be undone.")
         "read only" -> t("Możesz tylko czytać ten czat.","You can only read this chat.")
         "role","audience" -> t("Nie masz już dostępu do wybranej roli.","You no longer have access to the selected role.")
-        "membership","not member","not a member" -> t("Nie należysz już do tego Holdu.","You are no longer in this Hold.")
+        "membership","not member","not a member" -> t("Nie należysz już do tego Domu.","You are no longer in this House.")
         "member","recipient","target","invalid target","invalid recipient" -> t("Wybrana osoba nie może tego otrzymać. Sprawdź członkostwo i rolę.",
             "The selected person cannot receive this. Check their membership and role.")
         "attachment denied","attachment owner","attachment unavailable" -> t("Załącznik jest niedostępny. Dodaj go ponownie.","The attachment is unavailable. Add it again.")
@@ -68,8 +68,8 @@ internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
         "game/remove","chat/delete" -> t("Usunięcie","Deleting")
         "chat/react" -> t("Reakcja","Reaction")
         "chat/pin" -> t("Przypięcie","Pinning")
-        "hold/settings" -> t("Ustawienia Holdu","Hold settings")
-        "hold/leave" -> t("Opuszczenie Holdu","Leaving the Hold")
+        "hold/settings" -> t("Ustawienia Domu","House settings")
+        "hold/leave" -> t("Opuszczenie Domu","Leaving the House")
         "hold/kick","hold/ban","hold/unban" -> t("Zmiana członkostwa","Membership change")
         "hold/cancel" -> t("Cofnięcie zaproszenia","Revoking an invite")
         "hold/approve","hold/reject" -> t("Decyzja o prośbie","Join request decision")
