@@ -26,7 +26,7 @@ import kotlin.math.abs
 private val PILL_WIDTH=52.dp
 private val PILL_HEIGHT=176.dp
 
-// Touching the button opens it both ways. Dragging down records, dragging up dictates.
+// Touching the button opens it both ways. Letting go below records, above dictates. Until then the finger moves freely.
 // A tap leaves it open, so both choices also work without dragging.
 @Composable
 internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
@@ -50,17 +50,23 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
             first.consume()
             open=true
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            var side=0
+            var moved=false
             try {
                 while(true) {
-                    val change=awaitPointerEvent().changes.firstOrNull { it.id==first.id } ?: break
+                    val change=awaitPointerEvent().changes.firstOrNull { it.id==first.id }
+                    // A gesture taken away by the system ends with a consumed release.
+                    if(change==null || change.isConsumed) { open=false;break }
                     change.consume()
                     drag=change.position.y-first.position.y
-                    val chosen=if(drag<-limit) up else if(drag>limit) down else null
-                    if(chosen!=null) { choose(chosen);break }
+                    if(abs(drag)>viewConfiguration.touchSlop) moved=true
+                    val now=if(drag<-limit) -1 else if(drag>limit && down!=null) 1 else 0
                     if(!change.pressed) {
-                        if(abs(drag)>viewConfiguration.touchSlop) open=false
+                        val chosen=if(now<0) up else if(now>0) down else null
+                        if(chosen!=null) choose(chosen) else if(moved) open=false
                         break
                     }
+                    if(now!=side) { side=now;view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
                 }
             } finally { drag=0f }
         }
