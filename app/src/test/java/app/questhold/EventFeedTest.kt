@@ -34,8 +34,8 @@ class EventFeedTest {
             .put("recipient","a").put("completed_by","b")
         val done=Entry(entry.row,entry.clear,null)
         val (new,end)=EventFeed(listOf(done)).letters(null,mapOf("a" to "Ola","b" to "Marek"),false).map { it.payload!!.getJSONObject("event") }
-        assertEquals(listOf("new","old","Created","a","Ola","2026-12-02T10:00:00Z"),listOf("state","title","label","person","name","due").map(new::getString))
-        assertEquals(listOf("done","old","Completed","b","Marek",""),listOf("state","title","label","person","name","due").map(end::getString))
+        assertEquals(listOf("new","old","a","Ola"),listOf("state","title","person","name").map(new::getString))
+        assertEquals(listOf("done","old","b","Marek"),listOf("state","title","person","name").map(end::getString))
     }
 
     @Test fun pendingKeyDoesNotExposeContent() {
@@ -43,5 +43,24 @@ class EventFeedTest {
         val feed=EventFeed(listOf(locked)).letters(null,emptyMap(),false)
         assertEquals(1,feed.size)
         assertTrue(feed.all { it.payload==null && it.raw.getBoolean("access") })
+    }
+
+    @Test fun eventsOfOneDayShareAFrameUntilSomethingElseComesBetween() {
+        fun letter(id:String,sent:String,system:Boolean=true,open:Boolean=true)=
+            Letter(JSONObject().put("id",id).put("sent",sent).put("system",system),if(open)JSONObject() else null,null)
+        val list=listOf(
+            letter("g","2026-12-03T10:00:00Z"),
+            letter("locked","2026-12-03T09:30:00Z",open=false),
+            letter("f","2026-12-03T09:00:00Z"),
+            letter("message","2026-12-03T08:00:00Z",system=false),
+            letter("e","2026-12-03T07:00:00Z"),
+            letter("d","2026-12-03T06:00:00Z"),
+            // Already the third of December in Warsaw.
+            letter("c","2026-12-02T23:30:00Z"),
+            letter("b","2026-12-02T22:30:00Z"))
+        val edges=list.withIndex().filter { it.value.raw.getBoolean("system") && it.value.payload!=null }
+            .associate { (i,m) -> m.id to list.eventEdges(i,java.time.ZoneId.of("Europe/Warsaw")) }
+        assertEquals(mapOf("g" to EventEdges(true,true),"f" to EventEdges(true,true),
+            "e" to EventEdges(false,true),"d" to EventEdges(false,false),"c" to EventEdges(true,false),"b" to EventEdges(true,true)),edges)
     }
 }

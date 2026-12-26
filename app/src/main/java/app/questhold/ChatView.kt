@@ -332,81 +332,87 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
             val today=java.time.LocalDate.now(zone)
             val dateStyle=remember(pl){DateTimeFormatter.ofPattern("d MMM yyyy",if(pl)java.util.Locale.forLanguageTag("pl") else java.util.Locale.ENGLISH)}
             val clockStyle=remember{DateTimeFormatter.ofPattern("HH:mm")}
-            LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp),modifier=Modifier.fillMaxSize()) {
+            val gap=3.dp
+            LazyColumn(state=list,reverseLayout=true,contentPadding=PaddingValues(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(gap),modifier=Modifier.fillMaxSize()) {
                 itemsIndexed(shown,key={_,letter->letter.id}) { index,m ->
-                    val own=m.author==me
-                    val unlocked=m.payload!=null
-                    val older=shown.getOrNull(index+1)
-                    val sent=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(zone)
-                    val preceding=older?.let { OffsetDateTime.parse(it.raw.getString("sent")).atZoneSameInstant(zone) }
-                    val day=sent.toLocalDate()
-                    val newDay=day!=preceding?.toLocalDate()
-                    if(newDay) {
-                        val date=when(day) {
-                            today -> t("Dzisiaj","Today")
-                            today.minusDays(1) -> t("Wczoraj","Yesterday")
-                            else -> day.format(dateStyle)
+                    // The reversed list would put the date under the first message of its day.
+                    Column(full) {
+                        val own=m.author==me
+                        val unlocked=m.payload!=null
+                        val older=shown.getOrNull(index+1)
+                        val sent=OffsetDateTime.parse(m.raw.getString("sent")).atZoneSameInstant(zone)
+                        val preceding=older?.let { OffsetDateTime.parse(it.raw.getString("sent")).atZoneSameInstant(zone) }
+                        val day=sent.toLocalDate()
+                        val newDay=day!=preceding?.toLocalDate()
+                        if(newDay) {
+                            val date=when(day) {
+                                today -> t("Dzisiaj","Today")
+                                today.minusDays(1) -> t("Wczoraj","Yesterday")
+                                else -> day.format(dateStyle)
+                            }
+                            Box(full.padding(vertical=6.dp),contentAlignment=Alignment.Center) {
+                                Caption(date,Modifier.background(colors.surfaceContainer,CircleShape).padding(horizontal=14.dp,vertical=5.dp),strong=true)
+                            }
                         }
-                        Box(full.padding(vertical=6.dp),contentAlignment=Alignment.Center) {
-                            Caption(date,Modifier.background(colors.surfaceContainer,CircleShape).padding(horizontal=14.dp,vertical=5.dp),strong=true)
+                        if(m.raw.optBoolean("system") && unlocked) {
+                            // Search results are not neighbors in the conversation.
+                            val edges=if(filter.active)EventEdges(true,true) else shown.eventEdges(index,zone)
+                            EventLine(m,edges,gap) { if(m.raw.optBoolean("removed")) removedEvent=m.id else vm.openEntry(h,m.raw.getString("entry")) }
+                            return@itemsIndexed
                         }
-                    }
-                    if(m.raw.optBoolean("system") && unlocked) {
-                        EventLine(m,pl) { if(m.raw.optBoolean("removed")) removedEvent=m.id else vm.openEntry(h,m.raw.getString("entry")) }
-                        return@itemsIndexed
-                    }
-                    val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
-                        older.role==m.role && !older.raw.optBoolean("system") &&
-                        !newDay && java.time.Duration.between(preceding,sent).seconds<300
-                    Row(full.padding(top=if(grouped)0.dp else 5.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
-                        if(!own && unlocked) {
-                            if(!grouped) Face(m.author,m.raw.value("name")) else Spacer(Modifier.width(30.dp))
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Surface(shape=RoundedCornerShape(if(own)22.dp else 8.dp,if(own)8.dp else 22.dp,22.dp,22.dp),
-                            color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
-                            modifier=Modifier.widthIn(max=282.dp).heightIn(min=40.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
-                                onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
-                                if(unlocked){selected=m.id;actions=false}
-                            },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
-                            Column(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.Center) {
-                                if(!unlocked) {
-                                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    Glyph("lock",16,colors.onSurfaceVariant)
-                                    Note(when {
-                                        !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
-                                        else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
-                                            "Waiting for a key. A device with access will send it when it comes online.")
-                                    })
-                                    }
-                                } else {
-                                    val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
-                                    if(!grouped && (!own || m.role.isNotBlank())) Note(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=if(colors.dark)personColor(m.author)?.soft ?: colors.onSurface else colors.primary,strong=true)
-                                    if(parent!=null) Note("↳ "+parent.summary(pl),Modifier.clickable(
-                                        onClickLabel=t("Przejdź do wiadomości","Jump to message")
-                                    ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),lines=1)
-                                    m.payload?.optJSONObject("file")?.let {if(it.isVoice())VoiceMessage(vm.voices,h,it,pl){selected=m.id;actions=true} else OpenFile(vm,h,pl,it)}
-                                    if(m.text!="") Text(linkedText(m.text),fontSize=15.sp,lineHeight=21.sp)
-                                    val count=m.receipts.filter {it.value("id")!=m.author}
-                                    val emojis=m.receipts.map { it.value("emoji") }.filter { it.isNotBlank() }
-                                        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
-                                        .joinToString(" ",limit=4,truncated="…") { (emoji,n) -> if(n==1) emoji else "$emoji$n" }
-                                    val time=sent.format(clockStyle)
-                                    if(emojis.isNotBlank())Note(emojis,color=LocalContentColor.current)
-                                    val read=count.count {it.optBoolean("seen")}
-                                    val inspected=m.receipts.any {it.optBoolean("keeper")}
-                                    val edited=if(m.raw.optBoolean("edited"))t("Edytowano · ","Edited · ") else ""
-                                    val pending=m.raw.optBoolean("pending")
-                                    val details=edited+time+
-                                        (if(pending)t(", wysyłanie",", sending") else if(own)t(", dostarczono: ",", delivered: ")+count.size+t(", odczytano: ",", read: ")+read else "")+
-                                        (if(inspected)t(", odczytane przez Gospodarza",", read by the Host") else "")
-                                    Row(Modifier.align(Alignment.End).clearAndSetSemantics {contentDescription=details},
-                                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                        Text(edited+time,fontSize=11.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
-                                        if(pending)Glyph("clock",12,colors.onSurfaceVariant)
-                                        else if(own)Text("✓${count.size}  ✓✓$read",fontSize=11.sp,lineHeight=16.sp,
-                                            color=if(read>0)colors.quiet else colors.onSurfaceVariant)
-                                        if(inspected)Glyph("shield",15,colors.quiet,true)
+                        val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&
+                            older.role==m.role && !older.raw.optBoolean("system") &&
+                            !newDay && java.time.Duration.between(preceding,sent).seconds<300
+                        Row(full.padding(top=if(grouped)0.dp else 5.dp),horizontalArrangement=if(own && unlocked)Arrangement.End else Arrangement.Start) {
+                            if(!own && unlocked) {
+                                if(!grouped) Face(m.author,m.raw.value("name")) else Spacer(Modifier.width(30.dp))
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Surface(shape=RoundedCornerShape(if(own)22.dp else 8.dp,if(own)8.dp else 22.dp,22.dp,22.dp),
+                                color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
+                                modifier=Modifier.widthIn(max=282.dp).heightIn(min=40.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
+                                    onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
+                                    if(unlocked){selected=m.id;actions=false}
+                                },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
+                                Column(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.Center) {
+                                    if(!unlocked) {
+                                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        Glyph("lock",16,colors.onSurfaceVariant)
+                                        Note(when {
+                                            !m.raw.optBoolean("access") -> t("Wymagana rola: ","Requires ")+label(m.role)
+                                            else -> t("Oczekiwanie na klucz. Prześle go urządzenie osoby z dostępem, gdy połączy się z siecią.",
+                                                "Waiting for a key. A device with access will send it when it comes online.")
+                                        })
+                                        }
+                                    } else {
+                                        val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
+                                        if(!grouped && (!own || m.role.isNotBlank())) Note(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=if(colors.dark)personColor(m.author)?.soft ?: colors.onSurface else colors.primary,strong=true)
+                                        if(parent!=null) Note("↳ "+parent.summary(pl),Modifier.clickable(
+                                            onClickLabel=t("Przejdź do wiadomości","Jump to message")
+                                        ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),lines=1)
+                                        m.payload?.optJSONObject("file")?.let {if(it.isVoice())VoiceMessage(vm.voices,h,it,pl){selected=m.id;actions=true} else OpenFile(vm,h,pl,it)}
+                                        if(m.text!="") Text(linkedText(m.text),fontSize=15.sp,lineHeight=21.sp)
+                                        val count=m.receipts.filter {it.value("id")!=m.author}
+                                        val emojis=m.receipts.map { it.value("emoji") }.filter { it.isNotBlank() }
+                                            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+                                            .joinToString(" ",limit=4,truncated="…") { (emoji,n) -> if(n==1) emoji else "$emoji$n" }
+                                        val time=sent.format(clockStyle)
+                                        if(emojis.isNotBlank())Note(emojis,color=LocalContentColor.current)
+                                        val read=count.count {it.optBoolean("seen")}
+                                        val inspected=m.receipts.any {it.optBoolean("keeper")}
+                                        val edited=if(m.raw.optBoolean("edited"))t("Edytowano · ","Edited · ") else ""
+                                        val pending=m.raw.optBoolean("pending")
+                                        val details=edited+time+
+                                            (if(pending)t(", wysyłanie",", sending") else if(own)t(", dostarczono: ",", delivered: ")+count.size+t(", odczytano: ",", read: ")+read else "")+
+                                            (if(inspected)t(", odczytane przez Gospodarza",", read by the Host") else "")
+                                        Row(Modifier.align(Alignment.End).clearAndSetSemantics {contentDescription=details},
+                                            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                            Text(edited+time,fontSize=11.sp,lineHeight=16.sp,color=colors.onSurfaceVariant)
+                                            if(pending)Glyph("clock",12,colors.onSurfaceVariant)
+                                            else if(own)Text("✓${count.size}  ✓✓$read",fontSize=11.sp,lineHeight=16.sp,
+                                                color=if(read>0)colors.quiet else colors.onSurfaceVariant)
+                                            if(inspected)Glyph("shield",15,colors.quiet,true)
+                                        }
                                     }
                                 }
                             }
