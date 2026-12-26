@@ -26,6 +26,21 @@ class EntryPickerTest {
         assertEquals(setOf("k"),EntryAudience(group).questees("x").keys)
     }
 
+    @Test fun privateQuestNamesTheOnlyOtherPersonWhoSeesIt() {
+        val audience=EntryAudience(group)
+        assertEquals("a",audience.privateWith("k","k","a"))
+        assertEquals("k",audience.privateWith("a","a","k"))
+        assertEquals("a",audience.privateWith("k","a","k"))
+        assertEquals("a",audience.privateWith("k","a","a"))
+        assertNull(audience.privateWith("k","k","k"))
+        assertNull(audience.privateWith("a","a","a"))
+        assertNull(audience.privateWith("k","k",""))
+        // The Keeper sees it too, so it is not only between two people.
+        assertNull(audience.privateWith("a","a","b"))
+        assertNull(audience.privateWith("k","a","b"))
+        assertNull(audience.privateWith("k","k","c"))
+    }
+
     @Test fun largeListsKeepSelectionAndAnyoneReachableWithoutHidingOtherMatches() {
         val values=(1..1024).associate { it.toString() to "Łukasz $it" }+("" to "Anyone")
         assertEquals(listOf("900","","1"),matchingChoices(values,"900","").take(3))

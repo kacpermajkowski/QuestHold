@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -62,33 +63,52 @@ private fun RoleDot(color:Color?)=Dot(color ?: MaterialTheme.colorScheme.outline
 private fun SheetMenu(open:Boolean,close:()->Unit,content:@Composable ColumnScope.()->Unit)=
     HoldMenu(open,close,Modifier.width(222.dp),DpOffset(0.dp,4.dp),content)
 @Composable
-private fun SheetRow(label:String,chosen:Boolean,mark:@Composable ()->Unit,end:String=if(chosen)"check" else "",detail:String="",click:()->Unit) {
+private fun SheetRow(label:String,chosen:Boolean,mark:@Composable ()->Unit,end:String=if(chosen)"check" else "",detail:String="",
+                     content:(@Composable ()->Unit)?=null,click:()->Unit) {
     val c=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=7.dp).clip(fieldShape).background(if(chosen)c.outlineVariant else Color.Transparent)
-        .clickable(role=Role.Button,onClick=click).semantics { selected=chosen }.heightIn(min=46.dp).padding(horizontal=12.dp,vertical=6.dp),
+        .clickable(role=Role.Button,onClick=click).semantics { selected=chosen;if(content!=null)contentDescription=label }.heightIn(min=46.dp).padding(horizontal=12.dp,vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
         Box(Modifier.width(19.dp),contentAlignment=Alignment.Center){mark()}
-        Text(label,Modifier.weight(1f),fontSize=15.sp,lineHeight=20.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
+        if(content!=null)Box(Modifier.weight(1f)){content()}
+        else Text(label,Modifier.weight(1f),fontSize=15.sp,lineHeight=20.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
         if(detail.isNotEmpty())Note(detail,Modifier.widthIn(max=76.dp),lines=1)
         if(end=="check")ChosenMark()
         else if(end.isNotEmpty())Glyph(end,17,c.onSurfaceVariant,true)
     }
 }
 
+// Me and the other person who sees a private quest. Whoever shows it describes it for a screen reader.
+@Composable
+private fun SeenByPair(scene:BoardScene,other:String,size:Int,modifier:Modifier=Modifier) {
+    Column(modifier.clearAndSetSemantics {},verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        for((person,label) in listOf(scene.me to scene.t("Ty i","You and"),other to scene.name(other)))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                PersonMark(scene,person,RoundedCornerShape(5.dp),DpSize(17.dp,17.dp),10.5f)
+                Text(label,fontSize=size.sp,lineHeight=(size+4).sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+    }
+}
+
 // Who sees the entry: the current choice, and its menu underneath. The roles are its second page.
 @Composable
-private fun EntryDraft.SeenBy(audience:EntryAudience,pl:Boolean,usable:Boolean,page:Int,turn:(Int)->Unit) {
+private fun EntryDraft.SeenBy(scene:BoardScene,audience:EntryAudience,pl:Boolean,usable:Boolean,page:Int,turn:(Int)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(pl)p else e
     val everyone=t("Wszyscy","Everyone")
-    val private=t("Prywatne","Private")
+    val other=audience.privateWith(scene.me,giver,target)
+    val private=if(other!=null)t("Ty i ","You and ")+scene.name(other) else t("Prywatne","Private")
     val now=when(visibility){"all"->everyone;"private"->private;else->audience.roles[role] ?: t("Wybierz rolę","Choose a role")}
+    // A long name gives way to the title of the form.
+    val pairWidth=if(LocalConfiguration.current.screenWidthDp>=400)(if(largeText())136.dp else 118.dp) else if(!largeText())88.dp else if(pl)100.dp else 134.dp
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         if(!largeText() && !narrowScreen())Note(t("Widzi","Seen by"))
         Box {
             Box(Modifier.heightIn(min=48.dp).clip(CircleShape).clickable(enabled=usable,role=Role.DropdownList){turn(PAGE_MAIN)}
                 .semantics { contentDescription=t("Widzi: ","Seen by: ")+now },contentAlignment=Alignment.Center) {
-                Row(Modifier.heightIn(min=38.dp).background(boardColors().high,CircleShape).padding(horizontal=12.dp),
+                if(visibility=="private" && other!=null)SeenByPair(scene,other,14,
+                    Modifier.background(boardColors().high,RoundedCornerShape(19.dp)).padding(horizontal=12.dp,vertical=5.dp).widthIn(max=pairWidth))
+                else Row(Modifier.heightIn(min=38.dp).background(boardColors().high,CircleShape).padding(horizontal=12.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(visibility=="role")RoleDot(audience.colors[role]) else Glyph(if(visibility=="private")"lock" else "people",17,c.primary,true)
                     Text(now,Modifier.widthIn(max=118.dp),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -101,7 +121,8 @@ private fun EntryDraft.SeenBy(audience:EntryAudience,pl:Boolean,usable:Boolean,p
                     for((id,name) in audience.roles)SheetRow(name,visibility=="role" && role==id,{RoleDot(audience.colors[id])}){visibility="role";role=id;turn(PAGE_CLOSED)}
                 } else {
                     SheetRow(everyone,visibility=="all",{Glyph("people",19,if(visibility=="all")c.primary else c.onSurfaceVariant,true)}){visibility="all";turn(PAGE_CLOSED)}
-                    SheetRow(private,visibility=="private",{Glyph("lock",19,if(visibility=="private")c.primary else c.onSurfaceVariant,true)}){visibility="private";turn(PAGE_CLOSED)}
+                    SheetRow(private,visibility=="private",{Glyph("lock",19,if(visibility=="private")c.primary else c.onSurfaceVariant,true)},
+                        content=if(other!=null)({SeenByPair(scene,other,15)}) else null){visibility="private";turn(PAGE_CLOSED)}
                     if(audience.roles.isNotEmpty())SheetRow(t("Rola","Role"),visibility=="role",{Glyph("shield",19,if(visibility=="role")c.primary else c.onSurfaceVariant,true)},"right",
                         if(visibility=="role")audience.roles[role].orEmpty() else ""){turn(PAGE_ROLES)}
                 }
@@ -247,7 +268,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     }
                 }
             }
-            if(limitsView || visibility!="all")SeenBy(audience,pl,limitsView,seenPage) { page ->
+            if(limitsView || visibility!="all")SeenBy(scene,audience,pl,limitsView,seenPage) { page ->
                 if(page==PAGE_MAIN && seenPage==PAGE_CLOSED){manager.clearFocus();tray=""}
                 seenPage=page
             }

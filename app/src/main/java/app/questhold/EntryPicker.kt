@@ -17,6 +17,13 @@ internal class EntryAudience(group:JSONObject) {
         return members.filter { it.value("person")==keeper || role in it.strings("roles") }
             .associate { it.value("person") to it.value("nickname") }
     }
+    // The only other person who sees a private quest, for its label. The Keeper sees every quest, as on the server.
+    // Null when the quest is my own, nobody is assigned, or more people see it.
+    fun privateWith(me:String,giver:String,target:String):String? {
+        if(target.isEmpty() || giver==me && target==me)return null
+        val seen=setOf(keeper,giver,target).filter { it in people }
+        return if(me in seen && seen.size==2)seen.first { it!=me } else null
+    }
 }
 
 internal fun matchingChoices(values:Map<String,String>,current:String,query:String):List<String> {

@@ -135,6 +135,17 @@ class EntryEditorTest {
         assertEquals("tom",draft.target)
     }
 
+    @Test fun aPrivateQuestShowsWhoElseSeesIt()=form {
+        compose.runOnIdle { draft.visibility="private";draft.target="ola" }
+        tap("Seen by: You and Ola")
+        node("You and Ola").assertIsSelected()
+        tap("You and Ola")
+        compose.runOnIdle { draft.target="tom" }
+        node("Seen by: You and Tom").assertExists()
+        compose.runOnIdle { draft.target="me" }
+        node("Seen by: Private").assertExists()
+    }
+
     @Test fun saveSaysWhatIsMissingAndLeadsThere()=form {
         tap("Needs a name")
         assertTrue(draft.tried)
