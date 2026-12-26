@@ -97,7 +97,10 @@ class QuestMovesTest {
         assertEquals(listOf("ann","","given"),quest("ann").places())
         assertEquals(listOf("me",""),quest("").places())
         // You posted it as someone else, so it is not from you.
-        assertEquals(listOf("ann",""),quest("ann") { put("giver","bob") }.places())
+        val posted=quest("ann") { put("giver","bob") }
+        assertEquals(listOf("ann",""),posted.places())
+        // Given shows the assigned quests of the chosen giver, never the open ones.
+        assertEquals(listOf("bob"),listOf("me","ann","bob").filter { posted.inQuestFilter(it,"me",true) })
         // Someone else posted it as you.
         assertEquals(listOf("ann","","given"),quest("ann") { put("creator","bob") }.places())
     }

@@ -1,10 +1,10 @@
 # Board
 
-- The people bar starts on You and offers Everyone. Everyone shows every quest. A person shows all quests assigned to them, whoever gave them, and You also shows the quests open to anyone. The chosen person or Everyone has their name next to their picture, and so does the one a dragged quest is over. In Given nobody is chosen. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
+- The people bar starts on You and offers Everyone. Everyone shows every quest. A person shows all quests assigned to them, whoever gave them, and You also shows the quests open to anyone. The chosen person or Everyone has their name next to their picture, and so does the one a dragged quest is over. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
 - The board has four tabs. It opens on Quests or Calendar, whichever was used last:
   - **Quests** — One list by day. Today has a ring with the part that is done, and starts with the overdue quests. Then come the later days and No deadline.
   - **Calendar** — A month with a ring for each day, split by the number of its quests that are done (cream, dimmed on other days than today), overdue or failed (coral) and still to do (grey, or bright cream on later days with your own quests). Under it are the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
-  - **Given** — Assigned quests given by you, but not those you posted as someone else, listed like Quests, then Done with those closed earlier. The people bar does not filter it: a tap on a person opens their quests in Quests.
+  - **Given** — Assigned quests given by the person chosen in the people bar, even when someone else posted them, listed like Quests. Those closed earlier are only in the Calendar and Archive. It starts on You each time and has no Everyone, and the choice in the other tabs stays as it was. While a quest is dragged, Anyone is there to drop it on.
   - **Archive** — Closed quests by month, for the person chosen in the people bar.
 - There is no week view.
 - A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.

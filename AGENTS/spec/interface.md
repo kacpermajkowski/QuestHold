@@ -6,6 +6,6 @@
 - Overdue is red and also has text or a clock, never color alone.
 - Each person has one color, the same on every device.
 - Explain the effect before confirming. Ask only when the action has one that is not obvious. Warn before unsaved changes are lost.
-- Back closes the keyboard, panel and details first, then returns the board from Given or Archive to Quests, the calendar to Today and the people bar to this person.
+- Back closes the keyboard, panel and details first, then returns Given to the quests from this person, the board from Given or Archive to Quests, the calendar to Today and the people bar to this person.
 - The form is one card with the person, the time and the title. Changing the person keeps what was typed and never widens the audience.
 - Every gesture also works without dragging and in TalkBack.

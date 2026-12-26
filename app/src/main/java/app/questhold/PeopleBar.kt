@@ -23,10 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 
-// Given has the assigned quests that are from you, even when someone else posted them. Elsewhere Everyone has every quest,
+// Given has the assigned quests that are from this person, even when someone else posted them. Elsewhere Everyone has every quest,
 // a person those assigned to them whoever gave them, and You also the open ones.
 internal fun Entry.inQuestFilter(person:String,me:String,byYou:Boolean)=
-    if(byYou)recipient.isNotBlank() && giver==me
+    if(byYou)recipient.isNotBlank() && giver==person
     else person.isEmpty() || recipient==person || person==me && recipient.isBlank()
 
 // Quests of one person that are due today, and how many are overdue.
@@ -65,17 +65,18 @@ private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawB
     }
 }
 
-// Only people and Anyone are drop targets. "chosen" is null when the board shows something else than the quests of a person.
+// Only people and Anyone are drop targets. Without "everyone" the bar has no Everyone, but a dragged quest can still be dropped on Anyone.
 // The chosen tile, or the one under a dragged quest, is wider and shows its name.
 // While dragging, names take between 56 and 112 dp. The difference is smaller than a tile (62 dp), so when one closes and the next
 // opens, the finger is still on the next one.
 // "create" is what a double tap on a person or Everyone does, offered to screen readers as an action.
 @Composable
-internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String?,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
+internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyone:Boolean,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
                        create:((String)->Unit)?=null,choose:(String)->Unit) {
     val c=MaterialTheme.colorScheme
     fun t(p:String,e:String)=if(scene.pl)p else e
-    val ids=remember(scene.people,scene.me){listOf("")+scene.people.keys.sortedBy { it!=scene.me }}
+    val anyone=everyone || moving!=null
+    val ids=remember(scene.people,scene.me,anyone){(if(anyone)listOf("") else emptyList())+scene.people.keys.sortedBy { it!=scene.me }}
     // The tiles move when another one opens, so a second quick tap in the same place counts for the person tapped first.
     val pick by rememberUpdatedState(choose)
     val dragging by rememberUpdatedState(moving!=null)

@@ -49,8 +49,8 @@ private class Moving(val id:String) {
     val carried by derivedStateOf { at!=null }
 }
 
-// The last tap on a person and the filter it replaced.
-private class PersonTap(val id:String,val at:Long,val person:String,val tab:BoardTab)
+// The last tap on a person and the person chosen before it.
+private class PersonTap(val id:String,val at:Long,val person:String)
 
 // The board of a Hold: its quests by day. The people bar chooses whose quests it shows.
 @Composable
@@ -65,11 +65,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val keeper=me==g.value("keeper")
     // Whose quests are on the board. Empty for everyone.
     var person by rememberSaveable { mutableStateOf(me) }
+    // Whose given quests the tab Given shows. It starts on you each time.
+    var giver by rememberSaveable { mutableStateOf(me) }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
     // Opens on the list or the calendar, whichever was used last.
     var tab by rememberSaveable { mutableStateOf(if(prefs.getString("view","")==BoardTab.CALENDAR.name)BoardTab.CALENDAR else BoardTab.QUESTS) }
     val byYou=tab==BoardTab.GIVEN
-    fun matchesBoard(e:Entry)=e.inQuestFilter(person,me,byYou)
+    val chosen=if(byYou)giver else person
+    fun matchesBoard(e:Entry)=e.inQuestFilter(chosen,me,byYou)
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
     val people=audience.people
@@ -109,7 +112,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val day=selectedDay()
     val locale=if(pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     // Closed quests keep their place until the view changes.
-    val stay=remember(tab,dayNumber,person,search){mutableStateMapOf<String,BoardColumn>()}
+    val stay=remember(tab,dayNumber,chosen,search){mutableStateMapOf<String,BoardColumn>()}
     var query by remember(search){mutableStateOf("")}
     var opened by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
@@ -140,6 +143,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun show(next:BoardTab) {
         tab=next
+        giver=me
         if(next==BoardTab.QUESTS || next==BoardTab.CALENDAR)prefs.edit().putString("view",next.name).apply()
         message=null;fresh=""
     }
@@ -147,10 +151,12 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun reveal(e:Entry) {
         if(search)closeSearch()
         if(tab==BoardTab.ARCHIVE && !e.closed)tab=BoardTab.QUESTS
-        if(!matchesBoard(e)) {
-            if(e.inQuestFilter(me,me,true) && e.recipient!=me)tab=BoardTab.GIVEN
+        // Quests closed on an earlier day are only in the calendar and the archive.
+        val past=e.closed && e.id !in stay && (e.state=="cancelled" || e.day(zone)!=today)
+        if(!matchesBoard(e) || byYou && past) {
+            if(!past && e.inQuestFilter(me,me,true) && (byYou || e.recipient!=me)) { tab=BoardTab.GIVEN;giver=me }
             else {
-                if(tab==BoardTab.GIVEN)tab=BoardTab.QUESTS
+                if(past && tab!=BoardTab.CALENDAR)tab=BoardTab.ARCHIVE else if(tab==BoardTab.GIVEN)tab=BoardTab.QUESTS
                 if(!e.inQuestFilter(person,me,false))person=if(e.recipient.isBlank() || e.recipient==me)me else ""
             }
         }
@@ -168,7 +174,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     fun volunteer(item:Entry)=act("take",item,JSONObject().put("on",me !in item.volunteers(me)))
     fun undo(item:Entry) {
         fun run() {
-            val away=(tab==BoardTab.ARCHIVE || tab==BoardTab.GIVEN) && item.id !in stay
+            val away=tab==BoardTab.ARCHIVE && item.id !in stay
             act("undo",item)
             if(away)message=BoardMessage(t("Wróciło na tablicę","Back on the board"))
         }
@@ -295,6 +301,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             moving!=null -> moving=null
             search -> closeSearch()
             away -> pick(today)
+            tab==BoardTab.GIVEN && giver!=me -> giver=me
             tab==BoardTab.GIVEN || tab==BoardTab.ARCHIVE -> tab=BoardTab.QUESTS
             else -> person=me
         }
@@ -325,7 +332,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(vm.entryTarget==target)vm.entryTarget=null
     }
     // Someone who left the Hold can no longer be chosen.
-    LaunchedEffect(people){if(person!="" && person !in people)person=me}
+    LaunchedEffect(people){if(person!="" && person !in people)person=me;if(giver !in people)giver=me}
     // The board that was left on Today opens on the new day.
     var lastToday by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
@@ -419,7 +426,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(search) {
             SearchField(query,t("Nazwa, opis lub osoba","Title, description or person"),pl,full.padding(start=12.dp,top=6.dp,end=12.dp)){query=it}
-            val found=remember(entries,query,people,person,byYou,me) {
+            val found=remember(entries,query,people,chosen,byYou,me) {
                 entries.filter { matchesBoard(it) && it.matchesSearch(query,people) }
                     .sortedWith(compareBy<Entry>({ it.closed },{ if(it.closed)-instant(it.row.value("changed")).epochSecond else 0L }))
             }
@@ -449,16 +456,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             }
             val newDay=if(tab!=BoardTab.CALENDAR || day<today)today else day
-            // Given shows the quests of others, so a new one is yours until you choose someone.
+            // Given chooses who gave the quests, not who gets a new one, so that is yours until you choose someone.
             val owner=if(byYou)me else person
             var tapped by remember { mutableStateOf<PersonTap?>(null) }
             // Measured between two releases, so it includes the time the finger stays down.
             val doubleTap=LocalViewConfiguration.current.doubleTapTimeoutMillis+100
             Column(Modifier.fillMaxSize()) {
-                // Given is not about one person, so a tap on one goes back to their quests.
-                fun selectMember(id:String,at:BoardTab=if(tab==BoardTab.GIVEN)BoardTab.QUESTS else tab) {
-                    person=id
-                    tab=at
+                fun selectMember(id:String) {
+                    if(byYou)giver=id else person=id
                     message=null
                     fresh=""
                 }
@@ -469,14 +474,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     val at=android.os.SystemClock.elapsedRealtime()
                     if(addsQuest && first!=null && first.id==id && at-first.at<=doubleTap) {
                         tapped=null
-                        selectMember(first.person,first.tab)
+                        selectMember(first.person)
                         begin(id,newDay)
                         return
                     }
-                    tapped=PersonTap(id,at,person,tab)
+                    tapped=PersonTap(id,at,chosen)
                     selectMember(id)
                 }
-                PeopleBar(scene,entries,if(byYou)null else person,moved,over,bar,targets,if(addsQuest)({begin(it,newDay)}) else null) {
+                PeopleBar(scene,entries,chosen,!byYou,moved,over,bar,targets,if(addsQuest)({begin(it,newDay)}) else null) {
                     if(moved!=null)give(moved,it) else tapMember(it)
                 }
                 if(moved!=null)Box(full.padding(horizontal=12.dp).background(colors.primary,RoundedCornerShape(28.dp)).heightIn(min=56.dp).padding(horizontal=20.dp),contentAlignment=Alignment.CenterStart) {
@@ -484,7 +489,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         fontSize=16.sp,fontWeight=FontWeight.Bold,color=colors.onPrimary)
                 } else BoardTabs(scene,tab,::show)
                 if(!loaded && !known && entries.isEmpty()){LinearProgressIndicator(full);return@Column}
-                val quests=remember(entries,person,byYou,me){entries.filter { matchesBoard(it) }}
+                val quests=remember(entries,chosen,byYou,me){entries.filter { matchesBoard(it) }}
                 val dated=remember(quests,zone){quests.filter { it.state!="cancelled" }.groupBy { it.day(zone) }}
                 val order=compareBy<Entry>({ it.row.value("deadline").takeIf(String::isNotBlank)?.let(::instant) ?: Instant.MAX },{ instant(it.row.value("created")) })
                 fun ahead(date:LocalDate)=upcoming.on(date).filter { matchesBoard(it) }
@@ -511,13 +516,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         days.filterKeys { it!=null && it!=today }.toSortedMap(compareBy { it }).map { (date,items) -> group(date!!,items.sortedWith(order)) }+
                         listOfNotNull(days[null]?.let { QuestGroup(t("Bez terminu","No deadline"),it.sortedWith(order)) })
                 }
-                fun past()=quests.filter { it.closed && it.id !in stay }
-                val open:(Entry)->Unit={opened=it.id}
                 val draw:@Composable (Entry,LocalDate?,Modifier)->Unit={ e,date,modifier -> card(e,date,true,modifier) }
                 when(tab) {
-                    BoardTab.QUESTS -> key(tab) { QuestList(scene,board(),t("Nic na ten dzień","Nothing for this day"),emptyList(),false,open,draw) }
-                    BoardTab.GIVEN -> key(tab) { QuestList(scene,board(),t("Nic na ten dzień","Nothing for this day"),past(),false,open,draw) }
-                    BoardTab.ARCHIVE -> key(tab) { QuestList(scene,emptyList(),t("Archiwum jest puste","The archive is empty"),quests.filter { it.closed },true,open,draw) }
+                    BoardTab.QUESTS,BoardTab.GIVEN -> key(tab) { QuestList(scene,board(),draw) }
+                    BoardTab.ARCHIVE -> key(tab) { ArchiveList(scene,quests.filter { it.closed }){opened=it.id} }
                     BoardTab.CALENDAR -> UnderCalendar({
                         val counts:(LocalDate)->DayCount? = { date ->
                             (dated[date].orEmpty()+ahead(date)).takeIf { it.isNotEmpty() }?.let { items ->
@@ -531,7 +533,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         }
                     }) {
                         DayPager(day,moving==null,Modifier.weight(1f).fillMaxWidth(),::pick) { date ->
-                            QuestList(scene,listOf(group(date,(ahead(date)+dated[date].orEmpty()).sortedWith(order))),t("Nic na ten dzień","Nothing for this day"),emptyList(),false,open,draw)
+                            QuestList(scene,listOf(group(date,(ahead(date)+dated[date].orEmpty()).sortedWith(order))),draw)
                         }
                     }
                 }
@@ -621,50 +623,49 @@ private fun GroupHeading(scene:BoardScene,group:QuestGroup) {
     }
 }
 
-// Quests in groups. "past" adds the archive of closed ones underneath, and "archive" shows nothing but that.
+private val listPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=96.dp)
+
 @Composable
-private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,empty:String,past:List<Entry>,archive:Boolean,open:(Entry)->Unit,card:@Composable (Entry,LocalDate?,Modifier)->Unit) {
-    val c=MaterialTheme.colorScheme
+private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,card:@Composable (Entry,LocalDate?,Modifier)->Unit) {
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+        for(group in groups) {
+            item("group-"+(group.day ?: "")) { GroupHeading(scene,group) }
+            if(group.items.isEmpty())item("empty-"+group.day) {
+                Text(scene.t("Nic na ten dzień","Nothing for this day"),Modifier.padding(horizontal=16.dp,vertical=8.dp),fontSize=16.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(group.items,key={it.id}) { e -> card(e,group.day,Modifier.animateItem()) }
+        }
+    }
+}
+
+// Closed quests by month.
+@Composable
+private fun ArchiveList(scene:BoardScene,past:List<Entry>,open:(Entry)->Unit) {
     val pl=scene.pl
-    var unfolded by rememberSaveable { mutableStateOf(false) }
-    val showPast=archive || unfolded
     var outcome by rememberSaveable { mutableStateOf("") }
     val counts=remember(past){past.groupBy { stateLabel(it,false) }}
     // The chosen state may have lost its last quest.
     val chosen=outcome.takeIf { it in counts }.orEmpty()
-    val months=remember(past,chosen,showPast){if(!showPast)emptyList() else archiveMonths(if(chosen=="")past else counts[chosen].orEmpty(),scene.zone)}
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=96.dp)) {
-        if(archive && past.isEmpty())item("empty") {
-            Text(empty,Modifier.fillMaxWidth().padding(vertical=28.dp),color=c.onSurfaceVariant,fontSize=16.sp,textAlign=TextAlign.Center)
+    val months=remember(past,chosen){archiveMonths(if(chosen=="")past else counts[chosen].orEmpty(),scene.zone)}
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+        if(past.isEmpty())item("empty") {
+            Text(scene.t("Archiwum jest puste","The archive is empty"),Modifier.fillMaxWidth().padding(vertical=28.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=16.sp,textAlign=TextAlign.Center)
         }
-        for(group in groups) {
-            item("group-"+(group.day ?: "")) { GroupHeading(scene,group) }
-            if(group.items.isEmpty())item("empty-"+group.day) { Text(empty,Modifier.padding(horizontal=16.dp,vertical=8.dp),fontSize=16.sp,color=c.onSurfaceVariant) }
-            items(group.items,key={it.id}) { e -> card(e,group.day,Modifier.animateItem()) }
-        }
-        if(past.isNotEmpty()) {
-            if(!archive)item("past") {
-                Row(Modifier.fillMaxWidth().padding(top=8.dp).heightIn(min=48.dp).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button){unfolded=!unfolded}.padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text((if(pl)"Gotowe" else "Done")+" ("+past.size+")",Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.Bold,color=c.onSurfaceVariant)
-                    Glyph(if(showPast)"up" else "down",18,c.onSurfaceVariant,true)
+        if(counts.size>1)item("states") {
+            Box(Modifier.padding(start=10.dp)) {
+                var choose by remember { mutableStateOf(false) }
+                PillButton(counts[chosen]?.first()?.let { stateLabel(it,pl) } ?: if(pl)"Wszystkie stany" else "All statuses",true){choose=true}
+                HoldMenu(choose,{choose=false}) {
+                    @Composable fun choice(label:String,code:String)=DropdownMenuItem(text={Text(label,fontSize=16.sp)},trailingIcon={if(chosen==code)ChosenMark()},
+                        onClick={outcome=code;choose=false},modifier=Modifier.semantics { selected=chosen==code })
+                    choice(if(pl)"Wszystkie stany" else "All statuses","")
+                    for((code,items) in counts)choice(stateLabel(items[0],pl)+" · "+items.size,code)
                 }
             }
-            if(showPast && counts.size>1)item("states") {
-                Box(Modifier.padding(start=10.dp)) {
-                    var choose by remember { mutableStateOf(false) }
-                    PillButton(counts[chosen]?.first()?.let { stateLabel(it,pl) } ?: if(pl)"Wszystkie stany" else "All statuses",true){choose=true}
-                    HoldMenu(choose,{choose=false}) {
-                        @Composable fun choice(label:String,code:String)=DropdownMenuItem(text={Text(label,fontSize=16.sp)},trailingIcon={if(chosen==code)ChosenMark()},
-                            onClick={outcome=code;choose=false},modifier=Modifier.semantics { selected=chosen==code })
-                        choice(if(pl)"Wszystkie stany" else "All statuses","")
-                        for((code,items) in counts)choice(stateLabel(items[0],pl)+" · "+items.size,code)
-                    }
-                }
-            }
-            for(month in months) {
-                item("month-${month.month}"){ GroupHeading(scene,QuestGroup(month.label(pl),month.items)) }
-                items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
-            }
+        }
+        for(month in months) {
+            item("month-${month.month}"){ GroupHeading(scene,QuestGroup(month.label(pl),month.items)) }
+            items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
         }
     }
 }

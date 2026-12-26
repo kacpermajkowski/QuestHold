@@ -191,11 +191,11 @@ class ScreenTest {
         tap("Show: "+if(person=="anyone")"Everyone" else person)
         tap("New quest for $person")
     }
-    // Brings the card of a quest on screen, for everyone or from the given ones if needed.
+    // Brings the card of a quest on screen, for everyone if needed.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
         val list=hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
         fun found()=runCatching { compose.onNode(list).performScrollToNode(hasText(title)) }.isSuccess
-        if(!found()) { tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone");if(!found()) { tap(if(pl)"Zlecone" else "Given");found() } }
+        if(!found()) { tap(if(pl)"Pokaż: Wszyscy" else "Show: Everyone");found() }
         return compose.onNodeWithText(title)
     }
 
