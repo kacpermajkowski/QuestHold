@@ -436,6 +436,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             return@Column
         }
         val bar=rememberScrollState()
+        val newDay=if(tab!=BoardTab.CALENDAR || day<today)today else day
+        // Given shows who gave the quests, not who gets a new one, so that is yours until you choose someone there.
+        val owner=if(byYou && !picked)me else chosen
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
             var over by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(moving) {
@@ -454,9 +457,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     delay(16)
                 }
             }
-            val newDay=if(tab!=BoardTab.CALENDAR || day<today)today else day
-            // Given shows who gave the quests, not who gets a new one, so that is yours until you choose someone there.
-            val owner=if(byYou && !picked)me else chosen
             var tapped by remember { mutableStateOf<PersonTap?>(null) }
             // Measured between two releases, so it includes the time the finger stays down.
             val doubleTap=LocalViewConfiguration.current.doubleTapTimeoutMillis+100
@@ -539,16 +539,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     }
                 }
             }
-            if(moved==null && creates()) {
-                val label=t("Nowe zadanie: ","New quest for ")+(if(owner=="")t("dowolny","anyone") else scene.you(owner))
-                val shape=RoundedCornerShape(26.dp)
-                Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).shadow(6.dp,shape).size(66.dp,54.dp).background(colors.primary,shape)
-                    .clickable(enabled=!sending(),role=Role.Button){begin(owner,newDay)}.semantics { contentDescription=label },contentAlignment=Alignment.Center){Glyph("plus",26,colors.onPrimary,true)}
-            }
             if(moved!=null) {
                 MovePanel(scene,moved,over,targets,Modifier.align(Alignment.BottomCenter),{place(moved,it)}){moving=null}
                 moving?.takeIf { it.carried }?.let { card -> key(card) { CarriedCard(scene,moved){card.at} } }
-            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter).padding(end=if(creates())74.dp else 0.dp)){message=null;fresh=""} }
+            } else message?.let { BoardToast(it,pl,Modifier.align(Alignment.BottomCenter)){message=null;fresh=""} }
+        }
+        if(moved==null && creates()) {
+            val label=t("Nowe zadanie: ","New quest for ")+(if(owner=="")t("dowolny","anyone") else scene.you(owner))
+            Row(full.padding(start=12.dp,top=6.dp,end=12.dp).clip(RoundedCornerShape(28.dp)).background(colors.raised)
+                .clickable(enabled=!sending(),role=Role.Button){begin(owner,newDay)}.semantics { contentDescription=label }
+                .heightIn(min=56.dp).padding(start=20.dp,top=6.dp,end=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(t("Co jest do zrobienia?","What needs doing?"),Modifier.weight(1f).padding(end=8.dp),color=colors.onSurface,fontSize=17.sp,lineHeight=21.sp)
+                Box(Modifier.size(56.dp,44.dp).background(colors.primary,RoundedCornerShape(22.dp)),contentAlignment=Alignment.Center){Glyph("plus",24,colors.onPrimary,true)}
+            }
         }
     }
 }
@@ -624,7 +627,7 @@ private fun GroupHeading(scene:BoardScene,group:QuestGroup) {
     }
 }
 
-private val listPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=96.dp)
+private val listPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=12.dp)
 
 @Composable
 private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,card:@Composable (Entry,LocalDate?,Modifier)->Unit) {
