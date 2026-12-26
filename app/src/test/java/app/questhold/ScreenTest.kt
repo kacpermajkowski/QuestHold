@@ -331,10 +331,11 @@ class ScreenTest {
         reveal("Tidy the garage")
         val card=compose.onNodeWithText("Tidy the garage")
         val from=card.fetchSemanticsNode().positionOnScreen
-        val to=compose.onNodeWithContentDescription("Show: Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
         card.performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(700);settle(200)
         compose.onNodeWithText("Drop it on a person or a day").assertExists()
+        // Lifting closes the chosen name, so the people have moved.
+        val to=compose.onNodeWithContentDescription("Give to Ola").fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
         card.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(0f,-60f));moveTo(to-from) }
         settle(200);shot("move-1-drag")
         card.performTouchInput { up() }
@@ -404,6 +405,30 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Title, description or person").performTextInput("receipt in chat");settle()
         compose.onNodeWithText("Do the weekend shopping").performClick();settle()
         compose.onNodeWithText("Post the receipt in chat",substring=true).assertExists()
+        scenario.close()
+    }
+
+    @Test fun chosenPersonStaysInEveryTab() {
+        seed("en")
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        open("board")
+        fun chosen(name:String)=compose.onNodeWithContentDescription("Show: $name").assertIsSelected()
+        val tabs=listOf("Calendar","Given","Archive","Quests")
+        tap("Show: Ola")
+        for(tab in tabs) { tap(tab);chosen("Ola") }
+        // Given has no Everyone. It shows You until you leave it.
+        tap("Show: Everyone")
+        tap("Given")
+        compose.onNodeWithContentDescription("Show: Everyone").assertDoesNotExist()
+        chosen("You")
+        for(tab in listOf("Quests","Given","Calendar")) { tap(tab);chosen(if(tab=="Given")"You" else "Everyone") }
+        // A new quest from Given is yours until you choose a person there, who then also stays.
+        tap("Given")
+        compose.onNodeWithContentDescription("New quest for You").assertExists()
+        tap("Show: Marek")
+        compose.onNodeWithContentDescription("New quest for Marek").assertExists()
+        tap("Quests")
+        chosen("Marek")
         scenario.close()
     }
 

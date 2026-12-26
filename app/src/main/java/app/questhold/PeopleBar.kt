@@ -43,14 +43,16 @@ internal fun personLoad(entries:List<Entry>,person:String,scene:BoardScene):Pers
 
 private class LastTap { var id:String?=null;var time=0L;var at=Offset.Zero }
 
-// The frame around a person fills with what they finished today. The chosen one has a plain bright frame instead.
-private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawBehind {
-    if(part==null && edge==null)return@drawBehind
+// The frame around a person fills with what they finished today. The chosen one has a plain bright frame instead, and "chosen" fades between them.
+private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color,chosen:()->Float)=drawBehind {
+    val bright=chosen()
+    if(part==null && bright==0f)return@drawBehind
     val line=3.dp.toPx()
     val radius=18.dp.toPx()-line/2
     val (w,h)=size
     val box=Rect(line/2,line/2,w-line/2,h-line/2)
-    if(edge!=null)return@drawBehind drawRoundRect(edge,box.topLeft,box.size,CornerRadius(radius),Stroke(line))
+    if(bright>0f)drawRoundRect(edge,box.topLeft,box.size,CornerRadius(radius),Stroke(line),alpha=bright)
+    if(part==null || bright==1f)return@drawBehind
     // Starts in the middle of the top, like every other ring.
     val path=Path().apply {
         fun corner(x:Float,y:Float,from:Float)=arcTo(Rect(x,y,x+2*radius,y+2*radius),from,90f,false)
@@ -59,12 +61,12 @@ private fun Modifier.frame(part:Float?,track:Color,fill:Color,edge:Color?)=drawB
         corner(box.left,box.bottom-2*radius,90f);corner(box.left,box.top,180f)
         close()
     }
-    drawPath(path,track,style=Stroke(line))
-    if(part!=null && part>0f) {
+    drawPath(path,track,1f-bright,Stroke(line))
+    if(part>0f) {
         val measure=PathMeasure().apply { setPath(path,false) }
         val piece=Path()
         measure.getSegment(0f,measure.length*part,piece,true)
-        drawPath(piece,fill,style=Stroke(line,cap=StrokeCap.Round))
+        drawPath(piece,fill,1f-bright,Stroke(line,cap=StrokeCap.Round))
     }
 }
 
@@ -78,7 +80,7 @@ private fun Modifier.squeeze(part:()->Float)=graphicsLayer { val p=part();alpha=
 // The chosen tile, or the one under a dragged quest, is wider and shows its name.
 // While dragging, names take between 56 and 112 dp. The difference is smaller than a tile (62 dp), so when one closes and the next
 // opens, the finger is still on the next one.
-// Outside dragging, a name and the tile of Everyone open and close in the same time, so the other tiles glide. Dragging does it at once.
+// Outside dragging, a name, the bright frame and the tile of Everyone open and close in the same time, so the other tiles glide. Dragging does it at once.
 // "create" is what a double tap on a person or Everyone does, offered to screen readers as an action.
 @Composable
 internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyone:Boolean,moving:Entry?,over:String?,scroll:ScrollState,targets:DropTargets,
@@ -125,10 +127,13 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
             val open=animateFloatAsState(if(on || hit)1f else 0f,glide,label="name")
             val named by remember { derivedStateOf { open.value>0f } }
             val view=remember { BringIntoViewRequester() }
-            // Follows the tile while it grows. A new width is laid out one frame later.
-            LaunchedEffect(on) {
+            // The frame that closes keeps the color it had.
+            val edge=remember { arrayOf(c.onSurface) }
+            if(on || hit)edge[0]=if(hit)c.primary else c.onSurface
+            // Follows the tile while it grows, or while Everyone pushes it aside. A new width is laid out one frame later.
+            LaunchedEffect(on,anyone) {
                 while(on) {
-                    val grown=open.value==1f && width()==1f
+                    val grown=open.value==1f && room.value==(if(anyone)1f else 0f)
                     withFrameNanos {}
                     view.bringIntoView()
                     if(grown)break
@@ -151,7 +156,7 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                 }.padding(4.dp)) {
                 val today=load.done+load.open
                 val part=if(moving==null && today+load.late>0)load.done/(today+load.late).toFloat() else null
-                Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,if(hit)c.primary else if(on)c.onSurface else null).padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,edge[0]) { open.value }.padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
                     PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f,deep=true)
                     if(on || hit || moving==null && named)Text(name,Modifier.squeeze { if(moving!=null)1f else open.value }.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp),
                         color=c.onSurface,fontSize=17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)

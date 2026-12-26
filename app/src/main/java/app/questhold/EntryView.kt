@@ -50,7 +50,7 @@ private class Moving(val id:String) {
 }
 
 // The last tap on a person and the person chosen before it.
-private class PersonTap(val id:String,val at:Long,val person:String)
+private class PersonTap(val id:String,val at:Long,val person:String,val picked:Boolean)
 
 // The board of a Hold: its quests by day. The people bar chooses whose quests it shows.
 @Composable
@@ -65,13 +65,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val keeper=me==g.value("keeper")
     // Whose quests are on the board. Empty for everyone.
     var person by rememberSaveable { mutableStateOf(me) }
-    // Whose given quests the tab Given shows. It starts on you each time.
-    var giver by rememberSaveable { mutableStateOf(me) }
     val prefs=remember { ctx.getSharedPreferences("board",0) }
     // Opens on the list or the calendar, whichever was used last.
     var tab by rememberSaveable { mutableStateOf(if(prefs.getString("view","")==BoardTab.CALENDAR.name)BoardTab.CALENDAR else BoardTab.QUESTS) }
     val byYou=tab==BoardTab.GIVEN
-    val chosen=if(byYou)giver else person
+    // Given cannot show everyone. It shows yours instead, and Everyone comes back in the other tabs.
+    val chosen=if(byYou && person=="")me else person
+    // Whether the person was chosen in this tab.
+    var picked by rememberSaveable(tab) { mutableStateOf(false) }
     fun matchesBoard(e:Entry)=e.inQuestFilter(chosen,me,byYou)
     fun can(key:String)=!vm.outdated && g.getJSONObject("rights").optInt(key,-1)>=0
     val audience=remember(g){EntryAudience(g)}
@@ -143,7 +144,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun show(next:BoardTab) {
         tab=next
-        giver=me
         if(next==BoardTab.QUESTS || next==BoardTab.CALENDAR)prefs.edit().putString("view",next.name).apply()
         message=null;fresh=""
     }
@@ -154,7 +154,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         // Quests closed on an earlier day are only in the calendar and the archive.
         val past=e.closed && e.id !in stay && (e.state=="cancelled" || e.day(zone)!=today)
         if(!matchesBoard(e) || byYou && past) {
-            if(!past && e.inQuestFilter(me,me,true) && (byYou || e.recipient!=me)) { tab=BoardTab.GIVEN;giver=me }
+            if(!past && e.inQuestFilter(me,me,true) && (byYou || e.recipient!=me)) { tab=BoardTab.GIVEN;if(person!="")person=me }
             else {
                 if(past && tab!=BoardTab.CALENDAR)tab=BoardTab.ARCHIVE else if(tab==BoardTab.GIVEN)tab=BoardTab.QUESTS
                 if(!e.inQuestFilter(person,me,false))person=if(e.recipient.isBlank() || e.recipient==me)me else ""
@@ -301,7 +301,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             moving!=null -> moving=null
             search -> closeSearch()
             away -> pick(today)
-            tab==BoardTab.GIVEN && giver!=me -> giver=me
             tab==BoardTab.GIVEN || tab==BoardTab.ARCHIVE -> tab=BoardTab.QUESTS
             else -> person=me
         }
@@ -332,7 +331,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(vm.entryTarget==target)vm.entryTarget=null
     }
     // Someone who left the Hold can no longer be chosen.
-    LaunchedEffect(people){if(person!="" && person !in people)person=me;if(giver !in people)giver=me}
+    LaunchedEffect(people){if(person!="" && person !in people)person=me}
     // The board that was left on Today opens on the new day.
     var lastToday by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
@@ -456,14 +455,15 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 }
             }
             val newDay=if(tab!=BoardTab.CALENDAR || day<today)today else day
-            // Given chooses who gave the quests, not who gets a new one, so that is yours until you choose someone.
-            val owner=if(byYou)me else person
+            // Given shows who gave the quests, not who gets a new one, so that is yours until you choose someone there.
+            val owner=if(byYou && !picked)me else chosen
             var tapped by remember { mutableStateOf<PersonTap?>(null) }
             // Measured between two releases, so it includes the time the finger stays down.
             val doubleTap=LocalViewConfiguration.current.doubleTapTimeoutMillis+100
             Column(Modifier.fillMaxSize()) {
                 fun selectMember(id:String) {
-                    if(byYou)giver=id else person=id
+                    person=id
+                    picked=true
                     message=null
                     fresh=""
                 }
@@ -475,10 +475,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     if(addsQuest && first!=null && first.id==id && at-first.at<=doubleTap) {
                         tapped=null
                         selectMember(first.person)
+                        picked=first.picked
                         begin(id,newDay)
                         return
                     }
-                    tapped=PersonTap(id,at,chosen)
+                    tapped=PersonTap(id,at,person,picked)
                     selectMember(id)
                 }
                 PeopleBar(scene,entries,chosen,!byYou,moved,over,bar,targets,if(addsQuest)({begin(it,newDay)}) else null) {

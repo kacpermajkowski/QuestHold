@@ -1,13 +1,14 @@
 # Board
 
 - The people bar starts on You and offers Everyone. Everyone shows every quest. A person shows all quests assigned to them, whoever gave them, and You also shows the quests open to anyone. The chosen person or Everyone has their name next to their picture, and so does the one a dragged quest is over. The frame around a person shows how much of today is done, with the number of overdue quests on its corner.
+- The chosen person stays the same in every tab.
 - The board has four tabs. It opens on Quests or Calendar, whichever was used last:
   - **Quests** — One list by day. Today has a ring with the part that is done, and starts with the overdue quests. Then come the later days and No deadline.
   - **Calendar** — A month with a ring for each day, split by the number of its quests that are done (cream, dimmed on other days than today), overdue or failed (coral) and still to do (grey, or bright cream on later days with your own quests). Today always has a tinted disc behind its number, also when another day is chosen, and a solid one in the same color when it is chosen itself. Under it are the quests of the chosen day only, without a list of overdue ones. A swipe over the calendar changes the month, over the quests the day.
-  - **Given** — Assigned quests given by the person chosen in the people bar, even when someone else posted them, listed like Quests. Those closed earlier are only in the Calendar and Archive. It starts on You each time and has no Everyone, and the choice in the other tabs stays as it was. While a quest is dragged, Anyone is there to drop it on.
+  - **Given** — Assigned quests given by the person chosen in the people bar, even when someone else posted them, listed like Quests. Those closed earlier are only in the Calendar and Archive. It has no Everyone. When Everyone is chosen, it shows You, and Everyone comes back in the other tabs unless you chose a person here. While a quest is dragged, Anyone is there to drop it on.
   - **Archive** — Closed quests by month, for the person chosen in the people bar.
 - There is no week view.
 - A missed quest stays overdue until its giver moves it, and still counts as overdue afterwards.
 - A closed quest stays on its day in the Calendar. One closed in a list stays in place until the view changes, and those of today stay at the end of Today.
-- The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you.
+- The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you until you choose a person there.
 - The giver drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.
