@@ -397,7 +397,7 @@ class ScreenTest {
         tap("Show: Everyone")
         compose.onNode(hasText("Done (",substring=true) and hasClickAction()).performScrollTo().performClick();settle()
         reveal("Order pizza").performClick();settle()
-        compose.onNodeWithText("Close").performClick();settle()
+        tap("Close")
         tap("Search")
         compose.onNodeWithContentDescription("Title, description or person").performTextInput("receipt in chat");settle()
         compose.onNodeWithText("Do the weekend shopping").performClick();settle()
