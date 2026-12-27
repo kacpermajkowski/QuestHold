@@ -149,13 +149,11 @@ internal fun ProgressDiamond(count:DayCount,modifier:Modifier=Modifier,content:@
 // The empty part of a ring.
 internal val ColorScheme.track get()=if(dark)surfaceContainerHighest else outlineVariant
 
-// A tap on the ring completes the quest, and on the check takes that back. Overdue quests have a red ring,
-// and quests for anyone a dashed one. A dot means that this person cannot complete the quest.
+// A tap on the ring completes the quest, and on the check takes that back. Quests for anyone have a dashed ring. A dot means that this person cannot complete the quest.
 @Composable
 private fun QuestRing(scene:BoardScene,e:Entry,look:CardLook,tick:()->Unit,undo:()->Unit) {
     val c=MaterialTheme.colorScheme
     val idle=scene.idle(e)
-    val late=scene.late(e)
     val ticks=!look.still && scene.completes(e)
     val undoes=!look.still && scene.undoable(e)
     val touch=when {
@@ -173,9 +171,9 @@ private fun QuestRing(scene:BoardScene,e:Entry,look:CardLook,tick:()->Unit,undo:
             }
             return@Box
         }
-        val ink=when { late -> c.error;e.recipient.isBlank() || e.recipient==scene.me -> c.onSurfaceVariant;else -> c.outline.copy(alpha=.75f) }
+        val ink=if(e.recipient.isBlank() || e.recipient==scene.me)c.onSurfaceVariant else c.outline.copy(alpha=.75f)
         Canvas(Modifier.size(33.dp)) {
-            val line=(if(late)3.dp else 2.2.dp).toPx()
+            val line=2.2.dp.toPx()
             val radius=(size.width-line)/2
             val alpha=if(idle)1f else .45f
             val dash=(2*PI*radius/22).toFloat()
@@ -228,7 +226,7 @@ private fun QuestWords(scene:BoardScene,e:Entry,day:LocalDate?,modifier:Modifier
         if(time.isNotEmpty() || state.isNotEmpty() || volunteers.isNotEmpty() || repeats)
             Row(Modifier.padding(top=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 val ink=if(late)c.error else c.onSurfaceVariant
-                if(late)Glyph("clock",16,ink,true)
+                if(late)Box(Modifier.semantics { contentDescription=scene.t("Zaległe","Overdue") }){Glyph("clock",16,ink,true)}
                 val words=listOf(state,time).filter { it.isNotEmpty() }.joinToString(" · ")
                 if(words.isNotEmpty())Text(words,Modifier.weight(1f,false),fontSize=15.sp,lineHeight=20.sp,color=ink,fontWeight=if(late)FontWeight.Bold else FontWeight.Normal)
                 if(repeats)Box(Modifier.semantics { contentDescription=scene.t("Powtarza się","Repeats") }){Glyph("repeat",16,ink,true)}
