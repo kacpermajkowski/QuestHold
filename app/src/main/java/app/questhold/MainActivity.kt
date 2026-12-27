@@ -67,8 +67,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onStart() {
+        super.onStart()
+        Diagnostics.note(Trace.OPENED)
+    }
     override fun onStop() {
         super.onStop()
+        Diagnostics.note(Trace.LEFT)
         vm.storeDrafts()
     }
     override fun onNewIntent(intent:android.content.Intent) {
@@ -116,6 +121,12 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         error=false;notice=""
     }
     internal val feedback by lazy { Feedback(app) }
+    // Returns once the report has arrived. The logs leave the phone only here.
+    internal suspend fun sendReport(report:Report) {
+        val lang=state?.lang.orEmpty().ifEmpty { Locale.getDefault().language }
+        val body=withContext(Dispatchers.IO) { reportBody(report,state?.name.orEmpty(),lang,Diagnostics.read()) }
+        io.withLock { withContext(Dispatchers.IO) { repo.sendReport(body) } }
+    }
     fun closePanel() { panel=false;error=false;notice="" }
     internal val drafts=EntryDrafts()
     private val composers=mutableMapOf<String,ChatComposer>()
@@ -221,6 +232,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 channel(item.hold){item.job=send()}
                 accepted()
             } catch(e:Exception) {
+                Diagnostics.failure(Trace.CHANGE,e)
                 changes.remove(item)
                 if(refused!=null) refused(e)
                 else refusal=Rejection(item.hold,item.kind,item.command,e.reason,item.title)
@@ -296,7 +308,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 val app=getApplication<Application>()
                 onFile(channel(h){upload(app,uri,photo)})
             } catch(e:CancellationException){throw e}
-            catch(e:Exception){slot.fail(FailedUpload(uri,photo,uploadProblem(e)))}
+            catch(e:Exception){Diagnostics.failure(Trace.UPLOAD,e);slot.fail(FailedUpload(uri,photo,uploadProblem(e)))}
             finally {slot.busy=false}
         }
     }
@@ -381,7 +393,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 }
             }
         } catch(e:CancellationException) { throw e }
-        catch(_:Exception) { counts();offline=true }
+        catch(e:Exception) { Diagnostics.failure(Trace.UPDATE,e);counts();offline=true }
     }
     fun back() {
         error=false; notice=""
@@ -492,8 +504,8 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 io.withLock { withContext(Dispatchers.IO) { block() } }
                 state = repo.snapshot()
             } catch(e:CancellationException) { throw e }
-            catch(e:java.io.IOException) {offline=true;error=state?.linked!=true}
-            catch(e:Exception) { error = true; notice=e.message.orEmpty() }
+            catch(e:java.io.IOException) {Diagnostics.failure(Trace.ACTION,e);offline=true;error=state?.linked!=true}
+            catch(e:Exception) { Diagnostics.failure(Trace.ACTION,e);error = true; notice=e.message.orEmpty() }
             finally { if(::repo.isInitialized) counts(); busy = false; quiet = false }
         }
     }
@@ -610,6 +622,7 @@ fun QuestHold(vm:AccountModel) {
         if(vm.unsaved) asking=Confirmation(t("Odrzucić zmiany?","Discard changes?"),yes=t("Odrzuć","Discard"),danger=true,action=leave)
         else leave()
     }
+    LaunchedEffect(vm.active,vm.detail,vm.panel) { Diagnostics.note(screenTrace(vm.active,vm.detail,vm.panel)) }
     val invitation = vm.qr
     BackHandler(enabled = invitation != null && !vm.busy) { vm.cancelLink() }
     // Outside a Hold the first one decides, so the own color stays the same for people with one Hold.

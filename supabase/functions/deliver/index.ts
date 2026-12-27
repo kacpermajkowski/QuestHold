@@ -34,6 +34,14 @@ Deno.serve(async request => {
     if(!cleanup.ok) throw new Error("Cannot remove expired objects")
     await cleanup.body?.cancel()
   }
+  // Temporary, together with the function "report". A failure here must not delay push.
+  try {
+    const old=await fetch(env("SUPABASE_URL")+"/rest/v1/rpc/qh_report_cleanup",{method:"POST",headers,body:"{}"})
+    const pictures=old.ok?await old.json():[]
+    if(pictures.length) await (await fetch(env("SUPABASE_URL")+"/storage/v1/object/feedback",{
+      method:"DELETE",headers,body:JSON.stringify({prefixes:pictures})
+    })).body?.cancel()
+  } catch { /* Tried again in a minute. */ }
   if (!batch.length) return Response.json({sent:0})
   const account=JSON.parse(env("FCM_SERVICE_ACCOUNT"))
   const endpoint="https://oauth2.googleapis.com/token"

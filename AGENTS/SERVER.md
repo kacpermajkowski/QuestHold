@@ -13,6 +13,7 @@ Open this only when you change SQL or what the app sends to it.
 | `qh_files`, `qh_media`, `qh_blob` | Attachments. Function `media` moves the bytes, `qh_blob` is only for the test server. |
 | `qh_notify` | Triggers `note_*` record events in `notices`, `sends` applies the Host’s choices. `concerned` says who hears about a quest. `Entry.concerns` in the app mirrors it for reminders, so change both together. |
 | `qh_register_push`, `qh_dispatch`, `qh_expired_objects` | Push and file cleanup, run every minute by function `deliver` |
+| `qh_report`, `qh_report_cleanup` | **Temporary.** Reports of bugs and ideas in the schema and private bucket `feedback`, readable only in the dashboard. Function `report` receives them, `deliver` removes old ones. The migration `feedback` says how to delete it all. |
 | `qh_check_app` | Refuses app versions that are too old, before every request |
 
 An unchanged list returns only its `tag`. In roles, the first explicit Yes or No from the top role down wins. Tests are in `tests/*.mjs`, and `tests/relay.mjs` is the local server.

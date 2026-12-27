@@ -25,6 +25,8 @@ To build without a cloud, add `-PquestHoldLocal=true` to the Gradle command. The
 3. Deploy the Edge Function [media](../supabase/functions/media/index.ts) for attachments. They use the private bucket `questhold-private`, which a [migration](../supabase/migrations/202612130009_storage.sql) creates only when Storage is already enabled.
 4. Deploy [deliver](../supabase/functions/deliver/index.ts) for push and cleanup, with the secrets `FCM_SERVICE_ACCOUNT` (service account JSON) and `QUESTHOLD_CRON_SECRET` (at least 32 characters). Schedule `questhold-deliver` every minute in Supabase Cron, as a POST with the Vault secret in the header `x-questhold-cron`.
 
+5. Deploy [report](../supabase/functions/report/index.ts) for reports of bugs and ideas. It is temporary and needs no secrets.
+
 Keep server credentials, service role keys and local CLI state out of Git and the APK.
 
 ## Releases

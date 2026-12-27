@@ -25,6 +25,16 @@ class RepositoryJourneyTest {
     private fun user(name:String)=DeviceRepository(State(),name,"ranchu").apply {
         profile(name,"");sync();holds("list",JSONObject())
     }
+    @Test fun aPersonSendsTenReportsADay() {
+        assumeTrue(System.getenv("QH_INTEGRATION")=="1")
+        val writer=user("Writer")
+        fun report()=reportBody(Report(java.util.UUID.randomUUID().toString(),false,ReportPlace.BOARD,"Text",null),"Writer","en","log")
+        val first=report()
+        writer.sendReport(first)
+        writer.sendReport(first)
+        repeat(9) { writer.sendReport(report()) }
+        assertEquals("report limit",assertThrows(IllegalStateException::class.java) { writer.sendReport(report()) }.message)
+    }
     @Test fun previewJoinAndRestorePendingRequest() {
         assumeTrue(System.getenv("QH_INTEGRATION")=="1")
         val keeper=user("Keeper")

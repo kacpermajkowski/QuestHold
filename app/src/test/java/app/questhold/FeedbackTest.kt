@@ -23,7 +23,7 @@ class FeedbackTest {
         val f=Feedback(app)
         f.open(ReportPlace.BOARD)
         f.text="It came back"
-        f.send()
+        f.send { throw java.io.IOException() }
         assertEquals(ReportProblem.SEND,f.problem)
         assertEquals(ReportPage.FORM,f.page)
         assertEquals("It came back",f.text)
@@ -41,9 +41,48 @@ class FeedbackTest {
         assertEquals(ReportPlace.CHAT,sent!!.place)
         assertNotEquals(0,sent!!.picture!!.getPixel(50,100))
         assertEquals(0,sent!!.picture!!.getPixel(50,20))
+        assertEquals(ReportPage.THANKS,f.page)
+        f.close()
         assertNull(f.page)
         assertNull(f.picture)
         assertTrue(f.circle.isEmpty())
+    }
+    @Test fun aRepeatedReportKeepsItsIdAndTheNextOneIsNew()=runBlocking {
+        val f=Feedback(app)
+        val ids=mutableListOf<String>()
+        f.open(ReportPlace.BOARD)
+        f.text="One"
+        f.send { ids.add(it.id);throw IllegalStateException("report limit") }
+        assertEquals(ReportProblem.LIMIT,f.problem)
+        f.send { ids.add(it.id) }
+        f.open(ReportPlace.BOARD)
+        f.text="Two"
+        f.send { ids.add(it.id) }
+        assertEquals(ids[0],ids[1])
+        assertNotEquals(ids[1],ids[2])
+    }
+    @Test fun aFailureAfterClosingBringsTheFormBack()=runBlocking {
+        val f=Feedback(app)
+        f.open(ReportPlace.BOARD)
+        f.text="One"
+        f.send { f.close();throw java.io.IOException() }
+        assertEquals(ReportPage.FORM,f.page)
+        assertEquals(ReportProblem.SEND,f.problem)
+        assertEquals("One",f.text)
+    }
+    // The page "What is shared" lists exactly these.
+    @Test fun aReportHasOnlyWhatThePageSays() {
+        val body=reportBody(Report("id",true,ReportPlace.CHAT,"Text",null),"Ola","pl","log")
+        assertEquals(setOf("id","kind","place","text","name","phone","android","app","language","logs"),body.keys().asSequence().toSet())
+        assertEquals(listOf("idea","chat","Text","Ola","pl","log"),listOf("kind","place","text","name","language","logs").map(body::getString))
+        assertEquals(body.keys().asSequence().toSet()+"picture",reportBody(Report("id",false,ReportPlace.CHAT,"",shot()),"Ola","pl","").keys().asSequence().toSet())
+    }
+    @Test fun aLargePictureIsMadeToFit() {
+        val random=java.util.Random(1)
+        val noise=Bitmap.createBitmap(IntArray(3000*3000) { random.nextInt() or (0xff shl 24) },3000,3000,Bitmap.Config.ARGB_8888)
+        val bytes=noise.forReport()
+        assertTrue(bytes.size<=REPORT_PICTURE)
+        assertEquals(listOf(0xff,0xd8,0xff),bytes.take(3).map { it.toInt() and 0xff })
     }
     @Test fun turningTheOfferOffIsSavedAndCanBeUndone() {
         val f=Feedback(app)

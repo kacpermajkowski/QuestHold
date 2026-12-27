@@ -38,7 +38,7 @@ internal class SyncCoordinator(private val lock:Mutex,private val scope:Coroutin
     }
     private suspend fun <T> step(block:suspend ()->T):T?=try { lock.withLock { block() } }
         catch(e:CancellationException) { throw e }
-        catch(_:Exception) { null }
+        catch(e:Exception) { Diagnostics.failure(Trace.SYNC,e);null }
 
     private suspend fun run() {
         val read=mutableMapOf<String,Long>()

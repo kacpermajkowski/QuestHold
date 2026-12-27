@@ -119,8 +119,12 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     private var frozen=false
     val outdated get()=frozen || local.has("refused") && local.optInt("refused")==version
     private fun post(path:String, body:JSONObject, token:String? = null): JSONObject {
-        if(frozen) throw UpdateRequired()
-        if(!connected()) throw IOException("Offline")
+        if(frozen) throw UpdateRequired().also(Diagnostics::skip)
+        if(!connected()) {
+            Diagnostics.note(Trace.OFFLINE)
+            throw IOException("Offline").also(Diagnostics::skip)
+        }
+        var status=0
         val url = URL(endpoint + path)
         val conn = url.openConnection() as HttpURLConnection
         try {
@@ -134,6 +138,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
             conn.doOutput = true
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            status=conn.responseCode
             if(conn.responseCode==426) {
                 frozen=true
                 local.put("refused",version)
@@ -154,6 +159,9 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             // Signing in does not check the version.
             if(local.has("refused") && path.startsWith("/rest/")) { local.remove("refused");save() }
             return JSONObject(conn.inputStream.bufferedReader().use { it.readText() }.ifBlank { "{}" })
+        } catch(e:Exception) {
+            Diagnostics.request(path,body,status,e)
+            throw e
         } finally { conn.disconnect() }
     }
     private fun authenticate() {
@@ -240,6 +248,16 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         authenticate()
         val path=if(name=="blob" && !relay) "/functions/v1/media" else "/rest/v1/rpc/qh_"+name
         return post(path,JSONObject().put("op",op).put("args",args),local.getString("access"))
+    }
+    // Reports are readable and have a function of their own. The local server takes them without the picture.
+    internal fun sendReport(body:JSONObject) {
+        check(!revoked)
+        fun send() {
+            authenticate()
+            if(relay) post("/rest/v1/rpc/qh_report",JSONObject().put("op","send").put("args",JSONObject(body.toString()).put("picture",false)),local.getString("access"))
+            else post("/functions/v1/report",body,local.getString("access"))
+        }
+        try { send() } catch(_:SessionExpired) { send() }
     }
     fun publish() {
         if(!published && local.has("owner")) {

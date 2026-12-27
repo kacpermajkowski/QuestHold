@@ -14,4 +14,5 @@ The files below are optional. Open only the one for the feature you are changing
 
 ## Every feature
 
+- The one exception to encryption is a report from “Help improve Ganek”, for now. It leaves the phone only when the person taps Send, only the maker of Ganek can read it, and it is deleted after 30 days. Its logs never hold titles, messages, names, photos, keys or invite codes.
 - The server never gets titles or text, and push only says that something changed. The server rechecks access for every queued change and accepts it once. Lost access removes the local data.

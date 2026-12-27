@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE"/>
     <!-- Lets dictation find the phone's speech services, also Google's own. -->
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
-    <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@style/Ganek">
+    <application android:name=".Ganek" android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@style/Ganek">
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>

@@ -46,13 +46,16 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.ZoneId
+import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.math.*
 
-// Reporting bugs and ideas. While this is off, nobody sees the tile or the offer, and no screenshot is listened for.
-internal const val FEEDBACK=false
+// Reporting bugs and ideas. When this is off, nobody sees the tile or the offer, and no screenshot is listened for.
+internal const val FEEDBACK=true
 
 internal enum class ReportPlace(val symbol:String,private val pl:String,private val en:String) {
     BOARD("task","Tablica","Board"),
@@ -62,14 +65,32 @@ internal enum class ReportPlace(val symbol:String,private val pl:String,private 
     fun label(polish:Boolean)=if(polish)pl else en
 }
 // The picture already has the circle on it.
-internal class Report(val idea:Boolean,val place:ReportPlace,val text:String,val picture:Bitmap?)
+internal class Report(val id:String,val idea:Boolean,val place:ReportPlace,val text:String,val picture:Bitmap?)
 
-// The one place to plug in sending. It also has to add what the page "What is shared" promises: the name of the person, phone details and app logs.
-// Return only once the report has arrived, because the form then closes and forgets it. Any exception keeps the form and says that nothing was sent.
-internal suspend fun sendReport(report:Report):Unit=throw UnsupportedOperationException("Reports cannot be sent yet: ${report.place}")
+// Everything that is sent. The server adds the time and the ID of the account. The page "What is shared" says the same, so change both together.
+internal fun reportBody(report:Report,name:String,language:String,logs:String)=JSONObject()
+    .put("id",report.id).put("kind",if(report.idea)"idea" else "bug").put("place",report.place.name.lowercase()).put("text",report.text)
+    .put("name",name).put("phone",Build.MANUFACTURER+" "+Build.MODEL).put("android",Build.VERSION.RELEASE)
+    .put("app","${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})").put("language",language).put("logs",logs)
+    .apply { report.picture?.let { put("picture",it.forReport().b64()) } }
+internal const val REPORT_TEXT=4000
+// The limit of the bucket. Drawing the picture again also leaves out where and when a photo was taken.
+internal const val REPORT_PICTURE=1_572_864
+internal fun Bitmap.forReport():ByteArray {
+    var side=2400
+    while(true) {
+        val part=(side/maxOf(width,height).toFloat()).coerceAtMost(1f)
+        val small=if(part<1f)Bitmap.createScaledBitmap(this,(width*part).roundToInt().coerceAtLeast(1),(height*part).roundToInt().coerceAtLeast(1),true) else this
+        for(quality in listOf(85,65)) {
+            val bytes=ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG,quality,it) }.toByteArray()
+            if(bytes.size<=REPORT_PICTURE)return bytes
+        }
+        side=side*2/3
+    }
+}
 
-internal enum class ReportPage { OFFER, TURNED_OFF, CIRCLE, FORM }
-internal enum class ReportProblem { SEND, PICTURE }
+internal enum class ReportPage { OFFER, TURNED_OFF, CIRCLE, FORM, THANKS }
+internal enum class ReportProblem { SEND, LIMIT, PICTURE }
 
 // A report being written. It stays until it is sent, also when the form is closed.
 internal class Feedback(app:android.app.Application) {
@@ -89,6 +110,8 @@ internal class Feedback(app:android.app.Application) {
     var sending by mutableStateOf(false)
         private set
     private var fromForm=false
+    // Stays until the report is sent, so one that arrived without an answer is replaced and not doubled.
+    private var id=UUID.randomUUID().toString()
     private var offered by mutableStateOf(prefs.getBoolean("offerReport",true))
     var offers:Boolean
         get()=offered
@@ -111,15 +134,22 @@ internal class Feedback(app:android.app.Application) {
         page=null;sharing=false;problem=null
         if(text.isBlank()) { attach(null);idea=false }
     }
-    suspend fun send(deliver:suspend (Report)->Unit=::sendReport) {
+    // "deliver" returns once the report has arrived. Any exception keeps the form.
+    suspend fun send(deliver:suspend (Report)->Unit) {
         if(!ready)return
         sending=true;problem=null
         try {
-            deliver(Report(idea,place,text.trim(),picture?.circled(circle.toList())))
-            text="";attach(null);fromForm=false
+            deliver(Report(id,idea,place,text.trim(),picture?.circled(circle.toList())))
+            text="";attach(null);fromForm=false;id=UUID.randomUUID().toString()
             close()
+            page=ReportPage.THANKS
         } catch(e:CancellationException) { throw e }
-        catch(_:Exception) { problem=ReportProblem.SEND }
+        catch(e:Exception) {
+            Diagnostics.failure(Trace.REPORT,e)
+            problem=if(e.reason=="report limit")ReportProblem.LIMIT else ReportProblem.SEND
+            // Closed while sending, so it comes back to say that it failed.
+            if(page==null)page=ReportPage.FORM
+        }
         finally { sending=false }
     }
 }
@@ -218,10 +248,11 @@ internal fun FeedbackLayer(vm:AccountModel,profile:Snapshot,pl:Boolean,tabs:Bool
             if(shot!=null)f.attach(shot) else f.problem=ReportProblem.PICTURE
         }
     }
-    fun send() { vm.viewModelScope.launch { f.send() } }
+    fun send() { vm.viewModelScope.launch { f.send(vm::sendReport) } }
     when(f.page) {
         ReportPage.OFFER -> Card(tabs,t("Zamknij","Close"),true,f::close) { Offer(f,pl) }
         ReportPage.TURNED_OFF -> Card(tabs,t("Zamknij","Close"),false,f::close) { TurnedOff(vm,profile,pl) }
+        ReportPage.THANKS -> Card(tabs,t("Zamknij","Close"),true,f::close) { Thanks(f,pl) }
         ReportPage.CIRCLE -> CirclePage(f,pl,::send)
         ReportPage.FORM -> if(!f.sharing)FormSheet(f,pl,{picker.launch("image/*")},::send)
         null -> {}
@@ -244,6 +275,19 @@ private fun Card(tabs:Boolean,label:String,outside:Boolean,close:()->Unit,conten
             .windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp).padding(bottom=if(tabs)56.dp else 0.dp),contentAlignment=Alignment.BottomCenter) {
             Column(Modifier.widthIn(max=560.dp).fillMaxWidth().clip(cardShape).background(c.floating).border(1.dp,c.outlineVariant,cardShape)
                 .pointerInput(Unit){}.padding(12.dp),content=content)
+        }
+    }
+}
+
+@Composable
+private fun Thanks(f:Feedback,pl:Boolean) {
+    val c=MaterialTheme.colorScheme
+    LaunchedEffect(Unit) { delay(4000);if(f.page==ReportPage.THANKS)f.close() }
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Disc(42,c.primaryContainer){Glyph("check",20,c.primary,true)}
+        Column(Modifier.weight(1f)) {
+            RowName(if(pl)"Dziękujemy!" else "Thank you!")
+            Detail(if(pl)"Zgłoszenie zostało wysłane." else "Your report was sent.")
         }
     }
 }
@@ -415,6 +459,7 @@ private fun reportHint(idea:Boolean,pl:Boolean)=if(idea) { if(pl)"Jaki masz pomy
 private fun Problem(f:Feedback,pl:Boolean) {
     val text=when(f.problem) {
         ReportProblem.SEND -> if(pl)"Nie wysłano. Twój opis nadal tu jest." else "Not sent. What you wrote is still here."
+        ReportProblem.LIMIT -> if(pl)"Można wysłać 10 zgłoszeń dziennie. Twój opis nadal tu jest, spróbuj jutro." else "You can send 10 reports a day. What you wrote is still here, try tomorrow."
         ReportProblem.PICTURE -> if(pl)"Nie udało się otworzyć zdjęcia." else "Couldn’t open this picture."
         null -> return
     }
@@ -470,7 +515,7 @@ private fun CirclePage(f:Feedback,pl:Boolean,send:()->Unit) {
                 }
                 // Large text and the keyboard leave little room, so this part scrolls and the picture stays.
                 Column(Modifier.fillMaxWidth().heightIn(max=most).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    HoldField(f.text,{f.text=it},Modifier.fillMaxWidth(),maxLines=4){Text(reportHint(f.idea,pl))}
+                    HoldField(f.text,{f.text=it.take(REPORT_TEXT)},Modifier.fillMaxWidth(),maxLines=4){Text(reportHint(f.idea,pl))}
                     SharedRow(pl){f.sharing=true}
                     Problem(f,pl)
                     WideButton(t("Wyślij","Send"),f.ready,click=send)
@@ -511,7 +556,7 @@ private fun FormSheet(f:Feedback,pl:Boolean,pick:()->Unit,send:()->Unit) {
                 }
             }
         }
-        HoldField(f.text,{f.text=it},Modifier.fillMaxWidth(),minLines=2,maxLines=6){Text(reportHint(f.idea,pl))}
+        HoldField(f.text,{f.text=it.take(REPORT_TEXT)},Modifier.fillMaxWidth(),minLines=2,maxLines=6){Text(reportHint(f.idea,pl))}
         val picture=f.picture
         if(picture==null)Row(Modifier.fillMaxWidth().clip(boxShape).clickable(role=Role.Button,onClick=pick).dashed(c.outline,22.dp).heightIn(min=56.dp).padding(horizontal=16.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -535,7 +580,7 @@ private fun FormSheet(f:Feedback,pl:Boolean,pick:()->Unit,send:()->Unit) {
     }
 }
 
-// An estimate of what a report will have. Correct it together with sendReport.
+// Says what "reportBody" sends, so change both together.
 @Composable
 private fun SharedSheet(pl:Boolean,close:()->Unit) {
     fun t(p:String,e:String)=if(pl)p else e
@@ -546,18 +591,18 @@ private fun SharedSheet(pl:Boolean,close:()->Unit) {
     }
     Sheet(close) {
         Title(t("Co udostępniasz","What is shared"),Modifier.padding(horizontal=4.dp).semantics { heading() })
-        part("squarePen",t("To, co napiszesz","What you write"),t("Razem z Twoim pseudonimem","With your display name"))
+        part("squarePen",t("To, co napiszesz","What you write"),t("Z rodzajem i miejscem zgłoszenia, Twoim pseudonimem i identyfikatorem konta","With the kind and place of the report, your display name and account ID"))
         part("photo",t("Zdjęcie, jeśli je dodasz","The picture, if you add one"),t("Może pokazywać zadania, wiadomości i imiona","It may show quests, messages and names"))
-        part("phone",t("Dane telefonu","Phone details"),t("Model, wersja Androida i aplikacji, język","Model, Android version, Ganek version, language"))
-        part("file",t("Logi aplikacji","App logs"),t("Ostatnie błędy i to, co robiła aplikacja","Recent errors and what the app was doing"))
+        part("phone",t("Dane telefonu","Phone details"),t("Producent i model, wersja Androida i Ganku, język","Make and model, Android version, Ganek version, language"))
+        part("file",t("Logi aplikacji","App logs"),t("Ostatnie błędy, awarie i nieudane połączenia, otwierane ekrany i godziny","Recent errors, crashes and failed requests, the screens you opened and the times"))
         Row(Modifier.fillMaxWidth().background(c.raised,rowShape).padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Glyph("lock",22,c.primary,true)
             Column(Modifier.weight(1f)) {
                 RowName(t("Nigdy w logach","Never in the logs"))
-                Detail(t("Nazwy zadań, wiadomości, zdjęcia ani klucze","Quest titles, messages, photos or keys"))
+                Detail(t("Nazwy zadań, wiadomości, imiona, zdjęcia, klucze ani kody zaproszeń","Quest titles, messages, names, photos, keys or invite codes"))
             }
         }
-        Detail(t("Zgłoszenie może przeczytać tylko twórca Ganku.","Only the maker of Ganek can read the report."),Modifier.padding(horizontal=4.dp))
+        Detail(t("Zgłoszenie może przeczytać tylko twórca Ganku. Znika po 30 dniach.","Only the maker of Ganek can read the report. It is deleted after 30 days."),Modifier.padding(horizontal=4.dp))
         WideButton(t("Rozumiem","Got it"),click=close)
     }
 }

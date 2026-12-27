@@ -14,7 +14,8 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 |---|---|
 | App shell, first start, the only view model (`AccountModel`) | `MainActivity` |
 | Own profile, language, devices | `ProfilePanel` |
-| Reporting bugs and ideas, the offer after a screenshot. Hidden while `FEEDBACK` is off, and `sendReport` is the place to plug in sending | `Feedback` |
+| Reporting bugs and ideas, the offer after a screenshot. `FEEDBACK` turns it off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
+| Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |
 | Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one House: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
