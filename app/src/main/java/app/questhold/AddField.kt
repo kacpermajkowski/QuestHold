@@ -41,7 +41,7 @@ private val plusWidth=68.dp
 private val textStart=74.dp
 private val textEnd=20.dp
 
-// The name of a new quest. A tap anywhere starts typing and sends the plus to the right end, where it opens the form, as Done does.
+// The name of a new quest. The plus always opens the form, as Done does. A tap anywhere else starts typing and sends the plus to the right end.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AddField(value:String,hint:String,label:String,openLabel:String,modifier:Modifier=Modifier,enabled:Boolean=true,change:(String)->Unit,open:()->Unit) {
@@ -74,8 +74,8 @@ internal fun AddField(value:String,hint:String,label:String,openLabel:String,mod
                     field()
                 }
                 Box(Modifier.matchParentSize()) {
-                    // On the left the plus belongs to the field.
-                    val button=if(!right)Modifier else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=open).semantics { contentDescription=openLabel }
+                    // It takes its taps while disabled too, or they would start typing.
+                    val button=Modifier.clickable(role=Role.Button) { if(enabled)open() }.semantics { contentDescription=openLabel;if(!enabled)disabled() }
                     Box(Modifier.align { size,space,_ -> IntOffset(((space.width-size.width)*way.value).roundToInt(),(space.height-size.height)/2) }
                         .size(plusWidth,56.dp).clip(addShape).then(button).padding(6.dp).background(c.primary,RoundedCornerShape(22.dp)),contentAlignment=Alignment.Center) {
                         Glyph("plus",24,c.onPrimary,true)

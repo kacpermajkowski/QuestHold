@@ -44,12 +44,21 @@ class AddFieldTest {
     private val plus get()=compose.onNodeWithContentDescription("Open the form")
 
     @Test fun tapOnlyStartsTyping()=show {
-        plus.assertDoesNotExist()
-        // On the plus, which waits on the left.
-        field.performTouchInput { click(Offset(30.dp.toPx(),centerY)) }
+        plus.assertLeftPositionInRootIsEqualTo(0.dp)
+        field.performTouchInput { click(Offset(90.dp.toPx(),centerY)) }
         field.assertIsFocused()
         assertTrue(opened.isEmpty())
         plus.assertLeftPositionInRootIsEqualTo((320-68).dp)
+    }
+
+    @Test fun plusOnTheLeftOpensAtOnceAndStays()=show {
+        plus.performClick()
+        enabled=false
+        compose.waitForIdle()
+        plus.assertIsNotEnabled().performClick()
+        assertEquals(listOf(""),opened)
+        field.assertIsNotFocused()
+        plus.assertLeftPositionInRootIsEqualTo(0.dp)
     }
 
     @Test fun plusOnTheRightOpensWithTheText()=show {
@@ -71,7 +80,7 @@ class AddFieldTest {
         compose.waitForIdle()
         activity.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
         field.assertIsNotFocused()
-        plus.assertDoesNotExist()
+        plus.assertLeftPositionInRootIsEqualTo(0.dp)
         field.performTextInput("x".repeat(150))
         assertEquals(100,text.length)
         field.assertIsFocused()
