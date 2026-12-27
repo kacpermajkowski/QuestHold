@@ -19,7 +19,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
@@ -154,9 +154,8 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     val done=count?.done ?: 0
     val late=count?.late ?: 0
     val mine=count?.mine ?: 0
-    // Finished days step back. A bright ring is still to do: today it fills up, later it marks the days with your quests.
-    val track=if(offset>0 && mine>0)c.primary else if(c.dark)c.outlineVariant else c.outline
-    val green=if(offset==0L)c.primary else lerp(c.surface,c.primary,.42f)
+    // A color means the same on every day. This grey is quiet, but still has 3:1 contrast with the background.
+    val todo=Color(if(c.dark)0xFF6E636B else 0xFF82938B)
     val now=offset==0L
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
         .alpha(if(moving && offset<0).4f else 1f).clip(shape)
@@ -179,7 +178,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
                 // Each quest takes an equal part of the ring: done first, then overdue, then the rest.
                 var from=0
-                for((number,color) in listOf(done to green,late to c.error,total-done-late to track)) {
+                for((number,color) in listOf(done to c.primary,late to c.error,total-done-late to todo)) {
                     if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
                     from+=number
                 }
