@@ -12,7 +12,8 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 
 | Task | Files |
 |---|---|
-| App shell, first start, the only view model (`AccountModel`) | `MainActivity` |
+| App shell, the only view model (`AccountModel`) | `MainActivity` |
+| First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards` (the cards), `IntroPractice` (practice on sample quests) |
 | Own profile, language, devices | `ProfilePanel` |
 | Reporting bugs and ideas, the offer after a screenshot. `FEEDBACK` turns it off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
 | Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     }
                     while (isActive) {
                         delay(3500)
+                        vm.checkNotifications()
                         vm.pollLocal()
                     }
                 }
@@ -70,6 +71,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         Diagnostics.note(Trace.OPENED)
+    }
+    // Also after the permission dialog and the settings of the phone.
+    override fun onResume() {
+        super.onResume()
+        vm.checkNotifications()
     }
     override fun onStop() {
         super.onStop()
@@ -98,6 +104,35 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     var qr by mutableStateOf<Invitation?>(null)
     var finishingLink by mutableStateOf(false)
         private set
+    internal val intro=Introduction(app.getSharedPreferences("ui",0))
+    // Without notifications the app stays covered.
+    internal var notified by mutableStateOf(notificationsOn())
+        private set
+    private fun notificationsOn()=app.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+    internal fun checkNotifications() {
+        val on=notificationsOn()
+        if(on==notified)return
+        notified=on
+        if(on) { intro.notified();if(state?.linked==true)Sync.run(app) }
+    }
+    internal val firstHouse get()=online && groups.rows("holds").isEmpty() && incoming.isEmpty()
+    // Null while linking has its own screen, and when the app itself is on screen.
+    internal val introCard get()=state?.let { if(qr!=null || finishingLink || revoked)null
+        else introCard(intro.step,it.name.isNotBlank(),notified,intro.refused,android.os.Build.VERSION.SDK_INT>=33) }
+    // Saves only what has changed, so a profile from before stays as it is.
+    internal fun introduce(name:String,avatar:String) {
+        val now=state ?: return
+        if(now.name.isNotBlank() && name.trim()==now.name && avatar==now.avatar) { photo=null;intro.named() }
+        else save(name,avatar,intro::named)
+    }
+    internal fun introNext() { intro.next(firstHouse);openInvite() }
+    internal fun introSkip() { intro.skip(firstHouse);openInvite() }
+    // Leaves the last card for the form to create or join a House.
+    internal fun introOpen(page:String) {
+        intro.finish()
+        error=false;notice="";active="";detail=page
+    }
+    private fun openInvite() { if(intro.step==IntroStep.DONE && incoming.isNotEmpty()) { active="";detail="join" } }
     private var nextPairCheck=0L
     var confirm by mutableStateOf<Invitation?>(null)
     var notice by mutableStateOf("")
@@ -438,6 +473,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         val uri=intent.data ?: return
         if(uri.scheme=="questhold" && uri.host=="join" && uri.lastPathSegment?.matches(Regex("[a-f0-9]{32}"))==true) {
             incoming=uri.toString()
+            if(intro.step!=IntroStep.DONE)intro.invite=incoming
             active=""; detail="join"; if(!unsaved) panel=false
         }
     }
@@ -467,7 +503,10 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             if(result.optBoolean("pending")) notice="pending"
         }
     }
-    init { load() }
+    init {
+        intro.invite.takeIf { it.isNotEmpty() }?.let { incoming=it;detail="join" }
+        load()
+    }
     fun load() = task {
         quiet = true
         repo = Sync.repository(getApplication())
@@ -509,7 +548,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             finally { if(::repo.isInitialized) counts(); busy = false; quiet = false }
         }
     }
-    fun save(name:String, avatar:String) {
+    fun save(name:String, avatar:String, saved:()->Unit={}) {
         if(busy) return
         saving = true
         task {
@@ -518,6 +557,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
                 state = repo.snapshot()
                 if(panelPage==PanelPage.NAME) panelPage = PanelPage.TILES
                 photo = null
+                saved()
             } finally { saving = false }
             if(online) {
                 repo.sync()
@@ -580,7 +620,11 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     private fun completeLink() {
         nextPairCheck=android.os.SystemClock.elapsedRealtime()+7000
         val linked=try {
-            repo.collect().also { offline=false }
+            repo.collect().also {
+                offline=false
+                // Before the linking screen closes, so nobody is asked for a profile they already have.
+                if(it) { photo=null;state=repo.snapshot();intro.named() }
+            }
         } catch(e:PairingExpired) {
             qr=null
             notice="expiredLink"
@@ -591,7 +635,6 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
         if(linked) {
             qr = null
-            state=repo.snapshot()
             repo.sync()
             groups=repo.holds("list",JSONObject())
             Sync.start(getApplication())
@@ -622,7 +665,8 @@ fun QuestHold(vm:AccountModel) {
         if(vm.unsaved) asking=Confirmation(t("Odrzucić zmiany?","Discard changes?"),yes=t("Odrzuć","Discard"),danger=true,action=leave)
         else leave()
     }
-    LaunchedEffect(vm.active,vm.detail,vm.panel) { Diagnostics.note(screenTrace(vm.active,vm.detail,vm.panel)) }
+    val intro = vm.introCard
+    LaunchedEffect(vm.active,vm.detail,vm.panel,intro!=null) { Diagnostics.note(if(intro!=null)Trace.INTRO else screenTrace(vm.active,vm.detail,vm.panel)) }
     val invitation = vm.qr
     BackHandler(enabled = invitation != null && !vm.busy) { vm.cancelLink() }
     // Outside a Hold the first one decides, so the own color stays the same for people with one Hold.
@@ -630,7 +674,7 @@ fun QuestHold(vm:AccountModel) {
     CompositionLocalProvider(LocalFaces provides vm.faces,LocalPeople provides people) { MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
         Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
             val scroll = rememberScrollState()
-            val ready = profile!=null && profile.name.isNotBlank() && invitation==null
+            val ready = profile!=null && profile.name.isNotBlank() && invitation==null && intro==null
             val showBack=ready && vm.online && (vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,profile?.name) { scroll.scrollTo(0) }
@@ -642,7 +686,10 @@ fun QuestHold(vm:AccountModel) {
             val states=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
             // Under the open panel nothing can be tapped or read aloud.
             val covered=if(vm.panel)Modifier.clearAndSetSemantics {} else Modifier
-            Column(Modifier.safeDrawingPadding().imePadding()) {
+            if(profile!=null && intro!=null)Box(Modifier.safeDrawingPadding().imePadding()) {
+                IntroCards(vm,profile,pl,intro) { picker.launch("image/*") }
+            // The first cards follow the opened profile at once, without the empty app before them.
+            } else if(profile!=null || vm.error || vm.intro.step==IntroStep.DONE && vm.notified)Column(Modifier.safeDrawingPadding().imePadding()) {
                 if(vm.revoked){
                     Text(t("To urządzenie zostało odłączone. Aby połączyć je ponownie, wyczyść dane aplikacji i zeskanuj nowy kod QR.",
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
@@ -764,9 +811,7 @@ fun QuestHold(vm:AccountModel) {
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(vm.error && !vm.panel && !vm.finishingLink && invitation==null) {
                     Text(if(profile==null) t("Nie udało się otworzyć profilu. Jeśli trwało parowanie, sprawdź połączenie.","Cannot open profile. If linking was in progress, check your connection.")
-                        else if(profile.name.isNotBlank()) problemText(vm.notice,pl)
-                        else t("Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł.",
-                            "Operation failed. Check your connection or generate a new code if the previous one expired."),color=colors.error)
+                        else problemText(vm.notice,pl),color=colors.error)
                     if(profile==null) Action(t("Spróbuj ponownie","Retry"),click=vm::load)
                 }
                 if(!vm.panel) when(vm.notice) {
@@ -776,17 +821,12 @@ fun QuestHold(vm:AccountModel) {
                     "offline" -> Detail(t("Nie zapisano. Ta zmiana wymaga połączenia.","Not saved. This change needs a connection."),color=colors.error)
                 }
                 if(profile == null) return@Column
-                if(profile.name.isNotBlank() && vm.detail=="notices") NotificationPrompt(pl)
                 if(vm.finishingLink) {
                     Heading(t("Kończenie łączenia","Finishing device link"))
                     Text(t("Zatwierdzono. Połączenie zostanie wznowione po odzyskaniu sieci.",
                         "Approved. Linking will resume when you’re connected."))
                     Action(t("Ponów teraz","Retry now"),enabled=!vm.busy,weight=Weight.TONE,click=vm::collect)
                     return@Column
-                }
-                if(vm.notice=="expiredLink") {
-                    Text(t("Kod jest już nieważny.","The code is no longer valid."))
-                    WideButton(t("Nowy kod","New code"),!vm.busy,click=vm::start)
                 }
                 if(invitation != null) {
                     var left by remember(invitation){mutableLongStateOf(invitation.secondsLeft())}
@@ -811,25 +851,9 @@ fun QuestHold(vm:AccountModel) {
                     Action(t("Anuluj","Cancel"),enabled=!vm.busy,weight=Weight.PLAIN,click=vm::cancelLink)
                     return@Column
                 }
-                if(profile.name.isNotEmpty()) {
-                    if(vm.online) {
-                        Holds(vm,pl)
-                        return@Column
-                    }
-                } else {
-                    var name by rememberSaveable { mutableStateOf("") }
-                    val avatar = vm.photo.orEmpty()
-                    val valid = name.isNotBlank() && !vm.busy
-                    Heading(t("Witaj w Ganku","Welcome to Ganek"))
-                    NameAndPhoto(name,avatar,pl,true,{picker.launch("image/*")},{if(valid) vm.save(name,avatar)}) { name=it }
-                    if(avatar.isNotEmpty()) Action(t("Usuń zdjęcie","Remove photo"),weight=Weight.TONE){vm.photo=""}
-                    Panel {
-                        Text(t("Bez hasła","No password"),fontWeight=FontWeight.Bold)
-                        Text(t("Utrata wszystkich połączonych urządzeń oznacza utratę dostępu do profilu.",
-                            "If you lose all linked devices, you lose access to this profile."))
-                    }
-                    WideButton(t("Utwórz profil","Create profile"),valid){vm.save(name,avatar)}
-                    if(vm.online) WideButton(t("Mam już profil","I already have a profile"),!vm.busy,outline=true,click=vm::start)
+                if(vm.online) {
+                    Holds(vm,pl)
+                    return@Column
                 }
                 ServerNote(vm,pl)
                 }
@@ -843,7 +867,7 @@ fun QuestHold(vm:AccountModel) {
             }
         }
         var prompted by rememberSaveable { mutableStateOf(false) }
-        if(vm.outdated && !prompted) AlertDialog(onDismissRequest={prompted=true},title={Text(t("Zaktualizuj Ganek","Update Ganek"))},
+        if(vm.outdated && !prompted && profile!=null && intro==null) AlertDialog(onDismissRequest={prompted=true},title={Text(t("Zaktualizuj Ganek","Update Ganek"))},
             text={Text(t("Serwer wymaga nowszej wersji aplikacji. Do czasu aktualizacji możesz przeglądać zapisane dane, ale nic nie zostanie wysłane ani odświeżone.",
                 "The server needs a newer version of the app. Until you update, you can browse saved content, but nothing is sent or refreshed."))},
             confirmButton={MainAnswer("OK"){prompted=true}})

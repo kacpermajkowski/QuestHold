@@ -8,6 +8,7 @@ The files below are optional. Open only the one for the feature you are changing
 - [Permissions](spec/permissions.md) — Host, Default, custom roles, delegated rights, read-only chat.
 - [Quests](spec/quests.md) — Who sees, edits and completes one, volunteers, undo, overdue, handover, repeating.
 - [Chat](spec/chat.md) — Audience of a message, read receipts, recordings, history for new members.
+- [Introduction](spec/introduction.md) — The first start: profile, notifications, practice and the first House.
 - [Notifications](spec/notifications.md) — Who gets reminders and notifications, and who chooses them.
 - [Board](spec/board.md) — People bar, the tabs Quests, Calendar, Given and Archive, adding, dragging.
 - [Interface](spec/interface.md) — Look, colors, accessibility, loading, confirmations, Back, the quest form.

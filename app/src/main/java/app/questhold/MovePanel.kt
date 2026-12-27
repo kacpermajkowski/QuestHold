@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -39,7 +40,13 @@ import java.util.Locale
 internal class DropTargets {
     private val places=HashMap<String,LayoutCoordinates>()
     var board:LayoutCoordinates?=null
-    fun place(key:String,at:LayoutCoordinates){places[key]=at}
+    // Told whenever a place is laid out.
+    var placed:((String)->Unit)?=null
+    fun place(key:String,at:LayoutCoordinates){places[key]=at;placed?.invoke(key)}
+    fun box(key:String):Rect? {
+        val root=board?.takeIf { it.isAttached } ?: return null
+        return places[key]?.takeIf { it.isAttached }?.let { root.localBoundingBoxOf(it) }
+    }
     fun forget(key:String){places.remove(key)}
     fun at(point:Offset):String? {
         val root=board?.takeIf { it.isAttached } ?: return null

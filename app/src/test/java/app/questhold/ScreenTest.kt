@@ -164,11 +164,16 @@ class ScreenTest {
     }
     private fun openProfile() { open("");scenario.onActivity { vm.openPanel() };settle() }
     private fun openHolds(detail:String="") { scenario.onActivity { vm.closePanel();vm.active="";vm.detail=detail };settle() }
-    private fun launch(lang:String,qualifiers:String,font:Float) {
+    // The introduction is over, unless a step is given.
+    private fun launch(lang:String,qualifiers:String,font:Float,intro:IntroStep=IntroStep.DONE) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
+        RuntimeEnvironment.getApplication().getSharedPreferences("ui",0).edit().putString(Introduction.STEP,intro.name).commit()
         mine.preferences(lang)
         Sync::class.java.getDeclaredField("instance").apply { isAccessible=true }.set(Sync,mine)
+        // The factory of view models would keep the application, and with it the settings, of the test before.
+        val factory=ViewModelProvider.AndroidViewModelFactory::class.java
+        factory.declaredFields.filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type==factory }.forEach { it.isAccessible=true;it.set(null,null) }
         scenario=ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { vm=ViewModelProvider(it)[AccountModel::class.java] }
         settle(2500)
@@ -745,19 +750,116 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Stop dictating").assertDoesNotExist()
     }
 
-    @Test fun notificationPromptLeavesOnceAllowed() {
-        seed("en")
-        val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
-        system.setNotificationsEnabled(false)
-        launch("en","w360dp-h800dp-xhdpi",1f)
-        openProfile()
-        compose.onNodeWithText("Notifications are off").assertExists()
-        // The permission dialog covers the app, which then returns to the same screen.
+    private val notifications get()=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
+    // The settings cover the app, which then returns to the same screen.
+    private fun changeNotifications(on:Boolean) {
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
-        system.setNotificationsEnabled(true)
+        notifications.setNotificationsEnabled(on)
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         settle()
+    }
+    @Test fun appIsCoveredWhileNotificationsAreOff() {
+        seed("en")
+        launch("en","w360dp-h800dp-xhdpi",1f)
+        open("board")
+        changeNotifications(false)
+        compose.onNodeWithText("Notifications are off").assertExists()
+        compose.onNodeWithText("Open settings").assertExists()
+        compose.onNodeWithContentDescription("Show quests for you").assertDoesNotExist()
+        changeNotifications(true)
         compose.onNodeWithText("Notifications are off").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Show quests for you").assertExists()
+    }
+
+    private val built=File("../.tools/tutorial/built").apply { mkdirs() }
+    // Someone new walks through every card with the real gestures, and the pictures are kept.
+    @Test fun introductionLeadsToTheFirstHouse() {
+        val app=RuntimeEnvironment.getApplication()
+        for((variant,lang) in listOf("en-dark" to "en","pl-dark-large-narrow" to "pl")) {
+            val pl=lang=="pl"
+            fun t(p:String,e:String)=if(pl)p else e
+            fun save(name:String)=shot("$name-$variant",folder=built)
+            fun hop(ms:Long=INTRO_RESULT+300) { compose.mainClock.advanceTimeBy(ms);settle(300) }
+            store=State();mine=phone(store)
+            notifications.setNotificationsEnabled(false)
+            org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.CAMERA)
+            org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+            launch(lang,"w${if(pl)320 else 360}dp-h800dp-xhdpi",if(pl)2f else 1f,IntroStep.WELCOME)
+            compose.onNode(hasSetTextAction()).performTextInput("Kacper");settle(300);save("1-welcome")
+            compose.onNodeWithText(t("Mam już profil","I already have a profile")).assertExists()
+            tap(t("Utwórz profil","Create profile"),2500)
+            assertEquals("Kacper",vm.state?.name)
+            save("2-notify")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() };settle(300)
+            // Now there is a profile, so the name stays and there is only one way on.
+            compose.onNodeWithText("Kacper").assertExists()
+            compose.onNodeWithText(t("Mam już profil","I already have a profile")).assertDoesNotExist()
+            save("1-welcome-again")
+            tap(t("Dalej","Continue"))
+            scenario.onActivity { vm.intro.refused=true };save("3-refused")
+            changeNotifications(true)
+            save("4-devices")
+            tap(t("Dalej","Continue"))
+            save("5-finish")
+            val board=t("Wykonaj · Podlać kwiaty","Complete · Water the plants")
+            fun Float.px()=this*app.resources.displayMetrics.density
+            // The heading of the sample is above the first row, whose height depends on the text.
+            val row=listOf(230f,250f,270f,290f)
+            val circle=compose.onNodeWithContentDescription(board)
+            // A tap beside the circle does nothing.
+            circle.performTouchInput { click(androidx.compose.ui.geometry.Offset(width*.6f,30f.px())) }
+            circle.assertExists()
+            for(y in row)if(compose.onAllNodesWithContentDescription(board).fetchSemanticsNodes().isNotEmpty())
+                circle.performTouchInput { click(androidx.compose.ui.geometry.Offset(36f.px(),y.px())) }
+            compose.onNodeWithContentDescription(t("Gotowe","Done")).assertExists()
+            compose.mainClock.advanceTimeBy(600);save("5-finish-result")
+            hop()
+            val give=compose.onNodeWithContentDescription(t("Przekaż: Ola · Zrobić zakupy","Give to Ola · Do the shopping"))
+            save("6-give-start")
+            compose.mainClock.advanceTimeBy(1500);compose.mainClock.advanceTimeBy(1300);save("6-give")
+            compose.mainClock.advanceTimeBy(2000)
+            val from=androidx.compose.ui.geometry.Offset(150f.px(),(if(pl)400f else 300f).px())
+            give.performTouchInput { down(from) }
+            compose.mainClock.advanceTimeBy(700)
+            val to=androidx.compose.ui.geometry.Offset(165f.px(),40f.px())
+            give.performTouchInput { for(n in 1..10)moveTo(from+(to-from)*(n/10f)) }
+            compose.mainClock.advanceTimeBy(500);save("6-give-held")
+            give.performTouchInput { up() }
+            compose.onNodeWithContentDescription(t("Przekazano: Ola","Given to Ola")).assertExists()
+            compose.mainClock.advanceTimeBy(600);save("6-give-result")
+            hop()
+            save("7-add")
+            // What a screen reader does.
+            compose.onNodeWithContentDescription(t("Dodaj zadanie","Add a quest")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            compose.mainClock.advanceTimeBy(600);save("7-add-result")
+            hop()
+            save("8-start")
+            tap(t("Dołącz z zaproszeniem","Join with an invite"))
+            compose.onNodeWithText(t("Dołącz do Domu","Join a House")).assertExists()
+            scenario.close()
+        }
+    }
+    // Someone from before the introduction keeps their profile, and an invitation waits until the end.
+    @Test fun introductionKeepsAnExistingProfile() {
+        seed("en")
+        launch("en","w360dp-h800dp-xhdpi",1f,IntroStep.WELCOME)
+        val before=vm.groups.value("me")
+        shot("1-welcome-existing-en-dark",folder=built)
+        compose.onNodeWithText("Kacper").assertExists()
+        compose.onNodeWithText("I already have a profile").assertDoesNotExist()
+        shot("1-welcome-existing-en-dark",folder=built)
+        tap("Continue")
+        shot("2-notify-allowed-en-dark",folder=built)
+        val link=InviteLink.of("0123456789abcdef".repeat(2))
+        scenario.onActivity { vm.link(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(link))) };settle(300)
+        tap("Continue")
+        compose.onNodeWithText("Camera and microphone").assertExists()
+        tap("Continue")
+        tap("Skip")
+        compose.onNodeWithText("Join a House").assertExists()
+        assertEquals(link,vm.incoming)
+        assertEquals("Kacper" to before,vm.state?.name to vm.groups.value("me"))
+        scenario.close()
     }
 
     @Test fun scannerAcceptsOnlyMatchingCodes() {

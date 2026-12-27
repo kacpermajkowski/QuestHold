@@ -24,7 +24,7 @@ class Ganek:Application() {
 internal enum class Trace(val text:String) {
     OPENED("app opened"),LEFT("app left"),PUSH("push received"),REFRESH("background refresh"),OFFLINE("offline"),OUTDATED("version too old"),
     PROFILE("screen profile"),HOUSES("screen houses"),HOUSE("screen house"),BOARD("screen board"),CHAT("screen chat"),NOTICES("screen notifications"),
-    ROLES("screen roles"),INVITES("screen invites"),JOIN("screen join"),PAGE("screen other"),
+    ROLES("screen roles"),INVITES("screen invites"),JOIN("screen join"),PAGE("screen other"),INTRO("screen introduction"),
     // Where something failed.
     ACTION("action"),UPDATE("update"),CHANGE("change"),SYNC("sync"),UPLOAD("upload"),REPORT("report")
 }

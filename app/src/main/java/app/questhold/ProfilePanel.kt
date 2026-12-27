@@ -97,19 +97,6 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
             Glyph("squarePen",20,c.quiet,true)
         }
     }
-    if(example==null) NotificationPrompt(pl) { enable ->
-        Tile(full,c.primaryContainer) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Glyph("bell",24,c.quiet,true)
-                Column(Modifier.weight(1f)) {
-                    RowName(t("Powiadomienia są wyłączone","Notifications are off"))
-                    Detail(t("na tym urządzeniu","on this device"))
-                }
-                if(!large) Action(t("Włącz","Enable"),click=enable)
-            }
-            if(large) WideButton(t("Włącz","Enable"),click=enable)
-        }
-    }
     @Composable fun language(modifier:Modifier)=Tile(modifier) {
         TileLabel(t("Język","Language"))
         Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -158,9 +145,8 @@ private fun NamePage(vm:AccountModel,profile:Snapshot,pl:Boolean,pickPhoto:()->U
     }
 }
 
-// Also the first form of a new person.
 @Composable
-internal fun NameAndPhoto(name:String,avatar:String,pl:Boolean,enabled:Boolean,pickPhoto:()->Unit,done:()->Unit,me:String="",fill:Color=MaterialTheme.colorScheme.raised,change:(String)->Unit) {
+private fun NameAndPhoto(name:String,avatar:String,pl:Boolean,enabled:Boolean,pickPhoto:()->Unit,done:()->Unit,me:String,fill:Color,change:(String)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.clip(personShape(64)).clickable(enabled,onClickLabel=if(pl)"Zmień zdjęcie" else "Change photo",role=Role.Button,onClick=pickPhoto)) {
             Avatar(name,avatar,64,personColor(me))
