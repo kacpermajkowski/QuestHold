@@ -18,13 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 
 // Profile pictures by person, for everyone in the shared Holds.
 internal val LocalFaces=compositionLocalOf { emptyMap<String,String>() }
 // The colors of the people in the open Hold, the same as on its board.
-internal val LocalPeople=compositionLocalOf { emptyMap<String,PersonColor>() }
+internal val LocalPeople=compositionLocalOf { emptyMap<String,Color>() }
 internal fun peopleColors(people:Collection<String>)=colorPlaces(people).mapValues { personColors[it.value] }
 @Composable
 internal fun personColor(person:String)=if(person.isEmpty())null else LocalPeople.current[person] ?: personColors[person.hashCode().mod(personColors.size)]
@@ -44,7 +45,7 @@ internal fun sharedFace(avatar:String):String {
 }
 
 @Composable
-internal fun Avatar(name:String,avatar:String,size:Int,color:PersonColor?=null) {
+internal fun Avatar(name:String,avatar:String,size:Int,color:Color?=null) {
     val c=MaterialTheme.colorScheme
     val image=remember(avatar) { avatar.takeIf { it.isNotEmpty() }?.let(::picture)?.asImageBitmap() }
     if(image==null && name.isNotBlank()) Initials(name,size,color)

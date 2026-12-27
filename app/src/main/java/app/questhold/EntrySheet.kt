@@ -74,8 +74,8 @@ private fun ActionSign(label:String,size:Int,tint:Color)=when(label) {
 @Composable
 internal fun PersonTile(scene:BoardScene,person:String,size:Int) {
     if(person.isNotBlank())Face(person,scene.name(person),size)
-    else Box(Modifier.size(size.dp).background(boardColors().volunteerBand,personShape(size)),contentAlignment=Alignment.Center) {
-        Glyph("people",size/2,boardColors().volunteer,true)
+    else Box(Modifier.size(size.dp).background(BoardColors.volunteerBand,personShape(size)),contentAlignment=Alignment.Center) {
+        Glyph("people",size/2,BoardColors.volunteer,true)
     }
 }
 
@@ -85,9 +85,9 @@ internal fun HandArrow()=Sign(ARROW,20,MaterialTheme.colorScheme.onSurfaceVarian
 
 // The surface of everything that covers the board, and the controls on it.
 @Composable
-internal fun sheetColor()=MaterialTheme.colorScheme.run { if(dark)surfaceContainer else surface }
+internal fun sheetColor()=MaterialTheme.colorScheme.surfaceContainer
 @Composable
-internal fun pillColor()=MaterialTheme.colorScheme.run { if(dark)surfaceContainerHighest else surfaceVariant }
+internal fun pillColor()=MaterialTheme.colorScheme.surfaceContainerHighest
 @Composable
 private fun Modifier.pill(enabled:Boolean=true,click:()->Unit)=heightIn(min=60.dp).clip(RoundedCornerShape(28.dp)).background(pillColor())
     .clickable(enabled=enabled,role=Role.Button,onClick=click)
@@ -101,7 +101,7 @@ private fun QuestHeader(scene:BoardScene,e:Entry,close:()->Unit) {
     val large=largeText()
     val from=if(e.giver==scene.me)scene.t("Od Ciebie","From you") else scene.t("Od: ","From ")+scene.name(e.giver)
     @Composable fun names(modifier:Modifier)=Column(modifier) {
-        Text(if(e.openToAll)scene.plan(emptyList()) else scene.you(e.recipient),color=if(e.openToAll)boardColors().volunteer else c.onSurface,
+        Text(if(e.openToAll)scene.plan(emptyList()) else scene.you(e.recipient),color=if(e.openToAll)BoardColors.volunteer else c.onSurface,
             fontSize=17.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
         Text(from,fontSize=14.sp,lineHeight=19.sp,color=c.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
     }
@@ -150,14 +150,13 @@ private fun ResultRing(e:Entry,pl:Boolean,size:Dp) {
 @Composable
 private fun Volunteers(scene:BoardScene,e:Entry) {
     val c=MaterialTheme.colorScheme
-    val board=boardColors()
     val people=e.volunteers(scene.me)
-    Column(Modifier.fillMaxWidth().padding(top=8.dp).background(board.volunteerBand,RoundedCornerShape(24.dp)).padding(horizontal=16.dp,vertical=13.dp),
+    Column(Modifier.fillMaxWidth().padding(top=8.dp).background(BoardColors.volunteerBand,RoundedCornerShape(24.dp)).padding(horizontal=16.dp,vertical=13.dp),
         verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Glyph("hand",20,board.volunteer,true)
+            Glyph("hand",20,BoardColors.volunteer,true)
             Text(if(people.isEmpty())scene.t("Kto chce to zrobić?","Who wants to do it?") else scene.plan(people),Modifier.weight(1f),
-                color=board.volunteer,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
+                color=BoardColors.volunteer,fontSize=16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold)
         }
         for(person in people)Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             PersonTile(scene,person,32)
@@ -246,7 +245,7 @@ internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:
                     scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),fontSize=14.sp,lineHeight=19.sp,color=c.primary) }
                 }
                 val size=if(narrow)132.dp else if(large)172.dp else 148.dp
-                val ring:(@Composable ()->Unit)?=if(main!=null)({ ActionRing(main,e.title,if(main===offer)boardColors().volunteer else c.primary,size,press(main)) })
+                val ring:(@Composable ()->Unit)?=if(main!=null)({ ActionRing(main,e.title,if(main===offer)BoardColors.volunteer else c.primary,size,press(main)) })
                     else if(e.closed)({ ResultRing(e,pl,if(narrow)112.dp else if(large)144.dp else 124.dp) }) else null
                 if(large) { if(ring!=null)Box(Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp)){ring()} }
                 else Row(side.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)14.dp else 20.dp)) {

@@ -55,7 +55,7 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
         AnimatedVisibility(vm.panel,Modifier.align(Alignment.TopCenter).widthIn(max=560.dp),
             enter=slideInVertically { -it },exit=slideOutVertically { -it }) {
             Surface(Modifier.fillMaxWidth().semantics { paneTitle=if(pl)"Profil" else "Profile" },
-                shape=RoundedCornerShape(bottomStart=30.dp,bottomEnd=30.dp),color=c.surfaceContainerHigh,shadowElevation=if(c.dark)0.dp else 8.dp) {
+                shape=RoundedCornerShape(bottomStart=30.dp,bottomEnd=30.dp),color=c.surfaceContainerHigh) {
                 Column {
                     key(vm.panelPage) {
                         PullToRefresh(pl,vm::reload,Modifier.weight(1f,fill=false),vm.online && vm.panelPage!=PanelPage.NAME) {
@@ -113,13 +113,13 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
         TileLabel(t("Język","Language"))
         Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             for((code,title) in listOf("pl" to "Polski","en" to "English"))
-                Setting(title,pl==(code=="pl"),full){vm.prefs(code,profile.theme)}
+                Setting(title,pl==(code=="pl")){vm.prefs(code)}
         }
     }
     @Composable fun devices(modifier:Modifier) {
         val only=vm.online && profile.devices.size==1
-        val ink=if(only)boardColors().gold else c.quiet
-        Tile(modifier,if(only)boardColors().goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
+        val ink=if(only)BoardColors.gold else c.quiet
+        Tile(modifier,if(only)BoardColors.goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
             Row(full.padding(bottom=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 Glyph("phone",28,ink,true)
                 Glyph("right",18,ink,true)
@@ -134,17 +134,6 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
     else Row(full.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         language(Modifier.weight(1f).fillMaxHeight())
         devices(Modifier.weight(1f).fillMaxHeight())
-    }
-    Tile(full) {
-        TileLabel(t("Wygląd","Appearance"))
-        val looks=listOf("phone" to t("System","System"),"sun" to t("Jasny","Light"),"moon" to t("Ciemny","Dark"))
-        if(large) Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            looks.forEachIndexed { index,(symbol,title) -> Setting(title,profile.theme==index,full,symbol){vm.prefs(profile.lang,index)} }
-        } else Row(full.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            looks.forEachIndexed { index,(symbol,title) ->
-                Setting(title,profile.theme==index,Modifier.weight(1f),symbol,true){vm.prefs(profile.lang,index)}
-            }
-        }
     }
     ServerNote(vm,pl)
 }
@@ -214,7 +203,7 @@ private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()
             }
         }
     }
-    if(vm.online && profile.devices.size==1) Tile(full,boardColors().goldBand) {
+    if(vm.online && profile.devices.size==1) Tile(full,BoardColors.goldBand) {
         Detail(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
             "This is the only device with access to your profile. Link another so you don’t lose it."),color=LocalContentColor.current)
     }
@@ -245,24 +234,16 @@ private fun Tile(modifier:Modifier,fill:Color=MaterialTheme.colorScheme.surfaceC
 @Composable
 private fun TileLabel(label:String)=Detail(label,Modifier.padding(bottom=8.dp),strong=true)
 
-// One of a few settings. A tall one has its symbol above the name.
+// One of a few settings.
 @Composable
-private fun Setting(label:String,on:Boolean,modifier:Modifier,symbol:String?=null,tall:Boolean=false,choose:()->Unit) {
+private fun Setting(label:String,on:Boolean,choose:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val round=if(tall)22.dp else 24.dp
-    val ink=if(c.dark || !on)c.onSurface else c.primary
-    val weight=if(on)FontWeight.Bold else FontWeight.Medium
     // The gap of the ring is taken from the padding, so nothing moves when the choice changes.
-    val box=modifier.clip(RoundedCornerShape(round)).selectable(on,role=Role.RadioButton,onClick=choose)
-        .ringed(on,if(on)c.primaryContainer else c.surfaceContainerHigh,round).padding(if(on)0.dp else RING+GAP)
-    if(tall) Column(box.heightIn(min=64.dp).padding(2.dp),horizontalAlignment=Alignment.CenterHorizontally,
-        verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) {
-        Glyph(symbol!!,23,ink,true)
-        Text(label,color=ink,fontSize=14.sp,lineHeight=19.sp,fontWeight=weight)
-    } else Row(box.heightIn(min=38.dp).padding(horizontal=10.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().clip(rowShape).selectable(on,role=Role.RadioButton,onClick=choose)
+        .ringed(on,if(on)c.primaryContainer else c.surfaceContainerHigh,24.dp).padding(if(on)0.dp else RING+GAP)
+        .heightIn(min=38.dp).padding(horizontal=10.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        if(symbol!=null) Glyph(symbol,20,ink,true)
-        Text(label,Modifier.weight(1f),color=ink,fontSize=15.sp,lineHeight=21.sp,fontWeight=weight)
-        if(on) Glyph("check",16,if(c.dark)c.primary else ink,true)
+        Text(label,Modifier.weight(1f),color=c.onSurface,fontSize=15.sp,lineHeight=21.sp,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium)
+        if(on) Glyph("check",16,c.primary,true)
     }
 }

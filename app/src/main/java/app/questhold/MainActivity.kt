@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -47,7 +48,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if(savedInstanceState==null) vm.link(intent)
-        enableEdgeToEdge()
+        // Always light symbols on the system bars. "auto" keeps the system's shade behind the navigation buttons.
+        val shade=android.graphics.Color.argb(0x80,0x1b,0x1b,0x1b)
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),SystemBarStyle.auto(shade,shade) { true })
         setContent { QuestHold(vm) }
         lifecycleScope.run {
             launch {
@@ -78,9 +81,9 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     private lateinit var repo:DeviceRepository
     private var stored by mutableStateOf<Snapshot?>(null)
     // A language and look just chosen, until they are saved.
-    private var picked by mutableStateOf<Pair<String,Int>?>(null)
+    private var picked by mutableStateOf<String?>(null)
     var state:Snapshot?
-        get()=picked?.let { (lang,theme) -> stored?.copy(lang=lang,theme=theme) } ?: stored
+        get()=picked?.let { stored?.copy(lang=it) } ?: stored
         set(value) { stored=value }
     var busy by mutableStateOf(false)
     // The saved content is already on screen, so the first refresh needs no loading bar.
@@ -520,22 +523,21 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         }
     }
     // Shows at once, also while something else is being sent.
-    fun prefs(lang:String, theme:Int) {
-        val choice=lang to theme
-        picked=choice
+    fun prefs(lang:String) {
+        picked=lang
         error=false;notice=""
         viewModelScope.launch(NonCancellable) {
             try {
                 io.withLock {
                     withContext(Dispatchers.IO) {
-                        repo.preferences(lang,theme)
+                        repo.preferences(lang)
                         getApplication<Application>().rememberLanguage(lang)
                     }
                     stored=repo.snapshot()
                 }
             } catch(e:CancellationException) { throw e }
             catch(_:Exception) { error=true }
-            finally { if(picked===choice) picked=null }
+            finally { if(picked==lang) picked=null }
         }
     }
     fun start() = task {
@@ -591,16 +593,7 @@ fun QuestHold(vm:AccountModel) {
     val profile = vm.state
     val pl = (profile?.lang.orEmpty().ifEmpty { Locale.getDefault().language }) == "pl"
     fun t(p:String,e:String) = if(pl) p else e
-    val dark = when(profile?.theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    val view = androidx.compose.ui.platform.LocalView.current
-    SideEffect {
-        val window = (view.context as? android.app.Activity)?.window
-        if(window!=null) androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
-        }
-    }
-    val colors = holdColors(dark)
+    val colors = holdColors
     val scan = rememberLauncherForActivityResult(ScanCode(pl)) { it?.let(vm::scan) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let(vm::avatar) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -680,7 +673,7 @@ fun QuestHold(vm:AccountModel) {
                     if(ready && vm.online)hostSwitch()
                     }
                     if(profile!=null && !ready) {
-                        Action(if(pl) "English" else "Polski",enabled=!vm.busy,weight=Weight.TONE){vm.prefs(if(pl) "en" else "pl",profile.theme)}
+                        Action(if(pl) "English" else "Polski",enabled=!vm.busy,weight=Weight.TONE){vm.prefs(if(pl) "en" else "pl")}
                     } else if(profile!=null && vm.online && !root) RoundIcon("refresh",t("Odśwież","Refresh"),18,!vm.busy){vm.hold("list")}
                    }
                    if(vm.panel) Box(Modifier.matchParentSize().tapOutside { leavePanel { vm.closePanel() } })

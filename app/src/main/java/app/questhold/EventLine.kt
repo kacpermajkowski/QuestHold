@@ -61,7 +61,7 @@ internal fun EventLine(m:Letter,edges:EventEdges,gap:Dp,open:()->Unit) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics { text=AnnotatedString(m.text) }.padding(14.dp,top,14.dp,bottom),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Glyph(when(state) { "new"->"plus";"done"->"check";"late"->"clockDone";else->"close" },if(large)22 else 16,when(state) {
-                "done","late" -> (if(c.dark)personColor(person)?.soft else null) ?: c.onSurface
+                "done","late" -> personColor(person) ?: c.onSurface
                 "failed" -> c.error
                 else -> c.onSurfaceVariant
             },true)

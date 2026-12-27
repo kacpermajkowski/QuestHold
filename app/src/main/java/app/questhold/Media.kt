@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -140,9 +141,9 @@ internal fun AddFile(vm:AccountModel,h:String,pl:Boolean,slot:UploadSlot,onFile:
 
 // One kind of attachment, large enough to hit without looking. With large text it is a row.
 @Composable
-private fun AttachTile(symbol:String,label:String,color:PersonColor,stacked:Boolean,modifier:Modifier,click:()->Unit) {
+private fun AttachTile(symbol:String,label:String,color:Color,stacked:Boolean,modifier:Modifier,click:()->Unit) {
     val tile=modifier.clip(cardShape).background(MaterialTheme.colorScheme.raised).clickable(role=Role.Button,onClick=click)
-    @Composable fun mark(size:Int)=Disc(size,color.soft){Glyph(symbol,size/2,darkInk,true)}
+    @Composable fun mark(size:Int)=Disc(size,color){Glyph(symbol,size/2,darkInk,true)}
     if(stacked) Row(tile.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
         mark(52)
         RowName(label,lines=1)

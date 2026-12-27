@@ -117,7 +117,7 @@ internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject
                 else {
                     @Composable fun decision(symbol:String,label:String,fill:Color,ink:Color,op:String)=
                         SolidIcon(symbol,"$label · $name",if(idle)fill else c.surfaceContainerHighest,if(idle)ink else c.onSurfaceVariant,idle){decide(op,member)}
-                    decision("close",t("Odrzuć","Decline"),if(c.dark)c.surfaceContainerHighest else c.surfaceContainer,c.error,"reject")
+                    decision("close",t("Odrzuć","Decline"),c.surfaceContainerHighest,c.error,"reject")
                     decision("check",t("Wpuść","Let in"),c.primary,c.onPrimary,"approve")
                 }
             }
@@ -253,8 +253,8 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
                 }
             }
             toast?.let { note ->
-                Banner(if(note.bad)c.errorContainer else if(c.dark)c.raised else c.onSurface,Modifier.align(Alignment.BottomCenter).padding(16.dp),{toast=null}) {
-                    val ink=if(note.bad)c.onErrorContainer else if(c.dark)c.onSurface else c.surface
+                Banner(if(note.bad)c.errorContainer else c.raised,Modifier.align(Alignment.BottomCenter).padding(16.dp),{toast=null}) {
+                    val ink=if(note.bad)c.onErrorContainer else c.onSurface
                     Glyph(if(note.bad)"warn" else "check",18,ink,true)
                     Detail(note.text,color=ink)
                 }
@@ -312,13 +312,7 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
     val c=MaterialTheme.colorScheme
     val shape=cardShape
     val stacked=largeText()
-    // On white the fill alone is too faint, so the light theme adds an outline and darker lines.
-    val light=!c.dark
-    val edge=when {
-        fresh -> Modifier.border(RING,c.primary,shape)
-        light -> Modifier.border(1.dp,c.outline.copy(alpha=.45f),shape)
-        else -> Modifier
-    }
+    val edge=if(fresh)Modifier.border(RING,c.primary,shape) else Modifier
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceContainer).then(edge)) {
         Row(Modifier.fillMaxWidth().padding(start=14.dp,top=4.dp,end=4.dp).heightIn(min=62.dp),verticalAlignment=Alignment.CenterVertically) {
             Face(invite.value("creator"),nickname,42)

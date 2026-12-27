@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window before the first drawing, also the system's splash screen. The color matches holdColors in Design.kt. -->
+<resources>
+    <color name="paper">#120E12</color>
+    <style name="Ganek" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+</resources>
