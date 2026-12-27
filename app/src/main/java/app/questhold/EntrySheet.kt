@@ -25,7 +25,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 
-// One thing a person can do with an open entry. "main" is the big ring, "side" a pill under it and the rest is in the menu.
+// One thing a person can do with an open entry. "main" is the circle beside the times, "side" a pill under it and the rest is in the menu.
 internal class CardAction(val label:String,val enabled:Boolean=true,val main:Boolean=false,val side:Boolean=false,val danger:Boolean=false,val run:()->Unit)
 
 // The width that keeps the longest word of a pill whole.
@@ -121,30 +121,31 @@ private fun QuestHeader(scene:BoardScene,e:Entry,close:()->Unit) {
     }
 }
 
+// A circle with its name under it.
 @Composable
-private fun RingLabel(label:String,ink:Color,size:Float,sign:@Composable ()->Unit)=Column(horizontalAlignment=Alignment.CenterHorizontally) {
-    sign()
-    Text(label,color=ink,fontSize=fixedText(size),lineHeight=fixedText(size*1.2f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+private fun NamedCircle(label:String,ink:Color,edge:Color,width:Dp,modifier:Modifier=Modifier,sign:@Composable ()->Unit) {
+    val large=largeText()
+    Column(modifier.widthIn(min=88.dp).padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(if(large)76.dp else 64.dp).border(width,edge,CircleShape),contentAlignment=Alignment.Center) { sign() }
+        Text(label,color=ink,fontSize=fixedText(if(large)22f else 15f),lineHeight=fixedText(if(large)28f else 19f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+    }
 }
 
-// The ring grows into the button for the main action.
+// The main action as an open circle to tick.
 @Composable
-private fun ActionRing(action:CardAction,title:String,color:Color,size:Dp,click:()->Unit) {
+private fun ActionCircle(action:CardAction,title:String,color:Color,click:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val ink=if(action.enabled)color else c.onSurfaceVariant
-    Box(Modifier.size(size).clip(CircleShape).background(ink.copy(alpha=.1f)).border(8.dp,if(action.enabled)color else c.outlineVariant,CircleShape)
-        .clickable(enabled=action.enabled,role=Role.Button,onClick=click).semantics { contentDescription=action.label+" · "+title }.padding(14.dp),contentAlignment=Alignment.Center) {
-        RingLabel(action.label,ink,if(largeText())24f else 18f) { ActionSign(action.label,42,ink) }
+    NamedCircle(action.label,if(action.enabled)c.onSurface else c.onSurfaceVariant,if(action.enabled)color else c.outlineVariant,4.dp,
+        Modifier.clip(RoundedCornerShape(24.dp)).clickable(enabled=action.enabled,role=Role.Button,onClick=click).semantics { contentDescription=action.label+" · "+title }) {
+        ActionSign(action.label,if(largeText())36 else 30,if(action.enabled)color else c.onSurfaceVariant)
     }
 }
 
-// How a closed quest ended, when nothing can be done with the ring. It is thin and empty, so it does not look like a button.
+// How a closed quest ended, when nothing can be done with it. The circle is thin and its name is in color, so it does not look like a button.
 @Composable
-private fun ResultRing(e:Entry,pl:Boolean,size:Dp) {
+private fun ResultCircle(e:Entry,pl:Boolean) {
     val ink=stateColor(e)
-    Box(Modifier.size(size).border(3.dp,ink.copy(alpha=.6f),CircleShape).padding(8.dp),contentAlignment=Alignment.Center) {
-        RingLabel(stateLabel(e,pl),ink,if(largeText())20f else 18f) { Glyph(stateSymbol(e),34,ink,true) }
-    }
+    NamedCircle(stateLabel(e,pl),ink,ink.copy(alpha=.5f),2.dp) { Glyph(stateSymbol(e),if(largeText())34 else 28,ink,true) }
 }
 
 @Composable
@@ -202,7 +203,7 @@ private fun MoreMenu(actions:List<CardAction>,pl:Boolean,alone:Boolean) {
 }
 private const val MORE=62
 
-// The opened quest: everything about it, with the ring for the main action and pills for the others.
+// The opened quest: everything about it, with a circle for the main action and pills for the others.
 @Composable
 internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:()->Unit,volunteer:(()->Unit)?=null) {
     val c=MaterialTheme.colorScheme
@@ -244,13 +245,12 @@ internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:
                     if(scene.volunteers(e))Volunteers(scene,e)
                     scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),fontSize=14.sp,lineHeight=19.sp,color=c.primary) }
                 }
-                val size=if(narrow)132.dp else if(large)172.dp else 148.dp
-                val ring:(@Composable ()->Unit)?=if(main!=null)({ ActionRing(main,e.title,if(main===offer)BoardColors.volunteer else c.primary,size,press(main)) })
-                    else if(e.closed)({ ResultRing(e,pl,if(narrow)112.dp else if(large)144.dp else 124.dp) }) else null
-                if(large) { if(ring!=null)Box(Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp)){ring()} }
+                val circle:(@Composable ()->Unit)?=if(main!=null)({ ActionCircle(main,e.title,if(main===offer)BoardColors.volunteer else c.primary,press(main)) })
+                    else if(e.closed)({ ResultCircle(e,pl) }) else null
+                if(large) { if(circle!=null)Box(Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp)){circle()} }
                 else Row(side.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)14.dp else 20.dp)) {
-                    ring?.invoke()
                     QuestTimes(scene,e,main!=null,Modifier.weight(1f))
+                    circle?.invoke()
                 }
                 if(pills.isNotEmpty() || menu.isNotEmpty())BoxWithConstraints(side.fillMaxWidth().padding(top=20.dp)) {
                     val scale=LocalDensity.current.fontScale
