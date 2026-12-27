@@ -1,6 +1,6 @@
 # Interface
 
-- Compact, in Polish and English, light and dark, with the components, colors and text sizes of `Design.kt`. Works at 320 dp and with 200% text. Touch areas are at least 48 dp, text contrast 4.5:1.
+- Compact, in Polish and English, always dark whatever the system theme, with the components, colors and text sizes of `Design.kt`. Works at 320 dp and with 200% text. Touch areas are at least 48 dp, text contrast 4.5:1.
 - Show saved content at once and refresh in the background. A loading bar appears only when nothing is saved. Show the result of an action at once, and after a refusal restore the entry and say why.
 - Swiping down at the top of anything that comes from the server refreshes it, but not a form, and never when the same finger scrolled or moved something. The chat refreshes only at the top of the loaded messages.
 - One filled button for the main action, tinted ones for useful actions, plain text for rare and destructive ones. In an opened quest the big ring is the main action, pills under it hold the useful ones and the menu the rare and destructive ones. A dashed outline is an empty place to fill.

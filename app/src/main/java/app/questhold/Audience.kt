@@ -124,8 +124,7 @@ internal fun AudiencePanel(picker:AudiencePicker,choices:List<Audience>,target:S
         // The outer padding leaves room for the shadow.
         Column(Modifier.graphicsLayer { alpha=grow;scaleX=.7f+.3f*grow;scaleY=scaleX;transformOrigin=TransformOrigin(.9f,1f) }
             .padding(start=16.dp,top=16.dp,end=2.dp,bottom=10.dp).width(256.dp)
-            .shadow(10.dp,menuShape).background(c.floating)
-            .then(if(c.dark)Modifier else Modifier.border(1.dp,c.outlineVariant,menuShape)).padding(7.dp)) {
+            .shadow(10.dp,menuShape).background(c.floating).padding(7.dp)) {
             Caption(if(pl)"Kto zobaczy wiadomość" else "Who sees this message",Modifier.padding(start=12.dp,top=6.dp,bottom=4.dp),strong=true)
             Column(Modifier.heightIn(max=tall).verticalScroll(rememberScrollState(Int.MAX_VALUE)).selectableGroup()) {
                 for(choice in choices) {

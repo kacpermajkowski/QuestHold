@@ -70,7 +70,7 @@ class ScreenTest {
         val pl=lang=="pl"
         fun t(p:String,e:String)=if(pl)p else e
         mine=user("Kacper",store)
-        mine.preferences(lang,1)
+        mine.preferences(lang)
         val group=mine.hold("create","title" to t("Dom na Zielonej","Green Street Home"),"icon" to "🏡","description" to t("Wspólne sprawy domowe","Shared household tasks"))
         h=group.value("selected")
         val code=mine.hold("invite","h" to h,"uses" to -1,"review" to false).value("code")
@@ -164,10 +164,10 @@ class ScreenTest {
     }
     private fun openProfile() { open("");scenario.onActivity { vm.openPanel() };settle() }
     private fun openHolds(detail:String="") { scenario.onActivity { vm.closePanel();vm.active="";vm.detail=detail };settle() }
-    private fun launch(lang:String,theme:Int,qualifiers:String,font:Float) {
+    private fun launch(lang:String,qualifiers:String,font:Float) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
-        mine.preferences(lang,theme)
+        mine.preferences(lang)
         Sync::class.java.getDeclaredField("instance").apply { isAccessible=true }.set(Sync,mine)
         scenario=ActivityScenario.launch(MainActivity::class.java)
         scenario.onActivity { vm=ViewModelProvider(it)[AccountModel::class.java] }
@@ -202,7 +202,7 @@ class ScreenTest {
 
     @Test fun resultsAppearBeforeTheServerAnswers() {
         seed("en")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         open("board")
         slowly {
@@ -260,7 +260,7 @@ class ScreenTest {
 
     @Test fun savedContentOpensWithoutALoadingBar() {
         seed("en")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         val tabs=listOf("board" to "Return the library books","chat" to "Who’s cooking tonight?")
         fun bars()=compose.onAllNodes(hasProgressBarRangeInfo(androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate),true).fetchSemanticsNodes().size
         fun visible(text:String)=!gone(text) || compose.onAllNodesWithText(text,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()
@@ -294,7 +294,7 @@ class ScreenTest {
         fun restart() {
             mine=phone(store)
             val requests=mine.refreshes
-            launch("en",2,"w360dp-h800dp-xhdpi",1f)
+            launch("en","w360dp-h800dp-xhdpi",1f)
             assertEquals(0,bars())
             assertEquals(requests,mine.refreshes)
         }
@@ -321,7 +321,7 @@ class ScreenTest {
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         val (ola,marek)=listOf("Ola","Marek").map(people::getValue)
         home.add("Fix the gate",marek,Duration.ofHours(-30))
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         fun server()=members.first().channel(h).entries(emptyList())
         fun server(title:String)=server().first { it.title==title }
         fun due(title:String)=instant(server(title).row.value("deadline")).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -432,7 +432,7 @@ class ScreenTest {
 
     @Test fun chosenPersonStaysInEveryTab() {
         seed("en")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         open("board")
         fun chosen(name:String,word:String="for")=compose.onNodeWithContentDescription("Show quests $word $name").assertIsSelected()
         val tabs=listOf("Calendar","Given","Archive","Quests")
@@ -457,7 +457,7 @@ class ScreenTest {
     @Test fun aNameTypedOnTheBoardOpensTheFormOnlyWithThePlus() {
         seed("en")
         val other=mine.hold("create","title" to "Work","icon" to "🏢").value("selected")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         open("board")
         val field=hasContentDescription("New quest for you") and hasSetTextAction()
         fun typed()=compose.onNode(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
@@ -498,7 +498,7 @@ class ScreenTest {
         val role=mine.hold("createRole","h" to h,"title" to "Everything","color" to 1).rows("holds").single().rows("roles").first { it.value("title")=="Everything" }.value("id")
         for(permission in permissions)mine.hold("rules","h" to h,"role" to role,"key" to permission.key,"value" to "yes")
         mine.hold("assign","h" to h,"role" to role,"person" to me,"enabled" to true)
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         val pages=listOf("board","chat","","members","roles","role:$role","createRole","invites","invite","notices","settings")
         val shield=hasContentDescription("Host mode")
         fun check(host:Boolean)=pages.forEach { page ->
@@ -526,7 +526,7 @@ class ScreenTest {
 
     @Test fun emojiPickerOpensAndCloses() {
         seed("en")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         // A draft kept from before gets the next character at its end.
         val composer=vm.composer(h) { ChatComposer("") }
         composer.draft="Hi "
@@ -551,7 +551,7 @@ class ScreenTest {
 
     @Test fun formCreatesAndEditsAQuest() {
         seed("en")
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         val people=mine.cachedHolds().rows("holds").single().rows("members").associate { it.value("nickname") to it.value("person") }
         fun server(title:String)=members.first().channel(h).entries(emptyList()).first { it.title==title }
         fun type(label:String,text:String) { compose.onNodeWithContentDescription(label).performTextReplacement(text);settle(300) }
@@ -592,7 +592,7 @@ class ScreenTest {
     @Test fun audienceOnTheSendButton() {
         seed("en")
         org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         open("chat")
         // The Host writes to roles they are not in only in Host mode.
         tap("Host mode")
@@ -641,7 +641,7 @@ class ScreenTest {
         val app=RuntimeEnvironment.getApplication()
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         open("chat")
         settle(1500)
         fun mic()=compose.onNodeWithContentDescription("Voice")
@@ -749,7 +749,7 @@ class ScreenTest {
         seed("en")
         val system=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(android.app.NotificationManager::class.java))
         system.setNotificationsEnabled(false)
-        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        launch("en","w360dp-h800dp-xhdpi",1f)
         openProfile()
         compose.onNodeWithText("Notifications are off").assertExists()
         // The permission dialog covers the app, which then returns to the same screen.
@@ -844,7 +844,7 @@ class ScreenTest {
             val lang=if("pl" in options) "pl" else "en"
             store=State()
             seed(lang)
-            launch(lang,if("dark" in options) 2 else 1,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
+            launch(lang,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
             paths.forEachIndexed { index,path ->
                 // A path that does not work is reported and drawn as far as it got, so the other pictures are still made.
                 try {
@@ -882,13 +882,12 @@ class ScreenTest {
         val lang=if(pl)"pl" else "en"
         fun t(p:String,e:String)=if(pl)p else e
         seed(lang)
-        val dark=wanted.contains("dark")
         val large=wanted.contains("large")
         val narrow=wanted.contains("narrow")
-        val tag=listOf(lang,if(dark)"dark" else "light",if(large)"200" else "100").joinToString("-")
+        val tag=listOf(lang,if(large)"200" else "100").joinToString("-")
         val size="w${if(narrow)320 else 360}dp-h800dp-xhdpi"
         val scale=if(large)2f else 1f
-        launch(lang,if(dark)2 else 1,size,scale)
+        launch(lang,size,scale)
         fun save(name:String)=shot("$tag-$name")
         save("01-holds")
         open("board");save("02-board")
@@ -925,12 +924,12 @@ class ScreenTest {
         openProfile();save("20-profile")
         mine.hold("create","title" to t("Pusty","Empty"),"icon" to "🧪")
         scenario.close()
-        launch(lang,if(dark)2 else 1,size,scale)
+        launch(lang,size,scale)
         val empty=mine.cachedHolds().rows("holds").first { it.value("id")!=h }.value("id")
         scenario.onActivity { vm.active=empty;vm.detail="board" };settle(1500);save("26-quests-empty")
         scenario.close()
         mine=DeviceRepository(State(),"Pixel 8","ranchu")
-        launch(lang,if(dark)2 else 1,size,scale);save("27-first-start")
+        launch(lang,size,scale);save("27-first-start")
         scenario.close()
     }
 }

@@ -180,17 +180,13 @@ private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
 }
 
 // The fill of the chosen day, and the number on it.
-internal val ColorScheme.chosenDay get()=if(dark)primary else onSurface
-private val ColorScheme.onChosenDay get()=if(dark)onPrimary else surface
+internal val ColorScheme.chosenDay get()=primary
+private val ColorScheme.onChosenDay get()=onPrimary
 
 // Done, failed, overdue and still to do. A color means the same on every day. Each has at least 3:1 contrast with the background.
-// In the dark theme green and coral stay clearly lighter than red.
+// Green and coral stay clearly lighter than red.
 @Composable
-internal fun ringColors():List<Color> {
-    val c=MaterialTheme.colorScheme
-    return if(c.dark)listOf(Color(0xFF8BE0B0),Color(0xFFEE5468),c.error,Color(0xFF6E636B))
-        else listOf(c.primary,Color(0xFFC62B45),Color(0xFFE66A48),Color(0xFF82938B))
-}
+internal fun ringColors()=listOf(Color(0xFF8BE0B0),Color(0xFFEE5468),MaterialTheme.colorScheme.error,Color(0xFF6E636B))
 // A ring split by the numbers, clockwise from the top. "half" reaches its outer edge. With a corner it is the diamond of today.
 internal fun DrawScope.drawRing(numbers:List<Float>,colors:List<Color>,width:Dp,half:Dp,corner:Dp?=null) {
     val line=width.toPx()

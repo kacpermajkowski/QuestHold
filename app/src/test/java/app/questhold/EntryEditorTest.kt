@@ -40,7 +40,7 @@ class EntryEditorTest {
         val vm=AccountModel(RuntimeEnvironment.getApplication())
         val activity=Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
-            activity.get().setContent { MaterialTheme(colorScheme=holdColors(true),typography=holdType) {
+            activity.get().setContent { MaterialTheme(colorScheme=holdColors,typography=holdType) {
                 EntryEditor(vm,group,scene,draft,null,audience,true,{ it !in denied },{},{},{ _,_ -> },{ _,_,_ -> })
             } }
             compose.waitForIdle()

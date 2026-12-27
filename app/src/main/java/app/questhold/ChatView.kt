@@ -386,7 +386,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                                         }
                                     } else {
                                         val parent=letters.find { it.id==m.payload?.value("reply") && it.payload!=null && it.role==m.role }
-                                        if(!grouped && (!own || m.role.isNotBlank())) Note(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=if(colors.dark)personColor(m.author)?.soft ?: colors.onSurface else colors.primary,strong=true)
+                                        if(!grouped && (!own || m.role.isNotBlank())) Note(m.raw.value("name")+if(m.role.isBlank())"" else " · "+label(m.role),color=personColor(m.author) ?: colors.onSurface,strong=true)
                                         if(parent!=null) Note("↳ "+parent.summary(pl),Modifier.clickable(
                                             onClickLabel=t("Przejdź do wiadomości","Jump to message")
                                         ) { query=""; pinsOnly=false; jumpTo=parent.id }.padding(vertical=6.dp),lines=1)
@@ -611,7 +611,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         Dialog(onDismissRequest={selected=""},properties=DialogProperties(usePlatformDefaultWidth=false)) {
           BoxWithConstraints(Modifier.padding(16.dp).imePadding()) {
           Surface(Modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=maxHeight*0.88f),
-              shape=cardShape,color=if(colors.dark)colors.surfaceContainer else colors.surface) {
+              shape=cardShape,color=colors.surfaceContainer) {
             Column(Modifier.padding(start=18.dp,top=10.dp,end=18.dp,bottom=14.dp)) {
               Row(full,verticalAlignment=Alignment.CenterVertically) {
                   Title(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"),Modifier.weight(1f))
@@ -633,7 +633,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                                         act("react",current,JSONObject().put("emoji",if(active) "" else emoji)) {
                                             if(read!=null) sendReceipts("read",mapOf(id to read))
                                         }
-                                    },modifier=Modifier.background(if(active || colors.dark) colors.surfaceContainerHighest else colors.surface,CircleShape)
+                                    },modifier=Modifier.background(colors.surfaceContainerHighest,CircleShape)
                                         .then(if(active)Modifier.border(RING,colors.primary,CircleShape) else Modifier).semantics { this.selected=active }) {
                                         Text(emoji,fontSize=20.sp)
                                     }

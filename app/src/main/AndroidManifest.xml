@@ -8,7 +8,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- Lets dictation find the phone's speech services, also Google's own. -->
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
-    <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@style/Ganek">
         <receiver android:name=".ReminderReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
@@ -36,7 +36,7 @@
         </activity>
         <!-- Upright, because a phone held flat over a code would otherwise turn the picture. -->
         <activity android:name=".ScanActivity" android:exported="false" android:screenOrientation="portrait"
-            android:theme="@android:style/Theme.Material.NoActionBar" tools:ignore="LockedOrientationActivity"/>
+            tools:ignore="LockedOrientationActivity"/>
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove"/>
     </application>
 </manifest>

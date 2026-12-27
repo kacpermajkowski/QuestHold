@@ -51,7 +51,7 @@ internal fun Notification.Builder.look(ctx:Context,look:NoticeLook):Notification
 
 private fun views(ctx:Context,layout:Int,look:NoticeLook)=RemoteViews(ctx.packageName,layout).apply {
     setTextViewText(R.id.notice_label,look.label)
-    // Newer versions choose the color when drawing, so it follows a later change of the dark theme.
+    // Newer versions choose the color when drawing, so it follows a later change of the system theme.
     if(Build.VERSION.SDK_INT>=31) setColor(R.id.notice_label,"setTextColor",look.tone.ink)
     else setTextColor(R.id.notice_label,ctx.getColor(look.tone.ink))
     if(look.picture!=null) {

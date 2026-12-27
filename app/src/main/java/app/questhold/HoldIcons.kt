@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,7 +71,7 @@ internal fun HoldIcon(icon:String,size:Int=34) {
     }
 }
 
-// The picture for notifications. The layout draws the tile behind it, so it follows the dark theme.
+// The picture for notifications. The layout draws the tile behind it, so it follows the system theme.
 internal fun holdBadge(icon:String):Bitmap? {
     val picture=iconPicture(icon)
     val text=iconText(icon)
@@ -219,15 +218,14 @@ private fun CropArea(photo:Bitmap,crop:Crop,modifier:Modifier,change:((Crop)->Cr
 // The AndroidX picker lists every emoji this phone can draw, with skin tones and recent ones.
 @Composable
 internal fun EmojiGrid(pl:Boolean,modifier:Modifier,columns:Int=9,choose:(String)->Unit) {
-    val dark=MaterialTheme.colorScheme.surface.luminance()<.5f
     val picked by rememberUpdatedState(choose)
     AndroidView(factory={ context ->
-        // The app has its own language and theme settings, which a View does not know.
+        // The app has its own language and is always dark, which a View does not know.
         val themed=ContextThemeWrapper(context,R.style.HoldEmojiPicker).apply {
             applyOverrideConfiguration(Configuration().apply {
                 fontScale=context.resources.configuration.fontScale.coerceAtMost(1.15f) // Its headings have a fixed height and would be cut.
                 setLocale(Locale.forLanguageTag(if(pl)"pl" else "en"))
-                uiMode=if(dark)Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                uiMode=Configuration.UI_MODE_NIGHT_YES
             })
         }
         EmojiPickerView(themed).apply { emojiGridColumns=columns;setOnEmojiPickedListener { picked(it.emoji) } }

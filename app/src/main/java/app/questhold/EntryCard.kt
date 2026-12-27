@@ -26,20 +26,18 @@ import java.time.*
 import kotlin.math.PI
 
 // The colors of the board that the shared theme lacks.
-internal class BoardColors(val dark:Boolean,val gold:Color,val goldBand:Color,val high:Color,val anyone:Color,
-                           // Volunteering is blue in the opened quest, so it never looks like being assigned.
-                           val volunteer:Color,val volunteerBand:Color)
-private val darkBoard=BoardColors(true,Color(0xFFF1CE8C),Color(0xFF3F352A),Color(0xFF352D34),Color(0xFF4C424A),
-    Color(0xFF8FC4F7),Color(0xFF20374B))
-private val lightBoard=BoardColors(false,Color(0xFF8A6200),Color(0xFFFBF5E2),Color(0xFFE9EFEC),Color(0xFFE9EFEC),
-    Color(0xFF1C64AE),Color(0xFFE6F1FB))
-@Composable internal fun boardColors()=if(MaterialTheme.colorScheme.surface.luminance()<.5f)darkBoard else lightBoard
+internal object BoardColors {
+    val gold=Color(0xFFF1CE8C)
+    val goldBand=Color(0xFF3F352A)
+    val high=Color(0xFF352D34)
+    val anyone=Color(0xFF4C424A)
+    // Volunteering is blue in the opened quest, so it never looks like being assigned.
+    val volunteer=Color(0xFF8FC4F7)
+    val volunteerBand=Color(0xFF20374B)
+}
 
-// Each person keeps one color on every device. The deep tone marks people on a light background.
-internal class PersonColor(val soft:Color,val deep:Color)
-internal val personColors=listOf(0xFFA8DCB8 to 0xFF106453,0xFFA9CDF5 to 0xFF1C64AE,0xFFF6B3C4 to 0xFFB5366C,0xFFEFC27A to 0xFF8F5600,
-    0xFFCDBDF7 to 0xFF6C49BC,0xFFF3B79F to 0xFFA8421F,0xFFCADD93 to 0xFF4A6B12,0xFF98DBE5 to 0xFF0E6472,0xFFE8BFEC to 0xFF863C96)
-    .map { (soft,deep) -> PersonColor(Color(soft),Color(deep)) }
+// Each person keeps one color on every device.
+internal val personColors=listOf(0xFFA8DCB8,0xFFA9CDF5,0xFFF6B3C4,0xFFEFC27A,0xFFCDBDF7,0xFFF3B79F,0xFFCADD93,0xFF98DBE5,0xFFE8BFEC).map(::Color)
 internal val darkInk=Color(0xFF1C1720)
 internal fun colorPlaces(people:Collection<String>,size:Int=personColors.size):Map<String,Int> {
     val used=HashSet<Int>()
@@ -107,19 +105,12 @@ internal fun Entry.volunteers(me:String)=if(openToAll)row.strings("volunteers").
 
 // A profile picture where there is one, otherwise the first letter. Nobody is drawn as a group of people.
 @Composable
-internal fun PersonMark(scene:BoardScene,person:String,shape:Shape,size:DpSize,letter:Float,modifier:Modifier=Modifier,deep:Boolean=false) {
+internal fun PersonMark(scene:BoardScene,person:String,shape:Shape,size:DpSize,letter:Float,modifier:Modifier=Modifier) {
     val c=MaterialTheme.colorScheme
-    val board=boardColors()
-    val color=scene.color(person)
-    val solid=deep && !board.dark
-    val fill=when {
-        person.isBlank() || color==null -> if(solid)Color(0xFF5A6B64) else board.anyone
-        solid -> color.deep
-        else -> color.soft
-    }
-    val ink=if(solid)Color.White else if(person.isBlank() || color==null)c.onSurfaceVariant else darkInk
+    val color=if(person.isBlank())null else scene.color(person)
+    val ink=if(color==null)c.onSurfaceVariant else darkInk
     val picture=if(person.isBlank())null else facePicture(person)
-    Box(modifier.size(size).clip(shape).background(fill),contentAlignment=Alignment.Center) {
+    Box(modifier.size(size).clip(shape).background(color ?: BoardColors.anyone),contentAlignment=Alignment.Center) {
         when {
             picture!=null -> Image(picture,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
             person.isBlank() -> Glyph("people",(letter+4).toInt(),ink,true)
@@ -147,7 +138,7 @@ internal fun ProgressDiamond(count:DayCount,modifier:Modifier=Modifier,content:@
     Box(modifier.size(64.dp).drawBehind { drawRing(parts.map { it.value },colors,6.dp,25.6.dp,7.2.dp) },contentAlignment=Alignment.Center,content=content)
 }
 // The empty part of a ring.
-internal val ColorScheme.track get()=if(dark)surfaceContainerHighest else outlineVariant
+internal val ColorScheme.track get()=surfaceContainerHighest
 
 // A tap on the ring completes the quest, and on the check takes that back. Quests for anyone have a dashed ring. A dot means that this person cannot complete the quest.
 @Composable

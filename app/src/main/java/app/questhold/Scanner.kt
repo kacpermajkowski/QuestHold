@@ -92,7 +92,7 @@ class ScanActivity:ComponentActivity() {
         setContent {
             var wrong by remember { mutableStateOf(false) }
             LaunchedEffect(refused) { if(refused>0) { wrong=true;delay(2500);wrong=false } }
-            MaterialTheme(colorScheme=holdColors(true),shapes=holdShapes,typography=holdType) {
+            MaterialTheme(colorScheme=holdColors,shapes=holdShapes,typography=holdType) {
                 ScanScreen(kind,pl,allowed,problem,wrong,torch.takeIf { light && allowed && problem==null },
                     close=::finish,light={ torch=!torch;camera.setTorch(torch) },fix=::fix) {
                     AndroidView({ camera },Modifier.fillMaxSize())

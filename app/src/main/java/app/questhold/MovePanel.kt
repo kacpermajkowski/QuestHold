@@ -104,7 +104,6 @@ internal fun MovePanel(scene:BoardScene,quest:Entry,over:String?,targets:DropTar
 @Composable
 internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val board=boardColors()
     fun t(p:String,e:String)=if(scene.pl)p else e
     val now=ask.quest.recipient
     Dialog(onDismissRequest=close) {
@@ -132,9 +131,9 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
                 else -> t("${scene.name(now)} ma teraz $title.","${scene.name(now)} has “${ask.quest.title}” now.")
             },Modifier.fillMaxWidth(),fontSize=16.sp,lineHeight=22.sp,color=c.onSurfaceVariant,textAlign=TextAlign.Center)
             val volunteers=ask.quest.volunteers(scene.me)
-            if(volunteers.isNotEmpty())Row(Modifier.fillMaxWidth().background(board.volunteerBand,RoundedCornerShape(22.dp)).padding(horizontal=16.dp,vertical=12.dp),
+            if(volunteers.isNotEmpty())Row(Modifier.fillMaxWidth().background(BoardColors.volunteerBand,RoundedCornerShape(22.dp)).padding(horizontal=16.dp,vertical=12.dp),
                 horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Glyph("hand",19,board.volunteer)
+                Glyph("hand",19,BoardColors.volunteer)
                 Text(t("Zgłoszenia zostaną usunięte: ","Volunteers are removed: ")+volunteers.joinToString(", ",transform=scene::you),Modifier.weight(1f),fontSize=15.sp,lineHeight=21.sp)
             }
             val yes=if(now.isBlank())t("Przekaż","Assign") else t("Przekaż","Reassign")
@@ -155,9 +154,9 @@ internal class BoardMessage(val text:String,val undo:(()->Unit)?=null)
 internal fun BoardToast(message:BoardMessage,pl:Boolean,modifier:Modifier,close:()->Unit) {
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(28.dp)
-    Row(modifier.fillMaxWidth().padding(12.dp).shadow(10.dp,shape).background(if(c.dark)c.surfaceContainerHighest else c.onSurface).heightIn(min=56.dp).padding(start=20.dp,top=4.dp,end=6.dp,bottom=4.dp)
+    Row(modifier.fillMaxWidth().padding(12.dp).shadow(10.dp,shape).background(c.surfaceContainerHighest).heightIn(min=56.dp).padding(start=20.dp,top=4.dp,end=6.dp,bottom=4.dp)
         .semantics { liveRegion=LiveRegionMode.Polite },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text(message.text,Modifier.weight(1f),color=if(c.dark)c.onSurface else c.surface,fontSize=16.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+        Text(message.text,Modifier.weight(1f),color=c.onSurface,fontSize=16.sp,lineHeight=21.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
         if(message.undo!=null)Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button){close();message.undo.invoke()}.padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
             Text(if(pl)"Cofnij" else "Undo",color=Color(0xFFFFE2B2),fontSize=16.sp,fontWeight=FontWeight.Bold)
         }

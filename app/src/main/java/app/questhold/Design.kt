@@ -65,32 +65,32 @@ internal fun SearchField(value:String,hint:String,pl:Boolean,modifier:Modifier=M
     LaunchedEffect(Unit){focus.requestFocus()}
 }
 
-internal fun holdColors(dark:Boolean): ColorScheme {
-    val ink = Color(if(dark) 0xFFF7F2F5 else 0xFF172C27)
-    val paper = Color(if(dark) 0xFF120E12 else 0xFFFFFFFF)
-    val accent = Color(if(dark) 0xFFFFE2B2 else 0xFF106453)
+// The app is always dark, whatever the system theme.
+internal val holdColors=run {
+    val ink=Color(0xFFF7F2F5)
+    val paper=Color(0xFF120E12)
+    val accent=Color(0xFFFFE2B2)
+    val onAccent=Color(0xFF2E1E10)
     // Dialogs, menus and switches take the raised tones. Unset ones fall back to Material purple.
-    val raised = Color(if(dark) 0xFF211B20 else 0xFFF3F6F4)
-    val soft = Color(if(dark) 0xFF4A3F42 else 0xFFE3F2EB)
-    return (if(dark) darkColorScheme() else lightColorScheme()).copy(
-        primary=accent, onPrimary=if(dark)Color(0xFF2E1E10) else paper, secondary=accent, onSecondary=if(dark)Color(0xFF2E1E10) else paper,
-        primaryContainer=soft, onPrimaryContainer=ink, secondaryContainer=soft, onSecondaryContainer=ink,
-        surface=paper, background=paper, onSurface=ink, onBackground=ink,
-        surfaceVariant=soft, onSurfaceVariant=Color(if(dark) 0xFFBFB5BD else 0xFF54665F),
-        surfaceContainer=raised, surfaceContainerLow=raised, surfaceContainerHigh=if(dark)raised else paper,
-        surfaceContainerHighest=if(dark)Color(0xFF352D34) else raised, surfaceTint=accent,
-        outline=Color(if(dark) 0xFFA0959D else 0xFF778B82),
-        outlineVariant=Color(if(dark) 0xFF4C424A else 0xFFE4E9E6),
-        error=Color(if(dark) 0xFFFF9472 else 0xFFA23629)
-    ).let { if(!dark)it else it.copy(onError=Color(0xFF2E1E10),errorContainer=Color(0xFF4A2F2B),onErrorContainer=ink,inverseSurface=ink,inverseOnSurface=paper) }
+    val raised=Color(0xFF211B20)
+    val soft=Color(0xFF4A3F42)
+    darkColorScheme().copy(
+        primary=accent,onPrimary=onAccent,secondary=accent,onSecondary=onAccent,
+        primaryContainer=soft,onPrimaryContainer=ink,secondaryContainer=soft,onSecondaryContainer=ink,
+        surface=paper,background=paper,onSurface=ink,onBackground=ink,
+        surfaceVariant=soft,onSurfaceVariant=Color(0xFFBFB5BD),
+        surfaceContainer=raised,surfaceContainerLow=raised,surfaceContainerHigh=raised,
+        surfaceContainerHighest=Color(0xFF352D34),surfaceTint=accent,
+        outline=Color(0xFFA0959D),outlineVariant=Color(0xFF4C424A),
+        error=Color(0xFFFF9472),onError=onAccent,errorContainer=Color(0xFF4A2F2B),onErrorContainer=ink,
+        inverseSurface=ink,inverseOnSurface=paper)
 }
-internal val ColorScheme.dark get()=surface.luminance()<.5f
-// Cream belongs to the main action and to what is chosen. Other controls are plain in the dark theme and green in the light one.
-internal val ColorScheme.quiet get()=if(dark)onSurface else primary
+// Cream belongs to the main action and to what is chosen. Other controls are plain.
+internal val ColorScheme.quiet get()=onSurface
 // The fill of fields, of what is chosen on a track and behind symbols, then of menus. Small headings are subtle.
-internal val ColorScheme.raised get()=if(dark)surfaceContainerHighest else surfaceVariant
-internal val ColorScheme.floating get()=if(dark)surfaceContainerHighest else surface
-internal val ColorScheme.subtle get()=if(dark)onSurfaceVariant else primary
+internal val ColorScheme.raised get()=surfaceContainerHighest
+internal val ColorScheme.floating get()=surfaceContainerHighest
+internal val ColorScheme.subtle get()=onSurfaceVariant
 
 // Line height follows the font size, so small text stays tight at every system text size.
 // Noto Sans, under the license in assets/licenses.
@@ -211,7 +211,7 @@ internal fun HoldField(value:String,change:(String)->Unit,modifier:Modifier=Modi
 @Composable
 internal fun HoldSwitch(checked:Boolean,enabled:Boolean) {
     val c=MaterialTheme.colorScheme
-    Switch(checked,null,enabled=enabled,colors=if(!c.dark)SwitchDefaults.colors() else SwitchDefaults.colors(
+    Switch(checked,null,enabled=enabled,colors=SwitchDefaults.colors(
         uncheckedTrackColor=c.outlineVariant,uncheckedBorderColor=Color.Transparent,uncheckedThumbColor=c.onSurfaceVariant))
 }
 
@@ -247,8 +247,7 @@ internal fun ChosenMark()=Disc(22,MaterialTheme.colorScheme.primary) {
 @Composable
 internal fun HoldMenu(open:Boolean,close:()->Unit,modifier:Modifier=Modifier,offset:DpOffset=DpOffset(0.dp,0.dp),content:@Composable ColumnScope.()->Unit) {
     val c=MaterialTheme.colorScheme
-    DropdownMenu(open,close,modifier,offset,shape=menuShape,containerColor=c.floating,
-        border=if(c.dark)null else BorderStroke(1.dp,c.outlineVariant),content=content)
+    DropdownMenu(open,close,modifier,offset,shape=menuShape,containerColor=c.floating,content=content)
 }
 // A panel from the bottom. One with its own list scrolls that list instead.
 @OptIn(ExperimentalMaterial3Api::class)
@@ -311,8 +310,6 @@ private val outlines = mapOf(
     "keyboard" to "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 15.500h8",
     "backspace" to "M9 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-7-7zM12 9l6 6M18 9l-6 6",
     "shield" to "m12 2 8 3v6q0 6-8 11-8-5-8-11V5zM9 11l2 2 4-4",
-    "sun" to "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10ZM12 2v1m0 18v1M2 12h1m18 0h1M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
-    "moon" to "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
     "mail" to "M3 5h18v14H3zM3 5l9 8 9-8",
     "mic" to "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
     "text" to "M5 7V4h14v3M12 4v16M9 20h6",
@@ -422,9 +419,9 @@ internal fun FitText(text:String,size:TextUnit,least:TextUnit,line:TextUnit,weig
         autoSize=if(least.value<size.value)androidx.compose.foundation.text.TextAutoSize.StepBased(least,size,.5.sp) else null)
 
 @Composable
-internal fun Initials(name:String,size:Int=30,color:PersonColor?=null) {
+internal fun Initials(name:String,size:Int=30,color:Color?=null) {
     val c=MaterialTheme.colorScheme
-    Box(Modifier.size(size.dp).background(color?.soft ?: c.surfaceVariant,personShape(size)),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(size.dp).background(color ?: c.surfaceVariant,personShape(size)),contentAlignment=Alignment.Center) {
         Text(name.trim().take(1).uppercase(),color=if(color!=null)darkInk else c.quiet,fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.44f),
             lineHeight=fixedText(size*0.57f),maxLines=1)
     }

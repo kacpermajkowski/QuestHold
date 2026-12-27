@@ -63,7 +63,7 @@ class Vault(context: Context, name:String="device"):StateStore {
 }
 
 data class Device(val id:String,val name:String,val seen:String)
-data class Snapshot(val name:String, val avatar:String, val lang:String, val theme:Int,
+data class Snapshot(val name:String, val avatar:String, val lang:String,
                     val id:String, val devices:List<Device>, val linked:Boolean)
 data class Invitation(val qr:String,val label:String = "",val expiresAt:Long=0) {
     val code get() = fingerprint(qr).take(8).chunked(4).joinToString(" ")
@@ -95,14 +95,14 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun snapshot(): Snapshot {
         val items = local.optJSONArray("devices")
         return Snapshot(local.optString("name"),local.optString("avatar"),local.optString("lang"),
-            local.optInt("theme"),id, if(items == null) listOf(Device(id,model,"")) else
+            id, if(items == null) listOf(Device(id,model,"")) else
             List(items.length()) {
                 val row = items.getJSONObject(it)
                 Device(row.getString("device"),row.getString("label"),row.getString("seen"))
             },local.has("owner"))
     }
-    fun preferences(lang:String, theme:Int) {
-        local.put("lang",lang).put("theme",theme)
+    fun preferences(lang:String) {
+        local.put("lang",lang)
         save()
     }
     fun profile(name:String, avatar:String) {

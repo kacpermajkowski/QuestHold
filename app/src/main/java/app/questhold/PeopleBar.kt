@@ -193,7 +193,7 @@ internal fun PeopleBar(scene:BoardScene,entries:List<Entry>,chosen:String,everyo
                 val today=load.done+load.open
                 val part=if(moving==null && today+load.late>0)load.done/(today+load.late).toFloat() else null
                 Row(Modifier.height(54.dp).alpha(if(moving?.recipient==id).4f else 1f).frame(part,c.track,c.primary,edge[0]) { open.value }.padding(horizontal=6.5.dp),verticalAlignment=Alignment.CenterVertically) {
-                    PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f,deep=true)
+                    PersonMark(scene,id,personShape(41),DpSize(41.dp,41.dp),18f)
                     if(on || hit || moving==null && named)Column(Modifier.squeeze { if(moving!=null)1f else open.value }.padding(start=9.dp,end=8.dp).widthIn(if(hit)56.dp else 0.dp,if(hit)112.dp else 150.dp)) {
                         // For and From fade into each other when the tab changes, and the tile glides to the new width.
                         AnimatedContent(label.word,transitionSpec={ (fadeIn(tween(240)) togetherWith fadeOut(tween(240))).using(SizeTransform(false){ _,_ -> tween(240) }) },label="word") {

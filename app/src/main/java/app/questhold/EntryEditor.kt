@@ -111,8 +111,8 @@ private fun EntryDraft.SeenBy(scene:BoardScene,audience:EntryAudience,pl:Boolean
             Box(Modifier.heightIn(min=48.dp).clip(CircleShape).clickable(enabled=usable,role=Role.DropdownList){turn(PAGE_MAIN)}
                 .semantics { contentDescription=t("Widzi: ","Seen by: ")+now },contentAlignment=Alignment.Center) {
                 if(visibility=="private" && other!=null)SeenByPair(scene,other,14,
-                    Modifier.background(boardColors().high,RoundedCornerShape(19.dp)).padding(horizontal=12.dp,vertical=5.dp).widthIn(max=pairWidth))
-                else Row(Modifier.heightIn(min=38.dp).background(boardColors().high,CircleShape).padding(horizontal=12.dp),
+                    Modifier.background(BoardColors.high,RoundedCornerShape(19.dp)).padding(horizontal=12.dp,vertical=5.dp).widthIn(max=pairWidth))
+                else Row(Modifier.heightIn(min=38.dp).background(BoardColors.high,CircleShape).padding(horizontal=12.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(visibility=="role")RoleDot(audience.colors[role]) else Glyph(if(visibility=="private")"lock" else "people",17,c.primary,true)
                     Text(now,Modifier.widthIn(max=118.dp),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -136,8 +136,7 @@ private fun EntryDraft.SeenBy(scene:BoardScene,audience:EntryAudience,pl:Boolean
 }
 
 // What is missing is marked only after an attempt to save, in a quiet red.
-private class MissingColors(val edge:Color,val hint:Color)
-@Composable private fun missingColors()=if(boardColors().dark)MissingColors(Color(0xFFAD7A6E),Color(0xFFC2978C)) else MissingColors(Color(0xFFBE8F87),Color(0xFF96635A))
+private object MissingColors { val edge=Color(0xFFAD7A6E);val hint=Color(0xFFC2978C) }
 
 // The form of a quest. It looks like the finished card, and each part opens its choices underneath.
 @Composable
@@ -148,8 +147,6 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
     val me=scene.me
     val h=g.value("id")
     val c=MaterialTheme.colorScheme
-    val board=boardColors()
-    val missing=missingColors()
     val full=Modifier.fillMaxWidth()
     fun t(p:String,e:String)=if(pl)p else e
     val manager=LocalFocusManager.current
@@ -305,7 +302,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 val quiet=c.outline.copy(alpha=.6f)
                 @Composable fun Modifier.edge(on:Boolean,filled:Boolean,bad:Boolean,fill:Color,across:Dp):Modifier=when {
                     on -> ringed(true,if(filled)fill else Color.Transparent,22.dp).padding(horizontal=across-RING-GAP)
-                    bad -> dashed(missing.edge,22.dp,2.dp).padding(horizontal=across)
+                    bad -> dashed(MissingColors.edge,22.dp,2.dp).padding(horizontal=across)
                     filled -> background(fill).padding(horizontal=across)
                     else -> dashed(quiet,22.dp,2.dp).padding(horizontal=across)
                 }
@@ -317,7 +314,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     val ink=if(color!=null)darkInk else if(chosen)c.onSurface else c.onSurfaceVariant
                     Row(modifier.heightIn(min=slot).clip(inner)
                         .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+scene.you(target) }
-                        .edge(tray==Tray.WHO,chosen,badPerson,color?.soft ?: board.anyone,if(narrow)9.dp else 11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)6.dp else 8.dp)) {
+                        .edge(tray==Tray.WHO,chosen,badPerson,color ?: BoardColors.anyone,if(narrow)9.dp else 11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)6.dp else 8.dp)) {
                         if(target.isEmpty())Glyph("people",if(narrow)20 else 22,ink,true)
                         else if(facePicture(target)!=null)PersonMark(scene,target,RoundedCornerShape(11.dp),DpSize(34.dp,34.dp),17f)
                         else Box(Modifier.size(34.dp).background(darkInk.copy(alpha=.15f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center) {
@@ -338,7 +335,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     Row(modifier.heightIn(min=slot).clip(inner)
                         .clickable(role=Role.Button){show(Tray.WHEN)}.semantics { contentDescription=t("Kiedy","When")
                             stateDescription=listOf(due?.let { dueText(it,scene.today,pl) } ?: t("Bez terminu","No deadline"),rule,late).filter { it.isNotEmpty() }.joinToString(", ") }
-                        .edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay,board.high,if(narrow)11.dp else 14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        .edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay,BoardColors.high,if(narrow)11.dp else 14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         if(due==null)Glyph("calendar",22,ink,true)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
                             Text(due?.let { dueText(it,scene.today,pl) } ?: t("Kiedy?","When?"),color=ink,fontSize=if(narrow)15.sp else 16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -357,7 +354,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 Column(full.padding(start=10.dp,top=if(open)6.dp else 10.dp,end=2.dp,bottom=8.dp)) {
                     LaunchedEffect(draft,focusTitle) { if(focusTitle){ titleFocus.requestFocus();focusTitle=false } }
                     PlainField(title,t("Co jest do zrobienia?","What needs doing?"),t("Nazwa","Title"),if(open)23 else 27,
-                        full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())missing.hint else c.onSurfaceVariant,most=if(open)2 else 6,
+                        full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())MissingColors.hint else c.onSurfaceVariant,most=if(open)2 else 6,
                         options=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),actions=KeyboardActions(onDone={manager.clearFocus()})) { title=titleText(it) }
                     PlainField(description,t("Dodaj opis","Add a description"),t("Opis","Description"),16,
                         full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.take(5000) }
@@ -368,7 +365,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
             val ready=problem==null
             Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(CircleShape).background(if(ready)c.primary else c.surfaceContainer)
                 .clickable(enabled=problem==null || !check.changed || problem.fix!=null,role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                Text(problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
+                Text(problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else c.outline,fontSize=17.sp,lineHeight=22.sp,
                     fontWeight=if(ready)FontWeight.Bold else FontWeight.SemiBold,textAlign=TextAlign.Center)
             }
         }
