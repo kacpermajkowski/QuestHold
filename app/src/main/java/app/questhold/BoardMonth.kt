@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -172,6 +173,10 @@ private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
     close()
 }
 
+// The fill of the chosen day, and the number on it.
+internal val ColorScheme.chosenDay get()=if(dark)primary else onSurface
+private val ColorScheme.onChosenDay get()=if(dark)onPrimary else surface
+
 // Done, failed, overdue and still to do. A color means the same on every day. Each has at least 3:1 contrast with the background.
 // In the dark theme green and coral stay clearly lighter than red.
 @Composable
@@ -228,7 +233,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
             onClick { click();true }
         }.drawBehind {
             // Today is a diamond, with or without quests. The chosen day is filled in the same color, whichever day it is.
-            if(chosen) { if(now)drawDiamond(c.onSurface,11.dp.toPx(),5.dp.toPx()) else drawCircle(c.onSurface,14.dp.toPx()) }
+            if(chosen) { if(now)drawDiamond(c.chosenDay,11.dp.toPx(),5.dp.toPx()) else drawCircle(c.chosenDay,14.dp.toPx()) }
             if(now && !chosen && total==0) {
                 val line=1.5.dp.toPx()
                 drawDiamond(colors.last(),todayHalf.toPx()-line/2,todayCorner.toPx(),Stroke(line))
@@ -237,7 +242,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
             if(total>0)drawRing(listOf(done,failed,overdue,total-done-failed-overdue),colors,if(now)4.5.dp else 3.5.dp,if(now)todayHalf else 20.dp,if(now)todayCorner else null)
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
-            color=if(chosen)c.surface else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
+            color=if(chosen)c.onChosenDay else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
             fontWeight=if(chosen || now)FontWeight.Bold else FontWeight.Normal,maxLines=1)
     }
 }

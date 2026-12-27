@@ -51,7 +51,7 @@ internal fun ColumnScope.CalendarLegend(scene:BoardScene,open:Boolean)=AnimatedV
     @Composable fun second() {
         state(3)
         line(scene.t("Dzisiaj","Today")) { drawRing(colors.map { 1 },colors,3.5.dp,8.5.dp,3.dp) }
-        line(scene.t("Wybrany dzień","Chosen day")) { drawCircle(c.onSurface,8.dp.toPx()) }
+        line(scene.t("Wybrany dzień","Chosen day")) { drawCircle(c.chosenDay,8.dp.toPx()) }
     }
     Column(Modifier.padding(start=12.dp,end=12.dp,top=if(largeText())6.dp else 0.dp,bottom=10.dp).fillMaxWidth().background(c.surfaceContainer,RoundedCornerShape(24.dp))
         .padding(start=18.dp,end=18.dp,top=12.dp,bottom=9.dp)) {
