@@ -17,11 +17,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -145,6 +153,24 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
     }
 }
 
+// The mark of today is a rounded square turned by 45 degrees. These are half of its side and its corner.
+private val todayHalf=17.5.dp
+private val todayCorner=7.dp
+private fun DrawScope.drawDiamond(color:Color,half:Float,corner:Float,style:DrawStyle=Fill)=rotate(45f) {
+    drawRoundRect(color,center-Offset(half,half),Size(half*2,half*2),CornerRadius(corner),style)
+}
+// The outline before it is turned. It starts in the middle of the corner that ends up on top, and goes clockwise.
+private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
+    val inner=half-corner
+    fun curve(x:Float,y:Float,start:Float,sweep:Float,first:Boolean=false)=arcTo(Rect(center+Offset(x,y),corner),start,sweep,first)
+    curve(-inner,-inner,225f,45f,true)
+    curve(inner,-inner,270f,90f)
+    curve(inner,inner,0f,90f)
+    curve(-inner,inner,90f,90f)
+    curve(-inner,-inner,180f,45f)
+    close()
+}
+
 @Composable
 private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
                       targets:DropTargets?,moving:Boolean,hit:Boolean,modifier:Modifier,click:()->Unit) {
@@ -176,23 +202,34 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
             selected=chosen
             onClick { click();true }
         }.drawBehind {
-            // Today is always marked, also when another day is chosen.
-            if(chosen || now)drawCircle(if(!chosen)c.primary.copy(alpha=.22f) else if(now)c.primary else c.onSurface,14.dp.toPx())
+            // Today is a diamond, with or without quests. The chosen day is filled in the same color, whichever day it is.
+            if(chosen) { if(now)drawDiamond(c.onSurface,11.dp.toPx(),5.dp.toPx()) else drawCircle(c.onSurface,14.dp.toPx()) }
+            if(now && !chosen && total==0) {
+                val line=1.5.dp.toPx()
+                drawDiamond(c.primary,todayHalf.toPx()-line/2,todayCorner.toPx(),Stroke(line))
+            }
             if(total>0) {
-                val line=(if(offset==0L)4.5.dp else 3.5.dp).toPx()
+                val line=(if(now)4.5.dp else 3.5.dp).toPx()
                 val across=40.dp.toPx()-line
                 val corner=Offset((size.width-across)/2,(size.height-across)/2)
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
+                val diamond=if(now)diamondRing(center,todayHalf.toPx()-line/2,todayCorner.toPx()) else null
+                val measure=diamond?.let { PathMeasure().apply { setPath(it,false) } }
                 // Each quest takes an equal part of the ring: done first, then failed, overdue and the rest.
                 var from=0
                 for((number,color) in listOf(done to green,failed to red,overdue to coral,total-done-failed-overdue to todo)) {
-                    if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
+                    if(number==0)continue
+                    if(diamond==null || measure==null)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
+                    else {
+                        val part=if(number==total)diamond else Path().also { measure.getSegment(measure.length*from/total,measure.length*(from+number)/total,it,true) }
+                        rotate(45f) { drawPath(part,color,style=stroke) }
+                    }
                     from+=number
                 }
             }
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
-            color=if(chosen)(if(now)c.onPrimary else c.surface) else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
+            color=if(chosen)c.surface else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
             fontWeight=if(chosen || now)FontWeight.Bold else FontWeight.Normal,maxLines=1)
     }
 }
