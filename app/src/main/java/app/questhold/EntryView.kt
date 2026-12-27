@@ -2,10 +2,12 @@ package app.questhold
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
@@ -39,6 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // The card being moved. "at" follows the finger and is null when it was only lifted.
@@ -550,9 +553,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                             MonthBar(scene,visible(),::step,targets,over){pick(today)}
                             MonthCalendar(scene,visible(),::visible,counts,targets,over,moved!=null,Modifier.padding(horizontal=12.dp),day,::pick)
                         }
-                    }) {
-                        DayPager(day,moving==null,Modifier.weight(1f).fillMaxWidth(),::pick) { date ->
-                            QuestList(scene,listOf(group(date,(ahead(date)+dated[date].orEmpty()).sortedWith(order))),draw)
+                    }) { scroll ->
+                        DayPager(day,moving==null,Modifier.weight(1f).fillMaxWidth(),::pick) { date,shown ->
+                            val state=rememberLazyListState()
+                            if(shown)SideEffect { scroll.list=state }
+                            QuestList(scene,listOf(group(date,(ahead(date)+dated[date].orEmpty()).sortedWith(order))),draw,state)
                         }
                     }
                 } }
@@ -577,9 +582,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
 // "ring" shows how much of the group is done.
 internal class QuestGroup(val name:String,val items:List<Entry>,val note:String="",val day:LocalDate?=null,var ring:Boolean=false)
 
-// Days as pages. A swipe chooses a day, and a day chosen elsewhere shows at once, without sliding.
+// Days as pages, and whether each is the one in view. A swipe chooses a day, and a day chosen elsewhere shows at once, without sliding.
 @Composable
-private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(LocalDate)->Unit,content:@Composable (LocalDate)->Unit) {
+private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(LocalDate)->Unit,content:@Composable (LocalDate,Boolean)->Unit) {
     val first=remember { LocalDate.of(2000,1,1).toEpochDay() }
     val place=(day.toEpochDay()-first).toInt()
     val pager=rememberPagerState(place){40000}
@@ -597,34 +602,75 @@ private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(Local
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.drop(1).collect { if(byHand) { byHand=false;if(it!=current)pick(LocalDate.ofEpochDay(first+it)) } }
     }
-    HorizontalPager(pager,modifier,userScrollEnabled=swipe,verticalAlignment=Alignment.Top) { content(LocalDate.ofEpochDay(first+it)) }
+    HorizontalPager(pager,modifier,userScrollEnabled=swipe,verticalAlignment=Alignment.Top) { content(LocalDate.ofEpochDay(first+it),pager.currentPage==it) }
 }
 
-// The calendar leaves the screen while the quests under it scroll.
-@Composable
-internal fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable ColumnScope.()->Unit) {
-    var height by remember { mutableIntStateOf(0) }
-    var shift by remember { mutableFloatStateOf(0f) }
-    val scroll=remember { object:NestedScrollConnection {
-        fun move(by:Float):Offset {
-            val top=-height.toFloat()
-            val before=shift.coerceIn(top,0f)
-            shift=(before+by).coerceIn(top,0f)
-            return Offset(0f,shift-before)
+// Scrolls the calendar and the quests under it as one content. Up, the calendar leaves first. Down, it comes back last.
+internal class UnderScroll(private val decay:DecayAnimationSpec<Float>,private val slowest:Float):NestedScrollConnection {
+    var height by mutableIntStateOf(0)
+    var shift by mutableFloatStateOf(0f)
+        private set
+    // The quests on screen.
+    var list:ScrollableState?=null
+    // A finger on the calendar also scrolls the quests.
+    val calendar=ScrollableState { by -> both(by) { list?.dispatchRawDelta(it) ?: 0f } }
+
+    private fun move(by:Float):Float {
+        val top=-height.toFloat()
+        val before=shift.coerceIn(top,0f)
+        shift=(before+by).coerceIn(top,0f)
+        return shift-before
+    }
+    // Lists count forward, so against the finger.
+    private fun both(by:Float,quests:(Float)->Float):Float {
+        if(by<0) { val used=move(by);return if(used==by)used else used-quests(used-by) }
+        val used=-quests(-by)
+        return if(used==by)used else used+move(by-used)
+    }
+    override fun onPreScroll(available:Offset,source:NestedScrollSource)=if(available.y<0)Offset(0f,move(available.y)) else Offset.Zero
+    override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource)=if(available.y>0)Offset(0f,move(available.y)) else Offset.Zero
+    // A list ends its own fling as soon as it cannot scroll itself, so the glide of both runs here.
+    // A finger that rested before letting go has no speed left, and one that barely moved must not slide either.
+    override suspend fun onPreFling(available:Velocity):Velocity {
+        if(available.y==0f)return Velocity.Zero
+        if(abs(available.y)<slowest)return Velocity(0f,available.y)
+        var left=available.y
+        suspend fun glide(quests:(Float)->Float) {
+            var last=0f
+            AnimationState(0f,available.y).animateDecay(decay) {
+                val by=value-last
+                last=value
+                left=velocity
+                if(abs(by-both(by,quests))>.5f)cancelAnimation()
+            }
         }
-        override fun onPreScroll(available:Offset,source:NestedScrollSource)=if(available.y<0)move(available.y) else Offset.Zero
-        override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource)=if(available.y>0)move(available.y) else Offset.Zero
-    } }
-    val calendarScroll=rememberScrollableState { scroll.move(it).y }
+        // Both count as scrolling, so a touch on either stops the glide. It also runs with system animations off, as in every list.
+        withContext(FullMotion) { calendar.scroll {
+            val quests=list
+            if(quests==null)glide { 0f } else quests.scroll { glide(::scrollBy) }
+        } }
+        // The rest stretches the edge of the list.
+        return Velocity(0f,available.y-left)
+    }
+}
+
+private object FullMotion:MotionDurationScale { override val scaleFactor=1f }
+
+// The calendar leaves the screen while the quests under it scroll. The list gives its state to UnderScroll.
+@Composable
+internal fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable ColumnScope.(UnderScroll)->Unit) {
+    val decay=rememberSplineBasedDecay<Float>()
+    val context=LocalContext.current
+    val scroll=remember(decay) { UnderScroll(decay,android.view.ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()) }
     Column(Modifier.fillMaxSize().nestedScroll(scroll)) {
-        Box(Modifier.scrollable(calendarScroll,Orientation.Vertical).clipToBounds().layout { measurable,limits ->
+        Box(Modifier.scrollable(scroll.calendar,Orientation.Vertical).clipToBounds().layout { measurable,limits ->
             // With an open legend the calendar can be higher than the screen, and then it scrolls.
             val content=measurable.measure(limits.copy(maxHeight=Constraints.Infinity))
-            height=content.height
-            val top=shift.roundToInt().coerceAtLeast(-content.height)
+            scroll.height=content.height
+            val top=scroll.shift.roundToInt().coerceAtLeast(-content.height)
             layout(content.width,(content.height+top).coerceAtMost(limits.maxHeight)){content.place(0,top)}
         }){calendar()}
-        list()
+        list(scroll)
     }
 }
 
@@ -647,8 +693,8 @@ private fun GroupHeading(scene:BoardScene,group:QuestGroup) {
 private val listPadding=PaddingValues(start=6.dp,top=8.dp,end=6.dp,bottom=12.dp)
 
 @Composable
-private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,card:@Composable (Entry,LocalDate?,Modifier)->Unit) {
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=listPadding) {
+private fun QuestList(scene:BoardScene,groups:List<QuestGroup>,card:@Composable (Entry,LocalDate?,Modifier)->Unit,state:LazyListState=rememberLazyListState()) {
+    LazyColumn(Modifier.fillMaxSize(),state,contentPadding=listPadding) {
         for(group in groups) {
             item("group-"+(group.day ?: "")) { GroupHeading(scene,group) }
             if(group.items.isEmpty())item("empty-"+group.day) {
