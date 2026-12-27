@@ -159,7 +159,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     val mine=count?.mine ?: 0
     // A color means the same on every day. Each has at least 3:1 contrast with the background. In the dark theme green and coral stay clearly lighter than red.
     val green=if(c.dark)Color(0xFF8BE0B0) else c.primary
-    val red=Color(if(c.dark)0xFFF0283C else 0xFFC0001F)
+    val red=Color(if(c.dark)0xFFEE5468 else 0xFFC62B45)
     val coral=if(c.dark)c.error else Color(0xFFE66A48)
     val todo=Color(if(c.dark)0xFF6E636B else 0xFF82938B)
     val now=offset==0L
