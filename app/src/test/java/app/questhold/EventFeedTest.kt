@@ -8,7 +8,6 @@ class EventFeedTest {
     private fun revision(old:Boolean):Entry {
         val row=JSONObject("""{
             "state":"active","id":"q","created":"2026-12-01T10:00:00Z",
-            "overdue":true,"overdue_at":"2026-12-01T10:10:00Z",
             "config":{}
         }""")
         if(old) row.put("revision","old").put("retired","2026-12-01T10:30:00Z")
@@ -19,7 +18,7 @@ class EventFeedTest {
 
     @Test fun onlyTheFirstRevisionSaysThatTheQuestWasCreated() {
         val result=EventFeed(listOf(revision(true),revision(false))).letters(null,emptyMap(),false)
-        assertEquals("Quest created · old",result.single().text)
+        assertEquals("Quest added · old",result.single().text)
         assertFalse(result.any { it.raw.getBoolean("removed") })
     }
 
@@ -38,11 +37,57 @@ class EventFeedTest {
         assertEquals(listOf("done","old","b","Marek"),listOf("state","title","person","name").map(end::getString))
     }
 
+    private val names=mapOf("a" to "Ola","b" to "Marek","c" to "Kacper")
+    private fun quest(vararg changes:Pair<String,Any?>)=revision(true).let { Entry(it.row.with("creator" to "c","recipient" to "a",
+        "deadline" to "2026-12-01T16:00:00Z",*changes),it.clear,null) }
+    private fun lines(vararg entries:Entry)=EventFeed(entries.toList()).letters(null,names,false)
+    private fun Letter.state()=payload!!.getJSONObject("event").getString("state")
+    private fun Letter.facts()=eventFacts(names,false,java.time.LocalDate.of(2026,12,1),java.time.ZoneOffset.UTC).map { it.label+": "+it.value }
+    private val missed="overdue_at" to "2026-12-01T16:00:00Z"
+
+    @Test fun anOverdueLineStaysAfterTheQuestIsClosed() {
+        val late=lines(quest(missed,"state" to "late","changed" to "2026-12-01T16:11:00Z","completed_by" to "a","done_by" to "c"))
+        assertEquals(listOf("new","overdue","late"),late.map { it.state() })
+        assertEquals("16:00",late[1].eventHour(false,java.time.ZoneOffset.UTC))
+        assertEquals("16:11 · late",late[2].eventHour(false,java.time.ZoneOffset.UTC))
+        assertEquals("17:11 · po terminie",late[2].eventHour(true,java.time.ZoneId.of("Europe/Warsaw")))
+        assertEquals("Ola",late[1].payload!!.getJSONObject("event").getString("name"))
+    }
+
+    @Test fun aQuestThatFailedAtItsDeadlineHasNoOverdueLine() {
+        assertEquals(listOf("new","failed"),lines(quest(missed,"state" to "failed","changed" to "2026-12-01T17:00:00+01:00")).map { it.state() })
+        assertEquals(listOf("new","overdue","failed"),lines(quest(missed,"state" to "failed","changed" to "2026-12-01T17:43:00Z")).map { it.state() })
+    }
+
+    @Test fun anEditedQuestIsOverdueOnce() {
+        val old=quest(missed)
+        val edited=Entry(quest(missed,"revision" to null,"revision_since" to "2026-12-01T17:00:00Z").row,JSONObject().put("title","new"),null)
+        val overdue=lines(edited,old).filter { it.state()=="overdue" }
+        assertEquals("old",overdue.single().payload!!.getJSONObject("event").getString("title"))
+    }
+
+    @Test fun detailsListOnlyWhatIsKnown() {
+        val late=lines(quest(missed,"state" to "late","changed" to "2026-12-01T16:11:00Z","completed_by" to "a","done_by" to "c"))
+        assertEquals(listOf("When: Today, 10:00","Added by: Kacper","For: Ola","Deadline: Today, 16:00"),late[0].facts())
+        assertEquals(listOf("Deadline: Today, 16:00","For: Ola","Added by: Kacper"),late[1].facts())
+        assertEquals(listOf("When: Today, 16:11","Deadline: Today, 16:00","Late by: 11 min","Done by: Ola","Marked by: Kacper"),late[2].facts())
+        val done=lines(quest("state" to "done","changed" to "2026-12-01T15:27:00Z","deadline" to null,"completed_by" to "a","done_by" to "a"))
+        assertEquals(listOf("When: Today, 15:27","Done by: Ola"),done.last().facts())
+        val cancelled=lines(quest("state" to "cancelled","changed" to "2026-12-01T15:00:00Z","recipient" to null))
+        assertEquals(listOf("When: Today, 15:00","Deadline: Today, 16:00","Added by: Kacper"),cancelled.last().facts())
+    }
+
+    @Test fun aDeadlineMovedAfterItWasMissedDoesNotHideTheDelay() {
+        val late=lines(quest(missed,"deadline" to "2026-12-02T16:00:00Z","state" to "late","changed" to "2026-12-01T18:00:00Z","completed_by" to "a","done_by" to "a"))
+        assertEquals(listOf("When: Today, 18:00","Deadline: Today, 16:00","Late by: 2 h","Done by: Ola"),late.last().facts())
+    }
+
     @Test fun pendingKeyDoesNotExposeContent() {
         val locked=revision(true).copy(clear=null)
         val feed=EventFeed(listOf(locked)).letters(null,emptyMap(),false)
         assertEquals(1,feed.size)
         assertTrue(feed.all { it.payload==null && it.raw.getBoolean("access") })
+        assertTrue(feed.single().eventFacts(names,false,java.time.LocalDate.of(2026,12,1)).isEmpty())
     }
 
     @Test fun eventsOfOneDayShareAFrameUntilSomethingElseComesBetween() {
