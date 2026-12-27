@@ -62,7 +62,7 @@ internal fun AddField(value:String,hint:String,label:String,openLabel:String,mod
         }
     }
     val style=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontSize=17.sp,lineHeight=21.sp)
-    BasicTextField(value,{ change(titleText(it)) },modifier.padding(bottom=if(typing)6.dp else 0.dp).semantics { contentDescription=label },
+    BasicTextField(value,{ change(titleText(it)) },modifier.semantics { contentDescription=label },
         textStyle=style,maxLines=3,cursorBrush=SolidColor(c.primary),interactionSource=source,
         keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),
         keyboardActions=KeyboardActions(onDone={ if(enabled)open() }),decorationBox={ field ->

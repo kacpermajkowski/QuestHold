@@ -12,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
@@ -452,12 +454,24 @@ internal fun MenuRow(symbol:String,label:String,meta:String="",click:()->Unit) {
     }
 }
 
+// The keyboard slides over this instead of pushing it up, so what stands above moves only once the keyboard reaches it.
+// "gap" of its empty top stays above the keyboard.
 @Composable
-internal fun HoldTabs(vm:AccountModel,pl:Boolean) {
+internal fun Modifier.underKeyboard(gap:Dp):Modifier {
+    val lift=WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    return clipToBounds().layout { measurable,constraints ->
+        val content=measurable.measure(constraints)
+        val height=(content.height-lift.getBottom(this)).coerceIn(minOf(gap.roundToPx(),content.height),content.height)
+        layout(content.width,height) { content.place(0,0) }
+    }
+}
+
+@Composable
+internal fun HoldTabs(vm:AccountModel,pl:Boolean,modifier:Modifier=Modifier) {
     val c=MaterialTheme.colorScheme
     val labels=if(pl) listOf("Tablica","Czat","Dom") else listOf("Board","Chat","House")
     val symbols=listOf("task","chat","people")
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp).background(c.surfaceContainer,cardShape).padding(4.dp)) {
+    Row(modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp).background(c.surfaceContainer,cardShape).padding(4.dp)) {
         sections.forEachIndexed { index,section ->
             val selected=vm.detail==section
             val ink=if(selected)c.primary else c.onSurfaceVariant

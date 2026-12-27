@@ -821,7 +821,7 @@ fun QuestHold(vm:AccountModel) {
                 }
                 }
                 }
-              if(root && !editingEntry && !emojis.open && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)==0) HoldTabs(vm,pl)
+              if(root && !editingEntry && !emojis.open) HoldTabs(vm,pl,Modifier.underKeyboard(if(vm.detail=="board")6.dp else 0.dp))
                }
                if(profile!=null && ready) ProfilePanel(vm,profile,pl,editingEntry,{picker.launch("image/*")},{scan.launch(ScanKind.DEVICE)}) { leavePanel(it) }
               }
