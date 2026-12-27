@@ -39,7 +39,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // The card being moved. "at" follows the finger and is null when it was only lifted.
@@ -578,7 +577,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
 // "ring" shows how much of the group is done.
 internal class QuestGroup(val name:String,val items:List<Entry>,val note:String="",val day:LocalDate?=null,var ring:Boolean=false)
 
-// Days as pages. A swipe chooses a day, and a day chosen elsewhere moves the pages.
+// Days as pages. A swipe chooses a day, and a day chosen elsewhere shows at once, without sliding.
 @Composable
 private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(LocalDate)->Unit,content:@Composable (LocalDate)->Unit) {
     val first=remember { LocalDate.of(2000,1,1).toEpochDay() }
@@ -593,7 +592,7 @@ private fun DayPager(day:LocalDate,swipe:Boolean,modifier:Modifier,choose:(Local
     LaunchedEffect(place) {
         // A day chosen elsewhere wins over a swipe that is still settling.
         if(pager.currentPage!=place && !dragged)byHand=false
-        if(pager.currentPage!=place) { if(abs(pager.currentPage-place)==1)pager.animateScrollToPage(place) else pager.scrollToPage(place) }
+        if(pager.currentPage!=place)pager.scrollToPage(place)
     }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.drop(1).collect { if(byHand) { byHand=false;if(it!=current)pick(LocalDate.ofEpochDay(first+it)) } }
