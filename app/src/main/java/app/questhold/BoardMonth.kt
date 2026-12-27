@@ -41,8 +41,10 @@ import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// Quests of one day. "late" are the overdue and failed ones, and the rest up to "total" is still to do, "mine" of it by you.
-internal class DayCount(val done:Int,val late:Int,val total:Int,val mine:Int=0)
+// Quests of one day. Failed ones are closed, overdue ones still open, and the rest up to "total" is still to do, "mine" of it by you.
+internal class DayCount(val done:Int,val failed:Int,val overdue:Int,val total:Int,val mine:Int=0)
+internal fun dayCount(items:List<Entry>,scene:BoardScene)=DayCount(items.count { it.completed },items.count { it.closed && !it.completed },items.count { scene.late(it) },
+    items.size,items.count { !it.closed && !scene.late(it) && it.recipient==scene.me })
 
 private const val MIDDLE=1200
 private val rowHeight=48.dp
@@ -152,9 +154,12 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     if(targets!=null)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
     val total=count?.total ?: 0
     val done=count?.done ?: 0
-    val late=count?.late ?: 0
+    val failed=count?.failed ?: 0
+    val overdue=count?.overdue ?: 0
     val mine=count?.mine ?: 0
-    // A color means the same on every day. This grey is quiet, but still has 3:1 contrast with the background.
+    // A color means the same on every day. Each has at least 3:1 contrast with the background, and coral stays clearly lighter than red.
+    val red=Color(if(c.dark)0xFFF0283C else 0xFFC0001F)
+    val coral=if(c.dark)c.error else Color(0xFFE66A48)
     val todo=Color(if(c.dark)0xFF6E636B else 0xFF82938B)
     val now=offset==0L
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
@@ -163,7 +168,8 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
         .clearAndSetSemantics {
             contentDescription=listOfNotNull(date.format(spoken),if(offset==0L)scene.t("dzisiaj","today") else null,
                 if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null,
-                if(late>0)scene.t("zaległe: $late","$late overdue") else null,
+                if(failed>0)scene.t("nieudane: $failed","$failed failed") else null,
+                if(overdue>0)scene.t("zaległe: $overdue","$overdue overdue") else null,
                 if(mine>0)scene.t("dla Ciebie: $mine","$mine for you") else null).joinToString(", ")
             role=Role.Button
             selected=chosen
@@ -176,9 +182,9 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
                 val across=40.dp.toPx()-line
                 val corner=Offset((size.width-across)/2,(size.height-across)/2)
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
-                // Each quest takes an equal part of the ring: done first, then overdue, then the rest.
+                // Each quest takes an equal part of the ring: done first, then failed, overdue and the rest.
                 var from=0
-                for((number,color) in listOf(done to c.primary,late to c.error,total-done-late to todo)) {
+                for((number,color) in listOf(done to c.primary,failed to red,overdue to coral,total-done-failed-overdue to todo)) {
                     if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
                     from+=number
                 }

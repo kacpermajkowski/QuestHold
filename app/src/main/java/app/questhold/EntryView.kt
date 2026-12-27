@@ -544,10 +544,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     BoardTab.ARCHIVE -> key(tab) { ArchiveList(scene,quests.filter { it.closed }){opened=it.id} }
                     BoardTab.CALENDAR -> UnderCalendar({
                         val counts:(LocalDate)->DayCount? = { date ->
-                            (dated[date].orEmpty()+ahead(date)).takeIf { it.isNotEmpty() }?.let { items ->
-                                DayCount(items.count { it.completed },items.count { !it.completed && (it.closed || scene.late(it)) },items.size,
-                                    items.count { !it.closed && !scene.late(it) && it.recipient==me })
-                            }
+                            (dated[date].orEmpty()+ahead(date)).takeIf { it.isNotEmpty() }?.let { dayCount(it,scene) }
                         }
                         Column {
                             fun visible()=moving?.months?.takeIf { it!=0 }?.let { selectedDay().withDayOfMonth(1).plusMonths(it.toLong()) } ?: selectedDay()

@@ -90,6 +90,15 @@ class QuestMovesTest {
         assertEquals(listOf(0,1,0),load("me",listOf(own)))
     }
 
+    @Test fun calendarCountsFailedApartFromOverdue() {
+        val scene=BoardScene(false,"me",true,audience.people,audience.roles,Instant.parse("2126-12-24T12:00:00Z"),ZoneOffset.UTC,emptyMap())
+        fun count(vararg items:Entry)=dayCount(items.toList(),scene).let { listOf(it.done,it.failed,it.overdue,it.total,it.mine) }
+        val past="2026-12-23T18:00:00Z"
+        val ahead="2126-12-24T18:00:00Z"
+        assertEquals(listOf(1,1,1,3,0),count(quest(due=past,state="done"),quest(due=past,state="failed"),quest("me",past)))
+        assertEquals(listOf(1,1,0,4,1),count(quest(due=ahead,state="done"),quest(due=ahead,state="failed"),quest("me",ahead),quest("ann",ahead)))
+    }
+
     @Test fun filtersFollowTheGiverAndTheAssignedPerson() {
         fun Entry.places()=listOf("me","ann","bob","").filter { inQuestFilter(it,"me",false) }+
             if(inQuestFilter("me","me",true))listOf("given") else emptyList()
