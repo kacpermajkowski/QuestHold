@@ -21,7 +21,7 @@ An unchanged list returns only its `tag`. In roles, the first explicit Yes or No
 
 - The Keeper may do everything with any quest. An edit always keeps the giver. The server does not know Host mode, only the app does. `hostReview` in `qh_board` marks requests that need it.
 - The public `qh_game` adds `undo`, edits and the rows of upcoming days. The rest is in `qh_private.qh_game`. Volunteering is the command `take`.
-- With `occurrence`, an action creates the row of an upcoming day (`series_day`). `once` moves one day of a series. `edit` with `scope` changes a day and the later ones (`edit_ahead`), `remove` with `scope` deletes one, the later ones or all (`remove_days`). `Repeats` in the app mirrors this, so change both together.
+- With `occurrence`, an action creates the row of an upcoming day (`series_day`). `once` changes one day of a series, and `rest` is the id of the `removed` row that then continues it with the old content. `edit` with `scope` changes a day and the later ones (`edit_ahead`, with `start` when the schedule begins earlier than the day is due), `remove` with `scope` deletes one, the later ones or all (`remove_days`). `restore` takes back the last such edit from the copy in `series_edits` (`restore_series`). `Repeats` in the app mirrors this, so change both together.
 - `series_end` ends a part of a series where an edit or deletion began. A deleted day keeps a row in the state `removed` while its schedule needs it.
 - `tick` settles deadlines and continues each series from its only row that is not `renewed`.
 

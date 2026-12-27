@@ -79,6 +79,94 @@ class RepeatsTest {
         assertEquals("Old Old New - Old! - -",split.remove(split.on(6)!!,Span.FUTURE,"z").days(0,1,2,3,4,5,6))
     }
 
+    // Moves or hands over one day as the board does.
+    private fun List<Entry>.change(quest:Entry,span:Span,id:String=quest.id,start:String="",draft:EntryDraft):List<Entry> {
+        val command=draft.command("UTC").about(quest,span,start)
+        return with(listOf(LocalChange("h","game","edit",id,command.args,command.clear,at=now)),"me")
+    }
+    private fun List<Entry>.people(vararg range:Int)=range.map { day -> (find { !it.removed && it.slot==due(day) } ?: on(day))?.recipient?.ifEmpty { "any" } ?: "-" }.joinToString(" ")
+    private fun List<Entry>.dates(from:Int=0)=upcoming(this).dates("q",instant(due(from))).map { it.toString() }
+    private val strict=rule().put("autoFail",true).put("alarms",org.json.JSONArray().put(JSONObject().put("id","a").put("type","before").put("min",60)))
+
+    @Test fun handingOverOneDayKeepsTheOthers() {
+        val list=listOf(quest("q",0,"recipient" to "ann","config" to strict))
+        val today=list.change(list[0],Span.ONE,draft=list[0].handedTo("bob","me"))
+        assertEquals("bob ann ann",today.people(0,1,2))
+        assertEquals("bob bob bob",list.change(list[0],Span.FUTURE,draft=list[0].handedTo("bob","me")).people(0,1,2))
+        val day=list.on(2)!!
+        assertEquals("ann ann bob ann",list.change(day,Span.ONE,"x",draft=day.handedTo("bob","me")).people(0,1,2,3))
+        assertEquals("ann ann bob bob",list.change(day,Span.FUTURE,"x",draft=day.handedTo("bob","me")).people(0,1,2,3))
+        // After one day went to someone, handing it over again can still reach the later ones, and those can go on their own.
+        assertEquals("cid cid cid",today.change(today.first { it.id=="q" },Span.FUTURE,draft=today.first { it.id=="q" }.handedTo("cid","me")).people(0,1,2))
+        val next=today.on(1)!!
+        assertEquals("bob cid ann",today.change(next,Span.ONE,"y",draft=next.handedTo("cid","me")).people(0,1,2))
+        assertEquals("ann",upcoming(today).lead(today.first { it.id=="q" })?.recipient)
+    }
+
+    @Test fun aDayWithoutADeadlineLeavesTheSettingsOfTheOthers() {
+        val list=listOf(quest("q",0,"config" to strict))
+        val free=list.change(list[0],Span.ONE,draft=list[0].movedTo(null,"me",now,ZoneOffset.UTC))
+        val quest=free.first { it.id=="q" }
+        assertEquals("",quest.row.value("deadline"))
+        assertFalse(quest.cfg.optBoolean("autoFail"))
+        fun kept(all:List<Entry>)=all.on(1)!!.cfg.let { it.optBoolean("autoFail") && it.reminders().size==1 }
+        assertTrue(kept(free))
+        val given=free.change(quest,Span.FUTURE,draft=quest.handedTo("bob","me"))
+        assertTrue(kept(given))
+        assertEquals("bob bob",given.people(0,1))
+        // Back on a day with the later ones, it has its settings again.
+        val later=quest.movedLater(first.plusDays(1),upcoming(free).lead(quest),"me",now,ZoneOffset.UTC)
+        val back=free.change(quest,Span.FUTURE,start=later.start,draft=later.draft)
+        assertTrue(back.first { it.id=="q" }.cfg.optBoolean("autoFail"))
+        assertEquals(listOf(due(1),due(2),due(3)),back.dates())
+    }
+
+    @Test fun movingADayLeavesAGapOrTakesTheLaterOnesAlong() {
+        val list=listOf(quest("q",0,"config" to rule("week")))
+        val day=upcoming(list).on(first.plusDays(7)).single()
+        val alone=list.change(day,Span.ONE,"x",draft=day.movedTo(first.plusDays(6),"me",now,ZoneOffset.UTC))
+        assertEquals(listOf(due(6),due(14),due(21)),alone.dates(6))
+        val later=day.movedLater(first.plusDays(6),list[0],"me",now,ZoneOffset.UTC)
+        assertEquals("",later.start)
+        val along=list.change(day,Span.FUTURE,"x",draft=later.draft)
+        assertEquals(listOf(due(0),due(6),due(13)),along.dates())
+        // The day that continues the series moves alone, and then with the others. Only one schedule is left.
+        val moved=list.change(list[0],Span.ONE,draft=list[0].movedTo(first.plusDays(2),"me",now,ZoneOffset.UTC))
+        assertEquals(listOf(due(2),due(7),due(14)),moved.dates())
+        val quest=moved.first { it.id=="q" }
+        assertEquals(listOf(due(3),due(10),due(17)),moved.change(quest,Span.FUTURE,draft=quest.movedTo(first.plusDays(3),"me",now,ZoneOffset.UTC)).dates())
+    }
+
+    @Test fun aPassedHourMovesOnlyTheChosenDay() {
+        val list=listOf(quest("q",-1,"deadline" to "2026-12-23T09:00:00Z"))
+        val later=list[0].movedLater(first,list[0],"me",now,ZoneOffset.UTC)
+        assertEquals("2026-12-24T23:59:00Z",later.draft.deadline)
+        val changed=list.change(list[0],Span.FUTURE,start=later.start,draft=later.draft)
+        assertEquals(listOf("2026-12-24T23:59:00Z","2026-12-25T09:00:00Z","2026-12-26T09:00:00Z"),changed.dates())
+    }
+
+    @Test fun undoingBringsBackTheWholeSeries() {
+        val start=listOf(quest("q",0,"recipient" to "ann")).done(4)
+        val list=start.remove(start.on(5)!!,Span.ONE,"gone")
+        val day=list.on(3)!!
+        val command=day.movedTo(first.plusDays(1),"me",now,ZoneOffset.UTC).command("UTC").about(day,Span.FUTURE)
+        val edit=LocalChange("h","game","edit","x",command.args,command.clear,at=now)
+        fun shape(all:List<Entry>)=all.map { it.id to it.row.toString() }.toSet()
+        assertNotEquals(shape(list),shape(list.with(listOf(edit),"me")))
+        // Also when the list from the server already has the edit, and after a restart, when only the queue is left.
+        assertEquals(shape(list),shape(list.with(listOf(edit),"me").with(listOf(LocalChange("h","game","restore","x",before=list)),"me")))
+        assertEquals(shape(list),shape(list.with(listOf(edit,LocalChange("h","game","restore","x")),"me")))
+    }
+
+    @Test fun theLastDayHasNothingAfterIt() {
+        val list=listOf(quest())
+        assertTrue(upcoming(list).goesOn(list[0]))
+        val ended=list.remove(list.on(2)!!,Span.FUTURE,"x")
+        assertTrue(upcoming(ended).goesOn(ended[0]))
+        assertFalse(upcoming(ended).goesOn(ended.on(1)!!))
+        assertFalse(upcoming(listOf(quest("q",0,"config" to rule(schedule="after")))).goesOn(quest()))
+    }
+
     @Test fun aPastDayIsDeletedForGood() {
         val list=listOf(quest("b",-1,"renewed" to true),quest("c",0,"series" to "b","series_slot" to due(0),"series_anchor" to due(-1),"series_index" to 1))
         assertEquals(listOf("c"),list.remove(list[0],Span.ONE).map { it.id })

@@ -132,7 +132,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     var asking by remember { mutableStateOf<Handover?>(null) }
     var moving by remember { mutableStateOf<Moving?>(null) }
     val targets=remember { DropTargets() }
-    val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed && scene.edits(it) } }
+    val moved=moving?.let { m -> upcoming.find(m.id)?.takeIf { !it.closed && scene.edits(it) } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
     // People who need longer to read or reach a button get more time.
     val reading=LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(7000,containsText=true,containsControls=true) ?: 7000
@@ -190,27 +190,33 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     // The latest state of an entry. Buttons in a message can outlive the list they were made from.
     val current=rememberUpdatedState(entries)
-    // "scope" takes back a form, which also changed the later days.
-    fun changed(before:Entry,text:String,once:Boolean=false,id:String=before.id,scope:Boolean=false):BoardMessage {
+    val series=rememberUpdatedState(stored)
+    val days=rememberUpdatedState(upcoming)
+    // "scope" takes back a form that made a quest repeat.
+    fun changed(before:Entry,text:String,scope:Boolean=false):BoardMessage {
+        val id=before.id
         val old=EntryDraft(DraftKey(me,h),before)
         val command=old.command(zone.id)
-        if(once)command.args.put("once",true)
         if(scope)command.args.put("scope","future")
         return BoardMessage(text) { current.value.find { it.id==id && !it.closed }?.let { vm.revise(it,command);fresh="" } }
     }
-    // "once" moves one day of a repeating quest and leaves the others.
-    fun revise(quest:Entry,draft:EntryDraft,text:String,once:Boolean=false,follow:()->Unit) {
-        val undo=changed(quest,text,once)
-        val command=draft.command(zone.id)
-        if(once)command.args.put("once",true)
-        vm.revise(quest,command)
-        fresh=quest.id
+    // A change of a repeating quest can reach many days, so taking it back brings all of them back. "all" is the list before it.
+    fun changedSeries(before:Entry,id:String,text:String,all:List<Entry>):BoardMessage {
+        val family=all.filter { it.root==before.root }
+        return BoardMessage(text) { current.value.find { it.id==id && !it.closed }?.let { vm.restore(h,id,before.title,family);fresh="" } }
+    }
+    fun rowId(quest:Entry)=if(quest.upcoming.isEmpty())quest.id else UUID.randomUUID().toString()
+    fun revise(quest:Entry,command:EntryCommand,text:String,id:String=quest.id,follow:()->Unit) {
+        val undo=if(quest.steady)changedSeries(quest,id,text,series.value) else changed(quest,text)
+        vm.revise(quest,command,id)
+        fresh=id
         message=undo
         follow()
     }
-    // An edit of another day may have changed this one too.
-    fun seriesChanging(e:Entry)=changes.any { change -> change.command=="edit" && change.id!=e.id && change.args.value("scope").isNotEmpty() &&
-        stored.find { it.id==change.id }?.root==e.root }
+    // A change of another day may have changed this one too.
+    fun seriesChanging(e:Entry)=changes.any { change ->
+        if(change.command=="restore")change.before.firstOrNull()?.root==e.root
+        else change.command=="edit" && change.id!=e.id && change.args.value("scope").isNotEmpty() && stored.find { it.id==change.id }?.root==e.root }
     // Two edits would conflict while the first still waits for its answer.
     fun busy(e:Entry)=!scene.idle(e) || changes.any { it.id==e.id && it.command in setOf("new","edit") && it.sending } || seriesChanging(e)
     fun refuse(problem:MoveProblem){message=BoardMessage(problem.text(pl))}
@@ -230,12 +236,14 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(quest.recipient==person || stuck(quest,person))return
         val draft=quest.handedTo(person,me)
         draft.check(quest,audience).moveProblem()?.let { return refuse(it) }
-        fun go()=revise(quest,draft,when(person) {
+        fun go(span:Span)=revise(quest,draft.command(zone.id).also { if(quest.steady)it.about(quest,span) },when(person) {
             "" -> t("Teraz może to zrobić ktokolwiek","Anyone can do it now")
             me -> t("Zadanie jest Twoje","Given to you")
             else -> t("Przekazano: ","Given to ")+scene.name(person)
-        }) {}
-        if(quest.recipient.isNotEmpty() || quest.volunteers(me).isNotEmpty())asking=Handover(quest,person,::go) else go()
+        },rowId(quest)) {}
+        val later=if(quest.steady && upcoming.goesOn(quest))(upcoming.lead(quest) ?: quest).recipient else null
+        if(later!=null || quest.repeats && !quest.steady || quest.recipient.isNotEmpty() || quest.volunteers(me).isNotEmpty())asking=Handover(quest,person,later,::go)
+        else go(Span.ONE)
     }
     fun place(quest:Entry,day:LocalDate?) {
         moving=null
@@ -246,9 +254,31 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         // The person stays, so a problem with them is not about this move.
         draft.check(quest,audience).moveProblem()?.let { return refuse(if(it==MoveProblem.ROLE)MoveProblem.OTHER else it) }
         val name=day?.let { dayLabel(it,today,pl) }
-        revise(quest,draft,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,quest.steady) {
+        val id=rowId(quest)
+        fun go(command:EntryCommand)=revise(quest,command,if(name==null)t("Bez terminu","No deadline now") else t("Przeniesiono: ","Moved to ")+if(day<=today.plusDays(1))name.lowercase() else name,id) {
             if(tab==BoardTab.CALENDAR) { if(day!=null)pick(day) else tab=BoardTab.QUESTS }
         }
+        val alone=draft.command(zone.id)
+        if(!quest.steady)return go(alone)
+        alone.about(quest,Span.ONE)
+        if(day==null || before==day || !upcoming.goesOn(quest))return go(alone)
+        val lead=upcoming.lead(quest)
+        val later=quest.movedLater(day,lead,me,Instant.now(),zone)
+        val onward=later.draft.command(zone.id).about(quest,Span.FUTURE,later.start)
+        // The dates each choice leads to, from the earlier of the old and the new day.
+        fun dates(command:EntryCommand):String {
+            val from=listOf(quest.row.value("deadline"),command.args.value("deadline")).filter { it.isNotBlank() }.minOf { instant(it) }
+            val after=stored.with(listOf(LocalChange(h,"game","edit",id,command.args,command.clear)),me,keeper)
+            return Upcoming(after,zone).dates(quest.root,from).joinToString(" · ",postfix="…") { val at=it.atZone(zone).toLocalDateTime()
+                shortDay(at.toLocalDate(),today,pl)+if(quest.cfg.value("unit")=="hour")", "+clockText(at) else "" }
+        }
+        val others=if(lead==null || lead.recipient==quest.recipient)"" else "\n"+when(quest.recipient) {
+            "" -> t("Wszystkie będą dla kogokolwiek","All of them will be open to anyone")
+            me -> t("Wszystkie będą Twoje","All of them will be yours")
+            else -> t("Wszystkie dostanie ","All of them go to ")+scene.name(quest.recipient)
+        }
+        confirm=Confirmation(t("Przenieś","Move")+" · "+quest.title+"?",t("To zadanie się powtarza. Najbliższe terminy:","This quest repeats. The next dates:"),
+            choices=listOf(Choice(Span.ONE.label(pl),dates(alone),false) { go(alone) },Choice(Span.FUTURE.label(pl),dates(onward)+others,false) { go(onward) })) {}
     }
     fun drop(quest:Entry,target:String?) = when {
         target==null || target.startsWith(DropTargets.MONTH) -> moving=null
@@ -276,7 +306,10 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
         fresh=id
-        message=if(before!=null)changed(before,t("Zapisano: ","Saved: ")+draft.title,id=id,scope=true)
+        val text=t("Zapisano: ","Saved: ")+draft.title
+        val all=vm.changes.filter { it.hold==h && it.kind=="game" }
+        message=if(before?.repeats==true)changedSeries(before,id,text,fetched.with(all-setOfNotNull(all.findLast { it.id==id }),me,keeper))
+            else if(before!=null)changed(before,text,true)
             else BoardMessage(t("Dodano: ","Added: ")+draft.title,if(!can("deleteOwn"))null else ({ current.value.find { it.id==id }?.let { act("remove",it) } }))
         latest().find { it.id==id }?.let(::reveal)
     }
@@ -359,18 +392,19 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val readable=e.clear!=null
         val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") } || seriesChanging(e)
         val actions=buildList {
+            fun change() {
+                add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
+                add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
+            }
             if(e.upcoming.isNotEmpty()) {
-                if(own && readable)add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
+                if(own && readable)change()
                 if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
                 if(own && scene.completes(e))add(CardAction(t("Pomiń ten dzień","Skip this day"),idle) {
                     confirm=Confirmation(t("Pomiń ten dzień","Skip this day")+" · "+e.title+"?",
                         t("Zadanie nie pojawi się tego dnia. Pozostałe dni zostają.","The quest will not appear on this day. The other days stay.")) { opened="";act("cancel",e) }
                 })
             } else if(!e.closed) {
-                if(own && readable) {
-                    add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
-                    add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";moving=Moving(e.id) } }))
-                }
+                if(own && readable)change()
                 // Until this person volunteers, that is the main button of a quest for anyone.
                 val main=!scene.volunteers(e) || me in e.volunteers(me)
                 if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=main,side=!main,run=run { act("complete",e) }))
@@ -389,7 +423,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
 
     if(draft!=null) {
         EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
-            { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved)
+            { quest,confirm -> asking=Handover(quest,draft.target){confirm()} },::saved)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -408,7 +442,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val lifting by rememberUpdatedState<(Entry)->Unit> { lift(it) }
         val dropping by rememberUpdatedState<(Entry,String?)->Unit> { quest,place -> drop(quest,place) }
         @Composable fun card(e:Entry,day:LocalDate?,board:Boolean,modifier:Modifier=Modifier) {
-            val movable=board && !e.closed && e.clear!=null && e.upcoming.isEmpty()
+            val movable=board && !e.closed && e.clear!=null
             var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
             val touch=Modifier.clickable(role=Role.Button,onClickLabel=t("Pokaż szczegóły","Show details")) {
                 if(moving!=null)moving=null else { message=null;fresh="";opened=e.id }
@@ -417,7 +451,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             // Inside clickable, so letting go after a hold does not open the card.
             }.then(if(!movable)Modifier else Modifier.pointerInput(e.id) {
                 var travelled=Offset.Zero
-                fun entry()=current.value.find { it.id==e.id }
+                fun entry()=days.value.find(e.id)
                 detectDragGesturesAfterLongPress(onDragStart={ travelled=Offset.Zero;if(moving==null)entry()?.let(lifting) },
                     onDragEnd={
                         val at=moving?.takeIf { it.id==e.id }?.at

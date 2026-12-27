@@ -136,13 +136,34 @@ internal fun HandoverDialog(scene:BoardScene,ask:Handover,close:()->Unit) {
                 Glyph("hand",19,BoardColors.volunteer)
                 Text(t("Zgłoszenia zostaną usunięte: ","Volunteers are removed: ")+volunteers.joinToString(", ",transform=scene::you),Modifier.weight(1f),fontSize=15.sp,lineHeight=21.sp)
             }
+            // One that renews after closing has no later days yet, so there is nothing to choose.
+            if(ask.quest.repeats && !ask.quest.steady)Text(when(ask.person) {
+                "" -> t("Zadanie się powtarza. Następne też będą dla kogokolwiek.","This quest repeats. Later ones will be open to anyone too.")
+                scene.me -> t("Zadanie się powtarza. Następne też będą Twoje.","This quest repeats. Later ones will be yours too.")
+                else -> t("Zadanie się powtarza. Następne też dostanie ${scene.name(ask.person)}.","This quest repeats. Later ones go to ${scene.name(ask.person)} too.")
+            },Modifier.fillMaxWidth(),fontSize=16.sp,lineHeight=22.sp,textAlign=TextAlign.Center)
+            val later=ask.later
+            if(later!=null) {
+                ChoiceRow(Choice(Span.ONE.label(scene.pl),when(later) {
+                    "" -> t("Następne zostają dla kogokolwiek","Later ones stay open to anyone")
+                    scene.me -> t("Następne zostają u Ciebie","Later ones stay yours")
+                    else -> t("Następne zostają: ${scene.name(later)}","Later ones stay with ${scene.name(later)}")
+                },false) { ask.confirm(Span.ONE) },close)
+                ChoiceRow(Choice(Span.FUTURE.label(scene.pl),when(ask.person) {
+                    "" -> t("Następne też może zrobić ktokolwiek","Anyone can do the later ones too")
+                    scene.me -> t("Następne też będą Twoje","Later ones become yours too")
+                    else -> t("Następne też dostanie ${scene.name(ask.person)}","Later ones go to ${scene.name(ask.person)} too")
+                },false) { ask.confirm(Span.FUTURE) },close)
+                WideButton(t("Anuluj","Cancel"),modifier=Modifier.padding(top=6.dp),outline=true,click=close)
+                return@Column
+            }
             val yes=if(now.isBlank())t("Przekaż","Assign") else t("Przekaż","Reassign")
             if(largeText())Column(Modifier.padding(top=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                WideButton(yes) { close();ask.confirm() }
+                WideButton(yes) { close();ask.confirm(Span.ONE) }
                 WideButton(t("Anuluj","Cancel"),outline=true,click=close)
             } else Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 WideButton(t("Anuluj","Cancel"),modifier=Modifier.weight(1f),outline=true,click=close)
-                WideButton(yes,modifier=Modifier.weight(1.4f)) { close();ask.confirm() }
+                WideButton(yes,modifier=Modifier.weight(1.4f)) { close();ask.confirm(Span.ONE) }
             }
         }
     }

@@ -189,13 +189,20 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     // Versions sent from here that no list includes yet. The next edit of the same entry builds on them.
     private val signatures=java.util.concurrent.ConcurrentHashMap<String,String>()
     // Changes a quest without its form.
-    internal fun revise(item:Entry,command:EntryCommand) {
+    // An upcoming day gets a row with the new "id".
+    internal fun revise(item:Entry,command:EntryCommand,id:String=item.id) {
         val h=item.row.value("h").ifBlank { active }
-        change(LocalChange(h,"game","edit",item.id,command.args,command.clear,item.title),{
-            val base=signatures[item.id] ?: item.row.optJSONObject("data")?.value("signature")?.ifEmpty { null }
-            storeEntry(command.args,command.clear,item.id,base).also { signatures[item.id]=it.signature }.job
+        change(LocalChange(h,"game","edit",id,command.args,command.clear,item.title),{
+            val base=signatures[id] ?: item.row.optJSONObject("data")?.value("signature")?.ifEmpty { null }
+            storeEntry(command.args,command.clear,item.id,base,ref=id).also { signatures[id]=it.signature }.job
         })
     }
+    // Takes back the last edit of a repeating quest. The server kept all its days as they were, and "before" has them here.
+    internal fun restore(h:String,id:String,title:String,before:List<Entry>)=
+        change(LocalChange(h,"game","restore",id,title=title,before=before),{
+            signatures.remove(id)
+            game("restore",id,JSONObject(),title).getString("job")
+        })
     // The person's own picture changes at once, before the server has it.
     // "state" is set after the repository exists. Asking the repository first can crash the first frame.
     internal val faces get()=state?.let { repo.faces+(groups.value("me") to it.avatar)-"" }.orEmpty()
