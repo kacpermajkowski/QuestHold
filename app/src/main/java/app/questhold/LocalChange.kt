@@ -8,7 +8,9 @@ import java.time.Instant
 // It goes away with the first list that includes it, or when the server refuses it.
 // The arguments and content are copies, because sending changes the originals on another thread.
 internal class LocalChange(val hold:String,val kind:String,val command:String,val id:String,args:JSONObject=JSONObject(),
-                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now()) {
+                           content:JSONObject?=null,val title:String="",@Volatile var job:String="",val at:Instant=Instant.now(),
+                           // For "restore": the days of the series as they were before the edit it takes back.
+                           val before:List<Entry> =emptyList()) {
     val args=JSONObject(args.toString())
     val content=content?.let { JSONObject(it.toString()) }
     // The server has not answered yet, and the change is not in the queue either.
@@ -19,12 +21,23 @@ internal fun JSONObject.with(vararg changes:Pair<String,Any?>)=JSONObject(this,k
     .apply { for((key,value) in changes) put(key,value ?: JSONObject.NULL) }
 
 // "boss" is the Keeper, also while Host mode is off: the server takes what they prepared earlier.
-internal fun List<Entry>.with(changes:List<LocalChange>,me:String,boss:Boolean=false):List<Entry> = changes.fold(this) { all,change ->
+internal fun List<Entry>.with(changes:List<LocalChange>,me:String,boss:Boolean=false):List<Entry> {
+    // What each edit of a series started from. After a restart only this tells what a waiting "restore" brings back.
+    val past=HashMap<String,List<Entry>>()
+    return changes.fold(this) { all,change ->
+        if(change.command=="edit")past[change.id]=all
+        if(change.command=="restore")all.restored(change,past[change.id]) else all.with(change,me,boss)
+    }
+}
+
+private fun List<Entry>.with(change:LocalChange,me:String,boss:Boolean):List<Entry> {
+    val all=this
     // An upcoming day gets its own row first.
     val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
         ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
     val scoped=change.args.value("scope").isNotEmpty()
-    if(change.command=="edit" && scoped) list.editedAhead(change,me,boss)
+    return if(change.command=="edit" && scoped) list.editedAhead(change,me,boss)
+    else if(change.command=="edit" && change.args.value("rest").isNotEmpty()) list.editedAlone(change,me,boss)
     else if(change.command=="remove" && scoped) list.removedDays(change)
     else if(change.command!="new") list.mapNotNull { if(it.id==change.id) it.after(change,me,boss) else it }
     else if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list

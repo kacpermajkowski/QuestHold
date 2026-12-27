@@ -149,6 +149,60 @@ assert.deepEqual((await shape(q)).map(r=>r.slice(0,2)),[[0,'active'],[1,'cancell
 await write('edit',q,'one',0.4,daily,{once:true})
 assert.deepEqual((await family(q)).map(e=>e.giver),[bob,bob,bob,bob])
 
+// The current day handed over or changed alone. The later days keep their person and settings, and undoing brings back everything.
+const whole=async root=>(await admin("select to_jsonb(e)-'changed'-'revision_since' as r from qh_private.entries e where coalesce(series,id)=$1 order by id",[root])).map(x=>x.r)
+const strict={...daily,autoFail:true,alarms:[{id:'x',type:'before',min:5}]}
+const undone=async(root,op)=>{ const old=await whole(root);const id=await op();await game('restore',{id});assert.deepEqual(await whole(root),old)
+  await assert.rejects(game('restore',{id}),/quest changed/);await op() }
+q=await make(0,strict)
+await undone(q,()=>write('edit',q,'new',null,daily,{once:true,rest:randomUUID(),recipient:bob}))
+assert.deepEqual((await shape(q)).sort((x,y)=>x[1]<y[1]?-1:1),[[0,'active','new','',null],[0,'removed','old','tail',null]])
+await pass(q,2)
+let later=(await family(q)).filter(e=>e.id!==q && e.state!=='removed')
+assert.deepEqual(later.map(e=>[num(e.deadline),e.recipient,e.config.autoFail,e.config.alarms.length,e.data.signature.slice(0,3)]),
+  [[-1,null,true,1,'old'],[0,null,true,1,'old']])
+// Handing over this day and the later ones reaches them all, without the settings that the day lost with its deadline.
+q=await make(0,strict)
+await write('edit',q,'new',null,daily,{once:true,rest:randomUUID()})
+await undone(q,()=>write('edit',q,'two',null,daily,{scope:'future',recipient:bob}))
+await pass(q,1)
+later=(await family(q)).filter(e=>e.id!==q && e.state!=='removed')
+assert.deepEqual(later.map(e=>[num(e.deadline),e.recipient,e.config.autoFail,e.config.alarms.length]),[[0,bob,true,1]])
+// An upcoming day handed over alone. Undoing takes its row away again.
+q=await make()
+await undone(q,async()=>{ d=day(q,2);return write('edit',d.id,'new',2,daily,{...d,once:true,rest:randomUUID(),recipient:bob}) })
+assert.deepEqual(await shape(q),[[0,'active','old','tail',null],[2,'active','new','',null]])
+// Moved to an earlier day with the later ones, past other days, and back.
+q=await make()
+await game('remove',{...day(q,5),scope:'one'})
+await undone(q,async()=>{ d=day(q,3);return write('edit',d.id,'new',1,daily,{...d,scope:'future'}) })
+assert.deepEqual(await shape(q),[[0,'active','old','',1],[1,'active','new','tail',null]])
+// Moved alone, then with the later ones. Nothing else continues the old schedule.
+q=await make()
+await write('edit',q,'new',1.5,daily,{once:true,rest:randomUUID()})
+await undone(q,()=>write('edit',q,'two',2,daily,{scope:'future'}))
+assert.deepEqual(await shape(q),[[2,'active','two','tail',null]])
+// The hour has passed, so the quest is due later than its schedule says.
+q=await make()
+await pass(q,1)
+await write('edit',q,'new',0.9,daily,{scope:'future',start:at(0.2)})
+row=(await family(q)).find(e=>!e.renewed)
+assert.deepEqual([Date.parse(row.deadline),Date.parse(row.series_slot),Date.parse(row.series_anchor)],[0.9,0.2,0.2].map(n=>Date.parse(at(n))))
+await assert.rejects(write('edit',q,'new',0.9,daily,{scope:'future',start:at(2)}),/invalid action/)
+// Only the person who changed it takes it back, and not after something else happened.
+q=await make()
+await write('edit',q,'new',0,daily,{once:true,rest:randomUUID(),recipient:bob})
+await assert.rejects(game('restore',{id:q},b),/quest changed/)
+await game('complete',{id:q},b)
+await assert.rejects(game('restore',{id:q}),/quest changed/)
+q=await make()
+await write('edit',q,'new',2,daily,{scope:'future'})
+await game('complete',day(q,3,1),b)
+await assert.rejects(game('restore',{id:q}),/quest changed/)
+await call(a,'sync','commit',{h,job:randomUUID(),kind:'game',command:'edit',data:{h,id:q,visibility:'all',deadline:at(1),config:daily,scope:'future',payload:sealed(q,'two')}})
+await call(a,'sync','commit',{h,job:randomUUID(),kind:'game',command:'restore',data:{h,id:q}})
+assert.equal((await family(q)).find(e=>e.id===q).data.signature,'new'+q)
+
 // Access: only the giver and the Keeper edit, and deleting needs the permission.
 q=await make()
 await assert.rejects(game('remove',{...day(q,1),scope:'all'},b),/remove/)

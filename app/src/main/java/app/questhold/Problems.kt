@@ -62,6 +62,7 @@ internal fun commandLabel(kind:String,command:String,pl:Boolean):String {
         "game/edit" -> t("Edycja","Editing")
         "game/take" -> t("Zgłoszenie się do zadania","Volunteering for a quest")
         "game/complete" -> t("Wykonanie zadania","Completing a quest")
+        "game/restore" -> t("Cofnięcie zmiany","Undoing a change")
         "game/undo" -> t("Cofnięcie wykonania","Undoing a completion")
         "game/cancel" -> t("Anulowanie","Cancelling")
         "game/fail" -> t("Oznaczenie porażki","Marking as failed")

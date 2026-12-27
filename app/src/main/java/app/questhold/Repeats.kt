@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit
 // past, or were completed or skipped early. Every later day comes from the schedule here, the same on each device.
 // A change from some day on splits the series: the part before it ends there ("series_end"), and that day continues it.
 // A deleted day stays as a row that is "removed", so the schedule goes on without it. Only this file reads such rows.
+// A day changed alone leaves the series to such a row in the same place, which keeps the person and settings of the later days.
 internal val Entry.root get()=row.value("series").ifBlank { id }
 // The day of the schedule a row stands for. It stays when only that row moves.
 internal val Entry.slot get()=row.value("series_slot").ifBlank { row.value("deadline") }
@@ -46,12 +47,34 @@ internal fun JSONObject.nameDay(day:Entry) {
     if(day.upcoming.isNotEmpty())put("source",day.upcoming).put("step",day.row.optInt("series_index")).put("occurrence",day.row.value("deadline"))
 }
 
-// How much of a series a deletion takes.
+// How much of a series a deletion, a move or a handover takes.
 internal enum class Span(val key:String) { ONE("one"),FUTURE("future"),ALL("all") }
 
 private fun JSONObject.sameRule(other:JSONObject)=listOf("unit","every","schedule").all { opt(it)?.toString()==other.opt(it)?.toString() }
 private fun time(s:String)=s.takeIf { it.isNotBlank() }?.let(::instant)
 private val ruleKeys=listOf("repeat","unit","every","schedule","zone")
+
+// Applies an edit to one day only. If it continued the series, a removed row does that from now on. Mirrors "rest" in qh_game.
+internal fun List<Entry>.editedAlone(change:LocalChange,me:String,boss:Boolean=false):List<Entry> = flatMap { old ->
+    val next=if(old.id==change.id)old.after(change,me,boss) else old
+    when {
+        next==null -> emptyList()
+        next===old || !change.args.optBoolean("once") || !old.steady || old.renewed || !old.cfg.sameRule(next.cfg) -> listOf(next)
+        else -> listOf(next.copy(row=next.row.with("renewed" to true)),old.copy(row=old.row.with("id" to change.args.value("rest"),"state" to "removed",
+            "deadline" to old.slot,"changed" to old.row.value("created"),"volunteers" to null,"overdue" to false,"overdue_at" to null,
+            "series" to old.root,"series_slot" to old.slot,"series_anchor" to old.anchor.ifBlank { old.slot })))
+    }
+}
+
+// Takes back an edit of a series: every day is again as it was. Mirrors restore_series.
+internal fun List<Entry>.restored(change:LocalChange,past:List<Entry>?):List<Entry> {
+    val before=change.before.ifEmpty {
+        val root=(find { it.id==change.id } ?: return this).root
+        past.orEmpty().filter { it.root==root }
+    }
+    val root=before.firstOrNull()?.root ?: return this
+    return before+filter { it.root!=root }
+}
 
 // Applies an edit to one day and the later ones. Mirrors edit_ahead.
 internal fun List<Entry>.editedAhead(change:LocalChange,me:String,boss:Boolean=false):List<Entry> {
@@ -65,7 +88,9 @@ internal fun List<Entry>.editedAhead(change:LocalChange,me:String,boss:Boolean=f
     val before=family.filter { it.giver==giver && !it.renewed && it.repeats && it.place<from && it.end.let { end -> end==null || end>from } }
     val changed=HashMap<String,Entry?>()
     fun Entry.set(vararg more:Pair<String,Any?>)=copy(row=row.with(*more))
-    val due=time(next.row.value("deadline"))
+    // A day due later than the schedule says, because its hour has passed, still starts the schedule at that hour.
+    val began=time(change.args.value("start"))
+    val due=began ?: time(next.row.value("deadline"))
     for(e in before)changed[e.id]=e.set("series_end" to (if(same || due==null)from else minOf(from,due)).toString())
     if(same) {
         if(before.isNotEmpty())next=next.set("renewed" to false,"series_end" to before.maxBy { it.place }.end?.toString())
@@ -76,14 +101,17 @@ internal fun List<Entry>.editedAhead(change:LocalChange,me:String,boss:Boolean=f
         // Days that have already passed do not come back with the new schedule.
         if(next.cfg.value("schedule")=="fixed")while(step<20000 && start.later(next.cfg.value("unit"),(step+1)*every,next.scheduleZone())<=change.at)step++
         val others=family.filter { it.giver!=giver && !it.renewed && it.repeats && it.place>from }.minOfOrNull { it.place }
-        next=next.set("renewed" to false,"series_end" to others?.toString(),"series_slot" to next.row.value("deadline").ifBlank { null },
-            "series_index" to step,"series_anchor" to if(step>0)start.toString() else null)
+        next=next.set("renewed" to false,"series_end" to others?.toString(),"series_slot" to due?.toString(),
+            "series_index" to step,"series_anchor" to if(step>0 || began!=null)start.toString() else null)
     }
-    for(e in family.filter { it.giver==giver && it.place>from }.sortedBy { it.place }) when {
+    // A removed row in the same place continues the series after this day.
+    for(e in family.filter { it.giver==giver && (it.place>from || it.removed && it.place==from) }.sortedBy { it.place }) when {
         !same && (e.removed || !e.closed && e.place>change.at) -> changed[e.id]=null
         e.removed || !e.closed -> {
             val cfg=JSONObject(next.cfg.toString())
             if(same)for(key in ruleKeys) { cfg.remove(key);e.cfg.opt(key)?.let { cfg.put(key,it) } }
+            // A day without a deadline has no reminders and cannot fail, which says nothing about the others.
+            if(next.row.value("deadline").isBlank())for(key in listOf("alarms","autoFail")) { cfg.remove(key);e.cfg.opt(key)?.let { cfg.put(key,it) } }
             if(e.row.value("deadline").isBlank()) { cfg.remove("alarms");cfg.put("autoFail",false) }
             changed[e.id]=Entry(e.row.with("giver" to next.giver,"recipient" to next.recipient.ifBlank { null },"visibility" to next.row.value("visibility"),
                 "audience" to next.row.value("audience").ifBlank { null },"config" to cfg,"renewed" to (e.renewed || !same),
@@ -158,6 +186,8 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         fun at(step:Long):Instant {
             return anchor.later(unit,step*every,zone)
         }
+        // The days that are still to come, from the nearest one.
+        fun next()=generateSequence(first.toLong()) { it+1 }.take(20000).map(::at).takeWhile { end==null || it<end }.filter(::free)
         fun free(time:Instant)=(end==null || time<end) && mark(time) !in taken
         fun steps(day:LocalDate,shown:ZoneId):LongRange {
             if(unit=="hour") {
@@ -194,6 +224,15 @@ internal class Upcoming(entries:List<Entry>,private val zone:ZoneId) {
         return on(time.atZone(zone).toLocalDate()).find { it.id==id }
             ?: rows.find { it.root==id.substringBefore('@') && it.slot.isNotBlank() && instant(it.slot).epochSecond==time.epochSecond }
     }
+    // The row that the days after this one come from.
+    fun lead(day:Entry):Entry? = series.map { it.tail }.filter { it.root==day.root && it.place<=day.place && it.end.let { end -> end==null || end>day.place } }.maxByOrNull { it.place }
+        ?: series.map { it.tail }.filter { it.root==day.root && it.place>day.place }.minByOrNull { it.place }
+    // Whether anything comes after this day, so that a change can be for it alone or for the later ones too.
+    fun goesOn(day:Entry)=rows.any { it.root==day.root && it.id!=day.id && !it.closed && it.place>day.place } ||
+        series.any { s -> s.tail.root==day.root && s.next().any { it>day.place } }
+    // The dates of a series from this moment on.
+    fun dates(root:String,from:Instant,count:Int=3):List<Instant> = (rows.filter { it.root==root && !it.closed }.mapNotNull { time(it.row.value("deadline")) }.filter { it>=from }+
+        series.filter { it.tail.root==root }.flatMap { s -> s.next().filter { it>=from }.take(count).toList() }).distinct().sorted().take(count)
     private fun entry(s:Series,step:Long,time:Instant):Entry {
         // The name of the day, so it stays the same when another row continues the series.
         val e=s.tail.occurrence(s.tail.root+"@"+time.epochSecond,step.toInt(),time.toString(),instant(s.tail.row.value("created")))
