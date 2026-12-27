@@ -127,6 +127,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     var fresh by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<Handover?>(null) }
     var moving by remember { mutableStateOf<Moving?>(null) }
+    var glide by remember { mutableStateOf<Glide?>(null) }
     val targets=remember { DropTargets() }
     val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed && scene.edits(it) } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
@@ -296,7 +297,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,stored.filter { keeper || it.giver==me }.flatMap { listOf(it.id,it.root) }.toSet()) }
     // A form that comes back was refused, so its message no longer holds.
-    LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
+    LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null else glide=null}
     val away=tab==BoardTab.CALENDAR && day!=today
     BackHandler(enabled=draft==null && (moving!=null || search || away || person!=me || tab==BoardTab.GIVEN || tab==BoardTab.ARCHIVE)) {
         when {
@@ -382,8 +383,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
 
     if(draft!=null) {
-        EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
-            { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved)
+        Box(Modifier.fillMaxSize()) {
+            EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
+                { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved) { glide?.save=it }
+            glide?.let { GlidingPlus(it){glide=null} }
+        }
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -554,11 +558,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(moved==null && creates()) {
             val label=scene.newQuestLabel(owner)
-            Row(full.padding(start=12.dp,top=6.dp,end=12.dp).clip(RoundedCornerShape(28.dp)).background(colors.raised)
-                .clickable(enabled=!sending(),role=Role.Button){begin(owner,newDay)}.semantics { contentDescription=label }
-                .heightIn(min=56.dp).padding(start=20.dp,top=6.dp,end=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(t("Co jest do zrobienia?","What needs doing?"),Modifier.weight(1f).padding(end=8.dp),color=colors.onSurface,fontSize=17.sp,lineHeight=21.sp)
-                Box(Modifier.size(56.dp,44.dp).background(colors.primary,RoundedCornerShape(22.dp)),contentAlignment=Alignment.Center){Glyph("plus",24,colors.onPrimary,true)}
+            AddField(t("Co jest do zrobienia?","What needs doing?"),label,full.padding(start=12.dp,top=6.dp,end=12.dp),!sending()) { place ->
+                glide=glideFrom(place)
+                begin(owner,newDay)
             }
         }
     }

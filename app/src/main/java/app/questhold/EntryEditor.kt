@@ -18,8 +18,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -139,7 +142,7 @@ private class MissingColors(val edge:Color,val hint:Color)
 @Composable
 internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:EntryDraft,current:Entry?,audience:EntryAudience,loaded:Boolean,
                          can:(String)->Boolean,report:(String)->Unit,reload:(Entry)->Unit,
-                         handover:(Entry,()->Unit)->Unit,saved:(String,EntryDraft,Entry?)->Unit) {
+                         handover:(Entry,()->Unit)->Unit,saved:(String,EntryDraft,Entry?)->Unit,savePlaced:(Rect)->Unit={}) {
     val pl=scene.pl
     val me=scene.me
     val h=g.value("id")
@@ -362,7 +365,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 if(remind)ReminderRows(scene,canRemind)
             }
             val ready=problem==null
-            Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(CircleShape).background(if(ready)c.primary else c.surfaceContainer)
+            Box(full.padding(top=16.dp).onGloballyPositioned { savePlaced(Rect(it.positionInRoot(),it.size.toSize())) }.heightIn(min=54.dp).clip(CircleShape).background(if(ready)c.primary else c.surfaceContainer)
                 .clickable(enabled=problem==null || !check.changed || problem.fix!=null,role=Role.Button){save()}.semantics { if(!ready)liveRegion=LiveRegionMode.Polite }.padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
                 Text(problem?.text ?: t("Zapisz","Save"),color=if(ready)c.onPrimary else if(board.dark)c.outline else c.onSurfaceVariant,fontSize=17.sp,lineHeight=22.sp,
                     fontWeight=if(ready)FontWeight.Bold else FontWeight.SemiBold,textAlign=TextAlign.Center)

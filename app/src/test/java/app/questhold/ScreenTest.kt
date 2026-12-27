@@ -731,7 +731,7 @@ class ScreenTest {
     }
 
     private var pressed:SemanticsNodeInteraction?=null
-    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "over Label" to drag the held card there, "pull" to hold a list pulled down.
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "over Label" to drag the held card there, "pull" to hold a list pulled down, "during Label" to tap and stop in the middle of the animation that follows.
     private fun step(label:String) {
         fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
             val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
@@ -754,6 +754,7 @@ class ScreenTest {
                 val to=find(label.drop(5),hasClickAction()).fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
                 card.performTouchInput { moveTo(to-from) }
             }
+            label.startsWith("during ") -> find(label.drop(7),hasClickAction()).let { compose.mainClock.autoAdvance=false;it.performClick();repeat(9) { settle(60);compose.mainClock.advanceTimeByFrame() } }
             else -> find(label,hasClickAction()).performClick()
         }
         settle(600)
@@ -799,6 +800,7 @@ class ScreenTest {
                 shot(file,folder=folder)
                 // Leaves forms and menus, so the next path starts from a clean screen.
                 offline=false
+                compose.mainClock.autoAdvance=true
                 pressed?.let { runCatching { it.performTouchInput { up() } } }
                 pressed=null
                 scenario.onActivity { leaveWindows();vm.drafts.retain(JSONObject());vm.active="";vm.detail="" }
