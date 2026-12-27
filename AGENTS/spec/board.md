@@ -10,5 +10,6 @@
 - There is no week view.
 - A missed quest stays overdue until its giver or the Host moves it, and still counts as overdue afterwards.
 - A closed quest stays on its day in the Calendar. One closed in a list stays in place until the view changes, and those of today stay at the end of Today.
-- The round + adds a quest for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you until you choose a person there.
+- The bar at the bottom takes the name of a new quest. A tap on it only starts typing, and moves its + to the right end. That + or Done opens the form with the name. A name left in the bar stays there, in its House only.
+- The new quest is for the chosen person and on the chosen day, or today when that day has passed. With Everyone chosen the quest is for anyone, and in Given it is for you until you choose a person there.
 - The giver, or the Host in Host mode, drags a quest to a person, a day of the calendar or a day in the panel, or uses Move. The time of day stays, otherwise the quest is due at the end of the day. Dropping it elsewhere changes nothing. Every move offers Undo.

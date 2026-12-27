@@ -1,91 +1,109 @@
 package app.questhold
 
 import android.animation.ValueAnimator
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
+internal const val TITLE_LIMIT=100
+internal fun titleText(typed:String)=typed.replace("\n"," ").take(TITLE_LIMIT)
+
 private val addShape=RoundedCornerShape(28.dp)
+private val plusWidth=68.dp
+private val textStart=74.dp
+private val textEnd=20.dp
 
+// The name of a new quest. A tap anywhere starts typing and sends the plus to the right end, where it opens the form, as Done does.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Plus(modifier:Modifier=Modifier)=
-    Box(modifier.size(56.dp,44.dp).background(MaterialTheme.colorScheme.primary,RoundedCornerShape(22.dp)),contentAlignment=Alignment.Center) {
-        Glyph("plus",24,MaterialTheme.colorScheme.onPrimary,true)
-    }
-
-// Looks like a text field that waits for typing. A tap opens the form of a quest, and "open" gets the place of the plus.
-@Composable
-internal fun AddField(hint:String,label:String,modifier:Modifier=Modifier,enabled:Boolean=true,open:(Offset)->Unit) {
+internal fun AddField(value:String,hint:String,label:String,openLabel:String,modifier:Modifier=Modifier,enabled:Boolean=true,change:(String)->Unit,open:()->Unit) {
     val c=MaterialTheme.colorScheme
-    val plus=remember { arrayOfNulls<LayoutCoordinates>(1) }
-    Row(modifier.clip(addShape).background(c.surfaceContainer).border(1.5.dp,c.outline,addShape)
-        .clickable(enabled=enabled,role=Role.Button){open(plus[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero)}
-        .semantics { contentDescription=label }.heightIn(min=56.dp).padding(start=6.dp,top=6.dp,end=16.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-        Plus(Modifier.onGloballyPositioned { plus[0]=it })
-        Spacer(Modifier.width(12.dp))
-        // The caret stands beside the first line, also when large text takes two.
-        Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-            Caret()
-            Text(hint,color=c.onSurfaceVariant,fontSize=17.sp,lineHeight=21.sp)
+    val manager=LocalFocusManager.current
+    val source=remember { MutableInteractionSource() }
+    val typing by source.collectIsFocusedAsState()
+    val right=typing || value.isNotEmpty()
+    val way=animateFloatAsState(if(right)1f else 0f,if(ValueAnimator.areAnimatorsEnabled())tween(200) else snap(),label="plus")
+    BackHandler(typing) { manager.clearFocus() }
+    // Back hides the keyboard before the app hears of it.
+    val keyboard=WindowInsets.imeAnimationTarget
+    val density=LocalDensity.current
+    LaunchedEffect(typing) {
+        if(typing) {
+            snapshotFlow { keyboard.getBottom(density)>0 }.dropWhile { !it }.first { !it }
+            manager.clearFocus()
         }
     }
+    val style=MaterialTheme.typography.bodyLarge.copy(color=c.onSurface,fontSize=17.sp,lineHeight=21.sp)
+    BasicTextField(value,{ change(titleText(it)) },modifier.padding(bottom=if(typing)6.dp else 0.dp).semantics { contentDescription=label },
+        textStyle=style,maxLines=3,cursorBrush=SolidColor(c.primary),interactionSource=source,
+        keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),
+        keyboardActions=KeyboardActions(onDone={ if(enabled)open() }),decorationBox={ field ->
+            Box(Modifier.fillMaxWidth().clip(addShape).background(c.surfaceContainer).border(1.5.dp,c.outline,addShape).heightIn(min=56.dp),
+                contentAlignment=Alignment.CenterStart) {
+                // The text keeps its width on the way, so its lines never break anew.
+                Box(Modifier.offset { IntOffset(((textEnd-textStart)*way.value).roundToPx(),0) }.fillMaxWidth().padding(start=textStart,top=8.dp,end=textEnd,bottom=8.dp)) {
+                    if(value.isEmpty())Hint(hint,!typing,style.copy(color=c.onSurfaceVariant))
+                    field()
+                }
+                Box(Modifier.matchParentSize()) {
+                    // On the left the plus belongs to the field.
+                    val button=if(!right)Modifier else Modifier.clickable(enabled=enabled,role=Role.Button,onClick=open).semantics { contentDescription=openLabel }
+                    Box(Modifier.align { size,space,_ -> IntOffset(((space.width-size.width)*way.value).roundToInt(),(space.height-size.height)/2) }
+                        .size(plusWidth,56.dp).clip(addShape).then(button).padding(6.dp).background(c.primary,RoundedCornerShape(22.dp)),contentAlignment=Alignment.Center) {
+                        Glyph("plus",24,c.onPrimary,true)
+                    }
+                }
+            }
+        })
 }
 
-// Blinks as in a real field, and stays lit when the system animations are off. Frames stop in the background, and the blinking with them.
+// The caret stands where the field draws its own once it is being typed in: at the start of the first letter, as tall as the line.
 @Composable
-private fun Caret() {
+private fun Hint(text:String,caret:Boolean,style:TextStyle) {
+    val ink=MaterialTheme.colorScheme.primary
+    // Measured without letters, like the field while it is empty.
+    val measurer=rememberTextMeasurer()
+    val line=remember(measurer,style) { measurer.measure("",style).getCursorRect(0) }
     var lit by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { while(true) { delay(500);withFrameNanos {};lit=!lit || !ValueAnimator.areAnimatorsEnabled() } }
-    // Read only by the layer, so a blink redraws nothing else.
-    Box(Modifier.graphicsLayer { alpha=if(lit)1f else 0f }.size(2.dp,with(LocalDensity.current){17.sp.toDp()}*21/17).background(MaterialTheme.colorScheme.primary))
+    // Frames stop in the background, and the blinking with them. It stays lit when the system animations are off.
+    LaunchedEffect(caret) { lit=true;while(caret) { delay(500);withFrameNanos {};lit=!lit || !ValueAnimator.areAnimatorsEnabled() } }
+    Text(text,Modifier.drawWithContent {
+        drawContent()
+        if(caret && lit)drawRect(ink,line.topLeft,Size(2.dp.toPx(),line.height))
+    },style=style,maxLines=2,overflow=TextOverflow.Ellipsis)
 }
 
-// The plus on its way from the field to the Save button of the form, both places in the window.
-internal class Glide(val from:Offset) { var save by mutableStateOf<Rect?>(null) }
-internal fun glideFrom(place:Offset)=if(ValueAnimator.areAnimatorsEnabled())Glide(place) else null
-
-// Drawn over the form, which already works underneath. At the end it melts into Save.
+// A touch here ends typing and still does what it would do anyway.
 @Composable
-internal fun GlidingPlus(glide:Glide,done:()->Unit) {
-    val way=remember(glide) { Animatable(0f) }
-    val shown=remember(glide) { Animatable(1f) }
-    val finish by rememberUpdatedState(done)
-    LaunchedEffect(glide) {
-        way.animateTo(1f,tween(240,easing=FastOutSlowInEasing))
-        shown.animateTo(0f,tween(120))
-        finish()
-    }
-    Plus(Modifier.layout { measurable,space ->
-        val plus=measurable.measure(Constraints())
-        layout(space.maxWidth,space.maxHeight) {
-            val origin=coordinates?.positionInRoot() ?: return@layout
-            // Save moves up with the keyboard, so its place is read in every frame.
-            val end=glide.save?.let { Offset(it.right-plus.width-5.dp.toPx(),it.center.y-plus.height/2f) } ?: glide.from
-            val at=lerp(glide.from,end,way.value)-origin
-            // Long forms keep Save below the edge.
-            val lowest=(space.maxHeight-plus.height-6.dp.toPx()).coerceAtLeast(0f)
-            plus.placeWithLayer(at.x.roundToInt(),at.y.coerceAtMost(lowest).roundToInt()) { alpha=shown.value }
-        }
-    })
+internal fun Modifier.endsTyping():Modifier {
+    val manager=LocalFocusManager.current
+    return pointerInput(manager) { awaitEachGesture { awaitFirstDown(false,PointerEventPass.Initial);manager.clearFocus() } }
 }

@@ -127,7 +127,6 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     var fresh by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<Handover?>(null) }
     var moving by remember { mutableStateOf<Moving?>(null) }
-    var glide by remember { mutableStateOf<Glide?>(null) }
     val targets=remember { DropTargets() }
     val moved=moving?.let { m -> entries.find { it.id==m.id && !it.closed && scene.edits(it) } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
@@ -259,7 +258,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         if(!scene.edits(e))message=BoardMessage(if(keeper)t("Włącz tryb Gospodarza, aby przenieść to zadanie","Turn on Host mode to move this quest") else t("Tylko ${scene.name(e.giver)} może przenieść to zadanie","Only ${scene.name(e.giver)} can move this quest"))
         else if(!stuck(e,e.recipient))moving=Moving(e.id)
     }
-    fun begin(person:String,day:LocalDate) {
+    fun begin(person:String,day:LocalDate,name:String="") {
         if(sending())return
         message=null;fresh=""
         val next=EntryDraft(DraftKey(me,h),null)
@@ -267,6 +266,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
             if(can("target"))target=person
             deadline=defaultDue(day,LocalDateTime.now(zone)).atZone(zone).toInstant().toString()
         }
+        // Typed by hand, so leaving the form asks about it.
+        if(name.isNotBlank())next.title=name
         vm.drafts.open(next)
     }
     fun saved(id:String,draft:EntryDraft,before:Entry?) {
@@ -297,7 +298,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
     LaunchedEffect(loaded,entries) { if(loaded)vm.limitDrafts(h,stored.filter { keeper || it.giver==me }.flatMap { listOf(it.id,it.root) }.toSet()) }
     // A form that comes back was refused, so its message no longer holds.
-    LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null else glide=null}
+    LaunchedEffect(draft){onEditing(draft!=null);if(draft!=null)message=null}
     val away=tab==BoardTab.CALENDAR && day!=today
     BackHandler(enabled=draft==null && (moving!=null || search || away || person!=me || tab==BoardTab.GIVEN || tab==BoardTab.ARCHIVE)) {
         when {
@@ -383,11 +384,8 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     }
 
     if(draft!=null) {
-        Box(Modifier.fillMaxSize()) {
-            EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
-                { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved) { glide?.save=it }
-            glide?.let { GlidingPlus(it){glide=null} }
-        }
+        EntryEditor(vm,g,scene,draft,upcoming.find(draft.entryId),audience,loaded,::can,{ error=it },{ edit(it) },
+            { quest,confirm -> asking=Handover(quest,draft.target,confirm) },::saved)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -451,7 +449,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         val newDay=if(tab!=BoardTab.CALENDAR || day<today)today else day
         // Given shows who gave the quests, not who gets a new one, so that is yours until you choose someone there.
         val owner=if(byYou && !picked)me else chosen
-        Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { targets.board=it }) {
+        Box(Modifier.weight(1f).fillMaxWidth().endsTyping().onGloballyPositioned { targets.board=it }) {
             var over by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(moving) {
                 over=null
@@ -558,9 +556,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
         if(moved==null && creates()) {
             val label=scene.newQuestLabel(owner)
-            AddField(t("Co jest do zrobienia?","What needs doing?"),label,full.padding(start=12.dp,top=6.dp,end=12.dp),!sending()) { place ->
-                glide=glideFrom(place)
-                begin(owner,newDay)
+            val key=DraftKey(me,h)
+            AddField(vm.drafts.name(key),t("Co jest do zrobienia?","What needs doing?"),label,t("Otwórz formularz zadania","Open the quest form"),
+                full.padding(start=12.dp,top=6.dp,end=12.dp),!sending(),{ vm.drafts.name(key,it) }) {
+                begin(owner,newDay,vm.drafts.name(key))
+                vm.drafts.name(key,"")
             }
         }
     }

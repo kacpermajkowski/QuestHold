@@ -190,6 +190,7 @@ class ScreenTest {
     private fun add(person:String) {
         tap("Show quests for "+if(person=="anyone")"everyone" else person)
         tap("New quest for $person")
+        tap("Open the quest form")
     }
     // Brings the card of a quest on screen, for everyone if needed.
     private fun reveal(title:String,pl:Boolean=false):SemanticsNodeInteraction {
@@ -432,6 +433,42 @@ class ScreenTest {
         compose.onNodeWithContentDescription("New quest for Marek").assertExists()
         tap("Quests")
         chosen("Marek")
+        scenario.close()
+    }
+
+    @Test fun aNameTypedOnTheBoardOpensTheFormOnlyWithThePlus() {
+        seed("en")
+        val other=mine.hold("create","title" to "Work","icon" to "🏢").value("selected")
+        launch("en",2,"w360dp-h800dp-xhdpi",1f)
+        open("board")
+        val field=hasContentDescription("New quest for you") and hasSetTextAction()
+        fun typed()=compose.onNode(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        fun house(id:String) { scenario.onActivity { vm.active=id;vm.detail="board" };settle() }
+        tap("New quest for you")
+        compose.onNode(field).assertIsFocused()
+        compose.onNodeWithContentDescription("Title").assertDoesNotExist()
+        // Hiding the keyboard ends typing.
+        keyboard(true);settle()
+        compose.onNode(field).assertIsFocused()
+        keyboard(false);settle()
+        compose.onNode(field).assertIsNotFocused()
+        compose.onNodeWithContentDescription("Open the quest form").assertDoesNotExist()
+        compose.onNode(field).performTextInput("Buy milk");settle()
+        // So does a tap elsewhere, which keeps the text.
+        tap("Show quests for Ola")
+        tap("Show quests for you")
+        compose.onNode(field).assertIsNotFocused()
+        scenario.recreate();settle(2500)
+        assertEquals("Buy milk",typed())
+        house(other)
+        assertEquals("",typed())
+        house(h)
+        tap("Open the quest form")
+        compose.onNodeWithContentDescription("Title").assertIsFocused()
+        compose.onNodeWithContentDescription("Title").performTextInput(" today");settle()
+        compose.onNodeWithContentDescription("Title").assertTextEquals("Buy milk today")
+        tap("Cancel");tap("Discard")
+        assertEquals("",typed())
         scenario.close()
     }
 
@@ -730,8 +767,15 @@ class ScreenTest {
         }
     }
 
+    // Tells the app that a keyboard covers the lower part of the screen. Nothing draws it here.
+    private fun keyboard(open:Boolean)=scenario.onActivity {
+        val tall=if(open)(300*it.resources.displayMetrics.density).toInt() else 0
+        val type=androidx.core.view.WindowInsetsCompat.Type.ime()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(it.window.decorView,androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(type,androidx.core.graphics.Insets.of(0,0,0,tall)).setVisible(type,open).build())
+    }
     private var pressed:SemanticsNodeInteraction?=null
-    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "over Label" to drag the held card there, "pull" to hold a list pulled down, "during Label" to tap and stop in the middle of the animation that follows.
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "keyboard" to raise one over the bottom of the screen, "over Label" to drag the held card there, "pull" to hold a list pulled down, "during Label" to tap and stop in the middle of the animation that follows.
     private fun step(label:String) {
         fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
             val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
@@ -740,6 +784,7 @@ class ScreenTest {
         }
         when {
             label=="offline" -> offline=true
+            label=="keyboard" -> keyboard(true)
             label=="down" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
                 .performTouchInput { swipeUp() }
             label=="up" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
@@ -769,7 +814,7 @@ class ScreenTest {
             view.dispatchKeyEvent(android.view.KeyEvent(action,android.view.KeyEvent.KEYCODE_BACK))
     }
 
-    // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for Ola|Nowe zadanie dla: Ola > Title=Milk".
+    // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for you|Nowe zadanie dla Ciebie > Open the quest form|Otwórz formularz zadania > Title=Milk".
     @Test fun look() {
         val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
         Assume.assumeTrue(paths.isNotEmpty())
@@ -800,6 +845,7 @@ class ScreenTest {
                 shot(file,folder=folder)
                 // Leaves forms and menus, so the next path starts from a clean screen.
                 offline=false
+                keyboard(false)
                 compose.mainClock.autoAdvance=true
                 pressed?.let { runCatching { it.performTouchInput { up() } } }
                 pressed=null

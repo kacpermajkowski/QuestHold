@@ -20,6 +20,10 @@ internal class EntryDrafts {
     private val front=mutableStateMapOf<String,DraftKey>()
     private val kept=mutableStateListOf<KeptDraft>()
     operator fun get(key:DraftKey)=drafts[key]
+    // Names typed on the board before their form opens.
+    private val names=mutableStateMapOf<DraftKey,String>()
+    fun name(key:DraftKey)=names[key].orEmpty()
+    fun name(key:DraftKey,text:String){if(text.isEmpty())names.remove(key) else names[key]=text}
     fun kept(person:String,hold:String)=kept.filter { it.key.person==person && it.key.hold==hold }
     fun keep(draft:EntryDraft) {
         if(drafts[draft.key]!==draft || draft.submitting)return
@@ -57,6 +61,7 @@ internal class EntryDrafts {
         val ids=groups.rows("holds").map { it.value("id") }.toSet()
         drafts.keys.filter { it.person!=me || it.hold !in ids }.forEach { drafts.remove(it) }
         kept.removeAll { it.key.person!=me || it.key.hold !in ids }
+        names.keys.filter { it.person!=me || it.hold !in ids }.forEach { names.remove(it) }
     }
 }
 

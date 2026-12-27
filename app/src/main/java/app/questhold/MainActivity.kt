@@ -634,7 +634,7 @@ fun QuestHold(vm:AccountModel) {
                         "This device has been unlinked. Clear app data and scan a new QR code to link again."),Modifier.padding(22.dp))
                     return@Column
                 }
-                if(!editingEntry)Row(Modifier.fillMaxWidth().padding(horizontal=6.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(!editingEntry)Row(Modifier.then(if(vm.detail=="board")Modifier.endsTyping() else Modifier).fillMaxWidth().padding(horizontal=6.dp).heightIn(min=50.dp),verticalAlignment=Alignment.CenterVertically) {
                   Box(Modifier.weight(1f)) {
                    Row(Modifier.fillMaxWidth().then(covered),verticalAlignment=Alignment.CenterVertically) {
                     @Composable fun hostSwitch() {
