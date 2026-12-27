@@ -17,7 +17,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one House: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
-| Chat | `ChatView`, `ChatComposer`, `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content), `EventLine` (drawing) |
+| Chat | `ChatView`, `ChatComposer`, `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content, facts in the details), `EventLine` (drawing, details) |
 | Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView` (`UnderScroll` scrolls the calendar and its quests as one), `AddField` (the bar that takes the name of a new quest, and its plus that opens the form), `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar` (its texts: `barLabel`), `BoardMonth`, `BoardLegend` (the question mark and the legend of the calendar) |
 | Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |

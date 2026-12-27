@@ -56,7 +56,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val letters=remember(fetched,changes,window,myName) { fetched.with(changes,me,myName,defaultRole,window==null) }
     var events by remember { mutableStateOf(start?.events ?: EventFeed()) }
     var eventPages by remember { mutableIntStateOf(1) }
-    var removedEvent by remember { mutableStateOf("") }
+    var openedEvent by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf("") }
     var lastTyped by remember { mutableLongStateOf(0L) }
     var limit by remember { mutableIntStateOf(composer.depth) }
@@ -162,7 +162,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                 voice.pause();dictation.release();vm.voices.pause()
                 keepPlace()
                 loading=true
-                selected="";removedEvent=""
+                selected="";openedEvent=""
                 composer.pause()
             }
         }
@@ -226,15 +226,12 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         if(unsynced && !vm.offline) Action(t("Czat się nie synchronizuje · Ponów","Chat is not syncing · Retry"),weight=Weight.TONE){refresh++}
         if(loading && !known || history.busy) LinearProgressIndicator(full)
         if(history.failed) Action(t("Nie pobrano starszych wiadomości · Ponów","Couldn’t load older messages · Retry"),weight=Weight.TONE){history.attempt++}
-        val system=remember(events,defaultRole,g,pl) {
-            val names=g.rows("members").associate { it.value("person") to it.value("nickname") }
-            events.letters(defaultRole,names,pl)
-        }
-        system.firstOrNull { it.id==removedEvent }?.let { record ->
-            AlertDialog(onDismissRequest={removedEvent=""},
-                title={Text(t("Wpis został usunięty","Entry deleted"))},
-                text={Text(localTime(record.raw.value("sent"),pl)+"\n"+record.text,Modifier.verticalScroll(rememberScrollState()))},
-                confirmButton={MainAnswer("OK"){removedEvent=""}})
+        val names=remember(g) { g.rows("members").associate { it.value("person") to it.value("nickname") } }
+        val system=remember(events,defaultRole,names,pl) { events.letters(defaultRole,names,pl) }
+        // Access can end while the details are open.
+        val opened=system.firstOrNull { it.id==openedEvent && it.payload!=null }
+        opened?.let { event ->
+            EventSheet(event,names,pl,{openedEvent=""}) { openedEvent="";vm.openEntry(h,event.raw.getString("entry")) }
         }
         val cutoff=window?.let { OffsetDateTime.parse(it.sent).toInstant() }
         // Events older than the loaded messages or revisions would leave gaps. "Older" continues from there.
@@ -269,7 +266,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         }
         var showPins by remember(h,query,pins.map { it.value.id }) { mutableStateOf(false) }
         val rendered by rememberUpdatedState(shown)
-        val obscured by rememberUpdatedState(vm.panel || showPins || removedEvent.isNotBlank())
+        val obscured by rememberUpdatedState(vm.panel || showPins || opened!=null)
         LaunchedEffect(h,me,lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 val sent=mutableMapOf<String,String>()
@@ -357,7 +354,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                         if(m.raw.optBoolean("system") && unlocked) {
                             // Search results are not neighbors in the conversation.
                             val edges=if(filter.active)EventEdges(true,true) else shown.eventEdges(index,zone)
-                            EventLine(m,edges,gap) { if(m.raw.optBoolean("removed")) removedEvent=m.id else vm.openEntry(h,m.raw.getString("entry")) }
+                            EventLine(m,edges,gap,pl) { openedEvent=m.id }
                             return@itemsIndexed
                         }
                         val grouped=unlocked && older!=null && older.payload!=null && older.author==m.author &&

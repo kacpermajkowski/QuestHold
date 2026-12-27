@@ -143,11 +143,11 @@ class LocalIntegrationTest {
             post("Original")
             val id=author.entries(emptyList()).single().id
             post("Updated",id)
-            assertEquals("Quest created · Original",author.feed().single().text)
+            assertEquals("Quest added · Original",author.feed().single().text)
             author.game("complete",id)
             author.game("remove",id)
             assertTrue(author.entries(emptyList()).isEmpty())
-            assertEquals(setOf("Quest created · Original","Completed · Updated"),author.feed().map { it.text }.toSet())
+            assertEquals(setOf("Quest added · Original","Quest done · Updated"),author.feed().map { it.text }.toSet())
             val hidden=viewer.timeline(EventFeed())
             assertTrue(hidden.entries.isEmpty())
             assertEquals(2,hidden.hidden.size)
