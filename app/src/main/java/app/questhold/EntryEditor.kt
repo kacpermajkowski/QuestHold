@@ -308,13 +308,19 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 }
                 val slot=if(open)58.dp else 64.dp
                 val narrow=narrowScreen()
+                // Says what the value under it means. Beside the other box there is no room for it to grow with the font.
+                @Composable fun caption(text:String,ink:Color)=Text(text,color=ink,fontSize=if(largeText())12.sp else fixedText(11.5f),
+                    lineHeight=if(largeText())16.sp else fixedText(15f),fontWeight=FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
                 @Composable fun who(modifier:Modifier) {
                     val chosen=target.isNotEmpty() || picked
                     val color=scene.color(target)
                     val ink=if(color!=null)darkInk else if(chosen)c.onSurface else c.onSurfaceVariant
-                    Row(modifier.heightIn(min=slot).clip(inner)
+                    Column(modifier.heightIn(min=slot).clip(inner)
                         .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+scene.you(target) }
-                        .edge(tray==Tray.WHO,chosen,badPerson,color ?: BoardColors.anyone,if(narrow)9.dp else 11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)6.dp else 8.dp)) {
+                        .edge(tray==Tray.WHO,chosen,badPerson,color ?: BoardColors.anyone,if(narrow)9.dp else 11.dp).padding(vertical=if(chosen)5.dp else 0.dp),verticalArrangement=Arrangement.Center) {
+                        // In Polish the verb has to agree with "Ty".
+                        if(chosen)caption(if(target==me)t("Zadanie zrobisz","Will be done by") else t("To zadanie zrobi","Will be done by"),ink)
+                        Row(full.heightIn(min=34.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)6.dp else 8.dp)) {
                         if(target.isEmpty())Glyph("people",if(narrow)20 else 22,ink,true)
                         else if(facePicture(target)!=null)PersonMark(scene,target,RoundedCornerShape(11.dp),DpSize(34.dp,34.dp),17f)
                         else Box(Modifier.size(34.dp).background(darkInk.copy(alpha=.15f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center) {
@@ -324,6 +330,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                             Text(if(chosen)scene.you(target) else t("Kto?","Who?"),color=ink,fontSize=if(target.isNotEmpty() || !chosen)16.sp else if(narrow)13.sp else 14.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
                             if(!chosen)Text(scene.you(""),color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
+                        }
                     }
                 }
                 @Composable fun time(modifier:Modifier) {
@@ -332,10 +339,12 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     val ink=if(due==null)c.onSurfaceVariant else if(past)c.error else c.onSurface
                     val rule=if(unit.isEmpty())"" else ruleLabel(unit,every.toIntOrNull() ?: 0,pl)
                     val late=if(fail && due!=null)t("Porażka po terminie","Fails when late") else ""
-                    Row(modifier.heightIn(min=slot).clip(inner)
+                    Column(modifier.heightIn(min=slot).clip(inner)
                         .clickable(role=Role.Button){show(Tray.WHEN)}.semantics { contentDescription=t("Kiedy","When")
                             stateDescription=listOf(due?.let { dueText(it,scene.today,pl) } ?: t("Bez terminu","No deadline"),rule,late).filter { it.isNotEmpty() }.joinToString(", ") }
-                        .edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay,BoardColors.high,if(narrow)11.dp else 14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        .edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay,BoardColors.high,if(narrow)11.dp else 14.dp).padding(vertical=if(due!=null)5.dp else 0.dp),verticalArrangement=Arrangement.Center) {
+                        if(due!=null)caption(t("Termin","Due"),ink)
+                        Row(full.heightIn(min=34.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         if(due==null)Glyph("calendar",22,ink,true)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
                             Text(due?.let { dueText(it,scene.today,pl) } ?: t("Kiedy?","When?"),color=ink,fontSize=if(narrow)15.sp else 16.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -345,6 +354,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                                     if(symbol=="repeat" || rule.isEmpty())Text(text,color=c.primary,fontSize=12.5.sp,lineHeight=17.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 }
                             } else if(due==null)Text(t("Bez terminu","No deadline"),color=ink,fontSize=12.5.sp,lineHeight=17.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                         }
                     }
                 }
