@@ -50,6 +50,17 @@ class BoardMonthTest {
                     }
                 }
             }
+            // The legend starts closed and stays open while the month changes.
+            val legend=compose.onNodeWithContentDescription("Calendar legend")
+            compose.onNodeWithText("Overdue").assertDoesNotExist()
+            legend.performClick()
+            compose.onNodeWithContentDescription("Next month").performClick()
+            compose.onNodeWithText("Overdue").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Previous month").performClick()
+            legend.performClick()
+            compose.onNodeWithText("Overdue").assertDoesNotExist()
+            compose.onNodeWithText("Today").performClick()
+
             val calendar=compose.onNodeWithTag("calendar")
             calendar.performTouchInput { swipeLeft() }
             compose.onNodeWithText("February").assertIsDisplayed()

@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +82,7 @@ internal fun PillButton(label:String,menu:Boolean=false,click:()->Unit) {
     }
 }
 
-// The month above the calendar. Today brings back the current day.
+// The month above the calendar, with its legend. Today brings back the current day.
 @Composable
 internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,targets:DropTargets?=null,over:String?=null,today:()->Unit) {
     val c=MaterialTheme.colorScheme
@@ -95,17 +97,28 @@ internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,targets:Dr
     val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     val label=day.format(DateTimeFormatter.ofPattern(if(day.year==scene.today.year)"LLLL" else "LLLL yyyy",locale)).replaceFirstChar { it.titlecase(locale) }
     val large=largeText()
-    // A long month with its year needs the whole row, so the button goes below it.
-    val below=large || label.length>if(narrowScreen())10 else 13
-    @Composable fun back()=PillButton(scene.t("Dziś","Today"),click=today)
-    Column(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(label,Modifier.weight(1f).semantics { heading();liveRegion=LiveRegionMode.Polite },fontSize=if(large)19.sp else if(label.length>10)21.sp else 24.sp,
-                fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(day!=scene.today && !below)back()
-            arrow("left",scene.t("Poprzedni miesiąc","Previous month"),-1)
-            arrow("right",scene.t("Następny miesiąc","Next month"),1)
+    // The button goes below a name that needs its place. Large text also moves the other buttons there, so that the name has a whole row.
+    val below=large || label.length*14*LocalDensity.current.fontScale>LocalConfiguration.current.screenWidthDp-250
+    var legend by rememberSaveable { mutableStateOf(false) }
+    @Composable fun name(modifier:Modifier)=Box(modifier.semantics(mergeDescendants=true) { heading();liveRegion=LiveRegionMode.Polite }) {
+        FitText(label,if(large)19.sp else if(label.length>10)21.sp else 24.sp,fixedText(15f),1.3.em,FontWeight.Bold)
+    }
+    @Composable fun back() { if(day!=scene.today)PillButton(scene.t("Dziś","Today"),click=today) }
+    @Composable fun buttons() {
+        LegendButton(scene,legend){legend=!legend}
+        arrow("left",scene.t("Poprzedni miesiąc","Previous month"),-1)
+        arrow("right",scene.t("Następny miesiąc","Next month"),1)
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp)) {
+            if(large)name(Modifier.fillMaxWidth().padding(top=6.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                if(large) { back();Spacer(Modifier.weight(1f)) } else name(Modifier.weight(1f))
+                if(!below)back()
+                buttons()
+            }
+            if(below && !large)back()
         }
-        if(day!=scene.today && below)back()
+        CalendarLegend(scene,legend)
     }
 }

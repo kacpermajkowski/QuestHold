@@ -619,10 +619,11 @@ internal fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable Column
     val calendarScroll=rememberScrollableState { scroll.move(it).y }
     Column(Modifier.fillMaxSize().nestedScroll(scroll)) {
         Box(Modifier.scrollable(calendarScroll,Orientation.Vertical).clipToBounds().layout { measurable,limits ->
-            val content=measurable.measure(limits)
+            // With an open legend the calendar can be higher than the screen, and then it scrolls.
+            val content=measurable.measure(limits.copy(maxHeight=Constraints.Infinity))
             height=content.height
-            val shown=(content.height+shift.roundToInt()).coerceAtLeast(0)
-            layout(content.width,shown){content.place(0,shown-content.height)}
+            val top=shift.roundToInt().coerceAtLeast(-content.height)
+            layout(content.width,(content.height+top).coerceAtMost(limits.maxHeight)){content.place(0,top)}
         }){calendar()}
         list()
     }

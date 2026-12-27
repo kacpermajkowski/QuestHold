@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -171,6 +172,34 @@ private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
     close()
 }
 
+// Done, failed, overdue and still to do. A color means the same on every day. Each has at least 3:1 contrast with the background.
+// In the dark theme green and coral stay clearly lighter than red.
+@Composable
+internal fun ringColors():List<Color> {
+    val c=MaterialTheme.colorScheme
+    return if(c.dark)listOf(Color(0xFF8BE0B0),Color(0xFFEE5468),c.error,Color(0xFF6E636B))
+        else listOf(c.primary,Color(0xFFC62B45),Color(0xFFE66A48),Color(0xFF82938B))
+}
+// A ring split by the numbers, clockwise from the top. "half" reaches its outer edge. With a corner it is the diamond of today.
+internal fun DrawScope.drawRing(numbers:List<Int>,colors:List<Color>,width:Dp,half:Dp,corner:Dp?=null) {
+    val line=width.toPx()
+    val stroke=Stroke(line,cap=StrokeCap.Butt)
+    val middle=half.toPx()-line/2
+    val diamond=corner?.let { diamondRing(center,middle,it.toPx()) }
+    val measure=diamond?.let { PathMeasure().apply { setPath(it,false) } }
+    val total=numbers.sum()
+    var from=0
+    numbers.forEachIndexed { index,number ->
+        if(number==0)return@forEachIndexed
+        if(diamond==null || measure==null)drawArc(colors[index],-90f+360f*from/total,360f*number/total,false,center-Offset(middle,middle),Size(middle*2,middle*2),style=stroke)
+        else {
+            val part=if(number==total)diamond else Path().also { measure.getSegment(measure.length*from/total,measure.length*(from+number)/total,it,true) }
+            rotate(45f) { drawPath(part,colors[index],style=stroke) }
+        }
+        from+=number
+    }
+}
+
 @Composable
 private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
                       targets:DropTargets?,moving:Boolean,hit:Boolean,modifier:Modifier,click:()->Unit) {
@@ -183,11 +212,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     val failed=count?.failed ?: 0
     val overdue=count?.overdue ?: 0
     val mine=count?.mine ?: 0
-    // A color means the same on every day. Each has at least 3:1 contrast with the background. In the dark theme green and coral stay clearly lighter than red.
-    val green=if(c.dark)Color(0xFF8BE0B0) else c.primary
-    val red=Color(if(c.dark)0xFFEE5468 else 0xFFC62B45)
-    val coral=if(c.dark)c.error else Color(0xFFE66A48)
-    val todo=Color(if(c.dark)0xFF6E636B else 0xFF82938B)
+    val colors=ringColors()
     val now=offset==0L
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
         .alpha(if(moving && offset<0).4f else 1f).clip(shape)
@@ -206,27 +231,10 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
             if(chosen) { if(now)drawDiamond(c.onSurface,11.dp.toPx(),5.dp.toPx()) else drawCircle(c.onSurface,14.dp.toPx()) }
             if(now && !chosen && total==0) {
                 val line=1.5.dp.toPx()
-                drawDiamond(c.primary,todayHalf.toPx()-line/2,todayCorner.toPx(),Stroke(line))
+                drawDiamond(colors.last(),todayHalf.toPx()-line/2,todayCorner.toPx(),Stroke(line))
             }
-            if(total>0) {
-                val line=(if(now)4.5.dp else 3.5.dp).toPx()
-                val across=40.dp.toPx()-line
-                val corner=Offset((size.width-across)/2,(size.height-across)/2)
-                val stroke=Stroke(line,cap=StrokeCap.Butt)
-                val diamond=if(now)diamondRing(center,todayHalf.toPx()-line/2,todayCorner.toPx()) else null
-                val measure=diamond?.let { PathMeasure().apply { setPath(it,false) } }
-                // Each quest takes an equal part of the ring: done first, then failed, overdue and the rest.
-                var from=0
-                for((number,color) in listOf(done to green,failed to red,overdue to coral,total-done-failed-overdue to todo)) {
-                    if(number==0)continue
-                    if(diamond==null || measure==null)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
-                    else {
-                        val part=if(number==total)diamond else Path().also { measure.getSegment(measure.length*from/total,measure.length*(from+number)/total,it,true) }
-                        rotate(45f) { drawPath(part,color,style=stroke) }
-                    }
-                    from+=number
-                }
-            }
+            // Each quest takes an equal part of the ring.
+            if(total>0)drawRing(listOf(done,failed,overdue,total-done-failed-overdue),colors,if(now)4.5.dp else 3.5.dp,if(now)todayHalf else 20.dp,if(now)todayCorner else null)
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
             color=if(chosen)c.surface else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
