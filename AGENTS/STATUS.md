@@ -1,4 +1,4 @@
-# Ganek · v0.11.1
+# Ganek · v0.11.2
 
 **Current work** — None claimed.
 

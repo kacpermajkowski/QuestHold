@@ -50,6 +50,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // Quests of one day. Failed ones are closed, overdue ones still open, and the rest up to "total" is still to do, "mine" of it by you.
 internal class DayCount(val done:Int,val failed:Int,val overdue:Int,val total:Int,val mine:Int=0)
@@ -171,6 +172,22 @@ private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
     curve(-inner,inner,90f,90f)
     curve(-inner,-inner,180f,45f)
     close()
+}
+// The same shape as large as the space, with one part of its outline filled.
+internal fun DrawScope.drawProgressDiamond(part:Float,color:Color,track:Color,width:Dp) {
+    val line=width.toPx()
+    // From the middle to a tip it is the diagonal of the square without its corners, and the corner.
+    val share=todayCorner/todayHalf
+    val half=size.minDimension/2/(sqrt(2f)*(1-share)+share)
+    val outline=diamondRing(center,half-line/2,half*share-line/2)
+    rotate(45f) {
+        drawPath(outline,track,style=Stroke(line))
+        if(part>=1f)drawPath(outline,color,style=Stroke(line))
+        else if(part>0f) {
+            val measure=PathMeasure().apply { setPath(outline,false) }
+            drawPath(Path().also { measure.getSegment(0f,measure.length*part,it,true) },color,style=Stroke(line,cap=StrokeCap.Round))
+        }
+    }
 }
 
 // The fill of the chosen day, and the number on it.

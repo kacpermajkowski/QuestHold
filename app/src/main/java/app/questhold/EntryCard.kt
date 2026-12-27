@@ -139,29 +139,23 @@ internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
 // "day" is the heading the entry stands under.
 internal class CardLook(val day:LocalDate?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
 
-// A ring that fills up with what is done.
+// The diamond of today, filling up clockwise from the top with what is done.
 @Composable
-internal fun ProgressRing(part:Float,size:Dp,width:Dp,modifier:Modifier=Modifier,content:@Composable BoxScope.()->Unit={}) {
+internal fun ProgressDiamond(part:Float,size:Dp,width:Dp,modifier:Modifier=Modifier,content:@Composable BoxScope.()->Unit={}) {
     val c=MaterialTheme.colorScheme
     val shown by animateFloatAsState(part,tween(350),label="progress")
-    Box(modifier.size(size).drawBehind {
-        val line=width.toPx()
-        val box=androidx.compose.ui.geometry.Size(this.size.width-line,this.size.height-line)
-        drawArc(c.track,0f,360f,false,Offset(line/2,line/2),box,style=Stroke(line))
-        if(shown>0f)drawArc(c.primary,-90f,360f*shown,false,Offset(line/2,line/2),box,style=Stroke(line,cap=StrokeCap.Round))
-    },contentAlignment=Alignment.Center,content=content)
+    Box(modifier.size(size).drawBehind { drawProgressDiamond(shown,c.primary,c.track,width) },contentAlignment=Alignment.Center,content=content)
 }
 // The empty part of a ring.
 internal val ColorScheme.track get()=if(dark)surfaceContainerHighest else outlineVariant
 
-// A tap on the ring completes the quest, and on the check takes that back. Your own quests of today have a bright ring,
-// overdue ones a red one, and quests for anyone a dashed one. A dot means that this person cannot complete the quest.
+// A tap on the ring completes the quest, and on the check takes that back. Overdue quests have a red ring,
+// and quests for anyone a dashed one. A dot means that this person cannot complete the quest.
 @Composable
 private fun QuestRing(scene:BoardScene,e:Entry,look:CardLook,tick:()->Unit,undo:()->Unit) {
     val c=MaterialTheme.colorScheme
     val idle=scene.idle(e)
     val late=scene.late(e)
-    val bright=e.recipient==scene.me && scene.due(e)==scene.today
     val ticks=!look.still && scene.completes(e)
     val undoes=!look.still && scene.undoable(e)
     val touch=when {
@@ -179,9 +173,9 @@ private fun QuestRing(scene:BoardScene,e:Entry,look:CardLook,tick:()->Unit,undo:
             }
             return@Box
         }
-        val ink=when { late -> c.error;bright -> c.primary;e.recipient.isBlank() || e.recipient==scene.me -> c.onSurfaceVariant;else -> c.outline.copy(alpha=.75f) }
+        val ink=when { late -> c.error;e.recipient.isBlank() || e.recipient==scene.me -> c.onSurfaceVariant;else -> c.outline.copy(alpha=.75f) }
         Canvas(Modifier.size(33.dp)) {
-            val line=(if(late || bright)3.dp else 2.2.dp).toPx()
+            val line=(if(late)3.dp else 2.2.dp).toPx()
             val radius=(size.width-line)/2
             val alpha=if(idle)1f else .45f
             val dash=(2*PI*radius/22).toFloat()
