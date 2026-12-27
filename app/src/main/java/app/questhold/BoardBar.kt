@@ -82,8 +82,16 @@ internal fun PillButton(label:String,menu:Boolean=false,click:()->Unit) {
 
 // The month above the calendar. Today brings back the current day.
 @Composable
-internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,today:()->Unit) {
+internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,targets:DropTargets?=null,over:String?=null,today:()->Unit) {
     val c=MaterialTheme.colorScheme
+    if(targets!=null)DisposableEffect(targets) { onDispose { for(by in listOf(-1,1))targets.forget(DropTargets.MONTH+by) } }
+    // A dragged quest held over an arrow turns the month.
+    @Composable fun arrow(symbol:String,label:String,by:Int) {
+        val hit=over==DropTargets.MONTH+by
+        Box(if(targets==null)Modifier else Modifier.drop(targets,DropTargets.MONTH+by)) {
+            RoundIcon(symbol,label,22,fill=if(hit)c.primary else Color.Transparent,ink=if(hit)c.onPrimary else c.quiet){step(by)}
+        }
+    }
     val locale=if(scene.pl)Locale.forLanguageTag("pl") else Locale.ENGLISH
     val label=day.format(DateTimeFormatter.ofPattern(if(day.year==scene.today.year)"LLLL" else "LLLL yyyy",locale)).replaceFirstChar { it.titlecase(locale) }
     val large=largeText()
@@ -95,8 +103,8 @@ internal fun MonthBar(scene:BoardScene,day:LocalDate,step:(Int)->Unit,today:()->
             Text(label,Modifier.weight(1f).semantics { heading();liveRegion=LiveRegionMode.Polite },fontSize=if(large)19.sp else if(label.length>10)21.sp else 24.sp,
                 fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
             if(day!=scene.today && !below)back()
-            RoundIcon("left",scene.t("Poprzedni miesiąc","Previous month"),22,fill=Color.Transparent,ink=c.quiet){step(-1)}
-            RoundIcon("right",scene.t("Następny miesiąc","Next month"),22,fill=Color.Transparent,ink=c.quiet){step(1)}
+            arrow("left",scene.t("Poprzedni miesiąc","Previous month"),-1)
+            arrow("right",scene.t("Następny miesiąc","Next month"),1)
         }
         if(day!=scene.today && below)back()
     }

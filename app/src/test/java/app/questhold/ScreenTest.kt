@@ -367,6 +367,24 @@ class ScreenTest {
         tap("Undo",2500)
         assertEquals("",server("Tidy the garage").row.value("deadline"))
 
+        // Held over the arrow of the calendar, a quest gets to a day of another month.
+        val spoken=java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",java.util.Locale.ENGLISH)
+        fun cell(day:LocalDate)=compose.onNode(hasContentDescription(day.format(spoken),substring=true) and hasClickAction())
+        val planned=due("Do the weekend shopping")
+        val later=planned.withDayOfMonth(1).plusMonths(1).plusDays(14)
+        tap("Calendar")
+        if(java.time.YearMonth.from(planned)!=java.time.YearMonth.from(today))tap("Next month")
+        cell(planned).performClick();settle()
+        step("hold Do the weekend shopping")
+        step("over Next month")
+        step("over "+later.format(spoken))
+        checkNotNull(pressed).performTouchInput { up() };pressed=null
+        settle(2500)
+        assertEquals(later,due("Do the weekend shopping"))
+        tap("Undo",2500)
+        assertEquals(planned,due("Do the weekend shopping"))
+        tap("Quests")
+
         // Only the giver moves a quest. The person who has it completes it, and one open to anyone takes volunteers.
         reveal("Book the boiler service and check whether the warranty still applies").performClick();settle()
         compose.onNodeWithText("Move").assertDoesNotExist()
@@ -798,6 +816,8 @@ class ScreenTest {
                 val from=card.fetchSemanticsNode().positionOnScreen
                 val to=find(label.drop(5),hasClickAction()).fetchSemanticsNode().let { it.positionOnScreen+androidx.compose.ui.geometry.Offset(it.size.width/2f,it.size.height/2f) }
                 card.performTouchInput { moveTo(to-from) }
+                // Long enough for an arrow of the calendar to turn one month.
+                compose.mainClock.advanceTimeBy(900)
             }
             label.startsWith("during ") -> find(label.drop(7),hasClickAction()).let { compose.mainClock.autoAdvance=false;it.performClick();repeat(9) { settle(60);compose.mainClock.advanceTimeByFrame() } }
             else -> find(label,hasClickAction()).performClick()

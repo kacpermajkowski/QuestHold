@@ -33,7 +33,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// Places a dragged card can be dropped on: "p:" and a person, "d" and the days from today, "dn" for no deadline.
+// Places a dragged card can be dropped on: "p:" and a person, "d" and the days from today, "dn" for no deadline,
+// "m:" and 1 or -1 for the arrows, which only turn the month.
 // The panel covers the columns, so it wins, and between its buttons there is nothing to hit.
 internal class DropTargets {
     private val places=HashMap<String,LayoutCoordinates>()
@@ -45,7 +46,7 @@ internal class DropTargets {
         val hits=places.filterValues { it.isAttached && root.localBoundingBoxOf(it).contains(point) }.keys
         return hits.find { it.startsWith("d") } ?: if(PANEL in hits)null else hits.firstOrNull()?.removePrefix("c:")
     }
-    companion object { const val PANEL="panel" }
+    companion object { const val PANEL="panel";const val MONTH="m:" }
 }
 internal fun Modifier.drop(targets:DropTargets,key:String)=onGloballyPositioned { targets.place(key,it) }
 

@@ -47,6 +47,8 @@ private class Moving(val id:String) {
     var at by mutableStateOf<Offset?>(null)
     // Changes once, while "at" changes with every movement. The board reads only this one.
     val carried by derivedStateOf { at!=null }
+    // How many months away the calendar looks while the card is held. The chosen day stays, because its list holds the gesture.
+    var months by mutableIntStateOf(0)
 }
 
 // The last tap on a person and the person chosen before it.
@@ -247,7 +249,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
         }
     }
     fun drop(quest:Entry,target:String?) = when {
-        target==null -> moving=null
+        target==null || target.startsWith(DropTargets.MONTH) -> moving=null
         target.startsWith("p:") -> give(quest,target.drop(2))
         target=="dn" -> place(quest,null)
         else -> place(quest,today.plusDays(target.drop(1).toLong()))
@@ -455,11 +457,20 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                 over=null
                 val card=moving ?: return@LaunchedEffect
                 val edge=36*view.resources.displayMetrics.density
+                var rested=0
                 // More people than fit: holding the card at the edge of the bar scrolls it.
                 while(isActive) {
                     val at=card.at
                     // Also when the people scroll under a finger that rests.
-                    over=at?.let(targets::at)
+                    val place=at?.let(targets::at)
+                    rested=if(place!=null && place==over)rested+1 else 0
+                    over=place
+                    // About 0.7 s over an arrow turns the month, and staying there turns the next one.
+                    if(rested==44 && place?.startsWith(DropTargets.MONTH)==true) {
+                        card.months+=place.removePrefix(DropTargets.MONTH).toInt()
+                        rested=0
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
                     val width=targets.board?.takeIf { it.isAttached }?.size?.width ?: 0
                     if(at!=null && at.y<3*edge) {
                         if(at.x<edge)bar.scrollTo((bar.value-edge/6).toInt()) else if(at.x>width-edge)bar.scrollTo((bar.value+edge/6).toInt())
@@ -539,8 +550,9 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                             }
                         }
                         Column {
-                            MonthBar(scene,day,::step){pick(today)}
-                            MonthCalendar(scene,day,::selectedDay,counts,targets,over,moved!=null,Modifier.padding(horizontal=12.dp),::pick)
+                            fun visible()=moving?.months?.takeIf { it!=0 }?.let { selectedDay().withDayOfMonth(1).plusMonths(it.toLong()) } ?: selectedDay()
+                            MonthBar(scene,visible(),::step,targets,over){pick(today)}
+                            MonthCalendar(scene,visible(),::visible,counts,targets,over,moved!=null,Modifier.padding(horizontal=12.dp),day,::pick)
                         }
                     }) {
                         DayPager(day,moving==null,Modifier.weight(1f).fillMaxWidth(),::pick) { date ->

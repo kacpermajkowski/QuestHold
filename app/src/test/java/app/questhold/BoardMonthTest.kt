@@ -41,7 +41,7 @@ class BoardMonthTest {
             activity.get().setContent {
                 MaterialTheme {
                     Column(Modifier.fillMaxSize()) {
-                        MonthBar(scene,day,{ day=day.withDayOfMonth(1).plusMonths(it.toLong()) },{ day=scene.today })
+                        MonthBar(scene,day,{ day=day.withDayOfMonth(1).plusMonths(it.toLong()) }){ day=scene.today }
                         UnderCalendar({
                             MonthCalendar(scene,day,{day},{null},targets,null,false,Modifier.testTag("calendar")){day=it}
                         }) {
@@ -58,6 +58,10 @@ class BoardMonthTest {
             compose.onNodeWithContentDescription("Previous month").performClick()
             compose.onNodeWithText("March").assertIsDisplayed()
             compose.onNodeWithContentDescription("Sunday, 1 March 2026",substring=true).assertIsDisplayed()
+
+            // March 2026 starts on a Sunday, and the days around it stay empty.
+            for(other in listOf("28 February","1 April"))compose.onAllNodes(hasContentDescription(other,substring=true) and hasAnyAncestor(hasTestTag("calendar")))
+                .fetchSemanticsNodes().let { nodes -> assertTrue(nodes.none { it.boundsInRoot.width>0 }) }
 
             val list=compose.onNodeWithText("Quest list")
             val before=list.getUnclippedBoundsInRoot().top

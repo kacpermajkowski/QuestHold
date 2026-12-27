@@ -51,10 +51,11 @@ private fun monthAt(index:Int)=YearMonth.of(Math.floorDiv(index,12),Math.floorMo
 private fun daysBefore(month:YearMonth)=month.atDay(1).dayOfWeek.value-1
 private fun weekRows(month:YearMonth)=(daysBefore(month)+month.lengthOfMonth()+6)/7
 
-// Each month is a page. The selected day decides which one shows, and a swipe selects a day in the next month.
+// Each month is a page with only its own days. The day decides which one shows, and a swipe selects a day in the next month.
+// "marked" differs from it only while a dragged quest looks into other months.
 @Composable
 internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalDate,counts:(LocalDate)->DayCount?,targets:DropTargets,over:String?,moving:Boolean,
-                           modifier:Modifier=Modifier,choose:(LocalDate)->Unit) {
+                           modifier:Modifier=Modifier,marked:LocalDate=day,choose:(LocalDate)->Unit) {
     val c=MaterialTheme.colorScheme
     val month=YearMonth.from(day)
     val base=rememberSaveable { monthIndex(month) }
@@ -128,9 +129,10 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
                     for(week in 0 until weekRows(shown))Row(Modifier.fillMaxWidth()) {
                         for(place in 0..6) {
                             val date=start.plusDays(week*7L+place)
+                            if(YearMonth.from(date)!=shown) { Spacer(Modifier.weight(1f).height(rowHeight));continue }
                             val offset=ChronoUnit.DAYS.between(scene.today,date)
                             key(offset) {
-                                MonthCell(scene,date,YearMonth.from(date)==shown,date==day,offset,counts(date),spoken,
+                                MonthCell(scene,date,date==marked,offset,counts(date),spoken,
                                     if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
                             }
                         }
@@ -142,7 +144,7 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
 }
 
 @Composable
-private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
+private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long,count:DayCount?,spoken:DateTimeFormatter,
                       targets:DropTargets?,moving:Boolean,hit:Boolean,modifier:Modifier,click:()->Unit) {
     val c=MaterialTheme.colorScheme
     val shape=RoundedCornerShape(16.dp)
@@ -152,11 +154,9 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
     val done=count?.done ?: 0
     val late=count?.late ?: 0
     val mine=count?.mine ?: 0
-    val fade=if(inside)1f else .45f
     // Finished days step back. A bright ring is still to do: today it fills up, later it marks the days with your quests.
-    val track=(if(offset>0 && mine>0)c.primary else if(c.dark)c.outlineVariant else c.outline.copy(alpha=.45f)).copy(alpha=fade)
-    val green=(if(offset==0L)c.primary else lerp(c.surface,c.primary,.42f)).copy(alpha=fade)
-    val red=c.error.copy(alpha=fade)
+    val track=if(offset>0 && mine>0)c.primary else if(c.dark)c.outlineVariant else c.outline
+    val green=if(offset==0L)c.primary else lerp(c.surface,c.primary,.42f)
     val now=offset==0L
     Box(modifier.height(rowHeight).then(if(targets==null)Modifier else Modifier.drop(targets,target))
         .alpha(if(moving && offset<0).4f else 1f).clip(shape)
@@ -171,7 +171,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
             onClick { click();true }
         }.drawBehind {
             // Today is always marked, also when another day is chosen.
-            if(chosen || now)drawCircle(if(!chosen)c.primary.copy(alpha=.22f*fade) else if(now)c.primary else c.onSurface,14.dp.toPx())
+            if(chosen || now)drawCircle(if(!chosen)c.primary.copy(alpha=.22f) else if(now)c.primary else c.onSurface,14.dp.toPx())
             if(total>0) {
                 val line=(if(offset==0L)4.5.dp else 3.5.dp).toPx()
                 val across=40.dp.toPx()-line
@@ -179,14 +179,14 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,inside:Boolean,chosen:Bool
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
                 // Each quest takes an equal part of the ring: done first, then overdue, then the rest.
                 var from=0
-                for((number,color) in listOf(done to green,late to red,total-done-late to track)) {
+                for((number,color) in listOf(done to green,late to c.error,total-done-late to track)) {
                     if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
                     from+=number
                 }
             }
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
-            color=if(chosen)(if(now)c.onPrimary else c.surface) else if(now)c.primary.copy(alpha=if(inside)1f else .7f) else if(!inside)c.outline else if(offset<0)c.onSurfaceVariant else c.onSurface,
+            color=if(chosen)(if(now)c.onPrimary else c.surface) else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,
             fontWeight=if(chosen || now)FontWeight.Bold else FontWeight.Normal,maxLines=1)
     }
 }
