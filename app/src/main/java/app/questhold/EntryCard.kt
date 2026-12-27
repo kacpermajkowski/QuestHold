@@ -139,12 +139,12 @@ internal fun Modifier.dashed(color:Color,radius:Dp,width:Dp=1.5.dp)=drawBehind {
 // "day" is the heading the entry stands under.
 internal class CardLook(val day:LocalDate?=null,val fresh:Boolean=false,val held:Boolean=false,val dim:Boolean=false,val still:Boolean=false)
 
-// The diamond of today, filling up clockwise from the top with what is done.
+// The diamond of today from the calendar, larger. Its parts slide when a number changes.
 @Composable
-internal fun ProgressDiamond(part:Float,size:Dp,width:Dp,modifier:Modifier=Modifier,content:@Composable BoxScope.()->Unit={}) {
-    val c=MaterialTheme.colorScheme
-    val shown by animateFloatAsState(part,tween(350),label="progress")
-    Box(modifier.size(size).drawBehind { drawProgressDiamond(shown,c.primary,c.track,width) },contentAlignment=Alignment.Center,content=content)
+internal fun ProgressDiamond(count:DayCount,modifier:Modifier=Modifier,content:@Composable BoxScope.()->Unit={}) {
+    val colors=ringColors()
+    val parts=count.parts.map { animateFloatAsState(it.toFloat(),tween(350),label="progress") }
+    Box(modifier.size(64.dp).drawBehind { drawRing(parts.map { it.value },colors,6.dp,25.6.dp,7.2.dp) },contentAlignment=Alignment.Center,content=content)
 }
 // The empty part of a ring.
 internal val ColorScheme.track get()=if(dark)surfaceContainerHighest else outlineVariant

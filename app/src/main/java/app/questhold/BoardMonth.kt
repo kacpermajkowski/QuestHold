@@ -50,10 +50,15 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 // Quests of one day. Failed ones are closed, overdue ones still open, and the rest up to "total" is still to do, "mine" of it by you.
-internal class DayCount(val done:Int,val failed:Int,val overdue:Int,val total:Int,val mine:Int=0)
+internal class DayCount(val done:Int,val failed:Int,val overdue:Int,val total:Int,val mine:Int=0) {
+    // In the order of the ring and its colors.
+    val parts get()=listOf(done,failed,overdue,total-done-failed-overdue)
+    fun spoken(scene:BoardScene)=listOfNotNull(scene.t("zrobione: $done z $total","$done of $total done"),
+        if(failed>0)scene.t("nieudane: $failed","$failed failed") else null,
+        if(overdue>0)scene.t("zaległe: $overdue","$overdue overdue") else null).joinToString(", ")
+}
 internal fun dayCount(items:List<Entry>,scene:BoardScene)=DayCount(items.count { it.completed },items.count { it.closed && !it.completed },items.count { scene.late(it) },
     items.size,items.count { !it.closed && !scene.late(it) && it.recipient==scene.me })
 
@@ -173,22 +178,6 @@ private fun diamondRing(center:Offset,half:Float,corner:Float)=Path().apply {
     curve(-inner,-inner,180f,45f)
     close()
 }
-// The same shape as large as the space, with one part of its outline filled.
-internal fun DrawScope.drawProgressDiamond(part:Float,color:Color,track:Color,width:Dp) {
-    val line=width.toPx()
-    // From the middle to a tip it is the diagonal of the square without its corners, and the corner.
-    val share=todayCorner/todayHalf
-    val half=size.minDimension/2/(sqrt(2f)*(1-share)+share)
-    val outline=diamondRing(center,half-line/2,half*share-line/2)
-    rotate(45f) {
-        drawPath(outline,track,style=Stroke(line))
-        if(part>=1f)drawPath(outline,color,style=Stroke(line))
-        else if(part>0f) {
-            val measure=PathMeasure().apply { setPath(outline,false) }
-            drawPath(Path().also { measure.getSegment(0f,measure.length*part,it,true) },color,style=Stroke(line,cap=StrokeCap.Round))
-        }
-    }
-}
 
 // The fill of the chosen day, and the number on it.
 internal val ColorScheme.chosenDay get()=if(dark)primary else onSurface
@@ -203,16 +192,16 @@ internal fun ringColors():List<Color> {
         else listOf(c.primary,Color(0xFFC62B45),Color(0xFFE66A48),Color(0xFF82938B))
 }
 // A ring split by the numbers, clockwise from the top. "half" reaches its outer edge. With a corner it is the diamond of today.
-internal fun DrawScope.drawRing(numbers:List<Int>,colors:List<Color>,width:Dp,half:Dp,corner:Dp?=null) {
+internal fun DrawScope.drawRing(numbers:List<Float>,colors:List<Color>,width:Dp,half:Dp,corner:Dp?=null) {
     val line=width.toPx()
     val stroke=Stroke(line,cap=StrokeCap.Butt)
     val middle=half.toPx()-line/2
     val diamond=corner?.let { diamondRing(center,middle,it.toPx()) }
     val measure=diamond?.let { PathMeasure().apply { setPath(it,false) } }
     val total=numbers.sum()
-    var from=0
+    var from=0f
     numbers.forEachIndexed { index,number ->
-        if(number==0)return@forEachIndexed
+        if(number==0f)return@forEachIndexed
         if(diamond==null || measure==null)drawArc(colors[index],-90f+360f*from/total,360f*number/total,false,center-Offset(middle,middle),Size(middle*2,middle*2),style=stroke)
         else {
             val part=if(number==total)diamond else Path().also { measure.getSegment(measure.length*from/total,measure.length*(from+number)/total,it,true) }
@@ -230,9 +219,6 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     val target="c:d$offset"
     if(targets!=null)DisposableEffect(targets,target) { onDispose { targets.forget(target) } }
     val total=count?.total ?: 0
-    val done=count?.done ?: 0
-    val failed=count?.failed ?: 0
-    val overdue=count?.overdue ?: 0
     val mine=count?.mine ?: 0
     val colors=ringColors()
     val now=offset==0L
@@ -241,9 +227,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
         .then(if(hit)Modifier.border(2.dp,c.primary,shape) else Modifier).clickable(role=Role.Button,onClick=click)
         .clearAndSetSemantics {
             contentDescription=listOfNotNull(date.format(spoken),if(offset==0L)scene.t("dzisiaj","today") else null,
-                if(total>0)scene.t("zrobione: $done z $total","$done of $total done") else null,
-                if(failed>0)scene.t("nieudane: $failed","$failed failed") else null,
-                if(overdue>0)scene.t("zaległe: $overdue","$overdue overdue") else null,
+                count?.takeIf { it.total>0 }?.spoken(scene),
                 if(mine>0)scene.t("dla Ciebie: $mine","$mine for you") else null).joinToString(", ")
             role=Role.Button
             selected=chosen
@@ -256,7 +240,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
                 drawDiamond(colors.last(),todayHalf.toPx()-line/2,todayCorner.toPx(),Stroke(line))
             }
             // Each quest takes an equal part of the ring.
-            if(total>0)drawRing(listOf(done,failed,overdue,total-done-failed-overdue),colors,if(now)4.5.dp else 3.5.dp,if(now)todayHalf else 20.dp,if(now)todayCorner else null)
+            if(count!=null && total>0)drawRing(count.parts.map { it.toFloat() },colors,if(now)4.5.dp else 3.5.dp,if(now)todayHalf else 20.dp,if(now)todayCorner else null)
         },contentAlignment=Alignment.Center) {
         Text(date.dayOfMonth.toString(),fontSize=fixedText(15f),lineHeight=fixedText(19f),
             color=if(chosen)c.onChosenDay else if(now)c.primary else if(offset<0)c.onSurfaceVariant else c.onSurface,

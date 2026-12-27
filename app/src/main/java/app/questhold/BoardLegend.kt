@@ -46,11 +46,11 @@ internal fun ColumnScope.CalendarLegend(scene:BoardScene,open:Boolean)=AnimatedV
     }
     // In the order of the ring.
     val states=listOf(scene.t("Zrobione","Done"),scene.t("Nieudane","Failed"),scene.t("Zaległe","Overdue"),scene.t("Do zrobienia","To do"))
-    @Composable fun state(index:Int)=line(states[index]) { drawRing(listOf(1),listOf(colors[index]),4.dp,8.dp) }
+    @Composable fun state(index:Int)=line(states[index]) { drawRing(listOf(1f),listOf(colors[index]),4.dp,8.dp) }
     @Composable fun first() { for(index in 0..2)state(index) }
     @Composable fun second() {
         state(3)
-        line(scene.t("Dzisiaj","Today")) { drawRing(colors.map { 1 },colors,3.5.dp,8.5.dp,3.dp) }
+        line(scene.t("Dzisiaj","Today")) { drawRing(colors.map { 1f },colors,3.5.dp,8.5.dp,3.dp) }
         line(scene.t("Wybrany dzień","Chosen day")) { drawCircle(c.chosenDay,8.dp.toPx()) }
     }
     Column(Modifier.padding(start=12.dp,end=12.dp,top=if(largeText())6.dp else 0.dp,bottom=10.dp).fillMaxWidth().background(c.surfaceContainer,RoundedCornerShape(24.dp))

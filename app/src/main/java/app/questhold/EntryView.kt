@@ -632,14 +632,12 @@ internal fun UnderCalendar(calendar:@Composable ()->Unit,list:@Composable Column
 @Composable
 private fun GroupHeading(scene:BoardScene,group:QuestGroup) {
     val c=MaterialTheme.colorScheme
-    val done=group.items.count { it.completed }
+    val count=dayCount(group.items,scene)
     val ring=group.ring && group.items.isNotEmpty()
     Row(Modifier.fillMaxWidth().padding(start=if(ring)9.dp else 16.dp,top=if(group.ring)4.dp else 12.dp,end=14.dp,bottom=4.dp).semantics(mergeDescendants=true) { heading() },
         verticalAlignment=Alignment.CenterVertically) {
-        if(ring)ProgressDiamond(done/group.items.size.toFloat(),64.dp,6.dp,Modifier.clearAndSetSemantics {
-            contentDescription=scene.t("Zrobione: $done z ${group.items.size}","$done of ${group.items.size} done")
-        }) {
-            val text="$done/${group.items.size}"
+        if(ring)ProgressDiamond(count,Modifier.clearAndSetSemantics { contentDescription=count.spoken(scene) }) {
+            val text="${count.done}/${count.total}"
             Text(text,fontSize=fixedText(if(text.length>4)13f else 17f),fontWeight=FontWeight.Bold,maxLines=1)
         }
         Text(group.name,Modifier.weight(1f).padding(start=if(ring)11.dp else 0.dp,end=8.dp),fontSize=if(group.ring && !largeText())25.sp else if(group.ring)20.sp else 17.sp,fontWeight=FontWeight.Bold)
