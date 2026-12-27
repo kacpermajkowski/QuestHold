@@ -789,11 +789,19 @@ class ScreenTest {
     private fun keyboard(open:Boolean)=scenario.onActivity {
         val tall=if(open)(300*it.resources.displayMetrics.density).toInt() else 0
         val type=androidx.core.view.WindowInsetsCompat.Type.ime()
-        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(it.window.decorView,androidx.core.view.WindowInsetsCompat.Builder()
+        // The windows of dialogs and sheets hear about it too.
+        for(view in android.view.inspector.WindowInspector.getGlobalWindowViews()) androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view,androidx.core.view.WindowInsetsCompat.Builder()
             .setInsets(type,androidx.core.graphics.Insets.of(0,0,0,tall)).setVisible(type,open).build())
     }
+    // The same call that Android makes after a screenshot.
+    private fun screenshot()=scenario.onActivity { activity ->
+        fun part(owner:Any,type:Class<*>,name:String)=checkNotNull(type.getDeclaredField(name).apply { isAccessible=true }.get(owner)) { "No screenshot is listened for" }
+        val handler=part(activity,android.app.Activity::class.java,"mScreenCaptureCallbackHandler")
+        val observer=part(handler,handler.javaClass,"mObserver")
+        observer.javaClass.getDeclaredMethod("onScreenCaptured").apply { isAccessible=true }.invoke(observer)
+    }
     private var pressed:SemanticsNodeInteraction?=null
-    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "keyboard" to raise one over the bottom of the screen, "over Label" to drag the held card there, "pull" to hold a list pulled down, "during Label" to tap and stop in the middle of the animation that follows.
+    // One step of a path: a label to tap, "Title=Text" to type, "hold Label" to press for long, "down" and "up" to scroll, "offline", "keyboard" to raise one over the bottom of the screen, "over Label" to drag the held card there, "pull" to hold a list pulled down, "screenshot" to tell the app that one was taken, "circle Label" to draw one on that picture, "during Label" to tap and stop in the middle of the animation that follows.
     private fun step(label:String) {
         fun find(names:String,action:SemanticsMatcher):SemanticsNodeInteraction {
             val found=listOf(false,true).flatMap { part -> names.split('|').map { hasText(it,part) or hasContentDescription(it,part) } }
@@ -803,6 +811,11 @@ class ScreenTest {
         when {
             label=="offline" -> offline=true
             label=="keyboard" -> keyboard(true)
+            label=="screenshot" -> screenshot()
+            label.startsWith("circle ") -> find(label.drop(7),SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)).performTouchInput {
+                fun at(turn:Int)=(turn/20f*2*Math.PI-2.6).let { androidx.compose.ui.geometry.Offset(width*(.5f+.42f*Math.cos(it).toFloat()),height*(.42f+.07f*Math.sin(it).toFloat())) }
+                down(at(0));for(turn in 1..21)moveTo(at(turn));up()
+            }
             label=="down" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()
                 .performTouchInput { swipeUp() }
             label=="up" -> compose.onAllNodes(hasScrollAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast()

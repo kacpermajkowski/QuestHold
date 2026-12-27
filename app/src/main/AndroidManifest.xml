@@ -6,6 +6,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Tells the app that a screenshot was taken, for the offer in Feedback.kt. Granted without asking. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE"/>
     <!-- Lets dictation find the phone's speech services, also Google's own. -->
     <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
     <application android:allowBackup="false" android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/launcher" android:label="Ganek" android:theme="@style/Ganek">

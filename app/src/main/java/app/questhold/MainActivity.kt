@@ -115,6 +115,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
         panel=true
         error=false;notice=""
     }
+    internal val feedback by lazy { Feedback(app) }
     fun closePanel() { panel=false;error=false;notice="" }
     internal val drafts=EntryDrafts()
     private val composers=mutableMapOf<String,ChatComposer>()
@@ -824,6 +825,7 @@ fun QuestHold(vm:AccountModel) {
               if(root && !editingEntry && !emojis.open) HoldTabs(vm,pl,Modifier.underKeyboard(if(vm.detail=="board")6.dp else 0.dp))
                }
                if(profile!=null && ready) ProfilePanel(vm,profile,pl,editingEntry,{picker.launch("image/*")},{scan.launch(ScanKind.DEVICE)}) { leavePanel(it) }
+               if(FEEDBACK && profile!=null && ready) FeedbackLayer(vm,profile,pl,root)
               }
             }
         }

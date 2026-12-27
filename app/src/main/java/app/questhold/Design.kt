@@ -190,7 +190,7 @@ internal fun ChoiceTrack(stacked:Boolean=false,fill:Color=MaterialTheme.colorSch
 // A filled field. A bright edge marks the one being typed in.
 @Composable
 internal fun HoldField(value:String,change:(String)->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,singleLine:Boolean=false,
-                       maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,fill:Color=MaterialTheme.colorScheme.raised,
+                       maxLines:Int=if(singleLine)1 else Int.MAX_VALUE,minLines:Int=1,fill:Color=MaterialTheme.colorScheme.raised,
                        keyboardOptions:KeyboardOptions=KeyboardOptions.Default,keyboardActions:KeyboardActions=KeyboardActions.Default,
                        prefix:(@Composable ()->Unit)?=null,supportingText:(@Composable ()->Unit)?=null,label:@Composable ()->Unit) {
     val c=MaterialTheme.colorScheme
@@ -200,7 +200,7 @@ internal fun HoldField(value:String,change:(String)->Unit,modifier:Modifier=Modi
     // The note under the field stays outside its edge.
     Column(modifier) {
         TextField(value,change,Modifier.fillMaxWidth().then(if(focused)Modifier.border(RING,c.primary,shape) else Modifier),enabled=enabled,label=label,prefix=prefix,
-            keyboardOptions=keyboardOptions,keyboardActions=keyboardActions,singleLine=singleLine,maxLines=maxLines,interactionSource=source,shape=shape,
+            keyboardOptions=keyboardOptions,keyboardActions=keyboardActions,singleLine=singleLine,maxLines=maxLines,minLines=minLines,interactionSource=source,shape=shape,
             colors=TextFieldDefaults.colors(focusedContainerColor=fill,unfocusedContainerColor=fill,disabledContainerColor=fill,
                 focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,disabledIndicatorColor=Color.Transparent,
                 focusedLabelColor=c.onSurfaceVariant,unfocusedLabelColor=c.onSurfaceVariant))
@@ -268,6 +268,8 @@ internal val holdShapes=Shapes(extraSmall=fieldShape,small=fieldShape,medium=box
 @Composable internal fun narrowScreen()=LocalConfiguration.current.screenWidthDp<350
 
 private val outlines = mapOf(
+    "bug" to "M8.500 8V7a3.500 3.500 0 0 1 7 0v1M7 8h10v6a5 5 0 0 1-10 0ZM12 12v7M3 13h4M17 13h4M4 6.500l3 3M20 6.500l-3 3M4.500 20l3.200-3M19.500 20l-3.200-3",
+    "bulb" to "M9.500 18h5M10.500 21.500h3M12 2.500a6.500 6.500 0 0 0-3.900 11.700q1.400 1.100 1.400 3.300h5q0-2.200 1.400-3.300A6.500 6.500 0 0 0 12 2.500Z",
     "squarePen" to "M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 3a2.8 2.8 0 0 1 4 4l-9 9-5 1 1-5zM15 5l4 4",
     "hand" to "M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 5.5v-2a1.5 1.5 0 1 1 3 0V12M14 5.5a1.5 1.5 0 0 1 3 0V12M17 7.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2c-2.1-.3-4-1.4-5-3l-2.7-5.2a1.7 1.7 0 0 1 2.8-2L8 13.5",
     "flag" to "M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0",

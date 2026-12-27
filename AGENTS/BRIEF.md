@@ -14,6 +14,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 |---|---|
 | App shell, first start, the only view model (`AccountModel`) | `MainActivity` |
 | Own profile, language, devices | `ProfilePanel` |
+| Reporting bugs and ideas, the offer after a screenshot. Hidden while `FEEDBACK` is off, and `sendReport` is the place to plug in sending | `Feedback` |
 | Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one House: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |

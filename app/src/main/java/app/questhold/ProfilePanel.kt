@@ -64,7 +64,7 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
                             if(vm.error) Detail(if(pl)"Operacja nie powiodła się. Sprawdź połączenie lub wygeneruj nowy kod, jeśli poprzedni wygasł."
                                 else "Operation failed. Check your connection or generate a new code if the previous one expired.",Modifier.padding(horizontal=4.dp).semantics { liveRegion=LiveRegionMode.Polite },c.error)
                             when(vm.panelPage) {
-                                PanelPage.TILES -> Tiles(vm,profile,pl)
+                                PanelPage.TILES -> ProfileTiles(vm,profile,pl)
                                 PanelPage.NAME -> NamePage(vm,profile,pl,pickPhoto)
                                 PanelPage.DEVICES -> DevicesPage(vm,profile,pl,addDevice)
                             }
@@ -80,8 +80,9 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
     }
 }
 
+// "example" marks the last tile in the small picture of this panel, which leaves out what comes and goes.
 @Composable
-private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
+internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Modifier?=null) {
     fun t(p:String,e:String)=if(pl)p else e
     val c=MaterialTheme.colorScheme
     val large=largeText()
@@ -96,7 +97,7 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
             Glyph("squarePen",20,c.quiet,true)
         }
     }
-    NotificationPrompt(pl) { enable ->
+    if(example==null) NotificationPrompt(pl) { enable ->
         Tile(full,c.primaryContainer) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Glyph("bell",24,c.quiet,true)
@@ -135,7 +136,8 @@ private fun Tiles(vm:AccountModel,profile:Snapshot,pl:Boolean) {
         language(Modifier.weight(1f).fillMaxHeight())
         devices(Modifier.weight(1f).fillMaxHeight())
     }
-    ServerNote(vm,pl)
+    if(FEEDBACK || example!=null) FeedbackTile(pl,example ?: Modifier,vm::openFeedback)
+    if(example==null) ServerNote(vm,pl)
 }
 
 @Composable
