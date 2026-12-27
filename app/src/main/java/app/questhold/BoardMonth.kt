@@ -157,7 +157,8 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
     val failed=count?.failed ?: 0
     val overdue=count?.overdue ?: 0
     val mine=count?.mine ?: 0
-    // A color means the same on every day. Each has at least 3:1 contrast with the background, and coral stays clearly lighter than red.
+    // A color means the same on every day. Each has at least 3:1 contrast with the background. In the dark theme green and coral stay clearly lighter than red.
+    val green=if(c.dark)Color(0xFF8BE0B0) else c.primary
     val red=Color(if(c.dark)0xFFF0283C else 0xFFC0001F)
     val coral=if(c.dark)c.error else Color(0xFFE66A48)
     val todo=Color(if(c.dark)0xFF6E636B else 0xFF82938B)
@@ -184,7 +185,7 @@ private fun MonthCell(scene:BoardScene,date:LocalDate,chosen:Boolean,offset:Long
                 val stroke=Stroke(line,cap=StrokeCap.Butt)
                 // Each quest takes an equal part of the ring: done first, then failed, overdue and the rest.
                 var from=0
-                for((number,color) in listOf(done to c.primary,failed to red,overdue to coral,total-done-failed-overdue to todo)) {
+                for((number,color) in listOf(done to green,failed to red,overdue to coral,total-done-failed-overdue to todo)) {
                     if(number>0)drawArc(color,-90f+360f*from/total,360f*number/total,false,corner,Size(across,across),style=stroke)
                     from+=number
                 }
