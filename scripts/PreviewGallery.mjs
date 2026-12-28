@@ -35,7 +35,7 @@ function readScreens(entries) {
       throw Error('Invalid PNG ' + path)
     }
     // Different paths or labels can yield exactly the same screenshot.
-    const key = hash(png)
+    const key = entry.png && entry.key ? entry.key : hash(png)
     if (!indices.has(key)) {
       indices.set(key, images.length)
       images.push({ png, key, width: png.readUInt32BE(16) })
@@ -99,8 +99,10 @@ function fragment({ screens, images }, width = 0) {
     width: image.width,
     src: 'data:image/' + format + ';base64,' + image[format].toString('base64')
   }))
-  const json = JSON.stringify({ screens, images: data, thumbnailWidth: width }).replaceAll('<', '\\u003c')
-  return readFileSync(template, 'utf8').replaceAll('__ID__', hash(json).slice(0, 16)).replace('__SCREENS__', () => json)
+  const maxWidth = Math.max(...images.map(image => image.width))
+  const json = JSON.stringify({ screens, images: data, thumbnailWidth: width, maxWidth }).replaceAll('<', '\\u003c')
+  const id = hash(JSON.stringify([screens, images.map(image => image.key), width])).slice(0, 16)
+  return readFileSync(template, 'utf8').replaceAll('__ID__', id).replace('__SCREENS__', () => json)
 }
 
 function inline(gallery) {
@@ -119,12 +121,12 @@ function inline(gallery) {
   throw Error('Gallery exceeds 1 MB. Select fewer screens or save the full version with --full.')
 }
 
-const standalone = `<!doctype html>
+const standalone = width => `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ganek previews</title>
 <style>
-  :root { color-scheme: dark; background: #120e12; --preview-width: 720px; font: 16px system-ui; }
-  body { max-width: calc(720px + 1.6rem); margin: auto; padding: 1rem; }
+  :root { color-scheme: dark; background: #120e12; --preview-width: ${width}px; font: 16px system-ui; }
+  body { max-width: calc(var(--preview-width) + 1.6rem); margin: auto; padding: 1rem; }
   button, select { font: inherit; padding: .5rem; border-radius: .4rem; }
   select { display: block; margin-top: .3rem; }
 </style>
@@ -132,7 +134,7 @@ const standalone = `<!doctype html>
 
 export function writeGallery(entries, path, full = false) {
   const gallery = readScreens(entries)
-  const html = full ? standalone + fragment(gallery) + '</body></html>' : inline(gallery)
+  const html = full ? standalone(Math.max(...gallery.images.map(image => image.width))) + fragment(gallery) + '</body></html>' : inline(gallery)
   save(path, html)
   return Buffer.byteLength(html)
 }

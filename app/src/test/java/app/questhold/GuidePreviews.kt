@@ -29,17 +29,20 @@ import java.io.File
 import kotlin.system.exitProcess
 
 // Use one configuration for live windows, plain screens and replayed overlays.
-internal class PreviewVariant(name:String) {
+internal class PreviewVariant(name:String,device:JSONObject?=null) {
     private val options=name.split('-')
-    val lang=options.first()
-    val qualifiers="w${if("narrow" in options)320 else 360}dp-h800dp-xhdpi"
-    val fontScale=if("large" in options)2f else 1f
+    val lang=device?.getString("lang") ?: options.first()
+    private val width=device?.getInt("width") ?: if("narrow" in options)320 else 360
+    private val height=device?.getInt("height") ?: 800
+    private val orientation=if(width>height)"land" else "port"
+    val qualifiers="w${width}dp-h${height}dp-$orientation-xhdpi"
+    val fontScale=device?.getInt("font")?.div(100f) ?: if("large" in options)2f else 1f
 }
 
 internal class GuidePreviews private constructor(
-    val capture:Boolean,val variant:String,val selected:Set<Tip>,val output:File,private val cache:File,private val copy:JSONObject,
+    val capture:Boolean,val variant:String,val device:PreviewVariant,val selected:Set<Tip>,
+    val output:File,cache:File,private val copy:JSONObject,
 ) {
-    private val device=PreviewVariant(variant)
     private val cacheFolder=File(cache,variant)
     private fun png(tip:Tip)=File(cacheFolder,"${tip.name}.png")
     private fun metadata(tip:Tip)=File(cacheFolder,"${tip.name}.json")
@@ -136,22 +139,24 @@ internal class GuidePreviews private constructor(
     }
 
     companion object {
-        fun read(mode:String):GuidePreviews {
-            fun required(name:String)=checkNotNull(System.getenv("QH_GUIDE_PREVIEW_$name")) { "QH_GUIDE_PREVIEW_$name must be set" }
-            fun directory(name:String)=File(required(name)).also {
-                require(it.isAbsolute && (it.isDirectory || it.mkdirs())) { "Expected a writable absolute directory for $name" }
+        fun read(mode:String):List<GuidePreviews> {
+            val file=File(checkNotNull(System.getenv("QH_GUIDE_PREVIEW_PLAN")))
+            val request=JSONObject(file.readText())
+            val plan=request.getJSONArray("plan")
+            val copy=request.getJSONObject("copy")
+            require(plan.length()>0)
+            return List(plan.length()) { index ->
+                val job=plan.getJSONObject(index)
+                val capture=job.getBoolean("capture")
+                require(!capture || mode=="capture") { "Live captures require the temporary relay" }
+                val profile=job.getJSONObject("device")
+                val variant=profile.getString("name")
+                require(variant.matches(Regex("(en|pl)-dark-font[0-9]+-[0-9]+x[0-9]+")))
+                val ids=job.getJSONArray("steps")
+                val selected=List(ids.length()) { Tip.valueOf(ids.getString(it)) }.toSet()
+                GuidePreviews(capture,variant,PreviewVariant(variant,profile),selected,
+                    checkNotNull(file.parentFile),File(job.getString("cache")),copy)
             }
-            require(mode=="capture" || mode=="cached") { "Expected capture or cached, got $mode" }
-            val variant=required("VARIANT")
-            require(variant.matches(Regex("(en|pl)-dark(-large)?(-narrow)?"))) { "Unknown guide preview variant $variant" }
-            val pick=required("STEPS")
-            val steps=if(pick=="all")Tip.entries.toSet() else pick.split(',').map { Tip.valueOf(it.trim()) }.toSet()
-            val copy=System.getenv("QH_GUIDE_PREVIEW_COPY")?.takeIf { it.isNotBlank() }?.let {
-                JSONObject(File(it).readText()).apply { keys().forEach { id ->
-                    require(Tip.valueOf(id) in steps && get(id) is String) { "Expected replacement text for a selected tip, got $id" }
-                } }
-            } ?: JSONObject()
-            return GuidePreviews(mode=="capture",variant,steps,directory("OUT"),directory("CACHE"),copy)
         }
     }
 }

@@ -60,7 +60,7 @@ try {
         help {
             '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
             '.\q compile | one <Class or Class.test> | stop'
-            '.\q preview "board; chat" or "guide list|all|COLORS,MOVE" [en,pl-large,en-narrow,pl-large-narrow] [-Refresh] [-Copy file.json] [-Inline folder]'
+            '.\q preview "board; chat" or "guide list|all|COLORS,MOVE" [en,pl-large-narrow,en-font125-412x915,pl-800x360] [-Refresh] [-Copy file.json] [-Inline folder]'
             '.\q before|look "chat; board > New quest for Ola" [en,pl-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" [patch, minor or major] | waiting | approve [version]'
             '.\q start <name> | finish   Feature branch from dev, and back into dev'

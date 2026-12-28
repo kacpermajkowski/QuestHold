@@ -7,7 +7,7 @@
     #ganek-__ID__ .pickers { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
     #ganek-__ID__ label, #ganek-__ID__ select { min-width: 0; width: 100%; }
     #ganek-__ID__ .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; }
-    #ganek-__ID__ img { justify-self: center; width: calc(min(100%, var(--preview-width, 360px)) * var(--width-ratio)); height: auto; }
+    #ganek-__ID__ img { justify-self: center; width: calc(min(100%, var(--preview-width, var(--logical-width))) * var(--width-ratio)); height: auto; }
   </style>
   <div class="pickers">
     <label class="form-label">Screen<select class="form-select" data-screen></select></label>
@@ -24,13 +24,14 @@
 <script>
 (() => {
   const root = document.getElementById('ganek-__ID__')
-  const { screens, images, thumbnailWidth } = __SCREENS__
+  const { screens, images, thumbnailWidth, maxWidth } = __SCREENS__
   const picker = root.querySelector('[data-screen]')
   const variant = root.querySelector('[data-variant]')
   const prev = root.querySelector('[data-prev]')
   const next = root.querySelector('[data-next]')
   const count = root.querySelector('[data-count]')
   const image = root.querySelector('img')
+  root.style.setProperty('--logical-width', maxWidth / 2 + 'px')
   if (thumbnailWidth) {
     const quality = root.querySelector('[data-quality]')
     quality.textContent = 'Compressed preview · ' + thumbnailWidth + ' px wide'
@@ -52,9 +53,9 @@
     count.textContent = (index + 1) + ' / ' + screens.length
     const view = screen.views[variant.selectedIndex]
     image.alt = [screen.name, view.label].filter(Boolean).join(' · ')
-    // The test device is xhdpi. Keep 320 dp narrower than 360 dp even in a small viewer.
+    // Use one scale across all xhdpi devices. Never stretch a narrow screen.
     const source = images[view.index]
-    image.style.setProperty('--width-ratio', Math.min(1, source.width / 720))
+    image.style.setProperty('--width-ratio', source.width / maxWidth)
     image.src = source.src
   }
 

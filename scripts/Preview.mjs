@@ -13,11 +13,12 @@ const runtime = join(root, 'runtime.txt')
 const utf8 = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
 const hash = data => createHash('sha256').update(data).digest('hex').slice(0, 24)
 const split = text => [...new Set(text.trim().split(/[,\s]+/).filter(Boolean))]
-function readPng(file) {
+function readPng(file, device) {
   if (!fs.existsSync(file)) return null
   const bytes = fs.readFileSync(file)
   return bytes.length > 44 && bytes.toString('hex', 0, 8) === '89504e470d0a1a0a' &&
     bytes.toString('ascii', 12, 16) === 'IHDR' &&
+    bytes.readUInt32BE(16) === device.width * 2 && bytes.readUInt32BE(20) === device.height * 2 &&
     bytes.toString('ascii', bytes.length - 8, bytes.length - 4) === 'IEND' ? bytes : null
 }
 
@@ -30,7 +31,7 @@ function files(path) {
 // Use contents (including untracked files), not just HEAD or file dates.
 function sources() {
   const inputs = ['app/src', 'app/build.gradle.kts', 'settings.gradle.kts', 'gradle.properties', 'gradle',
-    'scripts/Integration.ps1', 'scripts/Dev.ps1', 'tests/relay.mjs']
+    'scripts/Integration.ps1', 'scripts/Dev.ps1', 'tests/relay.mjs', 'supabase/migrations']
   const all = inputs.flatMap(files).map(file => [file, hash(fs.readFileSync(file))])
   all.push(['cache schema','1'])
   // A card-only change needs a new overlay but the underlying screen is still usable.
@@ -86,10 +87,13 @@ function runCached(code, env, stage) {
   }
 }
 
-function render(code, stage, variant, mode, env) {
+function render(code, stage, mode, env, variant=mode) {
   const screen = mode === 'screen'
   const method = screen ? 'look' : 'renderGuidePreviews'
-  if (mode === 'cached' && runCached(code, env, stage)) return 'JUnit'
+  if (mode === 'cached' && runCached(code, env, stage)) {
+    if (sources().code !== code) throw Error('Sources changed during rendering. Rerun the preview.')
+    return 'JUnit'
+  }
   const runner = mode === 'cached' ? 'scripts/Dev.ps1' : 'scripts/Integration.ps1'
   const args = ['-NoProfile', '-NonInteractive', '-File', runner,
     '-Screens', variant, '-Tests', '*ScreenTest.'+method]
@@ -123,6 +127,19 @@ function requestedScreens(request) {
   return [...new Set(paths)].map(name => ({name, file:hash(name)}))
 }
 
+// Normalize aliases before planning so equivalent devices share one capture.
+function deviceProfile(value) {
+  const match = /^(en|pl)(?:-dark)?(?:-(large|font\d{2,3}))?(?:-(narrow|\d{3,4}x\d{3,4}))?$/.exec(value)
+  if (!match) throw Error('Invalid variant '+value+'. Try en-font125-412x915 or pl-large-narrow')
+  const [,lang,scale,size] = match
+  const font = !scale ? 100 : scale === 'large' ? 200 : Number(scale.slice(4))
+  const [width,height] = !size ? [360,800] : size === 'narrow' ? [320,800] : size.split('x').map(Number)
+  if (font < 85 || font > 200 || width < 320 || width > 1280 || height < 320 || height > 1280)
+    throw Error('Use 85–200% text and 320–1280 dp per side for '+value)
+  const name = lang+'-dark-font'+font+'-'+width+'x'+height
+  return {name, lang, width, height, font}
+}
+
 function options() {
   const {values, positionals} = parseArgs({allowPositionals:true, options:{
     variants:{type:'string', default:'en-dark'}, refresh:{type:'boolean'}, copy:{type:'string'}, inline:{type:'string'}
@@ -130,12 +147,9 @@ function options() {
   if (positionals.length !== 1) throw Error('Quote the screen names together')
   const request = positionals[0].trim()
   const guide = /^guide(?:\s+|$)/i.test(request)
-  const variants = [...new Set(split(values.variants.toLowerCase()).map(variant =>
-    variant.replace(/^(en|pl)(?!-dark)/, '$1-dark')))]
+  const profiles = split(values.variants.toLowerCase()).map(deviceProfile)
+  const variants = [...new Map(profiles.map(device => [device.name, device])).values()]
   if (!variants.length) throw Error('Specify a variant')
-  for (const variant of variants) {
-    if (!/^(en|pl)(-dark)?(-large)?(-narrow)?$/.test(variant)) throw Error('Invalid variant '+variant)
-  }
   let shots
   if (guide) {
     const tips = guideList()
@@ -147,7 +161,7 @@ function options() {
   } else shots = requestedScreens(request)
   let copy = {}
   if (values.copy) {
-    if (!guide || new Set(variants.map(v => v.slice(0, 2))).size !== 1) throw Error('-Copy needs a guide selection and one language')
+    if (!guide || new Set(variants.map(v => v.lang)).size !== 1) throw Error('-Copy needs a guide selection and one language')
     copy = JSON.parse(utf8(values.copy))
     if (!copy || !Object.keys(copy).length) throw Error('Empty copy overrides')
     for (const [id, text] of Object.entries(copy)) {
@@ -158,10 +172,10 @@ function options() {
   return {...values, shots, guide, variants, copy}
 }
 
-function outputEntry(item, variant, path) {
-  const label = variant.startsWith('pl') ? 'Polish' : 'English'
+function outputEntry(item, device, path) {
+  const label = device.lang === 'pl' ? 'Polish' : 'English'
   return { name:item.name, path,
-    variant:label+(variant.includes('large') ? ' · 200%' : '')+(variant.includes('narrow') ? ' · 320 dp' : '') }
+    variant:label+' · '+device.font+'% · '+device.width+' × '+device.height+' dp' }
 }
 
 function environment() {
@@ -182,19 +196,19 @@ function screens(config, source, stage, report) {
     if (!pending.size) return
     const out = fs.mkdtempSync(join(stage, 'batch-'))
     const plan = Object.fromEntries([...pending].map(([variant, jobs]) =>
-      [variant, jobs.map(job => job.name).join(';')]))
+      [variant.name, {device:variant, paths:jobs.map(job => job.name).join(';')}]))
     const env = environment()
     env.QH_LOOK_PLAN = join(out, 'plan.json')
     env.QH_LOOK_OUT = out
     fs.writeFileSync(env.QH_LOOK_PLAN, JSON.stringify(plan))
     if (!report.length) fs.writeFileSync(log, '')
-    const engine = render(source.code, out, [...pending.keys()].join('_'), 'screen', env)
+    const engine = render(source.code, out, 'screen', env, [...pending.keys()].map(device => device.name).join('_'))
     let count = 0
     for (const [variant, jobs] of pending) {
       for (const [index, job] of jobs.entries()) {
-        const file = join(out, variant+'-'+(index+1)+'.png')
-        job.png = readPng(file)
-        if (!job.png) throw Error('Missing or incomplete '+job.name+' '+variant)
+        const file = join(out, variant.name+'-'+(index+1)+'.png')
+        job.png = readPng(file, variant)
+        if (!job.png) throw Error('Missing or incomplete '+job.name+' '+variant.name)
         fs.renameSync(file, job.path)
         count++
       }
@@ -205,9 +219,9 @@ function screens(config, source, stage, report) {
   }
   for (const variant of config.variants) {
     for (const item of config.shots) {
-      const job = outputEntry(item, variant, join(results, item.file+'-'+variant+'.png'))
+      const job = outputEntry(item, variant, join(results, item.file+'-'+variant.name+'.png'))
       entries.push(job)
-      if (!config.refresh && (job.png = readPng(job.path))) continue
+      if (!config.refresh && (job.png = readPng(job.path, variant))) continue
       // Keep batches below ScreenTest's two-minute timeout. Each variant seeds and
       // launches a new app. Each navigation step also needs time to settle.
       const weight = 1 + item.name.split('>').length
@@ -221,89 +235,110 @@ function screens(config, source, stage, report) {
   return entries
 }
 
-function guides(config, source, variant, stage, report) {
+function guides(config, source, stage, report) {
   const {shots, copy, refresh} = config
   const frames = join(root, 'frames', source.scene)
-  const frame = item => join(frames, variant, item.id)
   const results = join(root, 'results', source.code)
   fs.mkdirSync(results, {recursive:true})
-  const signatures = new Map()
-  function readFrame(item) {
-    const bytes = readPng(frame(item)+'.png')
-    if (!bytes || !fs.existsSync(frame(item)+'.json')) return false
+  const entries = [], pending = []
+  let cost = 0
+
+  function signature({item, device, frame}) {
+    const bytes = readPng(frame+'.png', device)
+    if (!bytes || !fs.existsSync(frame+'.json')) return null
     try {
-      const raw = utf8(frame(item)+'.json')
+      const raw = utf8(frame+'.json')
       const data = JSON.parse(raw)
-      if (data.version !== 1 || data.name !== item.file+'-'+variant || data.run?.[data.at] !== item.id ||
-          data.mark?.length !== 4 || data.window?.length !== 4) return false
-      signatures.set(item, hash(bytes)+raw)
-      return true
-    } catch { return false }
+      if (data.version !== 1 || data.name !== item.file+'-'+device.name || data.run?.[data.at] !== item.id ||
+          data.mark?.length !== 4 || data.window?.length !== 4) return null
+      return hash(bytes)+raw
+    } catch { return null }
   }
-  const target = (item, text) => join(results, item.file+'-'+variant+'-'+hash((text || '')+signatures.get(item))+'.png')
-  function batch(mode, selected) {
-    if (!selected.length) return
+  function target({item, device, key}, text='') {
+    return join(results, item.file+'-'+device.name+'-'+hash(text+key)+'.png')
+  }
+  function flush() {
+    if (!pending.length) return
     const out = fs.mkdtempSync(join(stage, 'batch-'))
+    const mode = pending.some(task => task.capture) ? 'capture' : 'cached'
+    const plan = pending.map(({device, capture, jobs}) => ({
+      device, capture, steps:jobs.map(job => job.item.id),
+      cache:capture ? join(out, 'frames') : frames
+    }))
     const env = environment()
-    const capturing = mode === 'capture'
-    const cache = capturing ? join(out, 'frames') : frames
     env.QH_GUIDE_PREVIEW_MODE = mode
-    env.QH_GUIDE_PREVIEW_VARIANT = variant
-    env.QH_GUIDE_PREVIEW_STEPS = selected.map(item => item.id).join(',')
-    env.QH_GUIDE_PREVIEW_OUT = out
-    env.QH_GUIDE_PREVIEW_CACHE = cache
-    if (selected.some(item => copy[item.id])) {
-      env.QH_GUIDE_PREVIEW_COPY = join(out, 'text.json')
-      const overrides = selected.filter(item => copy[item.id]).map(item => [item.id, copy[item.id]])
-      fs.writeFileSync(env.QH_GUIDE_PREVIEW_COPY, JSON.stringify(Object.fromEntries(overrides)))
-    }
+    env.QH_GUIDE_PREVIEW_PLAN = join(out, 'plan.json')
+    fs.writeFileSync(env.QH_GUIDE_PREVIEW_PLAN, JSON.stringify({plan, copy}))
     if (!report.length) fs.writeFileSync(log, '')
-    const engine = render(source.code, out, variant, mode, env)
-    if (engine === 'JUnit' && sources().code !== source.code) throw Error('Sources changed during rendering. Rerun the preview.')
-    for (const item of selected) {
-      const file = join(out, item.file+'-'+variant+'.png')
-      if (capturing) {
-        const captured = join(cache, variant, item.id)
-        fs.mkdirSync(dirname(frame(item)), {recursive:true})
-        for (const ext of ['.png','.json']) fs.renameSync(captured+ext, frame(item)+ext)
-        if (!readFrame(item)) throw Error('Invalid background for '+item.id)
-        if (copy[item.id]) {
-          if (!readPng(file)) throw Error('Missing original for '+item.name)
-          fs.renameSync(file, target(item))
+    const engine = render(source.code, out, mode, env)
+    let count = 0
+    for (const {device, capture, jobs} of pending) {
+      for (const job of jobs) {
+        const {item, frame, entry} = job
+        const file = join(out, item.file+'-'+device.name+'.png')
+        if (capture) {
+          const captured = join(out, 'frames', device.name, item.id)
+          job.key = signature({...job, frame:captured})
+          if (!job.key) throw Error('Invalid background for '+item.id)
+          fs.mkdirSync(dirname(frame), {recursive:true})
+          for (const ext of ['.png','.json']) fs.renameSync(captured+ext, frame+ext)
+          if (copy[item.id]) {
+            if (!readPng(file, device)) throw Error('Missing original for '+item.name)
+            fs.renameSync(file, target(job))
+          }
         }
+        const result = capture && copy[item.id] ? join(out, 'overrides', basename(file)) : file
+        entry.png = readPng(result, device)
+        if (!entry.png) throw Error('Missing or wrong-sized '+item.name+' '+device.name)
+        entry.path = target(job, copy[item.id])
+        fs.renameSync(result, entry.path)
+        count++
       }
-      const result = capturing && copy[item.id] ? join(out, 'overrides', basename(file)) : file
-      const job = jobs.get(item)
-      job.png = readPng(result)
-      if (!job.png) throw Error('Missing or incomplete '+item.name)
-      job.path = target(item, copy[item.id])
-      fs.renameSync(result, job.path)
     }
-    report.push(engine+' '+mode+' '+selected.length)
+    report.push(engine+' '+mode+' '+count)
+    pending.length = 0
+    cost = 0
   }
-  const jobs = new Map()
-  const capture = [], cached = []
-  for (const item of shots) {
-    const job = outputEntry(item, variant)
-    jobs.set(item, job)
-    if (refresh || !readFrame(item)) { capture.push(item); continue }
-    job.path = target(item, copy[item.id])
-    job.png = readPng(job.path)
-    if (!job.png) cached.push(item)
+
+  for (const device of config.variants) {
+    const captures = [], replays = []
+    for (const item of shots) {
+      const entry = outputEntry(item, device)
+      entries.push(entry)
+      const job = {item, device, entry, frame:join(frames, device.name, item.id)}
+      job.key = refresh ? null : signature(job)
+      if (!job.key) { captures.push(job); continue }
+      entry.path = target(job, copy[item.id])
+      entry.png = readPng(entry.path, device)
+      if (!entry.png) replays.push(job)
+    }
+    // A later tip can require the entire two-minute tour. Only combine short
+    // opening tours and cheap overlay replays, keeping each device's state fresh.
+    for (const [capture, jobs] of [[true, captures], [false, replays]]) {
+      if (!jobs.length) continue
+      const weight = !capture ? 1 : jobs.every(job => job.item.file.startsWith('quests-')) ? 4 : 12
+      if (cost + weight > 12) flush()
+      pending.push({device, capture, jobs})
+      cost += weight
+    }
   }
-  batch('capture', capture)
-  batch('cached', cached)
-  return [...jobs.values()]
+  flush()
+  return entries
 }
 
 function publish(config, entries) {
   if (entries.length === 1 && !config.inline) return entries[0].path
   const manifest = entries.map(({name, path, variant}) => ({name, path, variant}))
-  const id = hash(JSON.stringify(manifest.map((entry, i) => [entry, hash(entries[i].png)])))
+  for (const entry of entries) entry.key = createHash('sha256').update(entry.png).digest('hex')
+  const id = hash(JSON.stringify([manifest, entries.map(entry => entry.key),
+    hash(fs.readFileSync('scripts/PreviewGallery.mjs')), hash(fs.readFileSync('scripts/PreviewGallery.html'))]))
   const folder = join(root, 'results', id)
-  fs.mkdirSync(folder, {recursive:true})
-  fs.writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifest))
+  const file = join(folder, 'manifest.json')
   const output = config.inline ? resolve(config.inline, 'ganek-'+id+'.html') : join(folder, 'review.html')
+  // Only reuse our own content-addressed output. Inline folders may be user-edited.
+  if (!config.inline && fs.existsSync(file) && fs.existsSync(output) && fs.statSync(output).size) return output
+  fs.mkdirSync(folder, {recursive:true})
+  fs.writeFileSync(file, JSON.stringify(manifest))
   writeGallery(entries, output, !config.inline)
   return output
 }
@@ -317,7 +352,7 @@ function preview() {
   const report = []
   try {
     const entries = config.guide
-      ? config.variants.flatMap(variant => guides(config, source, variant, stage, report))
+      ? guides(config, source, stage, report)
       : screens(config, source, stage, report)
     const path = publish(config, entries)
     const seconds = ((performance.now()-started)/1000).toFixed(1)

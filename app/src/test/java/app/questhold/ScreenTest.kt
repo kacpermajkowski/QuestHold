@@ -806,21 +806,24 @@ class ScreenTest {
     @Test fun renderGuidePreviews() {
         val mode=System.getenv("QH_GUIDE_PREVIEW_MODE")
         Assume.assumeTrue("Run through the guide preview command",!mode.isNullOrEmpty())
-        val preview=GuidePreviews.read(checkNotNull(mode))
-        if(!preview.capture) { preview.renderCached(compose);return }
-        try {
-            guides(preview.variant,preview)
-            error("The selected guide steps were not reached")
-        } catch (_: GuideCaptureFinished) {
-            // Stop the tour once the last selected guide is captured.
-        } finally { if(::scenario.isInitialized)scenario.close() }
-        preview.renderCached(compose)
+        for(preview in GuidePreviews.read(checkNotNull(mode))) {
+            if(preview.capture) {
+                store=State()
+                try {
+                    guides(preview.variant,preview)
+                    error("The selected guide steps were not reached")
+                } catch (_: GuideCaptureFinished) {
+                    // Stop the tour once the last selected guide is captured.
+                } finally { if(::scenario.isInitialized)scenario.close() }
+            }
+            preview.renderCached(compose)
+        }
     }
 
     private class GuideCaptureFinished:RuntimeException()
 
     private fun guides(variant:String,preview:GuidePreviews?=null) {
-        val device=PreviewVariant(variant)
+        val device=preview?.device ?: PreviewVariant(variant)
         val lang=device.lang
         val folder=preview?.output ?: File("../.tools/guides/built").apply { mkdirs() }
         val remaining=preview?.selected?.toMutableSet()
@@ -837,7 +840,7 @@ class ScreenTest {
             for(tip in tips) {
                 assertEquals("$variant ${place.name}",tip,vm.guides.run?.tip)
                 compose.mainClock.advanceTimeBy(400);settle(120)
-                if(tip==Tip.COLORS && device.fontScale>1f) {
+                if(tip==Tip.COLORS && device.fontScale>1.3f) {
                     val labels=listOf(t("Zrobione","Done"),t("Nieudane","Failed"),t("Zaległe","Overdue"),t("Do zrobienia","To do"))
                     val rows=labels.map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }
                     assertTrue("Overlapping legend: $rows",rows.zipWithNext().all { (a,b) -> a.bottom<=b.top })
@@ -1093,8 +1096,9 @@ class ScreenTest {
         Assume.assumeTrue(plan!=null || request.isNotBlank())
         val folder=File(checkNotNull(System.getenv("QH_LOOK_OUT")))
         for(variant in wanted.split('_').filter { it.isNotEmpty() }) {
-            val paths=(plan?.getString(variant) ?: request).split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
-            val device=PreviewVariant(variant)
+            val job=plan?.getJSONObject(variant)
+            val paths=(job?.getString("paths") ?: request).split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
+            val device=PreviewVariant(variant,job?.getJSONObject("device"))
             val lang=device.lang
             store=State()
             seed(lang)

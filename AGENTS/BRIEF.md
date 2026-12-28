@@ -12,9 +12,9 @@ Use real Compose screens in dark mode. Batch the requested views and share the p
 
 - `.\q preview "board; chat"` defaults to English. Use `"board > Calendar|Kalendarz"` for a bilingual tap. `create` and `join` start from the House list. Missing screens across variants share a test run.
 - `.\q preview "guide COLORS,MOVE" "en-dark,pl-dark-large-narrow"` renders selected tips. Use `"guide list"` for names or `"guide all"` for every tip.
-- Both screens and guides accept `en` or `pl`, optional `-dark` (always dark), then `-large` for 200% text and/or `-narrow` for 320 dp. Default is 100% at 360 dp. Separate variants with commas.
+- Screens and guides use `en` or `pl`, optional `-dark` (always dark), then optional text scale and size in dp. Try `"en,en-font125-412x915,pl-800x360"` for a 360 × 800 phone at 100%, a taller phone at 125%, and landscape. Use `-font85` through `-font200` and 320–1280 dp per side. `-large` means `-font200` and `-narrow` means `-320x800`.
 - `-Copy <path>` overrides guide wording across sizes for one language, e.g. `{"COLORS":"…"}`. Use `-Refresh` to recapture the app. Full galleries embed original PNGs. Add `-Inline <thread visualization folder>` for a chat gallery, labeled when compressed.
-- `scripts/Preview.mjs` plans cache misses. `ScreenTest.look` and `renderGuidePreviews` draw the real screens. `GuidePreviews.kt` reuses backgrounds for overlay edits. `scripts/PreviewGallery.mjs` and `PreviewGallery.html` publish the gallery.
+- `scripts/Preview.mjs` batches missing captures and overlay edits, checks xhdpi dimensions, and keys images on app, test and relay inputs including migrations. `ScreenTest.look` and `renderGuidePreviews` draw the real screens with `GuidePreviews.kt` device settings and cached backgrounds. `scripts/PreviewGallery.mjs` and `PreviewGallery.html` preserve relative widths across devices and reuse unchanged full galleries.
 
 ## App
 
