@@ -24,6 +24,15 @@ tasks.withType<Test>().configureEach {
         maxHeapSize="3g"
         environment("QH_SCREENS",screens)
         systemProperty("robolectric.graphicsMode","NATIVE")
+        // A later copy-only preview can run this same JUnit method directly.
+        if (System.getenv("QH_GUIDE_PREVIEW_MODE") != null) {
+            outputs.upToDateWhen { false }
+            val runtime = rootProject.file(".tools/preview/runtime.txt")
+            doFirst {
+                runtime.parentFile.mkdirs()
+                runtime.writeText(javaLauncher.get().executablePath.asFile.path + "\n" + classpath.asPath)
+            }
+        }
     }
 }
 val localRelay = providers.gradleProperty("questHoldLocal").orNull == "true"
@@ -37,8 +46,8 @@ android {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 154
-        versionName = "0.15.0"
+        versionCode = 155
+        versionName = "0.16.0"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",

@@ -80,7 +80,7 @@ internal fun EventLine(m:Letter,edges:EventEdges,gap:Dp,pl:Boolean,open:()->Unit
     val side=if(large)0.dp else 38.dp
     val symbol=if(large)22 else 16
     val hour=m.eventHour(pl)
-    Box(Modifier.fillMaxWidth().padding(side,top,side,bottom).framed(edges,c.surfaceContainerHighest,gap,rowSide+symbol.dp+rowSpacing)
+    Box(Modifier.fillMaxWidth().padding(side,top,side,bottom).guide(Tip.EVENT).framed(edges,c.surfaceContainerHighest,gap,rowSide+symbol.dp+rowSpacing)
         .clip(RoundedCornerShape(if(edges.first)frameRadius else 0.dp,if(edges.first)frameRadius else 0.dp,
             if(edges.last)frameRadius else 0.dp,if(edges.last)frameRadius else 0.dp))
         .clickable(onClick=open).heightIn(min=48.dp),contentAlignment=Alignment.CenterStart) {

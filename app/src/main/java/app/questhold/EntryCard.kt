@@ -193,7 +193,7 @@ private fun HandButton(scene:BoardScene,e:Entry,click:()->Unit) {
     val c=MaterialTheme.colorScheme
     val on=scene.me in e.volunteers(scene.me)
     val idle=scene.idle(e)
-    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled=idle,role=Role.Button,onClick=click)
+    Box(Modifier.guide(Tip.HAND,!on && idle).size(52.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled=idle,role=Role.Button,onClick=click)
         .semantics { contentDescription=(if(on)scene.t("Wycofaj się","Withdraw") else scene.t("Zgłaszam się","Volunteer"))+" · "+e.title },contentAlignment=Alignment.Center) {
         Box(Modifier.size(42.dp).background(if(on)c.primary else c.raised,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) {
             Glyph("hand",22,(if(on)c.onPrimary else c.primary).copy(alpha=if(idle)1f else .45f),true)

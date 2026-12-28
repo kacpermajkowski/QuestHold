@@ -6,6 +6,8 @@ Rules marked ⚡ apply only under this status. Under any other, compile and test
 
 [BRIEF](AGENTS/BRIEF.md) maps tasks to files: use it instead of exploring. Open [SPEC](AGENTS/SPEC.md) (what the app should do) and [DEVELOPMENT](AGENTS/DEVELOPMENT.md) (setup) only when needed. Work in English.
 
+For UI previews use [`.\q preview`](AGENTS/BRIEF.md#previews).
+
 ⚡ Speed and UX come before stability: make the main path work first and pick the simplest option that feels good. Ask only when a choice is expensive to undo.
 
 ## Every request

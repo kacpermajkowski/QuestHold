@@ -367,7 +367,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                             }
                             Surface(shape=RoundedCornerShape(if(own)22.dp else 8.dp,if(own)8.dp else 22.dp,22.dp,22.dp),
                                 color=if(own && unlocked)colors.surfaceVariant else colors.surfaceContainer,
-                                modifier=Modifier.widthIn(max=282.dp).heightIn(min=40.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
+                                modifier=Modifier.guide(Tip.MESSAGE,unlocked,if(can("send"))"" else t("Dotknij, aby zobaczyć, kto ją odczytał","Tap to see who read it")).widthIn(max=282.dp).heightIn(min=40.dp).combinedClickable(onLongClickLabel=if(unlocked)t("Opcje wiadomości","Message options") else null,
                                     onClickLabel=if(unlocked)t("Pokaż, kto wyświetlił","Show who has seen this") else null,onClick={
                                     if(unlocked){selected=m.id;actions=false}
                                 },onLongClick={if(unlocked){selected=m.id;actions=true}})) {
@@ -545,7 +545,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
             if(can("attach") && composer.edit.isBlank() && !dictation.active)
                 AddFile(vm,h,pl,composer.upload){composer.attach(it)}
             val placeholder=if(dictation.active)t("Mów…","Speak…") else t("Wiadomość","Message")
-            Column(Modifier.weight(1f).background(colors.surfaceContainer,rowShape)) {
+            Column(Modifier.weight(1f).guide(Tip.WRITE,!limited).background(colors.surfaceContainer,rowShape)) {
               tag()
               Row(verticalAlignment=Alignment.Bottom) {
                 BasicTextField(written(),::write,
@@ -565,9 +565,11 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
             val message=writing.message
             val ready=message!=null && !uploading
             val untouched=composer.draft.isBlank() && composer.file==null && composer.edit.isEmpty()
-            Box {
+            val speaks=untouched && writing.valid && !uploading
+            Box(Modifier.guide(Tip.VOICE,speaks,if(can("attach"))"" else t("Podyktuj wiadomość","Dictate a message"))
+                .guide(Tip.AUDIENCE,!speaks && ready && choosable && eligible.isNotEmpty() && !audienceKnown)) {
                 if(dictation.active) StopDictation(dictation,pl)
-                else if(untouched && writing.valid && !uploading)
+                else if(speaks)
                     MicButton(pl,if(can("attach")) {{speak(true)}} else null) {speak(false)}
                 else sender(if(composer.edit.isEmpty())t("Wyślij","Send") else t("Zapisz","Save"),if(composer.edit.isEmpty())"send" else "check",ready) {
                     if(message!=null) {
@@ -578,6 +580,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
                 panel()
             }
         }
+        if(recording || dictation.active || emojiPanel.open || picker.open || jumpTo.isNotEmpty())PauseGuides()
         val picking=can("send") && !recording && !dictation.active
         LaunchedEffect(picking) { if(!picking)emojiPanel.close() }
         if(emojiPanel.open && picking) EmojiPanel(emojiPanel,pl,!picker.open,{write(written().insert(it))}) { write(written().backspace()) }

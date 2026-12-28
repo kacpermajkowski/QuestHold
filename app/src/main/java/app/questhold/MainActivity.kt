@@ -105,6 +105,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     var finishingLink by mutableStateOf(false)
         private set
     internal val intro=Introduction(app.getSharedPreferences("ui",0))
+    internal val guides=Guides(app.getSharedPreferences("ui",0))
     // Without notifications the app stays covered.
     internal var notified by mutableStateOf(notificationsOn())
         private set
@@ -671,10 +672,11 @@ fun QuestHold(vm:AccountModel) {
     BackHandler(enabled = invitation != null && !vm.busy) { vm.cancelLink() }
     // Outside a Hold the first one decides, so the own color stays the same for people with one Hold.
     val people=remember(vm.groups,vm.active) { peopleColors(vm.groups.rows("holds").run { find { it.value("id")==vm.active } ?: firstOrNull() }?.let { EntryAudience(it).people.keys }.orEmpty()) }
-    CompositionLocalProvider(LocalFaces provides vm.faces,LocalPeople provides people) { MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
-        Surface(color=colors.background,modifier=Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalFaces provides vm.faces,LocalPeople provides people,LocalGuides provides vm.guides) { MaterialTheme(colorScheme=colors,shapes=holdShapes,typography=holdType) {
+        Surface(color=colors.background,modifier=Modifier.fillMaxSize().guideTouch(vm.guides)) {
             val scroll = rememberScrollState()
             val ready = profile!=null && profile.name.isNotBlank() && invitation==null && intro==null
+            GuideHost(vm.guides,pl,!ready || vm.outdated || vm.entryTarget!=null || vm.feedback.page!=null || vm.confirm!=null || asking!=null,vm.busy && !vm.quiet) { (it==GuidePlace.PROFILE)==vm.panel }
             val showBack=ready && vm.online && (vm.active.isNotEmpty() || vm.detail.isNotEmpty())
             BackHandler(enabled=showBack) { vm.back() }
             LaunchedEffect(vm.active,vm.detail,profile?.name) { scroll.scrollTo(0) }
@@ -701,8 +703,8 @@ fun QuestHold(vm:AccountModel) {
                     @Composable fun hostSwitch() {
                         if(chosen?.keptBy(vm.groups.value("me"))!=true) return
                         val on=chosen.hosting(vm.groups.value("me"))
-                        RoundIcon("shield",t("Tryb Gospodarza","Host mode"),fill=if(on)colors.primary else colors.surfaceContainerHighest,
-                            ink=if(on)colors.onPrimary else colors.onSurface,on=on,click=vm::switchHost)
+                        Box(Modifier.guide(Tip.HOST)) { RoundIcon("shield",t("Tryb Gospodarza","Host mode"),fill=if(on)colors.primary else colors.surfaceContainerHighest,
+                            ink=if(on)colors.onPrimary else colors.onSurface,on=on,click=vm::switchHost) }
                     }
                     if(root) {
                         var switch by remember { mutableStateOf(false) }

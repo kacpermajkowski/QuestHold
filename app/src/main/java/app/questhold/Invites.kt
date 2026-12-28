@@ -261,7 +261,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
             }
         }
         if(creates) {
-            WideButton(t("Nowy link","New link"),modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).fillMaxWidth(),symbol="plus"){vm.detail="invite"}
+            WideButton(t("Nowy link","New link"),modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp).fillMaxWidth().guide(Tip.INVITE),symbol="plus"){vm.detail="invite"}
         }
     }
 
@@ -413,6 +413,7 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
     val complete=form.valid && !(multi && uses.isEmpty()) && days.isNotEmpty()
     Sheet(close) {
         Title(t("Nowy link","New link"))
+        Column(Modifier.guide(Tip.LIMITS,say=if(multi)"" else t("Wybierz, jak długo działa link","Choose how long the link works")),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Note(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "")
             Amount(t("Osoby","People"),uses,32,t("Bez limitu","No limit")){uses=it}
@@ -420,6 +421,7 @@ private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObje
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Note(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "")
             Amount(t("Dni","Days"),days,30,t("Bez końca","No end")){days=it}
+        }
         }
         if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
         if(instant) {

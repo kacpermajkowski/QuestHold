@@ -107,7 +107,7 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
     @Composable fun devices(modifier:Modifier) {
         val only=vm.online && profile.devices.size==1
         val ink=if(only)BoardColors.gold else c.quiet
-        Tile(modifier,if(only)BoardColors.goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
+        Tile(modifier.guide(Tip.DEVICES,example==null),if(only)BoardColors.goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
             Row(full.padding(bottom=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 Glyph("phone",28,ink,true)
                 Glyph("right",18,ink,true)
@@ -123,7 +123,13 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
         language(Modifier.weight(1f).fillMaxHeight())
         devices(Modifier.weight(1f).fillMaxHeight())
     }
-    if(FEEDBACK || example!=null) FeedbackTile(pl,example ?: Modifier,vm::openFeedback)
+    if(FEEDBACK || example!=null) FeedbackTile(pl,example ?: Modifier.guide(Tip.REPORT,say=if(android.os.Build.VERSION.SDK_INT>=34 && vm.feedback.offers)"" else t("Zgłoś błąd lub pomysł","Report a bug or an idea")),vm::openFeedback)
+    if(example==null) Tile(full,click={vm.guides.reset()}) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Glyph("bulb",26,c.quiet,true)
+            RowName(t("Pokaż wskazówki ponownie","Show tips again"),Modifier.weight(1f))
+        }
+    }
     if(example==null) ServerNote(vm,pl)
 }
 

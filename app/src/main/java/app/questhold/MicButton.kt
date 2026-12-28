@@ -81,6 +81,7 @@ internal fun MicButton(pl:Boolean,record:(()->Unit)?,dictate:()->Unit) {
         Disc(38,MaterialTheme.colorScheme.surfaceContainerHighest) { Glyph("mic",20,bold=true) }
     }
     if(!open && grow==0f) return
+    PauseGuides()
     val shift=with(density) { ((PILL_WIDTH-48.dp)/2).roundToPx() }
     Popup(remember(shift) { object:PopupPositionProvider {
         // Centred on the button. It may cover the tabs and the keyboard below.

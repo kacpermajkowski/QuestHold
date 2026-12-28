@@ -280,10 +280,10 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     }
                 }
             }
-            if(limitsView || visibility!="all")SeenBy(scene,audience,pl,limitsView,seenPage) { page ->
+            if(limitsView || visibility!="all")Box(Modifier.guide(Tip.SEEN_BY,limitsView)) { SeenBy(scene,audience,pl,limitsView,seenPage) { page ->
                 if(page==PAGE_MAIN && seenPage==PAGE_CLOSED){manager.clearFocus();tray=""}
                 seenPage=page
-            }
+            } }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val tall=maxHeight
@@ -315,7 +315,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     val chosen=target.isNotEmpty() || picked
                     val color=scene.color(target)
                     val ink=if(color!=null)darkInk else if(chosen)c.onSurface else c.onSurfaceVariant
-                    Column(modifier.heightIn(min=slot).clip(inner)
+                    Column(modifier.guide(Tip.WHO,chooses).heightIn(min=slot).clip(inner)
                         .clickable(enabled=chooses,role=Role.Button){show(Tray.WHO)}.semantics { contentDescription=t("Kto: ","Who: ")+scene.you(target) }
                         .edge(tray==Tray.WHO,chosen,badPerson,color ?: BoardColors.anyone,if(narrow)9.dp else 11.dp).padding(vertical=if(chosen)5.dp else 0.dp),verticalArrangement=Arrangement.Center) {
                         // In Polish the verb has to agree with "Ty".
@@ -339,7 +339,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                     val ink=if(due==null)c.onSurfaceVariant else if(past)c.error else c.onSurface
                     val rule=if(unit.isEmpty())"" else ruleLabel(unit,every.toIntOrNull() ?: 0,pl)
                     val late=if(fail && due!=null)t("Porażka po terminie","Fails when late") else ""
-                    Column(modifier.heightIn(min=slot).clip(inner)
+                    Column(modifier.guide(Tip.DATE,say=if(can("repeat"))"" else t("Ustaw termin","Set when it’s due")).heightIn(min=slot).clip(inner)
                         .clickable(role=Role.Button){show(Tray.WHEN)}.semantics { contentDescription=t("Kiedy","When")
                             stateDescription=listOf(due?.let { dueText(it,scene.today,pl) } ?: t("Bez terminu","No deadline"),rule,late).filter { it.isNotEmpty() }.joinToString(", ") }
                         .edge(tray==Tray.WHEN || tray==Tray.REPEAT,due!=null,badDay,BoardColors.high,if(narrow)11.dp else 14.dp).padding(vertical=if(due!=null)5.dp else 0.dp),verticalArrangement=Arrangement.Center) {
@@ -362,7 +362,9 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                 if(largeText())Column(verticalArrangement=Arrangement.spacedBy(8.dp)){who(full);time(full)}
                 else Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){who(Modifier.weight(1f).fillMaxHeight());time(Modifier.weight(if(narrow)1.35f else 1.5f).fillMaxHeight())}
                 Column(full.padding(start=10.dp,top=if(open)6.dp else 10.dp,end=2.dp,bottom=8.dp)) {
-                    LaunchedEffect(draft,focusTitle) { if(focusTitle){ titleFocus.requestFocus();focusTitle=false } }
+                    // The keyboard would keep the first guide away.
+                    val guided=LocalGuides.current?.let { it.run!=null || it.fresh(GuidePlace.FORM) }==true
+                    LaunchedEffect(draft,focusTitle,guided) { if(focusTitle && !guided){ titleFocus.requestFocus();focusTitle=false } }
                     PlainField(title,t("Co jest do zrobienia?","What needs doing?"),t("Nazwa","Title"),if(open)23 else 27,
                         full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())MissingColors.hint else c.onSurfaceVariant,most=if(open)2 else 6,
                         options=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),actions=KeyboardActions(onDone={manager.clearFocus()})) { title=titleText(it) }
@@ -370,7 +372,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                         full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.take(5000) }
                 }
                 }
-                if(remind)ReminderRows(scene,canRemind)
+                if(remind)Box(Modifier.guide(Tip.REMIND,canRemind)) { ReminderRows(scene,canRemind) }
             }
             val ready=problem==null
             Box(full.padding(top=16.dp).heightIn(min=54.dp).clip(CircleShape).background(if(ready)c.primary else c.surfaceContainer)

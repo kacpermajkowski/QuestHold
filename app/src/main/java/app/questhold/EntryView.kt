@@ -134,6 +134,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     val targets=remember { DropTargets() }
     val moved=moving?.let { m -> upcoming.find(m.id)?.takeIf { !it.closed && scene.edits(it) } }
     LaunchedEffect(moved==null){if(moved==null)moving=null}
+    if(moved!=null)PauseGuides()
     // People who need longer to read or reach a button get more time.
     val reading=LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(7000,containsText=true,containsControls=true) ?: 7000
     LaunchedEffect(message) {
@@ -465,7 +466,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     if(here!=null && board!=null && (card.at!=null || travelled.getDistance()>8.dp.toPx()))card.at=board.localPositionOf(here,change.position)
                 }
             })
-            Box(modifier.onGloballyPositioned { place=it }) {
+            Box(modifier.guide(Tip.MOVE,tab==BoardTab.QUESTS && movable && scene.edits(e)).onGloballyPositioned { place=it }) {
                 BoardCard(scene,e,CardLook(day,fresh==e.id,moving?.let { it.id==e.id && !it.carried }==true,moving?.let { it.id!=e.id || it.carried }==true),touch,
                     // Letting go after a hold on the check must not complete the quest that was just lifted.
                     {if(moving==null)act("complete",e)},{undo(e)}) {if(moving==null)volunteer(e)}
@@ -539,8 +540,11 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                     tapped=PersonTap(id,at,person,picked)
                     selectMember(id)
                 }
-                PeopleBar(scene,entries,chosen,!byYou,moved,over,bar,targets,if(addsQuest)({begin(it,newDay)}) else null) {
-                    if(moved!=null)give(moved,it) else tapMember(it)
+                val several=people.size>1
+                Box(Modifier.guide(Tip.PEOPLE,several && tab==BoardTab.QUESTS).guide(Tip.ADD_FOR,several && addsQuest && tab==BoardTab.QUESTS).guide(Tip.GIVEN_BY,several && byYou)) {
+                    PeopleBar(scene,entries,chosen,!byYou,moved,over,bar,targets,if(addsQuest)({begin(it,newDay)}) else null) {
+                        if(moved!=null)give(moved,it) else tapMember(it)
+                    }
                 }
                 if(moved!=null)Box(full.padding(horizontal=12.dp).background(colors.primary,RoundedCornerShape(28.dp)).heightIn(min=56.dp).padding(horizontal=20.dp),contentAlignment=Alignment.CenterStart) {
                     Text(t("Upuść na osobę lub dzień","Drop it on a person or a day"),
@@ -585,7 +589,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
                         Column {
                             fun visible()=moving?.months?.takeIf { it!=0 }?.let { selectedDay().withDayOfMonth(1).plusMonths(it.toLong()) } ?: selectedDay()
                             MonthBar(scene,visible(),::step,targets,over){pick(today)}
-                            MonthCalendar(scene,visible(),::visible,counts,targets,over,moved!=null,Modifier.padding(horizontal=12.dp),day,::pick)
+                            MonthCalendar(scene,visible(),::visible,counts,targets,over,moved!=null,Modifier.guide(Tip.MONTH).padding(horizontal=12.dp),day,::pick)
                         }
                     }) { scroll ->
                         DayPager(day,moving==null,Modifier.weight(1f).fillMaxWidth(),::pick) { date,shown ->
@@ -715,7 +719,7 @@ private fun GroupHeading(scene:BoardScene,group:QuestGroup) {
     val ring=group.ring && group.items.isNotEmpty()
     Row(Modifier.fillMaxWidth().padding(start=if(ring)9.dp else 16.dp,top=if(group.ring)4.dp else 12.dp,end=14.dp,bottom=4.dp).semantics(mergeDescendants=true) { heading() },
         verticalAlignment=Alignment.CenterVertically) {
-        if(ring)ProgressDiamond(count,Modifier.clearAndSetSemantics { contentDescription=count.spoken(scene) }) {
+        if(ring)ProgressDiamond(count,Modifier.guide(Tip.COLORS).clearAndSetSemantics { contentDescription=count.spoken(scene) }) {
             val text="${count.done}/${count.total}"
             Text(text,fontSize=fixedText(if(text.length>4)13f else 17f),fontWeight=FontWeight.Bold,maxLines=1)
         }
@@ -765,7 +769,7 @@ private fun ArchiveList(scene:BoardScene,past:List<Entry>,open:(Entry)->Unit) {
             }
         }
         for(month in months) {
-            item("month-${month.month}"){ GroupHeading(scene,QuestGroup(month.label(pl),month.items)) }
+            item("month-${month.month}"){ Box(Modifier.guide(Tip.PAST)) { GroupHeading(scene,QuestGroup(month.label(pl),month.items)) } }
             items(month.items,key={it.id}) { e -> PastRow(scene,e){open(e)} }
         }
     }

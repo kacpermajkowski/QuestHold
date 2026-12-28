@@ -185,7 +185,7 @@ private fun Pill(action:CardAction,modifier:Modifier,click:()->Unit) {
 private fun MoreMenu(actions:List<CardAction>,pl:Boolean,alone:Boolean) {
     val c=MaterialTheme.colorScheme
     val label=if(pl)"Więcej działań" else "More actions"
-    Box(if(alone)Modifier.fillMaxWidth() else Modifier.fillMaxHeight()) {
+    Box((if(alone)Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).guide(Tip.MORE,actions.size>1,actions.joinToString { it.label })) {
         var open by remember { mutableStateOf(false) }
         Row((if(alone)Modifier.fillMaxWidth() else Modifier.width(MORE.dp).fillMaxHeight()).pill { open=true }.semantics { if(!alone)contentDescription=label },
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterHorizontally)) {
@@ -245,7 +245,9 @@ internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:
                     if(scene.volunteers(e))Volunteers(scene,e)
                     scene.waiting[e.id]?.let { Text(t("Czeka na połączenie · ","Waiting for a connection · ")+commandLabel("game",it,pl),fontSize=14.sp,lineHeight=19.sp,color=c.primary) }
                 }
-                val circle:(@Composable ()->Unit)?=if(main!=null)({ ActionCircle(main,e.title,if(main===offer)BoardColors.volunteer else c.primary,press(main)) })
+                val circle:(@Composable ()->Unit)?=if(main!=null)({ Box(Modifier.guide(if(main===offer)Tip.HAND else Tip.DONE,main.enabled && !e.closed)) {
+                    ActionCircle(main,e.title,if(main===offer)BoardColors.volunteer else c.primary,press(main))
+                } })
                     else if(e.closed)({ ResultCircle(e,pl) }) else null
                 if(large) { if(circle!=null)Box(Modifier.align(Alignment.CenterHorizontally).padding(top=16.dp)){circle()} }
                 else Row(side.fillMaxWidth().padding(top=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(narrow)14.dp else 20.dp)) {
@@ -257,7 +259,7 @@ internal fun EntrySheet(scene:BoardScene,e:Entry,actions:List<CardAction>,close:
                     val rows=pillRows(pills,maxWidth.value,scale,if(menu.isEmpty())0f else MORE+8f).ifEmpty { listOf(emptyList()) }
                     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         rows.forEachIndexed { index,row -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
-                            for(action in row)Pill(action,Modifier.weight(action.need(scale)),press(action))
+                            for(action in row)Pill(action,Modifier.weight(action.need(scale)).guide(Tip.CHANGE,action.enabled && action.label==t("Przenieś","Move")),press(action))
                             if(index==0 && menu.isNotEmpty())MoreMenu(menu,pl,pills.isEmpty())
                         } }
                     }

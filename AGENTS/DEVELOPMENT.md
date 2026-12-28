@@ -4,6 +4,8 @@
 
 Windows with PowerShell, JDK 21, Android SDK Platform 35, Build Tools 36.0.0 and `ANDROID_HOME` or `sdk.dir`. SQL and integration tests also need Node.js and `npm.cmd install --prefix .tools --ignore-scripts --no-save @electric-sql/pglite@0.6.3`.
 
+Previews need PowerShell 7 (`pwsh`) and Node.js 20.12+. Large inline galleries also need FFmpeg with WebP support on `PATH`.
+
 Download the dependencies once with `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`. After that `.\q` works offline: `.\q compile`, `.\q build` for APKs in `app/build/outputs/apk/debug/`, `.\q test`, `.\q sql all`. [QuestHold.cmd](../QuestHold.cmd) opens the last build in an emulator.
 
 To build without a cloud, add `-PquestHoldLocal=true` to the Gradle command. The app then uses a local test server on port 17841.

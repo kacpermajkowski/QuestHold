@@ -132,7 +132,7 @@ class ScreenTest {
             compose.waitForIdle()
         }
     }
-    private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario,folder:File=out) {
+    private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario,folder:File=out,preview:GuidePreviews?=null) {
         settle(300)
         // Dialogs and menus are separate windows above the activity.
         val global=Class.forName("android.view.WindowManagerGlobal")
@@ -146,11 +146,18 @@ class ScreenTest {
             val views=global.getDeclaredField("mViews").apply { isAccessible=true }.get(manager) as List<android.view.View>
             for(view in views) {
                 val params=view.layoutParams as? android.view.WindowManager.LayoutParams
-                if(view!==base && params!=null && params.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND!=0) canvas.drawColor(0x66000000)
+
                 val place=IntArray(2).also(view::getLocationOnScreen)
                 val centred=view!==base && params?.gravity==android.view.Gravity.CENTER
+                val x=if(centred)(base.width-view.width)/2 else place[0]
+                val y=if(centred)(base.height-view.height)/2 else place[1]
+                if(preview!=null && view===views.last()) {
+                    check(view!==base) { "The guide did not open a window" }
+                    preview.cache(name,result,vm.guides,view,x,y)
+                }
+                if(view!==base && params!=null && params.flags and android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND!=0) canvas.drawColor(0x66000000)
                 canvas.save()
-                canvas.translate((if(centred)(base.width-view.width)/2 else place[0]).toFloat(),(if(centred)(base.height-view.height)/2 else place[1]).toFloat())
+                canvas.translate(x.toFloat(),y.toFloat())
                 view.draw(canvas)
                 canvas.restore()
             }
@@ -163,12 +170,16 @@ class ScreenTest {
         settle()
     }
     private fun openProfile() { open("");scenario.onActivity { vm.openPanel() };settle() }
-    private fun openHolds(detail:String="") { scenario.onActivity { vm.closePanel();vm.active="";vm.detail=detail };settle() }
-    // The introduction is over, unless a step is given.
-    private fun launch(lang:String,qualifiers:String,font:Float,intro:IntroStep=IntroStep.DONE) {
+    private fun openHolds(detail:String="") {
+        scenario.onActivity { vm.closePanel();if(detail=="join")vm.incoming="";vm.active="";vm.detail=detail }
+        settle()
+    }
+    // The introduction is over, unless a step is given, and the guides were seen.
+    private fun launch(lang:String,qualifiers:String,font:Float,intro:IntroStep=IntroStep.DONE,guided:Boolean=false) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
-        RuntimeEnvironment.getApplication().getSharedPreferences("ui",0).edit().putString(Introduction.STEP,intro.name).commit()
+        RuntimeEnvironment.getApplication().getSharedPreferences("ui",0).edit().putString(Introduction.STEP,intro.name)
+            .putStringSet(Guides.SEEN,if(guided)emptySet() else Guides.all).commit()
         mine.preferences(lang)
         Sync::class.java.getDeclaredField("instance").apply { isAccessible=true }.set(Sync,mine)
         // The factory of view models would keep the application, and with it the settings, of the test before.
@@ -475,7 +486,7 @@ class ScreenTest {
         compose.onNode(field).assertIsFocused()
         keyboard(false);settle()
         compose.onNode(field).assertIsNotFocused()
-        compose.onNodeWithContentDescription("Open the quest form").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Open the quest form").assertExists()
         compose.onNode(field).performTextInput("Buy milk");settle()
         // So does a tap elsewhere, which keeps the text.
         tap("Show quests for Ola")
@@ -773,6 +784,126 @@ class ScreenTest {
 
     private val built=File("../.tools/tutorial/built").apply { mkdirs() }
     // Someone new walks through every card with the real gestures, and the pictures are kept.
+    // Every step of every guide, on the real screens.
+    @Test fun guidesPointAtRealControls()=guides("en-dark")
+    @Test fun guidesFitLargeText()=guides("pl-dark-large-narrow")
+    @Test fun dailyColorsGuideShowsQuestLegend() {
+        seed("en")
+        launch("en","w360dp-h800dp-xhdpi",1f,guided=true)
+        open("board")
+        focusFront()
+        repeat(3) { compose.mainClock.advanceTimeBy(700);settle(100) }
+        assertEquals(Tip.PEOPLE,vm.guides.run?.tip)
+        tap("Next")
+        assertEquals(Tip.ADD_FOR,vm.guides.run?.tip)
+        tap("Next")
+        assertEquals(Tip.COLORS,vm.guides.run?.tip)
+        for(status in listOf("Done","Failed","Overdue","To do"))compose.onNodeWithText(status).assertIsDisplayed()
+        shot("quests-3-en-dark",folder=File("../.tools/guides/built").apply { mkdirs() })
+        scenario.close()
+    }
+
+    @Test fun renderGuidePreviews() {
+        val mode=System.getenv("QH_GUIDE_PREVIEW_MODE")
+        Assume.assumeTrue("Run through the guide preview command",!mode.isNullOrEmpty())
+        val preview=GuidePreviews.read(checkNotNull(mode))
+        if(!preview.capture) { preview.renderCached(compose);return }
+        try {
+            guides(preview.variant,preview)
+            error("The selected guide steps were not reached")
+        } catch (_: GuideCaptureFinished) {
+            // Stop the tour once the last selected guide is captured.
+        } finally { if(::scenario.isInitialized)scenario.close() }
+        preview.renderCached(compose)
+    }
+
+    private class GuideCaptureFinished:RuntimeException()
+
+    private fun guides(variant:String,preview:GuidePreviews?=null) {
+        val device=PreviewVariant(variant)
+        val lang=device.lang
+        val folder=preview?.output ?: File("../.tools/guides/built").apply { mkdirs() }
+        val remaining=preview?.selected?.toMutableSet()
+        val pl=lang=="pl"
+        fun t(p:String,e:String)=if(pl)p else e
+        seed(lang)
+        launch(lang,device.qualifiers,device.fontScale,guided=true)
+        fun appear() { settle(300);focusFront();repeat(3) { compose.mainClock.advanceTimeBy(700);settle(100) } }
+        val counts=mutableMapOf<GuidePlace,Int>()
+        // Walks through the guide that opened by itself.
+        fun walk(place:GuidePlace,vararg tips:Tip) {
+            // As if a finger had touched the screen, which ends the rest after a guide.
+            scenario.onActivity { vm.guides.resting=null };appear()
+            for(tip in tips) {
+                assertEquals("$variant ${place.name}",tip,vm.guides.run?.tip)
+                compose.mainClock.advanceTimeBy(400);settle(120)
+                if(tip==Tip.COLORS && device.fontScale>1f) {
+                    val labels=listOf(t("Zrobione","Done"),t("Nieudane","Failed"),t("Zaległe","Overdue"),t("Do zrobienia","To do"))
+                    val rows=labels.map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }
+                    assertTrue("Overlapping legend: $rows",rows.zipWithNext().all { (a,b) -> a.bottom<=b.top })
+                }
+                val number=counts.merge(place,1,Int::plus)
+                if(remaining==null || remaining.remove(tip)) {
+                    shot("${place.name.lowercase()}-$number-$variant",folder=folder,preview=preview)
+                    if(remaining?.isEmpty()==true)throw GuideCaptureFinished()
+                }
+                tap(if(vm.guides.run!!.last)t("Gotowe","Done") else t("Dalej","Next"),200)
+                compose.mainClock.advanceTimeBy(500);settle(120)
+            }
+            assertNull("$variant ${place.name}",vm.guides.run)
+        }
+        open("board")
+        walk(GuidePlace.QUESTS,Tip.PEOPLE,Tip.ADD_FOR,Tip.COLORS,Tip.MOVE)
+        appear();assertNull(vm.guides.run)
+        // Which control comes first depends on how many rows fit.
+        val hostFirst=vm.guides.spot(Tip.HAND)==null
+        if(hostFirst)walk(GuidePlace.HOST,Tip.HOST)
+        reveal(t("Zrobić zakupy na weekend","Do the weekend shopping"),pl)
+        walk(GuidePlace.HAND,Tip.HAND)
+        if(!hostFirst)walk(GuidePlace.HOST,Tip.HOST)
+        tap(t("Kalendarz","Calendar"));walk(GuidePlace.CALENDAR,Tip.DAY,Tip.MONTH,Tip.LEGEND)
+        tap(t("Zlecone","Given"));walk(GuidePlace.GIVEN,Tip.GIVEN_BY)
+        tap(t("Archiwum","Archive"));walk(GuidePlace.ARCHIVE,Tip.PAST)
+        tap(t("Zadania","Quests"));tap(t("Pokaż zadania dla Ciebie","Show quests for you"))
+        reveal(t("Oddać książki do biblioteki","Return the library books"),pl).performClick()
+        walk(GuidePlace.QUEST,Tip.DONE,Tip.CHANGE,Tip.MORE)
+        closeCard()
+        tap(t("Otwórz formularz zadania","Open the quest form"))
+        walk(GuidePlace.FORM,Tip.WHO,Tip.DATE,Tip.REMIND,Tip.SEEN_BY)
+        tap(t("Kiedy","When"));walk(GuidePlace.FORM,Tip.LATE)
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed();it.onBackPressedDispatcher.onBackPressed() };settle()
+        open("chat");settle(1500)
+        val eventVisible=vm.guides.run?.tips?.contains(Tip.EVENT) ?: (vm.guides.spot(Tip.EVENT)!=null)
+        if(!eventVisible) {
+            walk(GuidePlace.CHAT,Tip.WRITE,Tip.VOICE,Tip.MESSAGE)
+            compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText(t("Kupić bilety","Buy the tickets"),true));settle()
+            walk(GuidePlace.CHAT,Tip.EVENT)
+        } else walk(GuidePlace.CHAT,Tip.WRITE,Tip.VOICE,Tip.MESSAGE,Tip.EVENT)
+        // The Host writes to every role only in Host mode.
+        tap(t("Tryb Gospodarza","Host mode"))
+        compose.onNodeWithContentDescription(t("Wiadomość","Message")).performTextInput(t("Już idę","On my way"))
+        keyboard(true);scenario.onActivity { vm.guides.resting=null };appear();assertNull(vm.guides.run)
+        keyboard(false);walk(GuidePlace.CHAT,Tip.AUDIENCE)
+        compose.onNodeWithText(t("Już idę","On my way")).assertExists()
+        open("");walk(GuidePlace.HOUSE,Tip.RIGHTS)
+        open("members");walk(GuidePlace.MEMBERS,Tip.MEMBER,Tip.MANAGE)
+        open("roles");walk(GuidePlace.ROLES,Tip.ROLE)
+        val role=vm.groups.rows("holds").single().rows("roles").first { it.optInt("priority")>0 }.value("id")
+        open("role:$role");walk(GuidePlace.ROLE,Tip.INHERIT)
+        open("invites");walk(GuidePlace.INVITES,Tip.INVITE)
+        tap(t("Nowy link","New link"));walk(GuidePlace.LINK,Tip.LIMITS)
+        openProfile();walk(GuidePlace.PROFILE,Tip.DEVICES,Tip.REPORT)
+        assertEquals(Tip.values().toSet(),vm.guides.seen)
+        // The row in the profile brings them back, and Back skips a place.
+        compose.onNodeWithText(t("Pokaż wskazówki ponownie","Show tips again")).performScrollTo().performClick();appear()
+        assertEquals(Tip.DEVICES,vm.guides.run?.tip)
+        leaveWindows();settle()
+        assertNull(vm.guides.run)
+        assertEquals(Tip.of(GuidePlace.PROFILE).toSet(),vm.guides.seen)
+        assertTrue(vm.panel)
+        scenario.close()
+    }
+
     @Test fun introductionLeadsToTheFirstHouse() {
         val app=RuntimeEnvironment.getApplication()
         for((variant,lang) in listOf("en-dark" to "en","pl-dark-large-narrow" to "pl")) {
@@ -895,6 +1026,11 @@ class ScreenTest {
         for(view in android.view.inspector.WindowInspector.getGlobalWindowViews()) androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view,androidx.core.view.WindowInsetsCompat.Builder()
             .setInsets(type,androidx.core.graphics.Insets.of(0,0,0,tall)).setVisible(type,open).build())
     }
+    // Robolectric gives the focus only to the first window. On a phone the window in front has it.
+    private fun focusFront()=scenario.onActivity {
+        val views=android.view.inspector.WindowInspector.getGlobalWindowViews()
+        for(view in views)view.dispatchWindowFocusChanged(view===views.last())
+    }
     // The same call that Android makes after a screenshot.
     private fun screenshot()=scenario.onActivity { activity ->
         fun part(owner:Any,type:Class<*>,name:String)=checkNotNull(type.getDeclaredField(name).apply { isAccessible=true }.get(owner)) { "No screenshot is listened for" }
@@ -951,21 +1087,25 @@ class ScreenTest {
 
     // Draws only the screens named in QH_LOOK, each followed by its steps: "chat; board > New quest for you|Nowe zadanie dla Ciebie > Open the quest form|Otwórz formularz zadania > Title=Milk".
     @Test fun look() {
-        val paths=System.getenv("QH_LOOK").orEmpty().split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
-        Assume.assumeTrue(paths.isNotEmpty())
-        val folder=File(System.getenv("QH_LOOK_OUT"))
+        // Preview batches may need a different set of missing screens for each variant.
+        val plan=System.getenv("QH_LOOK_PLAN")?.let { JSONObject(File(it).readText()) }
+        val request=System.getenv("QH_LOOK").orEmpty()
+        Assume.assumeTrue(plan!=null || request.isNotBlank())
+        val folder=File(checkNotNull(System.getenv("QH_LOOK_OUT")))
         for(variant in wanted.split('_').filter { it.isNotEmpty() }) {
-            val options=variant.split('-')
-            val lang=if("pl" in options) "pl" else "en"
+            val paths=(plan?.getString(variant) ?: request).split(';').map { path -> path.split('>').map { it.trim() } }.filter { it[0].isNotEmpty() }
+            val device=PreviewVariant(variant)
+            val lang=device.lang
             store=State()
             seed(lang)
-            launch(lang,"w${if("narrow" in options) 320 else 360}dp-h800dp-xhdpi",if("large" in options) 2f else 1f)
+            launch(lang,device.qualifiers,device.fontScale)
             paths.forEachIndexed { index,path ->
                 // A path that does not work is reported and drawn as far as it got, so the other pictures are still made.
                 try {
                     when(val name=path[0]) {
                         "holds" -> openHolds()
                         "newHold" -> openHolds("create")
+                        "create","join" -> openHolds(name)
                         "profile" -> openProfile()
                         "hold" -> open("")
                         "role" -> open("role:"+vm.groups.rows("holds").first { it.value("id")==h }.rows("roles").first { it.optInt("priority")>0 }.value("id"))
@@ -975,9 +1115,12 @@ class ScreenTest {
                     // The board remembers its tab and person.
                     if(path[0]=="board") { step("Quests|Zadania");step("Show quests for you|Pokaż zadania dla Ciebie") }
                     path.drop(1).forEach { step(it) }
-                } catch(e:Throwable) { println("LOOK $variant ${path.joinToString(" > ")}: ${e.message?.lineSequence()?.first()}") }
+                } catch(e:Throwable) {
+                    if(plan!=null)throw AssertionError("LOOK $variant ${path.joinToString(" > ")}",e)
+                    println("LOOK $variant ${path.joinToString(" > ")}: ${e.message?.lineSequence()?.first()}")
+                }
                 val file="$variant-%02d-".format(index+1)+path.joinToString("-") { it.substringBefore('|') }.replace(Regex("[^\\p{L}\\d]+"),"-").take(60)
-                shot(file,folder=folder)
+                shot(if(plan==null)file else "$variant-${index+1}",folder=folder)
                 // Leaves forms and menus, so the next path starts from a clean screen.
                 offline=false
                 keyboard(false)

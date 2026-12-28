@@ -1,0 +1,85 @@
+<section id="ganek-__ID__" aria-label="Ganek screen preview">
+  <style>
+    #ganek-__ID__ { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; background: #120e12; color: #f7f2f5; color-scheme: dark; padding: .8rem;
+      --background: #120e12; --foreground: #f7f2f5; --secondary: #352d34; --secondary-foreground: #f7f2f5;
+      --input: #4c424a; --border: #4c424a; --ring: #ffe2b2; }
+    #ganek-__ID__ [hidden] { display: none; }
+    #ganek-__ID__ .pickers { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
+    #ganek-__ID__ label, #ganek-__ID__ select { min-width: 0; width: 100%; }
+    #ganek-__ID__ .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; }
+    #ganek-__ID__ img { justify-self: center; width: calc(min(100%, var(--preview-width, 360px)) * var(--width-ratio)); height: auto; }
+  </style>
+  <div class="pickers">
+    <label class="form-label">Screen<select class="form-select" data-screen></select></label>
+    <label class="form-label">Variant<select class="form-select" data-variant></select></label>
+  </div>
+  <div class="pager">
+    <button class="btn" type="button" data-prev>Previous</button>
+    <span class="tabular-nums" aria-live="polite" data-count></span>
+    <button class="btn" type="button" data-next>Next</button>
+  </div>
+  <small hidden data-quality></small>
+  <img alt="">
+</section>
+<script>
+(() => {
+  const root = document.getElementById('ganek-__ID__')
+  const { screens, images, thumbnailWidth } = __SCREENS__
+  const picker = root.querySelector('[data-screen]')
+  const variant = root.querySelector('[data-variant]')
+  const prev = root.querySelector('[data-prev]')
+  const next = root.querySelector('[data-next]')
+  const count = root.querySelector('[data-count]')
+  const image = root.querySelector('img')
+  if (thumbnailWidth) {
+    const quality = root.querySelector('[data-quality]')
+    quality.textContent = 'Compressed preview · ' + thumbnailWidth + ' px wide'
+    quality.hidden = false
+  }
+  for (const screen of screens) picker.add(new Option(screen.name))
+  prev.parentElement.hidden = screens.length === 1
+
+  function show(index, label) {
+    picker.selectedIndex = index
+    const screen = screens[index]
+    variant.replaceChildren(...screen.views.map(view => new Option(view.label)))
+    variant.selectedIndex = Math.max(0, screen.views.findIndex(view => view.label === label))
+    variant.parentElement.hidden = screen.views.length === 1 && !screen.views[0].label
+    variant.disabled = screen.views.length === 1
+    picker.disabled = screens.length === 1
+    prev.disabled = index === 0
+    next.disabled = index === screens.length - 1
+    count.textContent = (index + 1) + ' / ' + screens.length
+    const view = screen.views[variant.selectedIndex]
+    image.alt = [screen.name, view.label].filter(Boolean).join(' · ')
+    // The test device is xhdpi. Keep 320 dp narrower than 360 dp even in a small viewer.
+    const source = images[view.index]
+    image.style.setProperty('--width-ratio', Math.min(1, source.width / 720))
+    image.src = source.src
+  }
+
+  function choose(index) {
+    show(index, variant.value)
+    window.openai?.setWidgetState?.({
+      modelContent: { screen: picker.value, variant: variant.value },
+      privateContent: { gallery: root.id, index, label: variant.value }
+    }).catch(() => {})
+  }
+  function restore(state) {
+    const saved = state?.privateContent
+    if (saved?.gallery === root.id && Number.isInteger(saved.index) && screens[saved.index]) {
+      show(saved.index, saved.label)
+    } else {
+      show(0)
+    }
+  }
+  prev.onclick = () => choose(picker.selectedIndex - 1)
+  next.onclick = () => choose(picker.selectedIndex + 1)
+  picker.onchange = variant.onchange = () => choose(picker.selectedIndex)
+  restore(window.openai?.widgetState)
+  window.addEventListener('openai:set_globals', event => {
+    const globals = event.detail?.globals
+    if (globals && 'widgetState' in globals) restore(globals.widgetState)
+  })
+})()
+</script>

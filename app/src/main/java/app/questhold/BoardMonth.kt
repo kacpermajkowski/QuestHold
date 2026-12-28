@@ -151,7 +151,7 @@ internal fun MonthCalendar(scene:BoardScene,day:LocalDate,selectedDay:()->LocalD
                             val offset=ChronoUnit.DAYS.between(scene.today,date)
                             key(offset) {
                                 MonthCell(scene,date,date==marked,offset,counts(date),spoken,
-                                    if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f)) { choose(date) }
+                                    if(settled && offset>=0)targets else null,moving,moving && over=="d$offset",Modifier.weight(1f).guide(Tip.DAY,settled && date==marked)) { choose(date) }
                             }
                         }
                     }

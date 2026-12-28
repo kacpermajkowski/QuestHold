@@ -219,7 +219,7 @@ internal fun EntryDraft.DueTray(scene:BoardScene,group:WheelGroup,repeats:Boolea
     }
     @Composable fun buttons(modifier:Modifier) {
         if(repeats || unit.isNotEmpty())AskButton("repeat",if(unit.isEmpty())t("Powtarzać?","Repeat?") else ruleLabel(unit,every.toIntOrNull() ?: 0,pl),unit.isNotEmpty(),true,modifier,openRepeat)
-        AskButton("deadline",if(fail)t("Porażka po terminie","Fails when late") else t("Porażka po terminie?","Fail when late?"),fail && set,set,modifier){fail=!fail}
+        AskButton("deadline",if(fail)t("Porażka po terminie","Fails when late") else t("Porażka po terminie?","Fail when late?"),fail && set,set,modifier.guide(Tip.LATE,set)){fail=!fail}
     }
     if(large)Column(Modifier.padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.fillMaxWidth())}
     else Row(Modifier.padding(top=8.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)){buttons(Modifier.weight(1f).fillMaxHeight())}

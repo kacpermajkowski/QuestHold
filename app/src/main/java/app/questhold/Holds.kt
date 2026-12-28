@@ -181,7 +181,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
             if(g.value("description").isNotBlank()) Text(g.value("description"),fontSize=15.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             SectionLabel(t("Ludzie i dostęp","People and access"))
             MenuRow("people",t("Członkowie","Members"),"${active.size} / ${g.optInt("capacity")}"){page("members")}
-            MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")}
+            Box(Modifier.guide(Tip.RIGHTS)) { MenuRow("shield",t("Role i uprawnienia","Roles and permissions"),roles.size.toString()){page("roles")} }
             if(can("invite") || can("manageInvites") || can("cancelInvite") || can("review"))
                 MenuRow("mail",t("Zaproszenia","Invitations"),access.links.size.toString()){page("invites")}
             if(access.waiting.isNotEmpty()){
@@ -235,7 +235,8 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 val names=mapOf("unban" to t("Odblokuj","Unban"),"kick" to t("Usuń","Remove"),
                     "ban" to t("Zablokuj","Ban"),"transfer" to t("Przekaż Dom","Transfer House"))
                 val actions=access.actions(m)
-                Row(full.heightIn(min=60.dp).clip(rowShape).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(full.guide(Tip.MEMBER,!banned,if(roles.any { access.canAssign(it,person,true) })t("Dotknij osoby, aby zmienić jej role","Tap a person to change their roles") else "")
+                    .heightIn(min=60.dp).clip(rowShape).clickable(enabled=!banned,onClickLabel=t("Role","Roles")){selected=person}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Face(person,m.value("nickname"),44)}
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
@@ -244,7 +245,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                         else RoleChips(own,person==g.value("keeper"),roles.any { access.canAssign(it,person,true) },pl)
                     }
                     if(!banned && actions.isEmpty()) Box(Modifier.width(48.dp),contentAlignment=Alignment.Center){Glyph("right",16,MaterialTheme.colorScheme.onSurfaceVariant,true)}
-                    if(actions.isNotEmpty()) Box {
+                    if(actions.isNotEmpty()) Box(Modifier.guide(Tip.MANAGE,!banned,actions.joinToString { names.getValue(it) })) {
                         var show by remember(person){mutableStateOf(false)}
                         RoundIcon("more",t("Akcje","Actions")){show=true}
                         HoldMenu(show,{show=false}) {
@@ -290,11 +291,11 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                 snapshotFlow{vm.busy}.first{!it}
             }) { r,up ->
                 val count=active.count {r.value("id") in it.strings("roles")}
-                row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy członkowie Domu","All members of the House") else t("Osoby: ","People: ")+count,
+                Box(Modifier.guide(Tip.ROLE,say=if(access.canEdit(r))t("Dotknij roli, aby wybrać, na co pozwala","Tap a role to choose what it allows") else "")) { row(r.value("title"),if(r.optInt("priority")==0)t("Wszyscy członkowie Domu","All members of the House") else t("Osoby: ","People: ")+count,
                     {Dot(Color(r.optInt("color") or 0xff000000.toInt()),16)}) {
                     if(up!=null) RoundIcon("up",t("Przesuń wyżej · ","Move up · ")+r.value("title"),18,click=up)
                     Glyph("right",16,quiet)
-                }
+                } }
             }
         }
     }
@@ -373,7 +374,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
                     if(choice=="unset") Caption(if(fallback?.optBoolean(key)==true)t("Domyślna · Tak","Default · Yes")
                         else t("Domyślna · Nie","Default · No"))
                 }
-                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainer,CircleShape)) {
+                Row(Modifier.guide(Tip.INHERIT,!default).background(MaterialTheme.colorScheme.surfaceContainer,CircleShape)) {
                     val options=if(default)listOf("yes","no") else listOf("yes","no","unset")
                     options.forEach { option ->
                         val description=t(perm.pl,perm.en)+" · "+when(option){"yes"->t("Tak","Yes");"no"->t("Nie","No");else->t("Dziedzicz","Inherit")}

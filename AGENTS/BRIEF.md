@@ -6,6 +6,16 @@ The app is called **Ganek**. Only technical names still say QuestHold: the repo,
 
 A **House** (in Polish „Dom”) is a group and its owner is the **Host** („Gospodarz”). The code and the server call them hold and keeper. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
 
+## Previews
+
+Use real Compose screens in dark mode. Batch the requested views and share the printed PNG or gallery.
+
+- `.\q preview "board; chat"` defaults to English. Use `"board > Calendar|Kalendarz"` for a bilingual tap. `create` and `join` start from the House list. Missing screens across variants share a test run.
+- `.\q preview "guide COLORS,MOVE" "en-dark,pl-dark-large-narrow"` renders selected tips. Use `"guide list"` for names or `"guide all"` for every tip.
+- Both screens and guides accept `en` or `pl`, optional `-dark` (always dark), then `-large` for 200% text and/or `-narrow` for 320 dp. Default is 100% at 360 dp. Separate variants with commas.
+- `-Copy <path>` overrides guide wording across sizes for one language, e.g. `{"COLORS":"…"}`. Use `-Refresh` to recapture the app. Full galleries embed original PNGs. Add `-Inline <thread visualization folder>` for a chat gallery, labeled when compressed.
+- `scripts/Preview.mjs` plans cache misses. `ScreenTest.look` and `renderGuidePreviews` draw the real screens. `GuidePreviews.kt` reuses backgrounds for overlay edits. `scripts/PreviewGallery.mjs` and `PreviewGallery.html` publish the gallery.
+
 ## App
 
 Flat in `app/src/main/java/app/questhold/`, and most files are named after what they do. `.\q find <regex> [class, file, app, tests or db]` searches, `.\q read <Class> [from] [to]` prints lines. Where the name is not enough:
@@ -14,6 +24,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 |---|---|
 | App shell, the only view model (`AccountModel`) | `MainActivity` |
 | First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards` (the cards), `IntroPractice` (practice on sample quests) |
+| Tips the first time a place is opened | `Guides`: `Tip` has the places, order and texts, and the control marks itself with `Modifier.guide(Tip.X)`. Edit the card and spotlight in `GuideOverlay.kt` to reuse cached backgrounds. **A new function that is not self-explanatory gets a step.** What must not be interrupted calls `PauseGuides` |
 | Own profile, language, devices | `ProfilePanel` |
 | Reporting bugs and ideas, the offer after a screenshot. `FEEDBACK` turns it off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
 | Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |
@@ -21,7 +32,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Instant results before the server answers | `LocalChange` |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
 | Chat | `ChatView`, `ChatComposer`, `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content, facts in the details), `EventLine` (drawing, details) |
-| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView` (`UnderScroll` scrolls the calendar and its quests as one), `AddField` (the bar that takes the name of a new quest, and its plus that opens the form), `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar` (its texts: `barLabel`), `BoardMonth`, `BoardLegend` (the question mark and the legend of the calendar) |
+| Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView` (`UnderScroll` scrolls the calendar and its quests as one), `AddField` (the bar that takes the name of a new quest, and its plus that opens the form), `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar` (its texts: `barLabel`), `BoardMonth`, `BoardLegend` (the Calendar legend and the shared quest status legend used in the daily progress guide) |
 | Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |

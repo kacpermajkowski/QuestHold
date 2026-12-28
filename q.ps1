@@ -1,11 +1,14 @@
 # Short, low-output commands for work from the repository root.
 param(
     [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql',
-        'compile','one','look','before','claim','ship','waiting','approve','start','finish','release','stop')]
+        'compile','one','look','before','preview','claim','ship','waiting','approve','start','finish','release','stop')]
     [string]$Task='help',
     [string]$Value,
     [string]$From,
-    [int]$To
+    [int]$To,
+    [switch]$Refresh,
+    [string]$Copy,
+    [string]$Inline
 )
 $ErrorActionPreference='Stop'
 $main='app/src/main/java/app/questhold'
@@ -57,6 +60,7 @@ try {
         help {
             '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
             '.\q compile | one <Class or Class.test> | stop'
+            '.\q preview "board; chat" or "guide list|all|COLORS,MOVE" [en,pl-large,en-narrow,pl-large-narrow] [-Refresh] [-Copy file.json] [-Inline folder]'
             '.\q before|look "chat; board > New quest for Ola" [en,pl-large-narrow]   Picture: .tools/look/sheet.png'
             '.\q claim ["task and files"] | ship "message" [patch, minor or major] | waiting | approve [version]'
             '.\q start <name> | finish   Feature branch from dev, and back into dev'
@@ -64,6 +68,20 @@ try {
             '.\q build   Before a release, or when the user asks'
             '.\q read <file or class> [first line] [last line]'
             '.\q find <regex> [class, file, app, tests or db]'
+        }
+        preview {
+            if (!$Value) { throw 'Use .\q preview "board; chat" or .\q preview "guide list"' }
+            $options=@($Value)
+            if ($From) { $options+='--variants',$From }
+            if ($Refresh) { $options+='--refresh' }
+            if ($Copy) { $options+='--copy',$Copy }
+            if ($Inline) { $options+='--inline',$Inline }
+            $folder=New-Item -ItemType Directory -Force .tools/preview
+            try { $lock=[IO.File]::Open((Join-Path $folder.FullName 'preview.lock'),'OpenOrCreate','Write','None') }
+            catch [IO.IOException] { throw 'Another preview is running. Retry after it completes.' }
+            try { & node .\scripts\Preview.mjs @options }
+            finally { $lock.Dispose() }
+            if ($LASTEXITCODE) { throw 'Preview failed' }
         }
         status {
             git log -1 --oneline --decorate

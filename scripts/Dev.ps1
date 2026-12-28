@@ -24,7 +24,10 @@ try {
     $tasks=@(if($Task -eq 'compile'){':app:compileDebugUnitTestKotlin'}else{':app:testDebugUnitTest'})
     if($Tests){ $tasks+='--tests',$Tests }
     elseif($Screens){ $tasks+='-PtestMinutes=4' }
-    if($TestPort){
+    if($Screens -and $env:QH_GUIDE_PREVIEW_MODE -eq 'cached'){
+        $tasks+='-PquestHoldLocal=true',"-Pscreens=$Screens"
+    }
+    elseif($TestPort){
         if($Task -ne 'test'){throw 'Only JVM tests may use the temporary relay'}
         $tasks+='-PquestHoldLocal=true','-PlocalIntegration=1',"-PrelayPort=$TestPort"
         if($Screens){ $tasks+="-Pscreens=$Screens" }
