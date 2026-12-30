@@ -1,4 +1,4 @@
-// Local files and scripted blob replies avoid external providers. Device codecs and network transport are outside this fixture.
+// Local files and scripted replies isolate size limits and retries. Provider permissions and codecs require a device.
 package app.questhold
 
 import android.net.Uri
@@ -94,5 +94,44 @@ class MediaTest {
         assertSame(failure,second.failed)
         second.discard()
         assertNull(second.failed)
+    }
+
+    @Test fun theExactSizeLimitIsAllowedAndEveryByteSurvives() {
+        val bytes=ByteArray(8*1024*1024) { (it*31).toByte() }
+        val file=context.cacheDir.resolve(id())
+        file.writeBytes(bytes)
+        val source=channel { op,_ ->
+            assertEquals("put",op)
+            JSONObject()
+        }
+        val metadata=source.upload(context,Uri.fromFile(file))
+        assertArrayEquals(bytes,source.download(context,metadata))
+    }
+
+    @Test fun unavailableDownloadsAreNotCachedAndCanRecoverLater() {
+        val file=context.cacheDir.resolve(id())
+        file.writeBytes(byteArrayOf(42))
+        var stored=""
+        var attempts=0
+        val source=channel { op,args ->
+            when(op) {
+                "put" -> { stored=args.getString("cipher");JSONObject() }
+                "check" -> JSONObject()
+                "get" -> when(++attempts) {
+                    1 -> JSONObject()
+                    2 -> JSONObject().put("missing",true)
+                    else -> JSONObject().put("cipher",stored)
+                }
+                else -> error(op)
+            }
+        }
+        val metadata=source.upload(context,Uri.fromFile(file))
+        source.sweepFiles(context.blobs())
+        for(reason in listOf("waiting","missing")) {
+            val failure=assertThrows(IllegalStateException::class.java) { source.download(context,metadata) }
+            assertEquals(reason,failure.message)
+        }
+        repeat(2) { assertArrayEquals(byteArrayOf(42),source.download(context,metadata)) }
+        assertEquals(3,attempts)
     }
 }

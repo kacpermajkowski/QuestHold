@@ -67,4 +67,18 @@ class NotificationTrayTest {
             assertEquals(due==now+60000,view.findViewById<View>(R.id.notice_timer).visibility==View.VISIBLE)
         }
     }
+
+    @Test fun reassignmentAndWithdrawalRemoveOnlyOutdatedNewsAndNeverRepostIt() {
+        val hold=house("a")
+        Notices.show(context,hold,listOf(item("q"),item("r","quest_new")),emptyList())
+        val assigned=Entry(JSONObject("""{"id":"q","state":"active","config":{},"recipient":"someone"}"""),JSONObject(),null)
+        val open=Entry(JSONObject("""{"id":"r","state":"active","config":{},"volunteers":["me","other"]}"""),JSONObject(),null)
+        fun refresh(quest:Entry)=Notices.revoke(context,JSONObject(),"a",listOf(assigned,quest),"me")
+        refresh(open)
+        assertEquals(setOf("a/r" to 24,"a" to 25),tags())
+        refresh(open.copy(row=open.row.with("volunteers" to org.json.JSONArray().put("other"))))
+        assertTrue(tags().isEmpty())
+        refresh(open)
+        assertTrue(tags().isEmpty())
+    }
 }

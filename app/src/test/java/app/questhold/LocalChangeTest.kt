@@ -114,4 +114,44 @@ class LocalChangeTest {
         assertTrue(edit("d").row.strings("volunteers").isEmpty())
         assertEquals(setOf("b","c"),original.row.strings("volunteers"))
     }
+
+    @Test fun completionSeparatesTheAssigneeFromTheActorAndUndoExpiresForEveryone() {
+        val done=quest("creator" to "giver","recipient" to "assignee","deadline" to "2026-12-23T13:00:00+01:00")
+            .after(change("complete"),"actor")!!
+        assertEquals("done",done.state)
+        assertEquals("assignee",done.row.getString("completed_by"))
+        assertEquals("actor",done.row.getString("done_by"))
+        val cutoff=now.plusSeconds(86400)
+        for(person in listOf("actor","giver","assignee","host","other")) {
+            val boss=person=="host"
+            assertEquals(person,person in listOf("actor","giver","host"),done.canUndo(person,cutoff.minusMillis(1),boss))
+            assertFalse(person,done.canUndo(person,cutoff,boss))
+            assertFalse(person,done.canUndo(person,cutoff.plusMillis(1),boss))
+        }
+    }
+
+    @Test fun volunteeringDoesNotReturnWhenAnAssignmentIsClearedOffline() {
+        val original=quest("volunteers" to JSONArray(listOf("b","c")))
+        fun assign(id:String)=change("edit",JSONObject().put("recipient",id))
+        val open=listOf(original).with(listOf(assign("b"),assign("")),"a").single()
+        assertEquals("",open.recipient)
+        assertTrue(open.row.strings("volunteers").isEmpty())
+        assertTrue(open.concerns("other"))
+        assertEquals(setOf("b","c"),original.row.strings("volunteers"))
+    }
+
+    @Test fun olderHistoryStillShowsReactionRemovalWithoutLosingOtherReadersOrAddingNewMessages() {
+        val first=Letter(JSONObject("""{"id":"q","receipts":[{"id":"me","emoji":"👍","seen":true},{"id":"b","emoji":"❤️"}]}"""),
+            JSONObject().put("text","Hello"),null)
+        val add=change("send",kind="chat",id="new",content=JSONObject().put("text","New"))
+        val remove=change("react",JSONObject().put("emoji",""),"chat")
+        val edited=listOf(first).with(listOf(add,remove,remove),"me","Ada",null,false).single()
+        assertEquals("q",edited.id)
+        assertEquals(2,edited.receipts.size)
+        val mine=edited.receipts.single { it.value("id")=="me" }
+        assertTrue(mine.getBoolean("seen"))
+        assertEquals("",mine.getString("emoji"))
+        assertEquals("❤️",edited.receipts.single { it.value("id")=="b" }.value("emoji"))
+        assertEquals("👍",first.receipts.first().value("emoji"))
+    }
 }

@@ -1,4 +1,4 @@
-// System notification delivery requires Android services. This fixture checks news eligibility.
+// Fixed timestamps isolate eligibility. NotificationTrayTest checks posted news and device push needs Android services.
 package app.questhold
 
 import org.json.JSONArray
@@ -99,5 +99,22 @@ class NoticesTest {
             assertEquals(type!=NoticeType.MESSAGE,holdSends(groups,"a",type))
             assertTrue(holdSends(groups,"b",type))
         }
+    }
+
+    @Test fun creatorWhoCompletedTheQuestDoesNotHearTheirOwnNewsEvenAsAVolunteer() {
+        val done=quest("state" to "late","done_by" to "cid",volunteers("ann","cid"))
+        assertEquals(listOf("ann"),hears("quest_done","done",done))
+    }
+
+    @Test fun postponementUsesTheClosingInstantForFinishedQuestsEvenAfterTimePasses() {
+        fun missed(state:String,deadline:String)=hears("quest_missed","overdue",quest("state" to state,
+            "overdue" to true,"overdue_at" to "2026-12-25T10:00:00Z","deadline" to deadline,"recipient" to "bob"))
+        val audience=listOf("bob","cid")
+        for(state in listOf("done","late","failed")) {
+            assertEquals(audience,missed(state,"2026-12-26T12:00:00+01:00"))
+            assertTrue(missed(state,"2026-12-26T11:00:00.001Z").isEmpty())
+        }
+        assertEquals(audience,missed("active",now.toString()))
+        assertTrue(missed("active",now.plusMillis(1).toString()).isEmpty())
     }
 }

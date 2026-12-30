@@ -131,4 +131,27 @@ class QuestMovesTest {
         assertEquals("",tomorrow.start)
         assertTrue(tomorrow.draft.alarms.isEmpty())
     }
+
+    @Test fun aSeriesMoveKeepsLocalTimeAcrossBothClockChanges() {
+        val zone=ZoneId.of("Europe/Warsaw")
+        fun move(slot:String,day:String):String {
+            val occurrence=quest(due="") { put("series_slot",slot) }
+            val moved=occurrence.movedLater(LocalDate.parse(day),null,"me",now,zone)
+            assertEquals("",moved.start)
+            return moved.draft.deadline
+        }
+        // 09:00 locally on the Saturday and Sunday of each clock change.
+        assertEquals("2027-03-28T07:00:00Z",move("2027-03-27T08:00:00Z","2027-03-28"))
+        assertEquals("2027-10-31T08:00:00Z",move("2027-10-30T07:00:00Z","2027-10-31"))
+    }
+
+    @Test fun atTheExactMoveTimeOnlyThisDayFallsBackToEndOfDay() {
+        val detached=quest(due="") { put("series_slot","2026-12-23T12:00:00Z") }
+        val exact=detached.movedLater(today,null,"me",now,ZoneOffset.UTC)
+        assertEquals("2026-12-24T23:59:00Z",exact.draft.deadline)
+        assertEquals(now.toString(),exact.start)
+        val earlier=detached.movedLater(today,null,"me",now.minusMillis(1),ZoneOffset.UTC)
+        assertEquals(now.toString(),earlier.draft.deadline)
+        assertEquals("",earlier.start)
+    }
 }

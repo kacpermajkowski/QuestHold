@@ -93,4 +93,26 @@ class HoldAccessTest {
         assertEquals("ok",HoldAccess(cached,"me").links.single().getString("id"))
         assertTrue(access("me","manageInvites" to 3).canRevoke(JSONObject().put("creator","ann")))
     }
+
+    @Test fun changingARoleWithBothGrantsAndDenialsDependsOnDirection() {
+        for(kick in listOf(false,true)) for(pin in listOf(false,true)) {
+            val rights=mutableListOf("assign" to 3,"inviteRole" to 3,"deleteRole" to 3,"reorder" to 3,"ban" to 3)
+            if(kick)rights.add("kick" to 0)
+            if(pin)rights.add("pin" to 0)
+            val actor=access("me",*rights.toTypedArray())
+            val case="kick=$kick pin=$pin"
+            assertEquals(case,kick,actor.canAssign(helper,"ann",true))
+            assertEquals(case,kick,helper in actor.inviteRoles)
+            assertEquals(case,pin,actor.canAssign(helper,"ann",false))
+            assertEquals(case,pin,actor.canDelete(helper))
+            assertEquals(case,kick && pin,actor.canMoveUp(guest,helper))
+        }
+    }
+
+    @Test fun aRoleAtTheGrantingRankCannotBeAssignedEvenThroughAnInvite() {
+        val peer=access("me","assign" to 2,"inviteRole" to 3,"kick" to 3,"pin" to 3,"ban" to 3)
+        assertFalse(peer.canAssign(helper,"ann",true))
+        assertTrue(peer.canAssign(guest,"ann",true))
+        assertEquals(listOf(guest),peer.inviteRoles)
+    }
 }

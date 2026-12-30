@@ -93,4 +93,29 @@ class HistorySearchTest {
             assertTrue(search.hits.isEmpty())
         }
     }
+
+    @Test fun cancellingAfterOnePageKeepsHitsAndResumesAtTheLastCommittedCursor()=kotlinx.coroutines.runBlocking {
+        val search=HistorySearch()
+        val filter=HistoryFilter("  cOfFeE ",true,false)
+        val start=ChatCursor(letter(0).raw)
+        try {
+            search.scan(start,filter) { before ->
+                if(before!=start)throw kotlinx.coroutines.CancellationException()
+                (1..HISTORY_PAGE).map { letter(it,text="Coffee",pin=it==1) }
+            }
+            fail("Cancellation swallowed")
+        } catch (_:kotlinx.coroutines.CancellationException) {
+            assertFalse(search.busy)
+            assertFalse(search.failed)
+            assertEquals("m1",search.hits.single().id)
+        }
+        search.scan(start,filter) { before ->
+            assertEquals("m$HISTORY_PAGE",before.id)
+            listOf(letter(101,text="coffee",pin=true).copy(payload=null),
+                letter(102,text="Coffee"),letter(103,text="Tea",pin=true),letter(104,text="Iced COFFEE",pin=true))
+        }
+        assertEquals(listOf("m1","m104"),search.hits.map { it.id })
+        assertEquals("m$HISTORY_PAGE",search.hits.last().before.id)
+        assertFalse(search.more)
+    }
 }

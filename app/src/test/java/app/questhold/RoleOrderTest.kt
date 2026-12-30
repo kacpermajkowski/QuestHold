@@ -1,4 +1,4 @@
-// The cancelled scope freezes spring animations. Real haptics and touch recognition need a device.
+// A cancelled scope freezes springs for deterministic drag distances. Touch input and haptics need a device.
 package app.questhold
 
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +46,22 @@ class RoleOrderTest {
         assertFalse(order.drag("b",-100f))
         order.cancel("b")
         assertEquals("c",order.dragged)
+        assertTrue(order.drop("c").isEmpty())
+        assertEquals(ids,order.ids)
+    }
+
+    @Test fun reversingMidGestureCommitsOnlyTheRolesStillCrossed() {
+        assertTrue(order.lift("a",1..3))
+        assertTrue(order.drag("a",200f))
+        assertTrue(order.drag("a",-100f))
+        assertEquals(listOf("b"),order.drop("a"))
+        assertEquals(listOf("host","b","a","c","default"),order.ids)
+    }
+
+    @Test fun returningToTheStartingPositionNeedsNoSave() {
+        assertTrue(order.lift("c",1..3))
+        assertTrue(order.drag("c",-200f))
+        assertTrue(order.drag("c",200f))
         assertTrue(order.drop("c").isEmpty())
         assertEquals(ids,order.ids)
     }

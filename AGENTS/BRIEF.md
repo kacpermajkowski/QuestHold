@@ -10,7 +10,9 @@ A **House** (in Polish „Dom”) is a group and its owner is the **Host** („G
 
 - Run `.\q coverage` for JUnit, Robolectric and integration tests with a temporary local relay. `.\q coverage screens` adds automated screen journeys without saving preview images. Both print line and branch coverage and write JaCoCo HTML and XML to `app/build/reports/coverage/test/debug/`. The report measures Android app code only. Run SQL suites separately with `.\q sql all`.
 - `q.ps1` prints totals, `scripts/Integration.ps1` starts the relay, `scripts/Dev.ps1` selects the report task and `app/build.gradle.kts` instruments debug tests including Robolectric classes. See [DEVELOPMENT](DEVELOPMENT.md) for the first dependency download.
-- Begin each test file with a brief comment naming untested behavior and why. Tests live under `app/src/test/java/app/questhold/` and `tests/`. `ChannelPagingTest` covers chat and event history, `EffectsTest` covers confirmation text, `RoleOrderTest` covers role dragging, `MediaTest` covers links and attachments, and `NotificationTrayTest` covers notification display and withdrawal.
+- Begin each test file with a brief comment naming untested behavior and why. Tests live under `app/src/test/java/app/questhold/` and `tests/`.
+- For interrupted paging, cache access and search retries see `ChannelPagingTest` and `HistorySearchTest`. `MediaTest` covers links, attachment limits and recovery. `FeedbackTest` covers draft retention during delivery.
+- `LocalChangeTest` checks queued changes and undo, `QuestMovesTest` checks schedule changes, and `EffectsTest` checks confirmation text. `HoldAccessTest` checks delegated permissions and `RoleOrderTest` checks drag gestures. `NoticesTest` and `NotificationTrayTest` check eligibility and withdrawal.
 
 ## Previews
 
@@ -32,7 +34,7 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards` (the cards), `IntroPractice` (practice on sample quests) |
 | Tips the first time a place is opened | `Guides`: `Tip` has the places, order and texts, and the control marks itself with `Modifier.guide(Tip.X)`. Edit the card and spotlight in `GuideOverlay.kt` to reuse cached backgrounds. **A new function that is not self-explanatory gets a step.** What must not be interrupted calls `PauseGuides` |
 | Own profile, language, devices | `ProfilePanel` |
-| Reporting bugs and ideas, the offer after a screenshot. `FEEDBACK` turns it off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
+| Reporting bugs and ideas, the offer after a screenshot. `Feedback` keeps the draft during delivery, including a picture alone. `FEEDBACK` turns reporting off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
 | Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |
 | Server requests, storage, offline queue | `DeviceRepository`, `Outbox`, `Shown`. Calls for one House: `Channel` (chat), `Entries` |
 | Instant results before the server answers | `LocalChange` |

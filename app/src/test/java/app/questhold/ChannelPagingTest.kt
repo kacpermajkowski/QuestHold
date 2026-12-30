@@ -1,4 +1,4 @@
-// Scripted RPC replies isolate interrupted paging. RepositoryJourneyTest covers real relay and session behavior.
+// Scripted pages and cached messages isolate retries and access changes. RepositoryJourneyTest covers the relay.
 package app.questhold
 
 import org.json.JSONArray
@@ -11,13 +11,16 @@ import java.util.UUID
 
 class ChannelPagingTest {
     private val time="2026-03-16T08:00:00Z"
-    private fun channel(read:(JSONObject)->JSONObject):Channel {
+    private fun channel(receipts:(JSONObject)->Unit={ error("Unexpected receipt") },read:(JSONObject)->JSONObject):Channel {
         val pair=IdentityKeyPair.generate()
         val id=UUID.randomUUID().toString()
         val crypto=ChatCrypto(id,pair,Transfer(id,pair).snapshot())
         return Channel("house",crypto,"me",{ _,_,_,_ -> error("Unexpected submission") }) { _,op,args ->
-            assertEquals("list",op)
-            read(args)
+            when(op) {
+                "list" -> read(args)
+                "receipts" -> { receipts(args);JSONObject() }
+                else -> error(op)
+            }
         }
     }
 
@@ -80,7 +83,7 @@ class ChannelPagingTest {
     }
 
     @Test fun lostAccessHidesCachedTextEvenWhenTheSignatureIsUnchanged() {
-        val row=JSONObject("""{"id":"a","signature":"v1","role":"r","access":false}""")
+        val row=JSONObject("""{"id":"a","signature":"v1","role":"r","access":false,"packet":"available"}""")
         val old=Letter(row,JSONObject().put("text","Private"),byteArrayOf(1))
         val source=channel { JSONObject().put("items",JSONArray().put(row))
             .put("epoch","new").put("defaultRole","r") }
@@ -90,5 +93,85 @@ class ChannelPagingTest {
         assertEquals("",current.role)
         assertFalse(row.has("defaultAudience"))
         assertFalse(row.has("epoch"))
+    }
+
+    @Test fun matchingCacheNeedsBothPermissionAndAPacketForEachMessage() {
+        val rows=JSONArray()
+        val previous=mutableListOf<Letter>()
+        for(access in listOf(false,true)) for(packet in listOf("","available")) {
+            val id="$access/$packet"
+            val row=JSONObject().put("id",id).put("signature","same").put("access",access)
+                .put("packet",packet).put("receipts",JSONArray().put(JSONObject().put("id","me")))
+            rows.put(row)
+            previous.add(Letter(row,JSONObject().put("text",id),byteArrayOf(1)))
+        }
+        val messages=channel { JSONObject().put("items",rows) }.inbox(previous.reversed(),4)
+        assertEquals(previous.map { it.id },messages.map { it.id })
+        assertEquals(listOf("true/available"),messages.mapNotNull { it.payload?.getString("text") })
+        assertEquals(listOf("true/available"),messages.filter { it.key!=null }.map { it.id })
+    }
+
+    @Test fun aLiveOnlyVersionChangeReplacesAllOldPagesEvenWhenHistoryShrinks() {
+        val old=EventFeed(hidden=listOf(JSONObject().put("id","private")),version="events/old",pages=3,
+            cursor=ChatCursor(time,"old"))
+        val source=channel { args ->
+            assertFalse(args.has("before"))
+            page(1,false)
+        }
+        val refreshed=source.timeline(old,pages=4)
+        assertEquals("events/live",refreshed.version)
+        assertEquals(1,refreshed.pages)
+        assertNull(refreshed.cursor)
+        assertEquals("hidden1",refreshed.hidden.single().getString("id"))
+    }
+
+    @Test fun aFailedExtensionKeepsTheCompletedPageAndRetriesFromItsCursor() {
+        val calls=mutableListOf<String>()
+        val source=channel {
+            val id=it.value("beforeId")
+            calls.add(id)
+            when(id) {
+                "" -> page(1)
+                "row1" -> page(2)
+                "row2" -> if(calls.size==3)throw IOException() else page(3,false)
+                else -> error(id)
+            }
+        }
+        val partial=source.timeline(EventFeed(),pages=3)
+        assertEquals(ChatCursor(time,"row2"),partial.cursor)
+        val complete=source.timeline(partial,pages=3)
+        assertEquals(listOf("","row1","row2","","row2"),calls)
+        assertEquals(listOf("hidden1","hidden2","hidden3"),complete.hidden.map { it.value("id") })
+        assertNull(complete.cursor)
+    }
+
+    @Test fun onlyVisibleReadableSearchHitsAreAcknowledgedAndFailedReceiptsCanRetry()=kotlinx.coroutines.runBlocking {
+        val attempts=mutableListOf<List<String>>()
+        val source=channel(receipts={ args ->
+            val states=args.getJSONObject("states")
+            val ids=states.keys().asSequence().sorted().toList()
+            attempts.add(ids)
+            val versions=args.getJSONObject("versions")
+            assertEquals(ids,versions.keys().asSequence().sorted().toList())
+            for(id in ids) {
+                assertEquals("read",states.getString(id))
+                assertEquals("version-$id",versions.getString(id))
+            }
+            if(attempts.size==1)throw IOException()
+        }) { error("Unexpected list") }
+        val search=HistorySearch()
+        search.scan(ChatCursor(time,"start"),HistoryFilter("hello",false,false)) {
+            listOf("a","b","hidden","offscreen","unsigned").map { id ->
+                val row=JSONObject().put("sent",time).put("id",id)
+                if(id!="unsigned")row.put("signature","version-$id")
+                Letter(row,if(id=="hidden")null else JSONObject().put("text","Hello"),null)
+            }
+        }
+        val visible=setOf("a","b","hidden","unsigned","unknown")
+        assertThrows(IOException::class.java) { search.markVisible(source,visible) }
+        search.markVisible(source,visible)
+        search.markVisible(source,visible)
+        search.markVisible(source,visible+"offscreen")
+        assertEquals(listOf(listOf("a","b"),listOf("a","b"),listOf("offscreen")),attempts)
     }
 }

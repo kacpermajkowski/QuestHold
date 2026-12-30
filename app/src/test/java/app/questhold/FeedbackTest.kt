@@ -1,4 +1,4 @@
-// Actual screenshot callbacks depend on Android capture services unavailable on the JVM.
+// Screenshots and delivery outcomes are injected because Android capture services and the hosted inbox are external.
 package app.questhold
 
 import android.app.Application
@@ -135,5 +135,45 @@ class FeedbackTest {
             assertNull(form.problem)
             assertEquals("  Try again  ",form.text)
         }
+    }
+
+    @Test fun closingAPictureOnlyReportDuringAFailedSendPreservesItForRetry()=runBlocking {
+        val form=Feedback(app)
+        val image=shot()
+        form.offer(image,ReportPlace.CHAT)
+        form.accept(true)
+        form.circle.addAll(listOf(Offset(.1f,.2f),Offset(.3f,.4f)))
+        var firstId=""
+        form.send {
+            firstId=it.id
+            form.close()
+            // A second screenshot can arrive while the first is still being delivered.
+            form.offer(shot(),ReportPlace.BOARD)
+            assertNull(form.page)
+            throw java.io.IOException()
+        }
+        assertSame(image,form.picture)
+        assertEquals(2,form.circle.size)
+        assertTrue(form.ready)
+        assertEquals(ReportPage.FORM,form.page)
+        form.send {
+            assertEquals(firstId,it.id)
+            assertTrue(it.idea)
+            assertNotNull(it.picture)
+        }
+        assertEquals(ReportPage.THANKS,form.page)
+        assertNull(form.picture)
+        assertFalse(form.idea)
+    }
+
+    @Test fun replacingAnAnnotatedPictureDoesNotSendTheOldMarks()=runBlocking {
+        val form=Feedback(app)
+        form.open(ReportPlace.HOUSE)
+        form.attach(shot())
+        form.circle.addAll(listOf(Offset(.2f,.5f),Offset(.8f,.5f)))
+        val replacement=shot()
+        form.attach(replacement)
+        form.send { assertSame(replacement,it.picture) }
+        assertEquals(ReportPage.THANKS,form.page)
     }
 }

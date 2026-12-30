@@ -120,6 +120,7 @@ internal class Feedback(app:android.app.Application) {
 
     fun open(where:ReportPlace) { place=where;problem=null;page=ReportPage.FORM }
     fun offer(shot:Bitmap,where:ReportPlace) {
+        if(sending)return
         attach(shot)
         place=where;problem=null;page=ReportPage.OFFER
     }
@@ -132,7 +133,7 @@ internal class Feedback(app:android.app.Application) {
     fun close() {
         if(page==ReportPage.CIRCLE && fromForm) { page=ReportPage.FORM;return }
         page=null;sharing=false;problem=null
-        if(text.isBlank()) { attach(null);idea=false }
+        if(!sending && text.isBlank()) { attach(null);idea=false }
     }
     // "deliver" returns once the report has arrived. Any exception keeps the form.
     suspend fun send(deliver:suspend (Report)->Unit) {
@@ -140,7 +141,7 @@ internal class Feedback(app:android.app.Application) {
         sending=true;problem=null
         try {
             deliver(Report(id,idea,place,text.trim(),picture?.circled(circle.toList())))
-            text="";attach(null);fromForm=false;id=UUID.randomUUID().toString()
+            text="";attach(null);idea=false;fromForm=false;id=UUID.randomUUID().toString()
             close()
             page=ReportPage.THANKS
         } catch(e:CancellationException) { throw e }
