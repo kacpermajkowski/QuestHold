@@ -31,6 +31,23 @@ class FeedbackTest {
         f.close()
         assertEquals("It came back",f.text)
     }
+    @Test fun reportLimitPreservesTheDraftAndItsIdentifierForALaterAttempt()=runBlocking {
+        val form=Feedback(app)
+        form.open(ReportPlace.CHAT)
+        form.text="  Łódź 🌿  "
+        var first=""
+        form.send { first=it.id;throw IllegalStateException("report limit") }
+        assertEquals(ReportProblem.LIMIT,form.problem)
+        assertEquals("  Łódź 🌿  ",form.text)
+        assertFalse(form.sending)
+        form.send {
+            assertEquals(first,it.id)
+            assertEquals("Łódź 🌿",it.text)
+        }
+        assertEquals(ReportPage.THANKS,form.page)
+        assertNull(form.problem)
+    }
+
     @Test fun aSentReportHasTheCircleAndIsForgotten()=runBlocking {
         val f=Feedback(app)
         f.offer(shot(),ReportPlace.CHAT)

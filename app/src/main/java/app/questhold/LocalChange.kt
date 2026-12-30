@@ -66,14 +66,16 @@ internal fun Entry.after(change:LocalChange,me:String,boss:Boolean=false):Entry?
             "giver" to if(giver==me)args.value("giver").ifBlank { me } else giver,
             "volunteers" to if(args.value("recipient")==recipient) row.optJSONArray("volunteers") else null,*rescheduled(args)),change.content ?: clear,secret)
         "take" -> {
+            if(recipient.isNotBlank()) return this
             val others=row.strings("volunteers")-me
             set("volunteers" to JSONArray(if(args.optBoolean("on")) others+me else others))
         }
         "complete" -> {
+            if(recipient.isNotBlank() && recipient!=me && !boss) return this
             val late=row.optBoolean("overdue") || row.value("deadline").let { it.isNotBlank() && instant(it)<now }
             close(if(late)"late" else "done","overdue" to late,"completed_by" to recipient.ifBlank { me },"done_by" to me)
         }
-        "cancel" -> close("cancelled")
+        "cancel" -> if(giver==me || boss) close("cancelled") else this
         "fail" -> close("failed")
         else -> this
     }

@@ -55,6 +55,25 @@ class HostModeTest {
         assertEquals(listOf("mid"),ChatAccess(house("mid").inMode("me",false),"me").eligible)
     }
 
+    @Test fun rolePrecedenceIsIndependentOfTransportOrderForEveryPermission() {
+        val group=house("high","low")
+        for(permission in permissions) {
+            val key=permission.key
+            val base=role("d",0,key to permission.initial)
+            val low=role("low",1,key to !permission.initial)
+            val high=role("high",3)
+            val stranger=role("stranger",4,key to permission.initial)
+            fun level(vararg roles:JSONObject):Int {
+                group.put("roles",JSONArray(roles.toList()))
+                return HoldAccess(group.inMode("me",false),"me").level(key)
+            }
+            assertEquals(key,if(permission.initial)0 else -1,level(base,high,stranger))
+            assertEquals(key,if(permission.initial)-1 else 1,level(base,low,stranger,high))
+            high.getJSONObject("rules").put(key,permission.initial)
+            assertEquals(key,if(permission.initial)3 else -1,level(low,stranger,base,high))
+        }
+    }
+
     @Test fun othersAreNotAffected() {
         val house=house().put("keeper","ann")
         assertSame(house,house.inMode("me",false))

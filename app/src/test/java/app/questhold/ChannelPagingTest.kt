@@ -32,6 +32,27 @@ class ChannelPagingTest {
         put("cursor",JSONObject().put("before",time).put("beforeId","row$n"))
     }
 
+    @Test fun aQuestCacheHitRequiresBothTheOriginalSignatureAndContinuedAccess() {
+        fun row(id:String,packet:String?,signature:String="old")=JSONObject()
+            .put("id",id).put("state","active").put("config",JSONObject())
+            .put("data",JSONObject().put("signature",signature).put("packet",packet))
+        val previous=listOf("kept","removed","changed").map {
+            Entry(row(it,"packet"),JSONObject().put("title","private $it"),byteArrayOf(1))
+        }
+        val entries=JSONArray().put(row("kept","packet").put("recipient","new"))
+            .put(row("removed",null)).put(row("changed","invalid","new"))
+        val current=channel { JSONObject().put("entries",entries) }.entries(previous)
+        assertEquals("new",current.first().recipient)
+        assertEquals("private kept",current.first().title)
+        assertArrayEquals(previous.first().secret,current.first().secret)
+        for(item in current.drop(1)) {
+            assertNull(item.clear)
+            assertNull(item.secret)
+            assertFalse(item.matchesSearch("private",emptyMap()))
+        }
+        assertTrue(previous.all { it.clear!=null && it.secret!=null })
+    }
+
     @Test fun historyAdvancesByTwoExtraPagesAndResumesWithoutDuplicates() {
         val calls=mutableListOf<String>()
         val source=channel { args ->

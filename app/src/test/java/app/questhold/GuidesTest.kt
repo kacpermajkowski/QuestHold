@@ -57,6 +57,20 @@ class GuidesTest {
         guides.reset()
         assertEquals(emptySet<Tip>(),Guides(prefs).seen)
     }
+    @Test fun hiddenInterruptedAndResetStepsStayEligibleAfterRestart() {
+        prefs.edit().putStringSet(Guides.SEEN,setOf("obsolete",Tip.HOST.name)).commit()
+        val guides=Guides(prefs)
+        assertEquals(setOf(Tip.HOST),guides.seen)
+        guides.start(listOf(Tip.PEOPLE))
+        guides.next(read=false)
+        assertNull(guides.run)
+        assertTrue(Guides(prefs).fresh(GuidePlace.QUESTS))
+        guides.start(listOf(Tip.PEOPLE))
+        guides.reset()
+        assertNull(guides.run)
+        assertTrue(Guides(prefs).seen.isEmpty())
+    }
+
     @Test fun theCardStaysOnScreenAndBesideTheControl() {
         fun spot(from:Int,to:Int,height:Int)=cardSpot(10,790,from,to,12,height,170).let { it.top to it.height }
         assertEquals(162 to 200,spot(100,150,200))

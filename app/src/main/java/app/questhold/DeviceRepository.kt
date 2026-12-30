@@ -76,6 +76,8 @@ class SessionExpired:IllegalStateException("Session expired")
 class UpdateRequired:IOException("Update required")
 class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MODEL,
     hardware:String=Build.HARDWARE, private val version:Int=BuildConfig.VERSION_CODE,
+    private val openConnection:(URL)->HttpURLConnection={ it.openConnection() as HttpURLConnection },
+    private val now:()->Long=System::currentTimeMillis,
     private val connected:()->Boolean={true}) {
     private val local = vault.read()
     private val model = deviceName.take(80).ifBlank { "Android" }
@@ -126,7 +128,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         }
         var status=0
         val url = URL(endpoint + path)
-        val conn = url.openConnection() as HttpURLConnection
+        val conn = openConnection(url)
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 10000
@@ -168,15 +170,17 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         check(enabled)
         require(local.optString("endpoint",endpoint)==endpoint)
         local.put("endpoint",endpoint)
-        if(local.optLong("until") < System.currentTimeMillis() + 60000) {
+        if(local.optLong("until") < now() + 60000) {
             val session = if(local.has("refresh")) post("/auth/v1/token?grant_type=refresh_token",
                 JSONObject().put("refresh_token",local.getString("refresh")))
                 else post("/auth/v1/signup",JSONObject().put("data",JSONObject()))
             val nextId = session.getJSONObject("user").getString("id")
             require(id.isBlank() || id == nextId)
-            local.put("id",nextId).put("access",session.getString("access_token"))
-                .put("refresh",session.getString("refresh_token"))
-                .put("until",System.currentTimeMillis()+session.getLong("expires_in")*1000)
+            // Validate the whole response before replacing any part of the saved session.
+            val access=session.getString("access_token")
+            val refresh=session.getString("refresh_token")
+            val until=now()+session.getLong("expires_in")*1000
+            local.put("id",nextId).put("access",access).put("refresh",refresh).put("until",until)
             save()
         }
     }
@@ -236,7 +240,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 .put("profileRev",response.getString("rev")).remove("profileDirty")
             save()
         }
-        profileCheck=System.currentTimeMillis()
+        profileCheck=now()
     }
     fun revoke(device:String) = update(rpc("revoke",JSONObject().put("device",device)))
     private var published=local.optBoolean("publishedRatchet")
@@ -467,13 +471,22 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         // Events carry the complete quest list. Keep it once, shared with the quest screen.
         val live=answer.remove("live") as? JSONObject
         val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer
+        // Check the whole snapshot before caching either half or dropping inaccessible drafts.
+        val entries=if(live?.optBoolean("unchanged")==true) checkNotNull(quests) else live
+        val game=if(name=="game") data else entries
+        if(game!=null) {
+            game.getJSONArray("entries")
+            for(row in game.rows("entries")) {
+                row.getString("id")
+                row.getString("giver")
+            }
+        }
         var changed=remember(h,name,limit,data)
-        if(live==null) {
+        if(entries==null) {
             if(changed) save()
             if(name=="game") dropLostEdits(h,data)
             return data
         }
-        val entries=if(live.optBoolean("unchanged")) checkNotNull(quests) else live
         if(remember(h,"game",0,entries)) changed=true
         if(changed) save()
         dropLostEdits(h,entries)
@@ -550,7 +563,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     // Pictures never block the Holds. A failed attempt waits a minute.
     private fun syncFaces(board:JSONObject) {
         val current=board.optJSONObject("faces") ?: return
-        val now=System.currentTimeMillis()
+        val now=now()
         if(now<faceRetry) return
         val me=board.value("me")
         try {
@@ -634,14 +647,16 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         publish()
         authenticate()
         flush()
-        if(local.optBoolean("profileDirty") || System.currentTimeMillis()-profileCheck>12000) syncProfile()
+        if(local.optBoolean("profileDirty") || now()-profileCheck>12000) syncProfile()
         val previous=cachedHolds()
         args.put("nick",local.getString("name"))
         if(op=="list") args.put("tag",previous.value("tag"))
         val answer=post("/rest/v1/rpc/qh_board",JSONObject().put("op",op).put("args",args),local.getString("access"))
         val response=if(answer.optBoolean("unchanged")) previous else answer
+        // A missing list is not a revocation of every House.
+        response.getJSONArray("holds")
+        val permitted=response.rows("holds").map { it.getString("id") }.toSet()
         syncFaces(response)
-        val permitted=response.rows("holds").map{it.value("id")}.toSet()
         val lost=Outbox(local).retain(permitted)
         val discarded=dropDrafts { h,_ -> h !in permitted }
         repeat(lost) { Outbox(local).report("","game","edit","not a member") }
@@ -677,14 +692,14 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         check(!local.has("name") && !pending())
         if(id.isBlank()) authenticate()
         val transfer = Transfer(id,identity)
-        val expiry=System.currentTimeMillis()+300000L
+        val expiry=now()+300000L
         val ticket = rpc("start",JSONObject().put("bundle",transfer.bundle).put("label",model)).getString("ticket")
         val invite = Invitation("qh1:$ticket:${randomKey().b64()}:${fingerprint(transfer.bundle)}",expiresAt=expiry)
         local.put("pairing",JSONObject().put("qr",invite.qr).put("expires",expiry).put("transfer",transfer.snapshot()))
         save()
         return invite
     }
-    fun resumePairing(now:Long=System.currentTimeMillis()):Invitation? {
+    fun resumePairing(now:Long=this.now()):Invitation? {
         val session=local.optJSONObject("pairing") ?: return null
         val expiry=session.getLong("expires")
         if(expiry<=now || expiry-now>300000L || local.has("name")) {

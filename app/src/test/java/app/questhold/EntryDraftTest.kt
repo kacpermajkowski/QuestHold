@@ -14,6 +14,46 @@ class EntryDraftTest {
         return Entry(row,clear.takeIf { visible },null)
     }
 
+    @Test fun conflictReviewIgnoresPresentationButShowsEveryMeaningfulDifference() {
+        fun draft()=EntryDraft(key,quest()).apply {
+            description="Résumé"
+            deadline="2024-02-29T22:00:00Z"
+            alarms=listOf(JSONObject().put("id","a").put("min",30))
+        }
+        val mine=draft()
+        val latest=draft().apply {
+            title=" Walk ";description="Résumé\n";deadline="2024-03-01T00:00:00+02:00"
+            role="unused";every="2";schedule="after"
+        }
+        assertTrue(mine.differences(latest).isEmpty())
+        latest.apply {
+            title="Run";description="Other";giver="b";target="c";visibility="role";role="r"
+            fail=true;unit="month";alarms=listOf(JSONObject().put("id","a").put("min",31))
+        }
+        assertEquals(EntryField.values().toList(),mine.differences(latest))
+        assertEquals(mine.differences(latest),latest.differences(mine))
+    }
+
+    @Test fun switchingAccountsClearsNamesOpenFormsAndKeptDraftsEvenForTheSameHouse() {
+        val drafts=EntryDrafts()
+        val next=key.copy(person="bob")
+        for(person in listOf(key,next)) {
+            drafts.name(person,person.person)
+            val saved=EntryDraft(person,null).apply { title=person.person }
+            drafts.open(saved)
+            drafts.keep(saved)
+            drafts.open(EntryDraft(person,null).apply { title=person.person })
+        }
+        drafts.retain(JSONObject("""{"me":"bob","holds":[{"id":"home"}]}"""))
+        assertNull(drafts.current("alice","home"))
+        assertEquals("",drafts.name(key))
+        assertTrue(drafts.kept("alice","home").isEmpty())
+        assertEquals("bob",drafts.current("bob","home")!!.title)
+        assertEquals("bob",drafts.kept("bob","home").single().title)
+        assertEquals("bob",drafts.name(next))
+        assertTrue(drafts.unsaved().all { it.value("person")=="bob" })
+    }
+
     @Test fun interruptedFormKeepsTextWithoutCrossingScopes() {
         val drafts=EntryDrafts()
         val draft=EntryDraft(key,null)

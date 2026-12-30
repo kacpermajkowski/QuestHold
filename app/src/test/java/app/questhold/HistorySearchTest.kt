@@ -81,6 +81,20 @@ class HistorySearchTest {
         assertFalse(search.more)
     }
 
+    @Test fun overlappingScansCannotReplaceAnInFlightPage()=kotlinx.coroutines.runBlocking {
+        val search=HistorySearch()
+        val start=ChatCursor(letter(0).raw)
+        val filter=HistoryFilter("ŁÓDŹ",false,true)
+        search.scan(start,filter) {
+            assertTrue(search.busy)
+            search.scan(start,filter) { error("duplicate request") }
+            assertTrue(search.busy)
+            listOf(letter(1,text="Łódź"),letter(2,text="Gdańsk"))
+        }
+        assertEquals("m1",search.hits.single().id)
+        assertFalse(search.busy || search.failed || search.more)
+    }
+
     @Test fun cancellationReleasesSearchWithoutPromptingForRetry()=kotlinx.coroutines.runBlocking {
         val search=HistorySearch()
         val start=ChatCursor(letter(0).raw)

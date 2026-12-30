@@ -96,6 +96,126 @@ class ChatCryptoTest {
         assertEquals("late",b.crypto.open("group",late).second.getString("text"))
     }
 
+    @Test fun unicodeMessageAtTheLimitKeepsReplyAndFileInsideTheEnvelope() {
+        val sender=Client()
+        val reader=Client()
+        val text="🦊ą界".repeat(1500)
+        val file=JSONObject().put("name","żółw.jpg").put("id","picture")
+        val targets=listOf(reader.directory)
+        val msg=sender.crypto.encrypt("h","team","m",text,"parent",targets,file)
+        assertFalse(msg.toString().contains("żółw") || msg.toString().contains("🦊"))
+        msg.put("source",sender.id).put("key",sender.public).put("origin",sender.id).put("originKey",sender.public)
+            .put("packet",msg.getJSONObject("packets").getString(reader.id))
+        val body=reader.crypto.open("h",msg).second
+        assertEquals(text,body.getString("text"))
+        assertEquals("parent",body.getString("reply"))
+        assertEquals("żółw.jpg",body.getJSONObject("file").getString("name"))
+        assertThrows(IllegalArgumentException::class.java) { sender.crypto.encrypt("h","","m",text+"a","",targets) }
+        assertThrows(IllegalArgumentException::class.java) { sender.crypto.encrypt("h","","m","hello","",emptyList()) }
+        assertThrows(IllegalStateException::class.java) { sender.crypto.encrypt("h","","m"," \n\t","",targets) }
+        assertThrows(IllegalArgumentException::class.java) { reader.crypto.open("other",msg) }
+        for(field in listOf("role","id","source","body","packet")) {
+            assertThrows(field,IllegalArgumentException::class.java) { reader.crypto.open("h",msg.with(field to "invalid!")) }
+        }
+        assertEquals(text,reader.crypto.open("h",msg).second.getString("text"))
+    }
+
+    @Test fun faceRoundTripIsBoundToThePersonAndRevision() {
+        val sender=Client()
+        val reader=Client()
+        val (face,key)=sender.crypto.sealFace("person","photo",listOf(reader.directory))
+        val row=face.with("person" to "person","source" to sender.id,"key" to sender.public,
+            "origin" to sender.id,"originKey" to sender.public,"packet" to face.getJSONObject("packets").getString(reader.id))
+        for(field in listOf("id","person","source","body")) {
+            assertThrows(field,IllegalArgumentException::class.java) { reader.crypto.openFace(row.with(field to "other")) }
+        }
+        val (opened,image)=reader.crypto.openFace(row)
+        assertArrayEquals(key,opened)
+        assertEquals("photo",image)
+    }
+
+    @Test fun privateQuestExcludesTheDelegatedCreatorAndEncryptsForEveryGiverDevice() {
+        val creator=Client()
+        val owners=listOf("creator","keeper","giver","giver","worker","member","other")
+        val devices=owners.map { owner ->
+            Client().directory.put("owner",owner).put("roles",org.json.JSONArray(if(owner=="member")listOf("r") else emptyList<String>()))
+        }
+        val group=JSONObject().put("keeper","keeper").put("devices",org.json.JSONArray(devices))
+        var expected=emptySet<String>()
+        val channel=Channel("h",creator.crypto,"creator",{ kind,op,args,copy ->
+            assertEquals("game",kind)
+            assertEquals("edit",op)
+            val payload=args.getJSONObject("payload")
+            assertEquals("previous",payload.getString("baseSignature"))
+            assertEquals(expected,payload.getJSONObject("packets").keys().asSequence().toSet())
+            assertFalse(args.toString().contains("秘密"))
+            assertEquals("秘密",copy.getJSONObject("clear").getString("title"))
+            assertFalse(copy.getJSONObject("args").has("payload"))
+            JSONObject().put("job","saved")
+        }) { name,op,_ ->
+            assertEquals("chat" to "list",name to op)
+            group
+        }
+        for(scope in listOf("private","role","all")) {
+            expected=devices.filter { scope=="all" || it.value("owner") in setOf("keeper","giver","worker") ||
+                scope=="role" && it.value("owner")=="member" }.map { it.getString("id") }.toSet()
+            val args=JSONObject().put("visibility",scope).put("giver","giver").put("recipient","worker").put("role","r")
+            val result=channel.storeEntry(args,JSONObject().put("title","秘密"),"q","previous")
+            assertEquals("saved",result.job)
+            assertTrue(result.signature.isNotEmpty())
+        }
+    }
+
+    @Test fun historySkipsUnreadableRowsAndRetriesTheSameBatchBeforeAdvancing() {
+        val source=Client()
+        val reader=Client()
+        val newcomer=Client()
+        val directory=JSONObject().put("epoch","one").put("devices",org.json.JSONArray().put(newcomer.directory))
+        val good=source.crypto.encrypt("h","","m","hello","",listOf(reader.directory))
+        good.put("source",source.id).put("key",source.public).put("origin",source.id).put("originKey",source.public)
+            .put("packet",good.getJSONObject("packets").getString(reader.id))
+            .put("targets",org.json.JSONArray().put(newcomer.id))
+        val bad=good.with("id" to "broken","packet" to "!")
+        val page=JSONObject().put("items",org.json.JSONArray().put(bad).put(good))
+        val calls=mutableListOf<String>()
+        var fail=true
+        val channel=Channel("h",reader.crypto,"reader",{ _,_,_,_ -> error("write") }) { name,op,args ->
+            calls.add(op)
+            when(name to op) {
+                "history" to "pending" -> {
+                    assertEquals(directory.value("epoch"),args.value("epoch"))
+                    assertFalse(args.has("after"))
+                    page
+                }
+                "history" to "share" -> {
+                    val shared=args.rows("items").single()
+                    assertEquals("m",shared.value("id"))
+                    assertEquals(good.value("signature"),shared.value("signature"))
+                    val packet=shared.getJSONObject("packets").getString(newcomer.id)
+                    val received=good.with("origin" to reader.id,"originKey" to reader.public,"packet" to packet)
+                    assertEquals("hello",newcomer.crypto.open("h",received).second.getString("text"))
+                    if(fail) throw java.io.IOException()
+                    JSONObject()
+                }
+                "events" to "list" -> {
+                    assertTrue(args.getBoolean("pending"))
+                    JSONObject()
+                }
+                else -> error(op)
+            }
+        }
+        val transfer=HistoryTransfer()
+        assertThrows(java.io.IOException::class.java) { transfer.step(channel,directory) }
+        fail=false
+        assertFalse(transfer.step(channel,directory))
+        assertFalse(transfer.step(channel,directory))
+        assertEquals(listOf("pending","share","pending","share","list"),calls)
+        directory.put("epoch","two")
+        assertTrue(transfer.due(directory))
+        assertFalse(transfer.step(channel,directory))
+        assertEquals(listOf("pending","share","list"),calls.drop(5))
+    }
+
     @Test fun encryptedHistory() {
         val a=Client(); val b=Client(); val c=Client()
         val m=a.crypto.encrypt("g","r","id","Tekst 🔒","",listOf(a.directory,b.directory))

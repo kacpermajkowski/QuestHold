@@ -76,6 +76,54 @@ class SyncCoordinatorTest {
         }
     }
 
+    @Test fun cancellingAnInFlightReadReleasesTheLockAndAllowsAFreshRequest() {
+        val started=CompletableDeferred<Unit>()
+        val work=Work(listOf("a","b")) {
+            assertTrue(lock.isLocked)
+            if(started.complete(Unit)) awaitCancellation()
+        }
+        test(work) { sync ->
+            val first=sync.request()
+            started.await()
+            first.cancelAndJoin()
+            assertFalse(lock.isLocked)
+            assertEquals(listOf("list","a"),log)
+            val second=sync.request(listOf("b"))
+            second.join()
+            assertFalse(second.isCancelled)
+            assertEquals(listOf("list","a","b"),log)
+        }
+    }
+
+    @Test fun lastSuppliedMembershipWinsBeforeWorkStartsAndEmptyIsARealList() {
+        val work=Work(listOf("stale"))
+        test(work) { sync ->
+            val job=sync.request(listOf("old"))
+            assertSame(job,sync.request(listOf("new","new")))
+            job.join()
+            sync.request(emptyList()).join()
+            assertEquals(listOf("new"),log)
+            assertEquals(listOf(setOf("new"),emptySet<String>()),work.retained)
+        }
+    }
+
+    @Test fun losingMembershipDuringRefreshDropsPendingHistoryForThatHouse() {
+        val started=CompletableDeferred<Unit>()
+        val finish=CompletableDeferred<Unit>()
+        val work=Work(listOf("lost","kept")) {
+            if(it=="lost") { started.complete(Unit);finish.await() }
+        }.apply { batches=1 }
+        test(work) { sync ->
+            val job=sync.request()
+            started.await()
+            assertSame(job,sync.request(listOf("kept")))
+            finish.complete(Unit)
+            job.join()
+            assertEquals(listOf("list","lost","kept","share kept"),log)
+            assertEquals(setOf("kept"),work.retained.last())
+        }
+    }
+
     @Test fun failedListEndsTheRunAndTheNextTriggerRetries() {
         var offline=true
         val work=object:SyncWork {

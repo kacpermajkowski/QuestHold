@@ -47,6 +47,26 @@ class IntroductionTest {
         assertEquals(IntroCard.WELCOME,card(IntroStep.WELCOME,notified=false))
         assertEquals(IntroCard.WELCOME,card(IntroStep.DONE,named=false))
     }
+    @Test fun unknownProgressStartsSafelyAndBackKeepsThePendingInvitation() {
+        prefs.edit().putString(Introduction.STEP,"unknown").commit()
+        val intro=Introduction(prefs)
+        assertEquals(IntroStep.WELCOME,intro.step)
+        intro.invite="invitation"
+        intro.named()
+        intro.notified()
+        intro.next(true)
+        intro.skip(true)
+        assertEquals(IntroStep.START,intro.step)
+        intro.back()
+        val restored=Introduction(prefs)
+        assertEquals(IntroStep.ADD,restored.step)
+        assertEquals("invitation",restored.invite)
+        restored.finish()
+        restored.back()
+        assertEquals(IntroStep.DONE,restored.step)
+        assertEquals("",Introduction(prefs).invite)
+    }
+
     @Test fun progressSurvivesARestart() {
         val first=Introduction(prefs)
         assertEquals(IntroStep.WELCOME,first.step)

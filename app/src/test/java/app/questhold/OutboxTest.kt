@@ -9,6 +9,17 @@ class OutboxTest {
     private fun send(job:String,h:String)=JSONObject().put("kind","chat").put("h",h).put("job",job)
         .put("command","send").put("data",JSONObject().put("body","cipher").put("role","private"))
 
+    @Test fun boundedRejectionHistoryKeepsTheNewestInOrderAndRedactsOtherHouses() {
+        val store=JSONObject()
+        val box=Outbox(store)
+        for(i in 0..53)box.report(if(i%2==0)"active" else "lost","game","edit","reason$i","title$i")
+        box.retain(setOf("active"))
+        val reports=Outbox(JSONObject(store.toString())).rejections()
+        assertEquals((4..53).map { "reason$it" },reports.map { it.reason })
+        for((i,report) in (4..53).zip(reports))
+            assertEquals(if(i%2==0)"title$i" else "",report.title)
+    }
+
     @Test fun retryAfterRestartPreservesJobAndCipher() {
         val store=JSONObject()
         val item=send("one","hold")

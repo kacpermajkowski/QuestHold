@@ -78,6 +78,38 @@ class ChatComposerTest {
         assertNull(composer.store("h"))
     }
 
+    @Test fun outsidePostingCanBeRevokedWithoutBroadeningAStoredAudience() {
+        val team=role("team",1).put("outside",true)
+        val group=JSONObject().put("roles",JSONArray().put(team))
+            .put("rights",JSONObject().put("sendRole",2).put("send",0))
+        val composer=ChatComposer("team").apply { draft="  Zażółć 🌟  " }
+        fun state()=composer.now(access=ChatAccess(group,"outsider"))
+        assertEquals("team",state().message!!.role)
+        assertEquals("Zażółć 🌟",state().message!!.text)
+        team.put("outside",false)
+        assertNull(state().message)
+        assertNull(state().typingTarget)
+        assertEquals("team",composer.store("h")!!.value("audience"))
+        composer.audience=""
+        assertEquals("",state().message!!.role)
+    }
+
+    @Test fun losingSendDuringAnEditOrReplyStopsBothTypingAndSubmission() {
+        val original=letter("m","team")
+        val composer=ChatComposer("team")
+        val reader=access(rights=setOf("attach","sendRole","editMessage","react"))
+        for(editing in listOf(false,true)) {
+            if(editing)composer.edit(original) else composer.replyTo(original)
+            composer.draft="Reply"
+            val state=composer.now(listOf(original),reader)
+            assertNull(state.message)
+            assertNull(state.typingTarget)
+            assertEquals("Reply",composer.draft)
+            composer.cancelContext()
+            assertEquals(if(editing)"" else "Reply",composer.draft)
+        }
+    }
+
     @Test fun attachmentsNeedPermission() {
         val composer=ChatComposer("").apply { attach(JSONObject().put("id","f")) }
         assertNotNull(composer.now().message)

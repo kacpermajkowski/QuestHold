@@ -78,6 +78,40 @@ class ReminderScheduleTest {
         assertEquals(mapOf("c" to "x"),matchReminders(listOf(ReminderTime("c",now-1),ReminderTime("d",now-1)),kept,now))
     }
 
+    @Test fun exactMatchesAreReservedBeforeReusingAnyDeliveredReminder() {
+        val kept=mapOf("x" to saved("same",now-1,0),"y" to saved("gone",now-1,0),
+            "z" to saved("pending",now+1))
+        val rules=listOf(ReminderTime("new",now),ReminderTime("same",now+10),ReminderTime("extra",now))
+        assertEquals(mapOf("new" to "y","same" to "x"),matchReminders(rules,kept,now))
+        assertEquals(3,kept.size)
+    }
+
+    @Test fun cutoffWinsOverBlockedDeliveryEvenWhenPermissionReturnsAtThatInstant() {
+        val delayed=alarm().put("end",now+1)
+        delayed.afterDelivery(now,false)
+        assertEquals(now+1,delayed.nextWake())
+        assertEquals(ReminderAction.SHOW,delayed.reminderAction(now,true))
+        for(enabled in listOf(true,false))
+            assertEquals(ReminderAction.CANCEL,delayed.reminderAction(now+1,enabled))
+    }
+
+    @Test fun reminderEditorBackReturnsToTheListOnlyIfOpenedFromIt() {
+        val draft=EntryDraft(DraftKey("me","h"),null)
+        val rule=alarm()
+        draft.openReminder(rule)
+        assertFalse(draft.reminderBack())
+        draft.openReminder(rule)
+        assertEquals("",draft.tray)
+        draft.openReminders()
+        draft.openReminder(null)
+        assertTrue(draft.canGoBack())
+        assertTrue(draft.reminderBack())
+        assertEquals(RemindView.LIST,draft.remindView)
+        assertNull(draft.reminding)
+        assertFalse(draft.reminderBack())
+        assertTrue(draft.alarms.isEmpty())
+    }
+
     @Test fun remindersAreRememberedWhileACompletionCanBeUndone() {
         fun done(changed:String,state:String="done")=quest().let { Entry(it.row.put("state",state).put("changed",changed),it.clear,null) }
         val at=java.time.Instant.parse("2026-12-26T12:00:00Z").toEpochMilli()

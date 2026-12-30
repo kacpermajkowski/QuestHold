@@ -8,6 +8,20 @@ import org.signal.libsignal.protocol.IdentityKeyPair
 import java.util.UUID
 
 class TransferTest {
+    @Test fun vaultPayloadsRoundTripAndCannotBeOpenedUnderAnotherContext() {
+        val key=javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() },"AES")
+        for(bytes in listOf(byteArrayOf(),"👩‍🚀 łódź".toByteArray(),ByteArray(65536) { it.toByte() })) {
+            val sealed=Box.seal(key,bytes,"phone")
+            assertArrayEquals(bytes,Box.open(key,sealed,"phone"))
+            assertThrows(javax.crypto.AEADBadTagException::class.java) {
+                Box.open(key,sealed,"other")
+            }
+            assertThrows(javax.crypto.AEADBadTagException::class.java) {
+                Box.open(key,sealed.copyOf(sealed.size-1),"phone")
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { Box.open(key,ByteArray(11),"phone") }
+    }
     private val a = UUID.randomUUID().toString()
     private val b = UUID.randomUUID().toString()
     private val from = Transfer(a,IdentityKeyPair.generate())

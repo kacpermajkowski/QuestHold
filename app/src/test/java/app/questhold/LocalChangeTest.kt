@@ -42,7 +42,7 @@ class LocalChangeTest {
     @Test fun undoingReopensTheQuest() {
         val quest=quest("recipient" to "b","creator" to "c")
         // The Keeper marks it for the questee.
-        val done=listOf(quest).with(listOf(change("complete")),"k")
+        val done=listOf(quest).with(listOf(change("complete")),"k",boss=true)
         assertEquals("b",done[0].row.value("completed_by"))
         for(me in listOf("k","c")) {
             val back=done.with(listOf(change("undo")),me).single()
@@ -117,7 +117,7 @@ class LocalChangeTest {
 
     @Test fun completionSeparatesTheAssigneeFromTheActorAndUndoExpiresForEveryone() {
         val done=quest("creator" to "giver","recipient" to "assignee","deadline" to "2026-12-23T13:00:00+01:00")
-            .after(change("complete"),"actor")!!
+            .after(change("complete"),"actor",boss=true)!!
         assertEquals("done",done.state)
         assertEquals("assignee",done.row.getString("completed_by"))
         assertEquals("actor",done.row.getString("done_by"))
