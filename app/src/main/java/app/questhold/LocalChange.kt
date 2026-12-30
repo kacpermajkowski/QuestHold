@@ -32,15 +32,20 @@ internal fun List<Entry>.with(changes:List<LocalChange>,me:String,boss:Boolean=f
 
 private fun List<Entry>.with(change:LocalChange,me:String,boss:Boolean):List<Entry> {
     val all=this
+    // remove_days rejects an unknown scope before creating a row for an upcoming day.
+    if(change.command=="remove" && change.args.has("scope") &&
+        Span.entries.none { it.key==change.args.value("scope") }) return all
     // An upcoming day gets its own row first.
     val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
         ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
     val scoped=change.args.value("scope").isNotEmpty()
-    return if(change.command=="edit" && scoped) list.editedAhead(change,me,boss)
+    val result=if(change.command=="edit" && scoped) list.editedAhead(change,me,boss)
     else if(change.command=="edit" && change.args.value("rest").isNotEmpty()) list.editedAlone(change,me,boss)
     else if(change.command=="remove" && scoped) list.removedDays(change)
     else if(change.command!="new") list.mapNotNull { if(it.id==change.id) it.after(change,me,boss) else it }
     else if(list.any { it.id==change.id }) list else listOf(change.entry(me))+list
+    // A refused action also rolls back the new occurrence, as in the server transaction.
+    return if(list!==all && result.firstOrNull()===list.first()) all else result
 }
 
 private fun LocalChange.terms(me:String)=arrayOf<Pair<String,Any?>>("giver" to args.value("giver").ifBlank { me },

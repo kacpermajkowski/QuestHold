@@ -109,8 +109,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun profile(name:String, avatar:String) {
         check(!pending())
-        local.remove("pairing")
         require(name.trim().length in 1..40)
+        local.remove("pairing")
         identity
         if(avatar!=local.optString("avatar")) local.put("faceDirty",true)
         local.put("name",name.trim()).put("avatar",avatar).put("profileDirty",true)
@@ -179,7 +179,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             // Validate the whole response before replacing any part of the saved session.
             val access=session.getString("access_token")
             val refresh=session.getString("refresh_token")
-            val until=now()+session.getLong("expires_in")*1000
+            val seconds=session.getLong("expires_in")
+            val current=now()
+            require(nextId.isNotBlank() && access.isNotBlank() && refresh.isNotBlank())
+            require(seconds in 1..(Long.MAX_VALUE-current)/1000)
+            val until=current+seconds*1000
             local.put("id",nextId).put("access",access).put("refresh",refresh).put("until",until)
             save()
         }
@@ -192,9 +196,23 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     private fun roster()=local.value("owner") to local.rows("devices").map { device ->
         device.keys().asSequence().filter { it!="seen" }.associateWith { device.get(it).toString() }
     }.toSet()
-    private fun update(response:JSONObject,always:Boolean=true) {
+    private fun update(response:JSONObject,always:Boolean=true,accepted:JSONObject?=null) {
+        // Validate every field used by snapshot before committing a roster or consuming a pending pairing.
+        val owner=response.getString("owner")
+        val devices=response.getJSONArray("devices")
+        for(i in 0 until devices.length()) {
+            val row=devices.getJSONObject(i)
+            row.getString("device")
+            row.getString("label")
+            row.getString("seen")
+        }
         val before=roster()
-        local.put("owner",response.getString("owner")).put("devices",response.getJSONArray("devices"))
+        if(accepted!=null) {
+            val name=accepted.getString("name")
+            val key=accepted.getString("profileKey")
+            local.put("name",name).put("profileKey",key).remove("pending")
+        }
+        local.put("owner",owner).put("devices",devices)
         if(always || roster()!=before) save()
     }
     fun sync() {
@@ -236,8 +254,10 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val response=call("profile",op,args)
         if(!response.isNull("envelope")) {
             val profile=JSONObject(String(Box.open(key,response.bytes("envelope"),binding),Charsets.UTF_8))
-            local.put("name",profile.getString("name")).put("avatar",profile.getString("avatar"))
-                .put("profileRev",response.getString("rev")).remove("profileDirty")
+            val name=profile.getString("name")
+            val avatar=profile.getString("avatar")
+            val rev=response.getString("rev")
+            local.put("name",name).put("avatar",avatar).put("profileRev",rev).remove("profileDirty")
             save()
         }
         profileCheck=now()
@@ -283,11 +303,14 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(h.isNotBlank()) args.put("h",h)
         if(places.has(h)) args.put("after",places.getLong(h))
         val answer=call("notify","list",args)
+        // Validate the batch before advancing the cursor, or a retry would miss it.
+        val items=answer.getJSONArray("items")
+        val news=List(items.length()) { items.getJSONObject(it) }
         if(!places.has(h) || places.getLong(h)!=answer.getLong("latest")) {
             local.put("noticed",places.put(h,answer.getLong("latest")))
             save()
         }
-        return answer.rows("items")
+        return news
     }
     internal fun setNotice(h:String,type:String,on:Boolean):JSONObject {
         check(!revoked)
@@ -471,6 +494,14 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         // Events carry the complete quest list. Keep it once, shared with the quest screen.
         val live=answer.remove("live") as? JSONObject
         val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer
+        if(name=="chat" && data!==prior) {
+            val items=data.getJSONArray("items")
+            for(i in 0 until items.length()) {
+                val message=items.getJSONObject(i)
+                message.getString("id")
+                message.getString("sent")
+            }
+        }
         // Check the whole snapshot before caching either half or dropping inaccessible drafts.
         val entries=if(live?.optBoolean("unchanged")==true) checkNotNull(quests) else live
         val game=if(name=="game") data else entries
@@ -773,9 +804,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val profile = local.getJSONObject("pending")
         val result = pairingRpc("accept",JSONObject().put("ticket",profile.getString("ticket")))
         require(profile.getString("owner") == result.getString("owner"))
-        local.put("name",profile.getString("name")).put("profileKey",profile.getString("profileKey"))
-        local.remove("pending")
-        update(result)
+        update(result,accepted=profile)
         return true
     }
 }

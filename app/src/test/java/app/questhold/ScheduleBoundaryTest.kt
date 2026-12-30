@@ -27,6 +27,10 @@ class ScheduleBoundaryTest(private val unit:String,private val zone:String,priva
             arrayOf("day","Europe/Warsaw","2024-10-26T08:00Z","2024-10-27T09:00Z","2024-10-28T09:00Z"),
             arrayOf("week","America/New_York","2024-03-03T14:00Z","2024-03-10T13:00Z","2024-03-17T13:00Z"),
             arrayOf("day","Australia/Lord_Howe","2024-10-05T00:00Z","2024-10-05T23:30Z","2024-10-06T23:30Z"),
+            arrayOf("day","Australia/Lord_Howe","2024-04-06T00:00Z","2024-04-07T00:30Z","2024-04-08T00:30Z"),
+            arrayOf("month","Asia/Kathmandu","2023-12-30T18:30Z","2024-01-30T18:30Z","2024-02-28T18:30Z"),
+            arrayOf("week","Pacific/Auckland","2024-09-21T20:00Z","2024-09-28T19:00Z","2024-10-05T19:00Z"),
+            arrayOf("year","UTC","2096-02-29T00:00Z","2097-02-28T00:00Z","2098-02-28T00:00Z"),
             arrayOf("hour","Europe/Warsaw","2024-10-26T23:30Z","2024-10-27T00:30Z","2024-10-27T01:30Z")
         )
     }

@@ -8,6 +8,34 @@ import org.junit.Test
 import java.time.Instant
 
 class NoticesTest {
+
+    @Test fun mutingATypeAffectsOnlyThatTypeInTheChosenHouse() {
+        for(type in NoticeType.entries) {
+            val group=JSONObject().put("id","h").put("silenced",JSONArray().put(type.key))
+            val groups=JSONObject().put("holds",JSONArray().put(group).put(JSONObject().put("id","other")))
+            for(event in NoticeType.entries) {
+                assertEquals(type.key,event!=type,holdSends(groups,"h",event))
+                assertTrue(holdSends(groups,"other",event))
+            }
+        }
+    }
+
+    @Test fun volunteerAndCompletionNewsTracksOfflineActionsAndTheirUndo() {
+        val open=quest()
+        fun Entry.act(op:String,person:String,on:Boolean=true)=after(
+            LocalChange("h","game",op,id,JSONObject().put("on",on),at=now),person)!!
+        val volunteered=open.act("take","ann").act("take","bob")
+        val withdrawn=volunteered.act("take","bob",false)
+        val done=withdrawn.act("complete","bob")
+        val reopened=done.act("undo","cid")
+        assertEquals(listOf("ann","bob"),hears("quest_changed","taken",volunteered))
+        assertTrue(hears("quest_changed","taken",withdrawn).isEmpty())
+        assertEquals(listOf("ann","cid"),hears("quest_done","done",done))
+        assertTrue(hears("quest_done","done",reopened).isEmpty())
+        assertEquals(listOf("ann"),hears("quest_done","undone",reopened))
+        assertTrue(open.concerns("bob"))
+    }
+
     private val now=Instant.parse("2026-12-26T12:00:00Z")
     private fun quest(vararg values:Pair<String,Any?>)=Entry(JSONObject().put("id","q").put("state","active").put("creator","cid")
         .put("changed","2026-12-26T11:00:00Z").put("config",JSONObject()).with(*values),JSONObject(),null)

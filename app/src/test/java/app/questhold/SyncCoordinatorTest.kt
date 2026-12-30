@@ -10,6 +10,56 @@ import java.io.IOException
 import java.util.Collections
 
 class SyncCoordinatorTest {
+
+    @Test fun cancellingWhileWaitingForTheLockNeverStartsTheCancelledRead() {
+        val work=Work(listOf("old"))
+        test(work) { sync ->
+            lock.withLock {
+                val job=sync.request(listOf("old"))
+                yield()
+                job.cancelAndJoin()
+                assertTrue(log.isEmpty())
+                assertTrue(work.retained.isEmpty())
+            }
+            sync.request(listOf("current")).join()
+            assertEquals(listOf("current"),log)
+        }
+    }
+
+    @Test fun sharingIsBoundedAndRoundRobinEvenIfOneHouseFails() {
+        val work=object:SyncWork {
+            override suspend fun holds()=listOf("a","b","c")
+            override suspend fun retain(holds:Set<String>) { assertTrue(lock.isLocked) }
+            override suspend fun refresh(hold:String)=true
+            override suspend fun share(hold:String):Boolean {
+                assertTrue(lock.isLocked)
+                log.add(hold)
+                if(hold=="b")throw IOException()
+                return true
+            }
+        }
+        test(work) { sync ->
+            sync.request().join()
+            assertEquals(listOf("a","b","c","a","c","a","c","a","c","a"),log)
+            assertFalse(lock.isLocked)
+        }
+    }
+
+    @Test fun unlinkedIsDifferentFromAnEmptyMembershipList() {
+        val work=object:SyncWork {
+            override suspend fun holds():List<String>?=null
+            override suspend fun retain(holds:Set<String>) { log.add("retain") }
+            override suspend fun refresh(hold:String):Boolean=error("unexpected read")
+            override suspend fun share(hold:String):Boolean=error("unexpected share")
+        }
+        test(work) { sync ->
+            sync.request().join()
+            assertTrue(log.isEmpty())
+            sync.request(emptyList()).join()
+            assertEquals(listOf("retain"),log)
+        }
+    }
+
     private val lock=Mutex()
     private val log=Collections.synchronizedList(mutableListOf<String>())
     private inner class Work(val holds:List<String>,val refresh:suspend (String)->Unit={}):SyncWork {

@@ -53,7 +53,9 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
         while(rows.size>=500 && rows.size<limit) {
             val cursor=rows.last()
             val count=minOf(500,limit-rows.size)
-            val page=olderPage(ChatCursor(cursor),count).rows("items")
+            val older=olderPage(ChatCursor(cursor),count)
+            check(older.value("epoch")==data.value("epoch")) { "History changed" }
+            val page=older.rows("items")
             if(page.isEmpty() || page.first().value("id")==rows.first().value("id")) break
             rows.addAll(page)
             if(page.size<count) break
@@ -102,7 +104,7 @@ class Channel(val h:String,val crypto:ChatCrypto,val me:String,
     private fun olderPage(cursor:ChatCursor,count:Int):JSONObject {
         val page=action("list",args=JSONObject().put("limit",count)
             .put("before",cursor.sent).put("beforeId",cursor.id))
-        if(!page.has("items")) throw java.io.IOException("History requires a connection")
+        if(page.optJSONArray("items")==null) throw java.io.IOException("History requires a connection")
         return page
     }
 }

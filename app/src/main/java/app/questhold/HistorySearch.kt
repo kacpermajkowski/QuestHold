@@ -17,8 +17,12 @@ internal data class HistoryFilter(val query:String,val pins:Boolean,val pl:Boole
         val term=query.trim()
         val offset=summary.indexOf(term,ignoreCase=true)
         if(offset<0) return letter.payload?.optJSONObject("file")?.let { fileTitle(it,pl) }.orEmpty()
-        val start=(offset-38).coerceAtLeast(0)
-        return (if(start>0) "…" else "")+summary.drop(start).take(300)
+        // Keep both halves of a supplementary character together at either cut.
+        var start=(offset-38).coerceAtLeast(0)
+        if(start>0 && summary[start].isLowSurrogate()) start--
+        var end=minOf(start+300,summary.length)
+        if(end<summary.length && summary[end].isLowSurrogate()) end--
+        return (if(start>0) "…" else "")+summary.substring(start,end)
     }
     fun accepts(letter:Letter):Boolean {
         if(!active) return true

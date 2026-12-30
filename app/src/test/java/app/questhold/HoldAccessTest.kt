@@ -7,6 +7,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HoldAccessTest {
+
+    @Test fun membershipInALowerRoleStillProtectsItFromSelfDelegation() {
+        val own=role("admin",1)
+        val actor=access("me","assign" to 4,"rules" to 4,"editRole" to 4,"deleteRole" to 4,
+            "reorder" to 4,"kick" to 4,"pin" to 4)
+        for(enabled in listOf(true,false)) assertFalse(actor.canAssign(own,"ann",enabled))
+        assertFalse(actor.canDelete(own))
+        assertFalse(actor.canSetRule(own,"kick"))
+        assertFalse(actor.canEdit(own))
+        assertFalse(actor.canMoveUp(own,helper))
+        assertTrue(actor.canEdit(helper))
+    }
+
+    @Test fun losingTheTargetRoleWhileWritingDoesNotWidenAQuestAudience() {
+        val draft=EntryDraft(DraftKey("me","h"),null).apply {
+            title="Where?";description="秘密";role="helper";visibility="role";target="ann"
+        }
+        fun audience(status:String,inRole:Boolean,exists:Boolean=true)=EntryAudience(JSONObject()
+            .put("keeper","boss").put("roles",JSONArray(if(exists)listOf(helper) else emptyList<JSONObject>()))
+            .put("members",JSONArray(listOf(person("boss","active"),person("me","active"),
+                if(inRole)person("ann",status,"helper") else person("ann",status)))))
+        assertTrue(draft.check(null,audience("active",true)).ok)
+        for(status in listOf("pending","banned","left","active")) {
+            val current=audience(status,status!="active")
+            assertEquals(MoveProblem.ROLE,draft.check(null,current).moveProblem())
+            assertEquals(setOf("boss"),current.questees("helper").keys)
+        }
+        assertTrue(draft.check(null,audience("active",true,false)).missingRole)
+        assertEquals("role",draft.visibility)
+        assertEquals("helper",draft.role)
+        assertEquals("ann",draft.target)
+        assertEquals("秘密",draft.description)
+        assertTrue(draft.check(null,audience("active",true)).ok)
+    }
+
     private fun role(id:String,priority:Int,vararg rules:Pair<String,Boolean>)=JSONObject().put("id",id).put("priority",priority)
         .put("rules",JSONObject().apply { rules.forEach { (key,value) -> put(key,value) } })
     private val admin=role("admin",3)

@@ -8,6 +8,80 @@ import org.junit.Test
 import java.util.UUID
 
 class ChatCryptoTest {
+
+    @Test fun invalidMessagesNeverSubmitOrChangeTheDraftAndAnAttachmentCanStandAlone() {
+        val sender=Client()
+        val reader=Client()
+        val group=JSONObject().put("keeper","host").put("epoch","v")
+            .put("devices",org.json.JSONArray().put(reader.directory.put("owner","member")))
+        val submissions=mutableListOf<JSONObject>()
+        val channel=Channel("h",sender.crypto,"sender",{ kind,action,args,_ ->
+            assertEquals("chat" to "send",kind to action)
+            submissions.add(args)
+            JSONObject()
+        }) { _,_,_ -> group }
+        val note=JSONObject().put("text","\t\n\u2003")
+        assertThrows(IllegalStateException::class.java) { channel.send("m",false,note) }
+        val long="🌍".repeat(3000)+"a"
+        note.put("text",long)
+        assertThrows(IllegalArgumentException::class.java) { channel.send("m",false,note) }
+        assertEquals(long,note.value("text"))
+        note.put("text","hello").put("role","unavailable")
+        assertThrows(IllegalArgumentException::class.java) { channel.send("m",false,note) }
+        assertTrue(submissions.isEmpty())
+        val file=JSONObject().put("name","żółw.mp3").put("id","attachment")
+        note.put("text","").put("role","").put("file",file)
+        channel.send("m",false,note)
+        val sent=submissions.single()
+        assertEquals("attachment",sent.getString("fileId"))
+        assertFalse(sent.toString().contains("żółw.mp3"))
+        val msg=sent.with("source" to sender.id,"key" to sender.public,"origin" to sender.id,"originKey" to sender.public,
+            "packet" to sent.getJSONObject("packets").getString(reader.id))
+        val body=reader.crypto.open("h",msg).second
+        assertEquals("",body.getString("text"))
+        assertEquals("żółw.mp3",body.getJSONObject("file").getString("name"))
+    }
+
+    @Test fun changingTheHistoryEpochDropsBothMessageAndRevisionCursors() {
+        val reader=Client()
+        val directory=JSONObject().put("epoch","one")
+        val calls=mutableListOf<String>()
+        val channel=Channel("h",reader.crypto,"reader",{ _,_,_,_ -> error("write") }) { name,op,args ->
+            calls.add("$name/$op")
+            when(name) {
+                "history" -> {
+                    val epoch=directory.getString("epoch")
+                    assertEquals(epoch,args.getString("epoch"))
+                    if(epoch=="one" && !args.has("after")) {
+                        val items=org.json.JSONArray()
+                        repeat(12) { items.put(JSONObject().put("id","m$it").put("sent","time")) }
+                        JSONObject().put("items",items)
+                    } else {
+                        if(epoch=="one") {
+                            assertEquals("m11",args.getString("afterId"))
+                            assertEquals("time",args.getString("after"))
+                        } else assertFalse(args.has("after") || args.has("afterId"))
+                        JSONObject()
+                    }
+                }
+                "events" -> {
+                    assertTrue(args.getBoolean("pending"))
+                    assertFalse(args.has("before") || args.has("beforeId"))
+                    JSONObject().put("more",directory.value("epoch")=="one")
+                        .put("cursor",JSONObject().put("before","older").put("beforeId","rev"))
+                }
+                else -> error(op)
+            }
+        }
+        val transfer=HistoryTransfer()
+        assertTrue(transfer.step(channel,directory))
+        assertTrue(transfer.step(channel,directory))
+        directory.put("epoch","two")
+        assertFalse(transfer.step(channel,directory))
+        assertFalse(transfer.due(directory))
+        assertEquals(listOf("history/pending","history/pending","events/list","history/pending","events/list"),calls)
+    }
+
     private class Client {
         val id=UUID.randomUUID().toString()
         val pair=IdentityKeyPair.generate()

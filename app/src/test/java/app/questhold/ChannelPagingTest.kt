@@ -10,6 +10,42 @@ import java.io.IOException
 import java.util.UUID
 
 class ChannelPagingTest {
+
+    @Test fun extendingALargeWindowChecksEveryPageBeforeAcknowledgingAnything() {
+        val first=JSONArray()
+        repeat(500) { first.put(JSONObject().put("id","m$it").put("sent",time)) }
+        first.getJSONObject(0).put("access",true).put("packet","p").put("signature","v")
+        val old=Letter(first.getJSONObject(0),JSONObject().put("text","private"),byteArrayOf(1))
+        var epoch="new"
+        val receipts=mutableListOf<JSONObject>()
+        val source=channel({ receipts.add(it) }) { args ->
+            if(!args.has("before")) JSONObject().put("epoch","old").put("items",first)
+            else {
+                assertEquals(2,args.getInt("limit"))
+                assertEquals("m499",args.getString("beforeId"))
+                assertEquals(time,args.getString("before"))
+                JSONObject().put("epoch",epoch).put("items",JSONArray().put(JSONObject().put("id","last")))
+            }
+        }
+        assertThrows(IllegalStateException::class.java) { source.inbox(listOf(old),502,expectedEpoch="old") }
+        assertTrue(receipts.isEmpty())
+        assertFalse(old.raw.has("epoch"))
+        epoch="old"
+        val result=source.inbox(listOf(old),502,expectedEpoch="old")
+        assertEquals(501,result.size)
+        assertEquals("last",result.last().id)
+        assertEquals("private",result.first().text)
+        assertEquals("v",receipts.single().getJSONObject("versions").getString("m0"))
+    }
+
+    @Test fun aMalformedOlderPageIsNotTreatedAsTheEndOfHistory() {
+        val cursor=ChatCursor(time,"last")
+        for(items in listOf(JSONObject.NULL,JSONObject(),"not a list")) {
+            val source=channel { JSONObject().put("items",items) }
+            assertThrows(IOException::class.java) { source.inbox(emptyList(),10,cursor) }
+        }
+    }
+
     private val time="2026-03-16T08:00:00Z"
     private fun channel(receipts:(JSONObject)->Unit={ error("Unexpected receipt") },read:(JSONObject)->JSONObject):Channel {
         val pair=IdentityKeyPair.generate()

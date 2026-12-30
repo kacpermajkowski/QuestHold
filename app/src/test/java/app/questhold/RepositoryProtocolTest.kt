@@ -46,6 +46,184 @@ private class Phone(initial:JSONObject=JSONObject()) : StateStore {
 }
 
 class RepositoryProtocolTest {
+
+    @Test fun malformedNewsCannotAdvanceTheCursorAndHideTheNextValidBatch() {
+        val store=linked()
+        val phone=store.open()
+        store.reply("qh_notify","""{"latest":2,"items":[]}""")
+        phone.notices("h")
+        val saved=store.data
+        for(items in listOf("null","{}","[null]","[3]")) {
+            store.reply("qh_notify","""{"latest":3,"items":$items}""")
+            assertThrows(JSONException::class.java) { phone.notices("h") }
+            assertEquals(saved,store.data)
+            assertEquals(2,store.calls.last().args.getInt("after"))
+        }
+        store.reply("qh_notify","""{"latest":3,"items":[{"id":"new"}]}""")
+        assertEquals("new",phone.notices("h").single().value("id"))
+        assertEquals(2,store.calls.last().args.getInt("after"))
+        assertEquals(3,store.read().getJSONObject("noticed").getInt("h"))
+    }
+
+    @Test fun anIncompleteChatPageCannotDisplaceGoodOfflineHistoryOrItsTag() {
+        val store=linked()
+        val channel=store.open().channel("h")
+        store.reply("qh_chat","""{"tag":"good","items":[{"id":"m","sent":"2024-03-01T10:00:00Z"}]}""")
+        channel.recent()
+        val saved=store.data
+        for(items in listOf("null","{}","[null]","[{}]")) {
+            store.reply("qh_chat","""{"tag":"bad","items":$items}""")
+            assertThrows(JSONException::class.java) { channel.recent() }
+            assertEquals("good",store.calls.last().args.value("tag"))
+            assertEquals(saved,store.data)
+        }
+        store.reply("qh_chat",unchanged)
+        assertEquals("good",channel.recent().value("tag"))
+        assertEquals("good",store.calls.last().args.value("tag"))
+        store.online=false
+        assertEquals("m",store.open().channel("h").recent().rows("items").single().value("id"))
+    }
+
+    @Test fun aRefusedQuestDoesNotBlockAnotherHouseAndPreviewNeverFlushesTheQueue() {
+        val store=linked()
+        val phone=store.open()
+        store.online=false
+        val first=phone.channel("h").game("cancel","q",title="Secret").getString("job")
+        val second=phone.channel("other").game("complete","b").getString("job")
+        store.online=true
+        store.reply("qh_board","""{"title":"Guest"}""")
+        val before=store.data
+        assertEquals("Guest",phone.previewInvite("a".repeat(32)).value("title"))
+        assertEquals("preview",store.calls.single().body.value("op"))
+        assertEquals(before,store.data)
+        store.reply("qh_sync","""{"message":"closed"}""",409)
+        store.reply("qh_sync")
+        store.reply("qh_profile")
+        store.reply("qh_board",unchanged)
+        phone.holds("list",JSONObject())
+        assertEquals(listOf(first,second),store.calls.drop(1).take(2).map { it.args.getString("job") })
+        assertTrue(store.calls.none { it.body.toString().contains("Secret") })
+        assertEquals(Rejection("h","game","cancel","closed","Secret"),store.open().rejections.single())
+        assertEquals(0,store.open().queued)
+        store.reply("qh_board",unchanged)
+        phone.holds("list",JSONObject())
+        assertEquals(2,store.calls.count { it.body.value("op")=="commit" })
+    }
+
+
+    @Test fun failedProfileValidationDoesNotCancelAnOpenPairing() {
+        val store=Phone()
+        store.reply("signup",session())
+        store.reply("qh_device","""{"ticket":"$id"}""")
+        val phone=store.open()
+        val invitation=phone.begin()
+        assertThrows(IllegalArgumentException::class.java) { phone.profile(" ","") }
+        assertEquals(invitation,phone.resumePairing())
+        phone.preferences("pl")
+        assertEquals(invitation,store.open().resumePairing())
+        phone.profile("Łucja","")
+        assertNull(store.open().resumePairing())
+    }
+
+    @Test fun malformedAcceptanceKeepsThePendingAccountAvailableForRetry() {
+        val store=Phone(JSONObject().put("id",id).put("access","old").put("until",Long.MAX_VALUE)
+            .put("pending",JSONObject().put("ticket",id).put("owner",me).put("name","Ada").put("profileKey","test")))
+        val phone=store.open()
+        for(devices in listOf("null","{}","[{}]","[null]")) {
+            store.reply("qh_device","""{"owner":"owner","devices":$devices}""")
+            assertThrows(JSONException::class.java) { phone.collect() }
+            assertTrue(phone.pending())
+            assertFalse(phone.snapshot().linked)
+            assertEquals("",phone.snapshot().name)
+            assertEquals(0,store.saves)
+        }
+        store.reply("qh_device","""{"owner":"owner","devices":[]}""")
+        assertTrue(phone.collect())
+        assertFalse(store.open().pending())
+        assertEquals("Ada",store.open().snapshot().name)
+    }
+
+    @Test fun malformedRosterCannotReplaceTheLinkedOwnerOrPoisonTheNextSnapshot() {
+        val store=linked()
+        val phone=store.open()
+        for(devices in listOf("null","[1]","""[{"device":"id","label":"tablet"}]""")) {
+            val before=phone.snapshot()
+            store.reply("qh_device","""{"owner":"other","devices":$devices}""")
+            assertThrows(JSONException::class.java) { phone.sync() }
+            assertEquals(before,phone.snapshot())
+            phone.preferences("en")
+            assertEquals(me,store.read().getString("owner"))
+            assertFalse(store.read().has("devices"))
+        }
+        assertTrue(store.calls.all { it.closed })
+    }
+
+    @Test fun encryptedProfileIsAppliedOnlyWhenAllFieldsAndTheRevisionArePresent() {
+        val store=linked()
+        val phone=store.open()
+        val key=javax.crypto.spec.SecretKeySpec(ByteArray(32),"AES")
+        fun refresh(avatar:String?,revision:String?) {
+            store.reply("qh_device","""{"owner":"owner","devices":[]}""")
+            val clear=JSONObject().put("name","Żółw 🐢").put("avatar",avatar)
+            val envelope=Box.seal(key,clear.toString().toByteArray(),"qh-profile-v1/owner")
+            store.reply("qh_profile",JSONObject().put("envelope",envelope.b64()).put("rev",revision))
+            phone.sync()
+        }
+        for((avatar,rev) in listOf(null to "v2","picture" to null)) {
+            assertThrows(JSONException::class.java) { refresh(avatar,rev) }
+            assertEquals("Ada",phone.snapshot().name)
+            assertEquals("",phone.snapshot().avatar)
+            phone.preferences("pl")
+            assertEquals("Ada",store.open().snapshot().name)
+            assertEquals("v1",store.read().value("profileRev"))
+        }
+        refresh("picture","v2")
+        assertEquals("Żółw 🐢",store.open().snapshot().name)
+        assertEquals("picture",phone.snapshot().avatar)
+        assertEquals("v2",store.read().value("profileRev"))
+    }
+
+    @Test fun emptyCredentialsOrInvalidLifetimesNeverReplaceARefreshableSession() {
+        val store=linked()
+        val phone=store.open()
+        store.reply("qh_notify","",401)
+        assertThrows(SessionExpired::class.java) { phone.ping() }
+        val saved=store.data
+        val broken=listOf(session().put("access_token"," "),session().put("refresh_token",""),
+            session().put("expires_in",0),session().put("expires_in",-1),session().put("expires_in",Long.MAX_VALUE))
+        for(response in broken) {
+            store.reply("token",response)
+            assertThrows(IllegalArgumentException::class.java) { phone.ping() }
+            assertEquals(saved,store.data)
+            assertEquals("previous",store.calls.last().body.value("refresh_token"))
+        }
+        store.reply("token",session())
+        store.reply("qh_notify")
+        phone.ping()
+        assertEquals("next",store.read().value("refresh"))
+        assertTrue(store.calls.all { it.closed })
+    }
+
+    @Test fun aSecondUnauthorizedReportStopsAndTheNextAttemptRefreshesAgain() {
+        val store=linked()
+        val phone=store.open()
+        val body=JSONObject().put("id","retry").put("picture",true).put("text","hello")
+        val path=if(phone.relay)"qh_report" else "report"
+        store.reply(path,"",401)
+        store.reply("token",session())
+        store.reply(path,"",401)
+        assertThrows(SessionExpired::class.java) { phone.sendReport(body) }
+        assertEquals(3,store.calls.size)
+        assertTrue(body.getBoolean("picture"))
+        assertEquals(0L,store.read().getLong("until"))
+        store.reply("token",session())
+        store.reply(path)
+        store.open().sendReport(body)
+        val submissions=store.calls.filterIndexed { i,_ -> i%2==0 }.map { if(phone.relay)it.args else it.body }
+        assertEquals(listOf("retry","retry","retry"),submissions.map { it.value("id") })
+        assertTrue(submissions.all { it.value("text")=="hello" && it.getBoolean("picture")==!phone.relay })
+    }
+
     private val id="00000000-0000-4000-8000-000000000001"
     private val me="owner"
     private fun session(device:String=id)=JSONObject().put("user",JSONObject().put("id",device))
@@ -56,6 +234,71 @@ class RepositoryProtocolTest {
         .put("holds",JSONObject("""{"me":"owner","tag":"old","holds":[{"id":"h"},{"id":"other"}]}""")))
     private fun DeviceRepository.ping()=call("notify","list",JSONObject())
     private val unchanged="""{"unchanged":true}"""
+
+    @Test fun changingMembershipReencryptsOnceForTheSameRoleAndKeepsASecondRefusalForReview() {
+        val store=linked()
+        val phone=store.open()
+        val chat=phone.channel("h")
+        val bundle=chat.crypto.bundle
+        val target=JSONObject().put("id",id).put("key",JSONObject(bundle).getString("identity"))
+            .put("bundle",bundle).put("owner",me).put("roles",JSONArray().put("team"))
+        val outsider=JSONObject().put("id","unrelated").put("owner","other")
+        val directory=JSONObject().put("keeper","host").put("items",JSONArray())
+            .put("devices",JSONArray().put(target).put(outsider))
+        store.reply("qh_chat",directory.put("epoch","one"))
+        store.reply("qh_sync","",503)
+        val sent=chat.send("m",false,JSONObject().put("role","team").put("text","🔒秘密"))
+        val job=sent.getString("job")
+        assertTrue(sent.getBoolean("queued"))
+        val changed="""{"message":"audience changed"}"""
+        store.reply("qh_sync",changed,409)
+        store.reply("qh_chat",directory.put("epoch","two"))
+        store.reply("qh_sync",changed,409)
+        store.reply("qh_profile")
+        store.reply("qh_board",unchanged)
+        store.open().holds("list",JSONObject())
+        val commits=store.calls.filter { it.body.value("op")=="commit" }.map { it.args }
+        assertEquals(listOf(job,job,job),commits.map { it.getString("job") })
+        val messages=commits.map { it.getJSONObject("data") }
+        assertEquals(listOf("one","one","two"),messages.map { it.getString("epoch") })
+        assertEquals(messages[0].value("signature"),messages[1].value("signature"))
+        assertNotEquals(messages[1].value("signature"),messages[2].value("signature"))
+        for(message in messages) {
+            assertEquals("team",message.getString("role"))
+            assertEquals("m",message.getString("id"))
+            assertEquals(setOf(id),message.getJSONObject("packets").keys().asSequence().toSet())
+            assertFalse(message.toString().contains("秘密"))
+        }
+        val again=store.open()
+        assertEquals(0,again.queued)
+        val rejected=again.outgoing.single()
+        assertTrue(rejected.failed)
+        assertEquals("audience changed",rejected.reason)
+        assertEquals("🔒秘密",rejected.content!!.getString("text"))
+        again.resolveSend(job,false)
+        assertTrue(store.open().outgoing.isEmpty())
+        assertFalse(store.data.contains("秘密"))
+    }
+
+    @Test fun evictedWindowDropsOnlyItsRequestTagAndKeepsTheOfflinePage() {
+        val store=linked()
+        val chat=store.open().channel("h")
+        fun window(limit:Int,expected:String) {
+            store.reply("qh_chat",JSONObject().put("tag","v$limit").put("items",JSONArray()))
+            chat.directory(limit)
+            assertEquals(expected,store.calls.last().args.getString("tag"))
+        }
+        window(CHAT_WINDOW,"")
+        val saved=store.data
+        for(limit in 61..91)window(limit,"")
+        window(61,"v61")
+        window(92,"")
+        window(61,"v61")
+        assertEquals(saved,store.data)
+        window(CHAT_WINDOW,"")
+        store.online=false
+        assertEquals("v60",store.open().channel("h").recent().getString("tag"))
+    }
 
     @Test fun startupReadsBeforeRegistrationAreEmptyAndDoNotCreateAnIdentity() {
         val store=Phone()

@@ -8,6 +8,61 @@ import org.junit.Test
 import java.time.ZoneOffset
 
 class QuestWorkflowTest {
+
+    @Test fun anInvalidDeletionScopeCannotBeInterpretedAsDeleteEverything() {
+        val root=quest()
+        val second=root.copy(row=root.row.with("id" to "second","series" to root.id,"state" to "done"))
+        val original=listOf(root,second)
+        for(scope in listOf("","ALL","future ","invalid","0")) {
+            val remove=command("remove",JSONObject().put("scope",scope))
+            assertEquals(scope,original,original.with(listOf(remove),"creator"))
+        }
+        val remove=command("remove",JSONObject().put("scope","all"))
+        assertTrue(original.with(listOf(remove,remove),"creator").isEmpty())
+    }
+
+    @Test fun aStaleUpcomingActionCannotMaterializeAGhostAfterHandover() {
+        val due="2024-03-01T10:00:00Z"
+        val cfg=JSONObject("""{"schedule":"fixed","unit":"day","every":1,"zone":"UTC"}""")
+        val original=quest("new").let { it.copy(row=it.row.with("config" to cfg,"deadline" to due)) }
+        val next=Upcoming(listOf(original),ZoneOffset.UTC).on(java.time.LocalDate.parse("2024-03-02")).single()
+        val args=JSONObject().apply { nameDay(next) }
+        fun apply(op:String,actor:String)=listOf(original).with(listOf(LocalChange("h","game",op,next.id,args,at=now)),actor)
+        for(op in listOf("complete","cancel","edit")) {
+            assertEquals(op,listOf(original),apply(op,"former"))
+        }
+        val completed=apply("complete","new")
+        assertSame(original,completed.last())
+        assertEquals("done",completed.first().state)
+        assertEquals("new",completed.first().row.value("done_by"))
+        assertTrue(Upcoming(completed,ZoneOffset.UTC).on(java.time.LocalDate.parse("2024-03-02")).isEmpty())
+    }
+
+    @Test fun formLimitsAreInclusiveForEveryRepeatUnitAndNeverLeakStaleRoleChoices() {
+        val people=setOf("me","other")
+        val draft=EntryDraft(DraftKey("me","h"),null).apply {
+            title="  Łódź 🏠  ";description=" 🗓️ ";visibility="role";role="team";target="other"
+            deadline="2024-03-01T10:00:00Z"
+        }
+        fun check(allowed:Set<String>)=EntryCheck(draft,null,people,setOf("team"),allowed)
+        for((unit,max) in mapOf("hour" to 167,"day" to 30,"week" to 53,"month" to 11,"year" to 1)) {
+            draft.unit=unit
+            for(n in listOf(0,1,max,max+1).distinct()) {
+                draft.every=n.toString()
+                assertEquals("$unit/$n",n in 1..max,check(people).ok)
+                assertFalse(check(setOf("me")).ok)
+            }
+        }
+        draft.every="1"
+        draft.visibility="private"
+        val command=draft.command("GMT+03:00")
+        assertFalse(command.args.has("role"))
+        assertEquals("UTC",command.args.getJSONObject("config").value("zone"))
+        assertEquals("Łódź 🏠",command.clear.value("title"))
+        assertEquals("🗓️",command.clear.value("desc"))
+        assertEquals("  Łódź 🏠  ",draft.title)
+    }
+
     private val now=instant("2024-02-29T23:59:59Z")
     private fun scene(person:String,host:Boolean=false,waiting:String?=null)=BoardScene(false,person,host,
         emptyMap(),emptyMap(),now,ZoneOffset.UTC,waiting?.let { mapOf("q" to it) }.orEmpty())

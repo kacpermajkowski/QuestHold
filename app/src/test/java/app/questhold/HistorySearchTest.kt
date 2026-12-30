@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HistorySearchTest {
+
+    @Test fun previewBoundariesNeverSplitSupplementaryCharacters() {
+        val filter=HistoryFilter("tea",false,false)
+        val cutAtStart="🌱"+"a".repeat(37)+"tea"
+        val cutAtEnd="tea"+"b".repeat(296)+"🌱"
+        for(text in listOf(cutAtStart,cutAtEnd)) {
+            val preview=filter.preview(letter(1,text=text))
+            assertTrue(preview.contains("tea"))
+            assertTrue(preview.removePrefix("…").length<=300)
+            assertEquals(preview,String(preview.toByteArray(Charsets.UTF_8),Charsets.UTF_8))
+        }
+        val exact="tea"+"b".repeat(295)+"🌱"
+        assertEquals(exact,filter.preview(letter(2,text=exact)))
+    }
+
     private fun letter(i:Int,role:String="",text:String="plain",pin:Boolean=false):Letter {
         val row=JSONObject().put("sent","2026-12-01T10:00:00Z").put("id","m$i")
             .put("role",role).put("pin",pin).put("signature","s$i")
