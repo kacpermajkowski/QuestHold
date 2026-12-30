@@ -1,3 +1,4 @@
+// Actual control positions require a running activity and are checked in ScreenTest.
 package app.questhold
 
 import org.junit.Assert.*
@@ -18,7 +19,7 @@ class GuidesTest {
             for(variant in listOf(name,name.replace("-dark",""))) {
                 val device=PreviewVariant(variant)
                 assertEquals(lang,device.lang)
-                assertEquals("w${width}dp-h800dp-xhdpi",device.qualifiers)
+                assertEquals("w${width}dp-h800dp-port-xhdpi",device.qualifiers)
                 assertEquals(scale,device.fontScale,0f)
             }
         }
@@ -69,5 +70,13 @@ class GuidesTest {
     }
     @Test fun everyTipIsShortInBothLanguages() {
         for(tip in Tip.values()) for(text in listOf(tip.pl,tip.en))assertTrue(text,text.length in 8..90 && !text.endsWith("."))
+    }
+
+    @Test fun explicitLandscapeSettingsOverrideThePreset() {
+        val landscape=PreviewVariant("pl-dark-large-narrow",
+            org.json.JSONObject("""{"lang":"en","width":915,"height":412,"font":125}"""))
+        assertEquals("en",landscape.lang)
+        assertEquals("w915dp-h412dp-land-xhdpi",landscape.qualifiers)
+        assertEquals(1.25f,landscape.fontScale,0f)
     }
 }

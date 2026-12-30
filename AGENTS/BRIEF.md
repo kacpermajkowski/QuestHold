@@ -6,6 +6,12 @@ The app is called **Ganek**. Only technical names still say QuestHold: the repo,
 
 A **House** (in Polish „Dom”) is a group and its owner is the **Host** („Gospodarz”). The code and the server call them hold and keeper. An **entry** is a quest, in the table `entries` and the class `Entry`. A person (`owner`) can have several devices. **Default** is the role everyone has.
 
+## Test coverage
+
+- Run `.\q coverage` for JUnit, Robolectric and integration tests with a temporary local relay. `.\q coverage screens` adds automated screen journeys without saving preview images. Both print line and branch coverage and write JaCoCo HTML and XML to `app/build/reports/coverage/test/debug/`. The report measures Android app code only. Run SQL suites separately with `.\q sql all`.
+- `q.ps1` prints totals, `scripts/Integration.ps1` starts the relay, `scripts/Dev.ps1` selects the report task and `app/build.gradle.kts` instruments debug tests including Robolectric classes. See [DEVELOPMENT](DEVELOPMENT.md) for the first dependency download.
+- Begin each test file with a brief comment naming untested behavior and why. Tests live under `app/src/test/java/app/questhold/` and `tests/`. `ChannelPagingTest` covers chat and event history, `EffectsTest` covers confirmation text, `RoleOrderTest` covers role dragging, `MediaTest` covers links and attachments, and `NotificationTrayTest` covers notification display and withdrawal.
+
 ## Previews
 
 Use real Compose screens in dark mode. Batch the requested views and share the printed PNG or gallery.

@@ -1,3 +1,4 @@
+// Actual microphone capture needs audio hardware. The fixture supplies recording state.
 package app.questhold
 
 import androidx.activity.ComponentActivity

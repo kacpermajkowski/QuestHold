@@ -1,3 +1,4 @@
+// Message decryption happens on clients and is covered in ChatCryptoTest.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

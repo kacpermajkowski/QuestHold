@@ -1,3 +1,4 @@
+// Hardware pairing and key storage require Android devices. This suite checks RPC access.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

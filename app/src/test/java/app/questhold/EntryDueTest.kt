@@ -1,3 +1,4 @@
+// Wheel gestures require a rendered editor and are covered in EntryEditorTest.
 package app.questhold
 
 import org.json.JSONArray

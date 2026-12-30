@@ -1,3 +1,4 @@
+// Speech recognition accuracy depends on the device engine. These tests supply transcripts.
 package app.questhold
 
 import org.json.JSONObject

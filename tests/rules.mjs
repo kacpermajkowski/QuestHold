@@ -1,3 +1,4 @@
+// Concurrent sessions need PostgreSQL and are checked separately in concurrency.mjs.
 // Specified behavior that the other suites do not cover.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 const db = new PGlite()
 const [a,b,c,b2] = Array.from({length:4}, () => randomUUID())
 await db.exec(`create role anon; create role authenticated; create role service_role;
-create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint);
+create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(name text,bucket_id text,created_at timestamptz);
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;

@@ -1,3 +1,4 @@
+// Network interruption is outside the SQL session and is simulated in repository tests.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

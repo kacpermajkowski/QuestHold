@@ -1,3 +1,4 @@
+// Text clipping needs a rendered card. This suite checks the formatted strings.
 package app.questhold
 
 import org.junit.Assert.*

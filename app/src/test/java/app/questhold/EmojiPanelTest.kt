@@ -1,3 +1,4 @@
+// Glyph appearance depends on device fonts. These checks compare text and cursor positions.
 package app.questhold
 
 import androidx.compose.ui.text.TextRange

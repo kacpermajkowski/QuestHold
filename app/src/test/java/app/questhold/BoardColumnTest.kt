@@ -1,3 +1,4 @@
+// Dragging cards between columns needs the board UI. These tests classify entries by date.
 package app.questhold
 
 import org.json.JSONObject

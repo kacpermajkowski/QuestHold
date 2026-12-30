@@ -1,3 +1,4 @@
+// Speaker output and audio focus need an audio service. The fixture checks byte reads.
 package app.questhold
 
 import org.junit.Assert.*

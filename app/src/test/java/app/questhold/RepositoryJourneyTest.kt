@@ -1,3 +1,4 @@
+// Real device storage and hosted transport are replaced with test stores and a local relay.
 package app.questhold
 
 import org.json.JSONObject

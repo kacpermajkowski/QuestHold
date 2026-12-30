@@ -1,3 +1,4 @@
+// Editor navigation needs Compose and is exercised separately in EntryEditorTest.
 package app.questhold
 
 import org.json.JSONObject

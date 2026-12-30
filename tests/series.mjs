@@ -1,3 +1,4 @@
+// Local projections are checked in RepeatsTest because this fixture runs server edits only.
 // Editing and deleting days of a repeating quest.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'

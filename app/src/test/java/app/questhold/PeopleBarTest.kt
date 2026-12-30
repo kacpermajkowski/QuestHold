@@ -1,3 +1,4 @@
+// Contact photos and font rendering require a UI. These checks use tile positions and labels.
 package app.questhold
 
 import androidx.activity.ComponentActivity

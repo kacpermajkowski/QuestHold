@@ -1,3 +1,4 @@
+// Multi-touch and device-specific gesture thresholds need real touch hardware.
 package app.questhold
 
 import androidx.activity.ComponentActivity

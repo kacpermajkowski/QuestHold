@@ -1,3 +1,4 @@
+// Image decoding belongs to Android. SQL tests check picture visibility and removal.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

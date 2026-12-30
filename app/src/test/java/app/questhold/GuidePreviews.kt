@@ -1,3 +1,4 @@
+// Preview helpers do not judge visual quality because that requires reviewing the rendered images.
 package app.questhold
 
 import android.graphics.Bitmap

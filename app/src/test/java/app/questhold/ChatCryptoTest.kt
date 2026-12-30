@@ -1,3 +1,4 @@
+// Hardware key storage needs Android Keystore. These tests use in-memory devices.
 package app.questhold
 
 import org.json.JSONObject

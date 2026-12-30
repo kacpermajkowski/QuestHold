@@ -1,3 +1,4 @@
+// Client visibility of management controls needs the app and is checked in HostModeTest.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

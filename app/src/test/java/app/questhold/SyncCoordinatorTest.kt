@@ -1,3 +1,4 @@
+// Android background scheduling needs OS services. These tests supply refresh triggers directly.
 package app.questhold
 
 import kotlinx.coroutines.*

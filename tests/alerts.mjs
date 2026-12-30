@@ -1,3 +1,4 @@
+// Firebase delivery is outside PGlite. These checks stop at push dispatch and acknowledgment.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

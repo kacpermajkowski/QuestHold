@@ -1,3 +1,4 @@
+// Host mode controls are exercised separately in ScreenTest because this fixture has no UI.
 package app.questhold
 
 import org.json.JSONArray

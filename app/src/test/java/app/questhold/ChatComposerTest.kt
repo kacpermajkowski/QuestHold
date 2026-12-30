@@ -1,3 +1,4 @@
+// Server delivery is covered in RepositoryJourneyTest. These checks stop at composer state.
 package app.questhold
 
 import org.json.JSONArray

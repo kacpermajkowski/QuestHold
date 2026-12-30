@@ -1,3 +1,4 @@
+// The visible board layout needs a Compose host. These checks use entries alone.
 package app.questhold
 
 import org.json.JSONObject

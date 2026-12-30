@@ -1,3 +1,4 @@
+// Real font fallback varies by device. These checks use controlled widths and labels.
 package app.questhold
 
 import org.json.JSONObject

@@ -1,3 +1,4 @@
+// Gesture recognition needs a touch surface. These checks start with pan and zoom deltas.
 package app.questhold
 
 import org.junit.Assert.*

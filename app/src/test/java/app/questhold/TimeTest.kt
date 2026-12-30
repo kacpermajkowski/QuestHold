@@ -1,3 +1,4 @@
+// Platform-specific parser behavior on older Android needs those runtimes. These checks run on the JVM.
 package app.questhold
 
 import org.junit.Assert.*

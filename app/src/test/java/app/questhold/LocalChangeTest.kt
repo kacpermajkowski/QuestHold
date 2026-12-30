@@ -1,3 +1,4 @@
+// Relay reconciliation needs a server and is checked separately in RepositoryJourneyTest.
 package app.questhold
 
 import org.json.JSONArray
@@ -82,5 +83,35 @@ class LocalChangeTest {
         assertEquals("👍",old.receipts.single().value("emoji"))
         assertEquals(listOf("m"),listOf(old).with(listOf(send),"b","Bea",null,false).map { it.id })
         assertTrue(listOf(old).with(listOf(change("delete",kind="chat",id="m")),"b","Bea",null,true).isEmpty())
+    }
+
+    @Test fun queuedMessagesAreCopiedOnceAndEditsAndPinsLeaveTheSourceUntouched() {
+        val body=JSONObject().put("role","default").put("text","Original")
+        val send=change("send",kind="chat",content=body)
+        body.put("text","Changed after sending")
+        fun List<Letter>.applyChanges(vararg changes:LocalChange)=with(changes.toList(),"a","Ada","default",true)
+        val sent=emptyList<Letter>().applyChanges(send,send)
+        assertTrue(sent.single().raw.getBoolean("defaultAudience"))
+        assertEquals("Original",sent.single().payload!!.getString("text"))
+        val edited=sent.applyChanges(change("pin",JSONObject().put("on",true),"chat"),
+            change("edit",kind="chat",content=JSONObject().put("text","Correction")),
+            change("react",JSONObject().put("emoji","!"),"chat")).single()
+        assertTrue(edited.raw.getBoolean("pin"))
+        assertTrue(edited.raw.getBoolean("edited"))
+        assertEquals("Correction",edited.payload!!.getString("text"))
+        assertEquals("Ada",edited.receipts.single().getString("name"))
+        assertTrue(edited.receipts.single().getBoolean("seen"))
+        assertFalse(sent.single().raw.has("pin"))
+        assertTrue(sent.single().receipts.isEmpty())
+        assertEquals("Original",sent.single().payload!!.getString("text"))
+    }
+
+    @Test fun assigningAQuestDropsVolunteersButChangingItsTitleKeepsThem() {
+        val original=quest("volunteers" to JSONArray(listOf("b","c")))
+        fun edit(recipient:String)=original.after(change("edit",JSONObject().put("recipient",recipient),
+            content=JSONObject().put("title","New name")),"a")!!
+        assertEquals(setOf("b","c"),edit("").row.strings("volunteers"))
+        assertTrue(edit("d").row.strings("volunteers").isEmpty())
+        assertEquals(setOf("b","c"),original.row.strings("volunteers"))
     }
 }

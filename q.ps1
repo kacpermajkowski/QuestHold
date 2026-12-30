@@ -1,6 +1,6 @@
 # Short, low-output commands for work from the repository root.
 param(
-    [ValidateSet('help','status','check','read','find','results','test','build','integration','screens','sql',
+    [ValidateSet('help','status','check','read','find','results','test','build','integration','coverage','screens','sql',
         'compile','one','look','before','preview','claim','ship','waiting','approve','start','finish','release','stop')]
     [string]$Task='help',
     [string]$Value,
@@ -58,7 +58,7 @@ Push-Location $PSScriptRoot
 try {
     switch ($Task) {
         help {
-            '.\q status | check | results | test | integration | screens [options] | build | sql [suite or all]'
+            '.\q status | check | results | test | integration | coverage [screens] | screens [options] | build | sql [suite or all]'
             '.\q compile | one <Class or Class.test> | stop'
             '.\q preview "board; chat" or "guide list|all|COLORS,MOVE" [en,pl-large-narrow,en-font125-412x915,pl-800x360] [-Refresh] [-Copy file.json] [-Inline folder]'
             '.\q before|look "chat; board > New quest for Ola" [en,pl-large-narrow]   Picture: .tools/look/sheet.png'
@@ -159,12 +159,16 @@ try {
             elseif ($Value) { & .\scripts\Sql.ps1 $Value }
             else { & .\scripts\Sql.ps1 }
         }
-        { $_ -in 'test','build','integration','screens','compile','one','look','before' } {
+        { $_ -in 'test','build','integration','coverage','screens','compile','one','look','before' } {
+            if ($Task -eq 'coverage' -and $Value -and $Value -ne 'screens') { throw 'Use .\q coverage [screens]' }
             $log=".tools/$Task.log"
             $began=Get-Date
             New-Item -ItemType Directory -Force .tools | Out-Null
             try {
                 if ($Task -eq 'integration') { & .\scripts\Integration.ps1 *> $log }
+                elseif ($Task -eq 'coverage') {
+                    & .\scripts\Integration.ps1 -Coverage $(if ($Value) { 'screens' } else { 'jvm' }) *> $log
+                }
                 elseif ($Task -eq 'screens') { & .\scripts\Integration.ps1 -Screens $(if ($Value) { $Value } else { 'all' }) *> $log }
                 elseif ($Task -eq 'one') {
                     if (!$Value) { throw 'Supply a test class or Class.test' }
@@ -193,6 +197,16 @@ try {
             if ($Task -eq 'look') { 'Picture: .tools/look/sheet.png' }
             if ($cached) { 'Gradle reused JVM results.' }
             Show-QuestResults
+            if ($Task -eq 'coverage') {
+                $folder='app/build/reports/coverage/test/debug'
+                $report=([xml](Get-Content "$folder/report.xml" -Raw)).report
+                foreach ($counter in $report.counter | Where-Object type -in 'LINE','BRANCH') {
+                    $covered=[int]$counter.covered
+                    $total=$covered+[int]$counter.missed
+                    '{0} coverage {1:P1} ({2}/{3})' -f $counter.type,($covered/$total),$covered,$total
+                }
+                "JaCoCo report: $PWD/$folder/index.html"
+            }
         }
     }
 } finally { Pop-Location }

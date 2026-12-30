@@ -1,3 +1,4 @@
+// System keyboard animations depend on the installed IME and are outside the Compose test clock.
 package app.questhold
 
 import android.animation.ValueAnimator

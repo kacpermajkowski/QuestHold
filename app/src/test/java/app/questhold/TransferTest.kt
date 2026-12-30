@@ -1,3 +1,4 @@
+// Physical pairing by QR needs a camera. These checks begin with the transfer data.
 package app.questhold
 
 import org.json.JSONObject

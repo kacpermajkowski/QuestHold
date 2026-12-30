@@ -1,3 +1,4 @@
+// Alarm delivery during Doze requires a running Android system and real elapsed time.
 package app.questhold
 
 import org.json.JSONArray

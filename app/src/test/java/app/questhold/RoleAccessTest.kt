@@ -1,3 +1,4 @@
+// Role mutations need database permissions. This fixture checks local permission search.
 package app.questhold
 
 import org.json.JSONObject

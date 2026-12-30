@@ -1,3 +1,4 @@
+// Actual notification display requires Android. PGlite checks the server audience.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

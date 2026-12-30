@@ -1,3 +1,4 @@
+// Hosted authentication and storage are replaced by the private relay to isolate test data.
 package app.questhold
 
 import org.json.JSONObject

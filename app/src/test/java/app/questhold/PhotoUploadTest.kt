@@ -1,3 +1,4 @@
+// Vendor camera codecs need device images. These checks operate on dimensions.
 package app.questhold
 
 import org.junit.Assert.*

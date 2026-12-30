@@ -1,3 +1,4 @@
+// Hosted database load and timing are outside this isolated Docker race fixture.
 // Races between real database sessions. PGlite has one session, so this suite needs Docker.
 // It starts its own Postgres without network access and removes it afterwards.
 import { spawn, spawnSync } from 'node:child_process'

@@ -1,3 +1,4 @@
+// Physical scanners, microphones and system dialogs need a device and are simulated in Robolectric.
 package app.questhold
 
 import android.graphics.Bitmap
@@ -25,6 +26,7 @@ import java.time.ZoneId
 // Opens the real app against the temporary relay and saves screenshots to .tools/screens.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35])
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ScreenTest {
     @get:Rule val compose=createEmptyComposeRule()
     private class State:StateStore {
@@ -125,7 +127,8 @@ class ScreenTest {
 
     private fun settle(ms:Long=900) {
         // Requests run on other threads. Give them time, then let Compose draw the result.
-        val end=System.currentTimeMillis()+ms
+        // Coverage waits for Compose below but needs no extra time for screenshot frames.
+        val end=System.currentTimeMillis()+if(wanted=="coverage") ms/4 else ms
         while(System.currentTimeMillis()<end) {
             Thread.sleep(60)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -133,6 +136,7 @@ class ScreenTest {
         }
     }
     private fun shot(name:String,page:ActivityScenario<out android.app.Activity> = scenario,folder:File=out,preview:GuidePreviews?=null) {
+        if(wanted=="coverage") return
         settle(300)
         // Dialogs and menus are separate windows above the activity.
         val global=Class.forName("android.view.WindowManagerGlobal")
@@ -680,6 +684,8 @@ class ScreenTest {
         shot("voice-3-paused")
         compose.onNodeWithContentDescription("Continue recording").performClick()
         settle()
+        // Pass the minimum recording length independently of screenshot and rendering time.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         // The simulated recorder writes no file.
         (VoiceRecorder::class.java.getDeclaredField("file").apply { isAccessible=true }.get(voice) as java.io.File).writeBytes(ByteArray(900) { it.toByte() })
         slowly {

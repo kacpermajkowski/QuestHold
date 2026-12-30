@@ -1,3 +1,4 @@
+// Alarm cancellation on phones requires Android. This fixture verifies migrated database rows.
 // What the migration to simple notifications deletes, and what it must keep.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'

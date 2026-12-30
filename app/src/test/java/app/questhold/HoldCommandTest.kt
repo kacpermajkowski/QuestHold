@@ -1,3 +1,4 @@
+// Network retries are outside the navigation fixture and are covered by repository tests.
 package app.questhold
 
 import org.json.JSONObject

@@ -1,3 +1,4 @@
+// Actual screenshot callbacks depend on Android capture services unavailable on the JVM.
 package app.questhold
 
 import android.app.Application
@@ -95,5 +96,44 @@ class FeedbackTest {
         assertTrue(Feedback(app).offers)
         f.close()
         assertNull(f.picture)
+    }
+
+    @Test fun leavingTheAnnotationPageKeepsTheDraftUntilThePictureIsRemoved() {
+        val form=Feedback(app)
+        form.open(ReportPlace.HOUSE)
+        form.text="A draft"
+        val image=shot()
+        form.attach(image)
+        form.mark()
+        form.circle.add(Offset(.1f,.2f))
+        form.close()
+        assertEquals(ReportPage.FORM,form.page)
+        assertSame(image,form.picture)
+        form.removePicture()
+        assertTrue(form.circle.isEmpty())
+        assertNull(form.picture)
+        assertEquals("A draft",form.text)
+    }
+
+    @Test fun cancelledSendKeepsItsDraftAndIgnoresDuplicateSubmissions()=runBlocking {
+        val form=Feedback(app)
+        form.open(ReportPlace.BOARD)
+        form.text="  "
+        form.send { fail("Empty report") }
+        form.text="  Try again  "
+        try {
+            form.send { report ->
+                assertEquals("Try again",report.text)
+                assertFalse(form.ready)
+                form.send { fail("Duplicate report") }
+                throw kotlinx.coroutines.CancellationException()
+            }
+            fail("Cancellation swallowed")
+        } catch (_:kotlinx.coroutines.CancellationException) {
+            assertTrue(form.ready)
+            assertFalse(form.sending)
+            assertNull(form.problem)
+            assertEquals("  Try again  ",form.text)
+        }
     }
 }

@@ -1,3 +1,4 @@
+// Binary transfer requires a storage endpoint. PGlite checks access and metadata.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -8,13 +9,17 @@ await db.exec(`create role anon; create role authenticated;
 create schema auth; create table auth.users(id uuid primary key);
 create function auth.uid() returns uuid language sql as $$ select current_setting('qh.user')::uuid $$;
 insert into auth.users values ('${a}'), ('${b}'), ('${c}');`)
-await db.exec('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint); create table storage.objects(name text,bucket_id text,created_at timestamptz)')
+await db.exec('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(name text,bucket_id text,created_at timestamptz)')
 for(const name of readdirSync('supabase/migrations').filter(x=>x.endsWith('.sql')).sort()) {
   await db.exec(readFileSync('supabase/migrations/'+name,'utf8'))
 }
-assert.equal((await db.query('select public from storage.buckets')).rows[0].public,false)
+const feedback=(await db.query("select public,file_size_limit,allowed_mime_types from storage.buckets where id='feedback'")).rows[0]
+assert.equal(feedback.public,false)
+assert.equal(Number(feedback.file_size_limit),1572864)
+assert.deepEqual(feedback.allowed_mime_types,['image/jpeg'])
 // An 8 MiB original needs space for a 12-byte nonce and 16-byte GCM tag.
-const bucket=(await db.query("select file_size_limit from storage.buckets where id='questhold-private'")).rows[0]
+const bucket=(await db.query("select public,file_size_limit from storage.buckets where id='questhold-private'")).rows[0]
+assert.equal(bucket.public,false)
 assert.equal(Number(bucket.file_size_limit),8*1024*1024+12+16)
 await db.exec('set role authenticated')
 async function run(user,op,args={}) {

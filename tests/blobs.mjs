@@ -1,3 +1,4 @@
+// Real object transfer requires a storage service. PGlite checks metadata and recovery.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'

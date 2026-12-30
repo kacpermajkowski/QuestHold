@@ -1,3 +1,4 @@
+// Hosted authentication and storage are omitted to keep the test server local and disposable.
 // Loopback-only test harness. Only application RPCs are exposed.
 import {PGlite} from '@electric-sql/pglite'
 import {createServer} from 'node:http'

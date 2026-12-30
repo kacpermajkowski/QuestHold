@@ -1,3 +1,4 @@
+// Device-side replay needs a client and is exercised separately in RepositoryJourneyTest.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

@@ -1,3 +1,4 @@
+// System notification delivery requires Android services. This fixture checks news eligibility.
 package app.questhold
 
 import org.json.JSONArray
@@ -74,5 +75,29 @@ class NoticesTest {
         assertEquals(listOf("message","quest_changed"),items.current(listOf(quest("recipient" to "bob")),"ann").map { it.value("type") })
         assertEquals(listOf("quest_assigned","message","quest_changed"),
             items.current(listOf(quest("recipient" to "bob")),"bob").map { it.value("type") })
+    }
+
+    @Test fun everyNotificationEventHasADistinctLocalizedLabel() {
+        val events=mapOf("quest_assigned" to "new","quest_new" to "new",
+            "quest_changed" to "edited taken cancelled removed","quest_done" to "done undone",
+            "quest_missed" to "overdue failed","message" to "new","reaction" to "new","pin" to "pinned",
+            "request" to "new","member" to "joined left removed keeper",
+            "access" to "accepted declined removed deleted keeper role_added role_removed")
+        for(pl in listOf(false,true)) {
+            val seen=mutableSetOf(noticeLabel("unknown","unknown",pl))
+            for((type,actions) in events) for(event in actions.split(" ")) {
+                val label=noticeLabel(type,event,pl)
+                assertTrue("$type/$event",label.isNotBlank() && seen.add(label))
+                assertNotEquals(label,noticeLabel(type,event,!pl))
+            }
+        }
+    }
+
+    @Test fun silencingOneTypeIsLocalToItsHouse() {
+        val groups=JSONObject("""{"holds":[{"id":"a","silenced":["message"]},{"id":"b"}]}""")
+        for(type in NoticeType.entries) {
+            assertEquals(type!=NoticeType.MESSAGE,holdSends(groups,"a",type))
+            assertTrue(holdSends(groups,"b",type))
+        }
     }
 }

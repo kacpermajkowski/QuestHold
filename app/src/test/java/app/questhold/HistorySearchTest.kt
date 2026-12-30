@@ -1,3 +1,4 @@
+// Live RPC failures are simulated so page boundaries and retry order are deterministic.
 package app.questhold
 
 import org.json.JSONObject
@@ -59,5 +60,37 @@ class HistorySearchTest {
         }
         assertEquals(listOf("m1","m101"),search.hits.map { it.id })
         assertFalse(search.failed)
+    }
+
+    @Test fun fullPagePausesAndRepeatedCursorStopsWithoutDuplicatingHits()=kotlinx.coroutines.runBlocking {
+        val search=HistorySearch()
+        val filter=HistoryFilter("plain",false,false)
+        val start=ChatCursor(letter(0).raw)
+        search.scan(start,filter) { (1..HISTORY_PAGE).map { letter(it) } }
+        assertTrue(search.more)
+        assertFalse(search.busy)
+        search.scan(start,filter) {
+            assertEquals("m$HISTORY_PAGE",it.id)
+            listOf(letter(HISTORY_PAGE))
+        }
+        assertTrue(search.failed)
+        assertFalse(search.busy)
+        assertEquals(HISTORY_PAGE,search.hits.size)
+        search.scan(start,filter) { emptyList() }
+        assertFalse(search.failed)
+        assertFalse(search.more)
+    }
+
+    @Test fun cancellationReleasesSearchWithoutPromptingForRetry()=kotlinx.coroutines.runBlocking {
+        val search=HistorySearch()
+        val start=ChatCursor(letter(0).raw)
+        try {
+            search.scan(start,HistoryFilter("a",false,false)) { throw kotlinx.coroutines.CancellationException() }
+            fail("Search swallowed cancellation")
+        } catch (_:kotlinx.coroutines.CancellationException) {
+            assertFalse(search.busy)
+            assertFalse(search.failed)
+            assertTrue(search.hits.isEmpty())
+        }
     }
 }

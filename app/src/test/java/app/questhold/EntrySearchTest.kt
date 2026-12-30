@@ -1,3 +1,4 @@
+// Server pagination is outside the local archive search, which takes loaded entries.
 package app.questhold
 
 import org.json.JSONObject

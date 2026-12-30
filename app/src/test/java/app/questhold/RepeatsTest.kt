@@ -1,3 +1,4 @@
+// Database recurrence updates require SQL and are checked in the series suite.
 package app.questhold
 
 import org.json.JSONObject

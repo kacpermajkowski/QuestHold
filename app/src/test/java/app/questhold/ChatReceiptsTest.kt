@@ -1,3 +1,4 @@
+// Server enforcement needs the relay and is covered in LocalIntegrationTest.
 package app.questhold
 
 import org.json.JSONObject

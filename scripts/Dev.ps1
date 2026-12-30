@@ -2,11 +2,12 @@ param(
     [ValidateSet('test','build','check','compile')][string]$Task='test',
     [int]$TestPort=0,
     [string]$Screens,
-    [string]$Tests
+    [string]$Tests,
+    [ValidateSet('none','jvm','screens')][string]$Coverage='none'
 )
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot)
-$old=@($env:JAVA_HOME,$env:ANDROID_HOME,$env:GRADLE_USER_HOME)
+$old=@($env:JAVA_HOME,$env:ANDROID_HOME,$env:GRADLE_USER_HOME,$env:GRADLE_RO_DEP_CACHE)
 try {
     if($Task -eq 'check'){
         git diff --check
@@ -22,6 +23,14 @@ try {
     $gradle=Get-ChildItem "$HOME\.gradle\wrapper\dists\gradle-9.6.0-bin" -Recurse -Filter gradle.bat -ErrorAction SilentlyContinue | Select-Object -First 1
     $runner=if($gradle){$gradle.FullName}else{'.\gradlew.bat'}
     $tasks=@(if($Task -eq 'compile'){':app:compileDebugUnitTestKotlin'}else{':app:testDebugUnitTest'})
+    if($Coverage -ne 'none'){
+        # A local project cache can reuse JaCoCo downloaded by the wrapper in the user cache.
+        if($env:GRADLE_USER_HOME -and !$env:GRADLE_RO_DEP_CACHE -and (Test-Path "$HOME\.gradle\caches\modules-2")){
+            $env:GRADLE_RO_DEP_CACHE="$HOME\.gradle\caches"
+        }
+        $tasks=@(':app:createDebugUnitTestCoverageReport',"-Pcoverage=$Coverage")
+    }
+    if($Coverage -eq 'screens'){ $tasks+='-PtestMinutes=6' }
     if($Tests){ $tasks+='--tests',$Tests }
     elseif($Screens){ $tasks+='-PtestMinutes=4' }
     if($Screens -and $env:QH_GUIDE_PREVIEW_MODE -eq 'cached'){
@@ -39,6 +48,6 @@ try {
     $ErrorActionPreference='Stop'
     if($LASTEXITCODE){throw "Gradle failed ($LASTEXITCODE)"}
 } finally {
-    $env:JAVA_HOME,$env:ANDROID_HOME,$env:GRADLE_USER_HOME=$old
+    $env:JAVA_HOME,$env:ANDROID_HOME,$env:GRADLE_USER_HOME,$env:GRADLE_RO_DEP_CACHE=$old
     Pop-Location
 }

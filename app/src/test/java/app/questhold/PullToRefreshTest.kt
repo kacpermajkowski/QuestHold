@@ -1,3 +1,4 @@
+// Live refresh latency is simulated to make drag and completion timing reproducible.
 package app.questhold
 
 import androidx.activity.ComponentActivity

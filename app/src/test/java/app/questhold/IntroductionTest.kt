@@ -1,3 +1,4 @@
+// Permission dialogs belong to Android and cannot be driven by the onboarding state model.
 package app.questhold
 
 import android.content.Context

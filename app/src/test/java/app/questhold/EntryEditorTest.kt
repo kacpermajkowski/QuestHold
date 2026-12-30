@@ -1,3 +1,4 @@
+// Server acceptance is outside this form fixture and is tested through the repository.
 package app.questhold
 
 import androidx.activity.ComponentActivity

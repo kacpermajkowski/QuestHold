@@ -8,6 +8,8 @@ Previews need PowerShell 7 (`pwsh`) and Node.js 20.12+. Large inline galleries a
 
 Download the dependencies once with `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`. After that `.\q` works offline: `.\q compile`, `.\q build` for APKs in `app/build/outputs/apk/debug/`, `.\q test`, `.\q sql all`. [QuestHold.cmd](../QuestHold.cmd) opens the last build in an emulator.
 
+For coverage, also cache JaCoCo once with `.\gradlew.bat -PquestHoldLocal=true -Pcoverage=jvm :app:createDebugUnitTestCoverageReport`. The usual `.\q coverage` command uses the temporary Node.js relay and works offline. If you have a project-local `.tools/gradle` cache, set `$env:GRADLE_USER_HOME="$PWD\.tools\gradle"` before downloading dependencies.
+
 To build without a cloud, add `-PquestHoldLocal=true` to the Gradle command. The app then uses a local test server on port 17841.
 
 ## Cloud

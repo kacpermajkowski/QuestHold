@@ -1,3 +1,4 @@
+// Command delivery needs a relay and is covered by repository tests.
 package app.questhold
 
 import org.json.JSONObject

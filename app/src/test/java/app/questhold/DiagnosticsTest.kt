@@ -1,3 +1,4 @@
+// Crash-time persistence is untested because the fixture cannot terminate its own process.
 package app.questhold
 
 import android.app.Application

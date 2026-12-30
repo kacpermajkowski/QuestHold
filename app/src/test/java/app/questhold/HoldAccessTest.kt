@@ -1,3 +1,4 @@
+// Database authorization requires real RPCs and is checked in the SQL suites.
 package app.questhold
 
 import org.json.JSONArray
@@ -72,5 +73,24 @@ class HoldAccessTest {
         val unlimited=InviteForm("","",true,"").args()
         assertEquals(-1,unlimited.getInt("uses"))
         assertFalse(unlimited.has("days") || unlimited.has("role"))
+    }
+
+    @Test fun dragReachStopsAtTheFirstProtectedRoleInEitherDirection() {
+        val me=access("me","reorder" to 3,"kick" to 3,"pin" to 3,"ban" to 3)
+        assertEquals(1..2,me.reach(me.roles,1))
+        assertEquals(1..2,me.reach(me.roles,2))
+        assertEquals(3..3,me.reach(me.roles,3))
+        val limited=access("me","reorder" to 3,"kick" to 3,"ban" to 3)
+        assertEquals(2..2,limited.reach(limited.roles,2))
+    }
+
+    @Test fun grantingAnInviteRoleRequiresBothInvitationAndAssignmentAuthority() {
+        assertTrue(access("me","assign" to 3,"kick" to 3).inviteRoles.isEmpty())
+        assertTrue(access("me","inviteRole" to 3,"kick" to 3).inviteRoles.isEmpty())
+        val allowed=access("me","assign" to 3,"inviteRole" to 3,"kick" to 3)
+        assertEquals(listOf("helper"),allowed.inviteRoles.map { it.value("id") })
+        val cached=JSONObject("""{"invites":[{"id":"expired","authorized":false},{"id":"ok","authorized":true}]}""")
+        assertEquals("ok",HoldAccess(cached,"me").links.single().getString("id"))
+        assertTrue(access("me","manageInvites" to 3).canRevoke(JSONObject().put("creator","ann")))
     }
 }

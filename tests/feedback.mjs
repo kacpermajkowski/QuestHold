@@ -1,3 +1,4 @@
+// Screenshot compression runs on the client and is covered in FeedbackTest.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'

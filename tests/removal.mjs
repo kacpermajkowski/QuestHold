@@ -1,3 +1,4 @@
+// Client upgrades need installed app versions. This fixture checks the SQL migration alone.
 // What the migration that leaves only quests deletes, and what it must keep.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// Scrolling and tap targets need the rendered editor. This suite checks the choices it offers.
 package app.questhold
 
 import org.json.JSONObject

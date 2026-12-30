@@ -1,9 +1,11 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import java.time.Duration
 import java.util.Properties
 plugins {
     id("com.android.application") version "9.0.1"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
+val coverage = providers.gradleProperty("coverage").orNull
 tasks.withType<Test>().configureEach {
     // A stuck run ends by itself. If normal runs get close to the limit, make them faster instead of raising it.
     timeout = Duration.ofMinutes(providers.gradleProperty("testMinutes").orElse("2").get().toLong())
@@ -19,11 +21,18 @@ tasks.withType<Test>().configureEach {
     if(integration=="1") outputs.upToDateWhen { false }
     // The screen tour renders the real app without a device. It runs alone through .\q screens.
     val screens=providers.gradleProperty("screens").orNull
-    if(screens==null) exclude("**/ScreenTest*") else {
-        include("**/ScreenTest*")
+    if(screens==null && coverage!="screens") exclude("**/ScreenTest*") else {
+        if (screens!=null) include("**/ScreenTest*")
+        else filter {
+            // Interactive preview entry points need a separate render plan.
+            excludeTestsMatching("app.questhold.ScreenTest.look")
+            excludeTestsMatching("app.questhold.ScreenTest.renderGuidePreviews")
+            excludeTestsMatching("app.questhold.ScreenTest.tour")
+        }
+        if (coverage=="screens") testLogging.events("passed","failed")
         maxHeapSize="3g"
-        environment("QH_SCREENS",screens)
-        systemProperty("robolectric.graphicsMode","NATIVE")
+        environment("QH_SCREENS",screens ?: "coverage")
+        if (screens!=null) systemProperty("robolectric.graphicsMode","NATIVE")
         // A later copy-only preview can run this same JUnit method directly.
         if (System.getenv("QH_GUIDE_PREVIEW_MODE") != null) {
             outputs.upToDateWhen { false }
@@ -42,12 +51,16 @@ val config = Properties().apply {
 android {
     namespace = "app.questhold"
     compileSdk = 35
+    testCoverage.jacocoVersion = "0.8.15"
+    buildTypes.getByName("debug") {
+        enableUnitTestCoverage = coverage!=null
+    }
     defaultConfig {
         applicationId = "app.questhold"
         minSdk = 28
         targetSdk = 35
-        versionCode = 155
-        versionName = "0.16.0"
+        versionCode = 156
+        versionName = "0.16.1"
         if (!localRelay) {
             val resources = mapOf("google_app_id" to "FIREBASE_APP_ID",
                 "google_api_key" to "FIREBASE_API_KEY", "project_id" to "FIREBASE_PROJECT_ID",
@@ -101,4 +114,14 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
+}
+
+if (coverage!=null) afterEvaluate {
+    tasks.named<Test>("testDebugUnitTest") {
+        // Robolectric loads app classes without a source location.
+        extensions.configure<JacocoTaskExtension> {
+            isIncludeNoLocationClasses = true
+            includes = listOf("app.questhold.*")
+        }
+    }
 }

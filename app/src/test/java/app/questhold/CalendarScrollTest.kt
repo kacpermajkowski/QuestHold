@@ -1,3 +1,4 @@
+// Refresh network failures are outside this scroll fixture, which uses a local list.
 package app.questhold
 
 import androidx.activity.ComponentActivity

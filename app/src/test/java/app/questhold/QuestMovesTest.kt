@@ -1,3 +1,4 @@
+// Server conflicts require a relay and are exercised separately in RepositoryJourneyTest.
 package app.questhold
 
 import org.json.JSONArray
@@ -112,5 +113,22 @@ class QuestMovesTest {
         assertEquals(listOf("bob"),listOf("me","ann","bob").filter { posted.inQuestFilter(it,"me",true) })
         // Someone else posted it as you.
         assertEquals(listOf("ann","","given"),quest("ann") { put("creator","bob") }.places())
+    }
+
+    @Test fun restoringAnUndatedOccurrenceRecoversTheSeriesRulesAndKeepsItsOriginalHour() {
+        val lead=quest {
+            getJSONObject("config").put("autoFail",true)
+            alarms(JSONObject().put("id","a").put("type","before").put("min",30))
+        }
+        val detached=quest(due="") { put("series_slot","2026-12-23T09:00:00Z") }
+        val moved=detached.movedLater(today,lead,"me",now,ZoneOffset.UTC)
+        assertEquals("2026-12-24T23:59:00Z",moved.draft.deadline)
+        assertEquals("2026-12-24T09:00:00Z",moved.start)
+        assertTrue(moved.draft.fail)
+        assertEquals(30,moved.draft.alarms.single().getInt("min"))
+        val tomorrow=detached.movedLater(today.plusDays(1),null,"me",now,ZoneOffset.UTC)
+        assertEquals("2026-12-25T09:00:00Z",tomorrow.draft.deadline)
+        assertEquals("",tomorrow.start)
+        assertTrue(tomorrow.draft.alarms.isEmpty())
     }
 }

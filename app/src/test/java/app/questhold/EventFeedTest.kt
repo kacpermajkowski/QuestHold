@@ -1,3 +1,4 @@
+// Line wrapping and truncation need font metrics. This suite checks the underlying events.
 package app.questhold
 
 import org.json.JSONObject
