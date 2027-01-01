@@ -484,3 +484,15 @@ internal fun HoldTabs(vm:AccountModel,pl:Boolean,modifier:Modifier=Modifier) {
         }
     }
 }
+
+@Composable fun Heading(title:String,action:@Composable ()->Unit={}) {
+    // Very large text moves the action below instead of breaking the title inside a word.
+    FlowRow(Modifier.fillMaxWidth().heightIn(min=48.dp),horizontalArrangement=Arrangement.SpaceBetween,itemVerticalAlignment=Alignment.CenterVertically) {
+        Text(title,Modifier.padding(end=8.dp),fontSize=25.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-0.5).sp)
+        Row(verticalAlignment=Alignment.CenterVertically) { action() }
+    }
+}
+@Composable fun Panel(content:@Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer,cardShape).padding(horizontal=18.dp,vertical=16.dp),
+        verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
+}

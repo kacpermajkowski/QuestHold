@@ -15,7 +15,7 @@ Read each row from the [product rule](SPEC.md) through its Android implementatio
 
 | Production | Rule, boundary or recovery | Unit evidence | Further verification |
 |---|---|---|---|
-| MainActivity, Shown, DeviceRepository, Json | Read before registration, show saved lists after restart, preserve prior tags on incomplete data, no write on unchanged polling, invalidate lost access | RepositoryProtocol, Time | ScreenTest for loading and refusal UI, Android for process death, AtomicFile and Keystore |
+| AccountModel, QuestHold, Shown, DeviceRepository, Json | Read before registration, show saved lists after restart, preserve prior tags on incomplete data, no write on unchanged polling, invalidate lost access | RepositoryProtocol, Time | ScreenTest for loading and refusal UI, Android for process death, AtomicFile and Keystore |
 | Outbox, SavedEdits, LocalChange | Preserve order, IDs, cipher and readable drafts through retries. Discard only the affected item. Redact lost Houses | Outbox, LocalChange, RepositoryProtocol, EntryDraft | RepositoryJourney and sync for exactly-once server commits and stale write conflicts |
 | SyncCoordinator, Reminders | Coalesce triggers, snapshot membership, release lock on cancellation, bound sharing and skip failed Houses | SyncCoordinator | Android scheduling, wakeups and concurrent processes |
 | Feedback, Diagnostics | Explicit submission, photo-only draft, annotation replacement, interrupted send, bounded and redacted logs | Feedback, Diagnostics, RepositoryProtocol | feedback for access and retention, Android screenshot callbacks |

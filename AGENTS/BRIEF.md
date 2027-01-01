@@ -33,11 +33,12 @@ Use real Compose screens in dark mode. Batch the requested views and share the p
 
 ## App
 
-Flat in `app/src/main/java/app/questhold/`, and most files are named after what they do. `.\q find <regex> [class, file, app, tests or db]` searches, `.\q read <Class> [from] [to]` prints lines. Where the name is not enough:
+Most files are in `app/src/main/java/app/questhold/`. Account view model collaborators are in `app/questhold/account/`. `.\q find <regex> [class, file, app, tests or db]` searches, `.\q read <Class> [from] [to]` prints lines. For account collaborators use `account/<Class>`. Where the name is not enough:
 
 | Task | Files |
 |---|---|
-| App shell, the only view model (`AccountModel`) | `MainActivity` |
+| Android lifecycle and app shell | `MainActivity` (lifecycle), `QuestHold` (screen routing and overlays), `AppTopBar`, `DeviceLinkContent` |
+| Account state, drafts, quest changes | `AccountModel` (view model and background work), `account/AccountDrafts` (quest drafts and chat composers), `account/QuestChanges` (quest commands and pending revisions) |
 | First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards` (the cards), `IntroPractice` (practice on sample quests) |
 | Tips the first time a place is opened | `Guides`: `Tip` has the places, order and texts, and the control marks itself with `Modifier.guide(Tip.X)`. Edit the card and spotlight in `GuideOverlay.kt` to reuse cached backgrounds. **A new function that is not self-explanatory gets a step.** What must not be interrupted calls `PauseGuides` |
 | Own profile, language, devices | `ProfilePanel` |
