@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.questhold.account.AccountDrafts
+import app.questhold.account.ChatSending
 import app.questhold.account.QuestChanges
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.filterNotNull
@@ -95,6 +96,7 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     private val accountDrafts = AccountDrafts()
     internal val drafts get() = accountDrafts.quests
     private val questChanges = QuestChanges(drafts, ::closeDraft, ::change)
+    private val chatSending = ChatSending(app, accountDrafts, ::change, ::keepUnsent)
     // Recordings left by a process that ended early.
     init { app.cacheDir.listFiles()?.filter { it.name.startsWith("voice-") }?.forEach { it.delete() } }
     internal fun composer(h:String,create:()->ChatComposer)=accountDrafts.composer(h,create)
@@ -178,32 +180,9 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
             }
         }
     }
-    internal fun sendMessage(h:String,message:ChatMessage) {
-        val item=LocalChange(h,"chat",if(message.edit.isEmpty())"send" else "edit",
-            message.edit.ifEmpty { java.util.UUID.randomUUID().toString() },content=message.note)
-        change(item,{send(item.id,message.edit.isNotEmpty(),message.note).getString("job")},{ keepUnsent(item,it) })
-    }
+    internal fun sendMessage(h: String, message: ChatMessage) = chatSending.sendMessage(h, message)
+    internal fun sendVoice(h: String, note: VoiceNote) = chatSending.sendVoice(h, note)
     internal val voices by lazy { VoicePlayer(this,app,viewModelScope) }
-    // The message appears at once. The recording is uploaded first, then the message that points to it.
-    internal fun sendVoice(h:String,note:VoiceNote) {
-        val message=ChatMessage(note.role,"",note.reply,"",note.meta)
-        val item=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=message.note)
-        var uploaded:JSONObject?=null
-        change(item,{
-            val file=note.described(upload(getApplication(),android.net.Uri.fromFile(note.recording.file)))
-            uploaded=file
-            send(item.id,false,message.note.put("file",file)).getString("job")
-        },{ problem ->
-            val file=uploaded
-            if(file==null) {
-                note.problem=uploadProblem(problem)
-                accountDrafts.openComposer(h)?.unsent?.add(note) ?: note.recording.file.delete()
-            } else {
-                note.recording.file.delete()
-                keepUnsent(LocalChange(h,"chat","send",item.id,content=message.note.put("file",file)),problem)
-            }
-        }) { note.recording.file.delete() }
-    }
     private fun keepUnsent(item:LocalChange,problem:Exception) {
         viewModelScope.launch(NonCancellable) {
             io.withLock { withContext(Dispatchers.IO) { repo.keepUnsent(item,problem.reason) } }

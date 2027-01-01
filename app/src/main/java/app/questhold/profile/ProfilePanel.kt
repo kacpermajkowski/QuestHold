@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +65,7 @@ internal fun ProfilePanel(vm:AccountModel,profile:Snapshot,pl:Boolean,formOpen:B
                             when(vm.panelPage) {
                                 PanelPage.TILES -> ProfileTiles(vm,profile,pl)
                                 PanelPage.NAME -> NamePage(vm,profile,pl,pickPhoto)
-                                PanelPage.DEVICES -> DevicesPage(vm,profile,pl,addDevice)
+                                PanelPage.DEVICES -> ProfileDevices(vm,profile,pl,addDevice)
                             }
                         }
                         }
@@ -87,7 +86,7 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
     val c=MaterialTheme.colorScheme
     val large=largeText()
     val full=Modifier.fillMaxWidth()
-    Tile(full,click={vm.openPanel(PanelPage.NAME)}) {
+    ProfileTile(full,click={vm.openPanel(PanelPage.NAME)}) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             Avatar(profile.name,profile.avatar,64,personColor(vm.groups.value("me")))
             Column(Modifier.weight(1f)) {
@@ -97,7 +96,7 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
             Glyph("squarePen",20,c.quiet,true)
         }
     }
-    @Composable fun language(modifier:Modifier)=Tile(modifier) {
+    @Composable fun language(modifier:Modifier)=ProfileTile(modifier) {
         TileLabel(t("Język","Language"))
         Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             for((code,title) in listOf("pl" to "Polski","en" to "English"))
@@ -107,7 +106,7 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
     @Composable fun devices(modifier:Modifier) {
         val only=vm.online && profile.devices.size==1
         val ink=if(only)BoardColors.gold else c.quiet
-        Tile(modifier.guide(Tip.DEVICES,example==null),if(only)BoardColors.goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
+        ProfileTile(modifier.guide(Tip.DEVICES,example==null),if(only)BoardColors.goldBand else c.surfaceContainerHighest,{vm.openPanel(PanelPage.DEVICES)}) {
             Row(full.padding(bottom=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 Glyph("phone",28,ink,true)
                 Glyph("right",18,ink,true)
@@ -124,7 +123,7 @@ internal fun ProfileTiles(vm:AccountModel,profile:Snapshot,pl:Boolean,example:Mo
         devices(Modifier.weight(1f).fillMaxHeight())
     }
     if(FEEDBACK || example!=null) FeedbackTile(pl,example ?: Modifier.guide(Tip.REPORT,say=if(android.os.Build.VERSION.SDK_INT>=34 && vm.feedback.offers)"" else t("Zgłoś błąd lub pomysł","Report a bug or an idea")),vm::openFeedback)
-    if(example==null) Tile(full,click={vm.guides.reset()}) {
+    if(example==null) ProfileTile(full,click={vm.guides.reset()}) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Glyph("bulb",26,c.quiet,true)
             RowName(t("Pokaż wskazówki ponownie","Show tips again"),Modifier.weight(1f))
@@ -138,7 +137,7 @@ private fun NamePage(vm:AccountModel,profile:Snapshot,pl:Boolean,pickPhoto:()->U
     fun t(p:String,e:String)=if(pl)p else e
     val avatar=vm.photo ?: profile.avatar
     val ready=vm.typedName.isNotBlank() && !vm.busy
-    Tile(Modifier.fillMaxWidth()) {
+    ProfileTile(Modifier.fillMaxWidth()) {
         NameAndPhoto(vm.typedName,avatar,pl,!vm.saving,pickPhoto,{if(ready)vm.save(vm.typedName,avatar)},vm.groups.value("me"),MaterialTheme.colorScheme.surface) { vm.typedName=it }
         FlowRow(Modifier.padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Action(t("Zmień zdjęcie","Change photo"),enabled=!vm.busy,weight=Weight.TONE,click=pickPhoto)
@@ -165,53 +164,6 @@ private fun NameAndPhoto(name:String,avatar:String,pl:Boolean,enabled:Boolean,pi
 }
 
 @Composable
-private fun DevicesPage(vm:AccountModel,profile:Snapshot,pl:Boolean,addDevice:()->Unit) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val c=MaterialTheme.colorScheme
-    val full=Modifier.fillMaxWidth()
-    var unlink by rememberSaveable { mutableStateOf("") }
-    ConfirmDialog(profile.devices.find { it.id==unlink }?.let { device ->
-        Confirmation(t("Odłączyć urządzenie?","Unlink device?"),
-            device.name+"\n\n"+t("Urządzenie straci dostęp do profilu i Domów. Ponowne połączenie wymaga innego połączonego urządzenia.",
-                "This device will lose access to your profile and Houses. Linking it again requires another linked device.")+
-                if(profile.devices.size<=2) "\n\n"+t("To urządzenie zostanie jedynym. Jeśli je utracisz lub wyczyścisz dane aplikacji, stracisz profil na zawsze.",
-                    "This phone will be your only device. If you lose it or clear the app’s data, your profile is lost for good.") else "",
-            t("Odłącz","Unlink"),t("Anuluj","Cancel"),danger=true) { vm.remove(device) }
-    },pl) { unlink="" }
-    Row(full,verticalAlignment=Alignment.CenterVertically) {
-        RoundIcon("left",t("Wstecz","Back")){vm.openPanel()}
-        Spacer(Modifier.width(6.dp))
-        Title(t("Urządzenia","Devices")+" · "+profile.devices.size,Modifier.weight(1f))
-        if(vm.online) RoundIcon("refresh",t("Odśwież","Refresh"),18,!vm.busy,click=vm::refresh)
-    }
-    profile.devices.forEach { device ->
-        Tile(full) {
-            Row(full.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Glyph("phone",24,c.quiet,true)
-                Column(Modifier.weight(1f)) {
-                    RowName(device.name)
-                    val seen=if(device.id==profile.id)t("To urządzenie","This device") else localTime(device.seen,pl)
-                    if(seen.isNotEmpty()) Detail(seen)
-                }
-                if(device.id!=profile.id) Action(t("Odłącz","Unlink"),enabled=!vm.busy,weight=Weight.PLAIN,danger=true,click={unlink=device.id})
-            }
-        }
-    }
-    if(vm.online && profile.devices.size==1) Tile(full,BoardColors.goldBand) {
-        Detail(t("To jedyne urządzenie z dostępem do profilu. Połącz drugie, aby go nie stracić.",
-            "This is the only device with access to your profile. Link another so you don’t lose it."),color=LocalContentColor.current)
-    }
-    if(vm.notice=="approved") Tile(full.semantics { liveRegion=LiveRegionMode.Polite },c.primaryContainer) {
-        Detail(t("Dokończ łączenie na drugim urządzeniu, potem odśwież listę.","Finish linking on the other device, then refresh."),color=LocalContentColor.current)
-    }
-    if(profile.linked) {
-        WideButton(t("Dodaj urządzenie","Add device"),!vm.busy,click=addDevice)
-        Detail(t("Otwórz Ganek na nowym urządzeniu, wybierz „Mam już profil” i zeskanuj tutaj jego kod.",
-            "Open Ganek on the new device, choose “I already have a profile” and scan its code here."),Modifier.padding(horizontal=4.dp))
-    }
-}
-
-@Composable
 internal fun ServerNote(vm:AccountModel,pl:Boolean) {
     if(!vm.online) Detail(if(pl)"Wersja lokalna · Bez połączenia z Supabase. Parowanie jest niedostępne."
         else "Local build · Supabase is not configured. Pairing is unavailable.",Modifier.padding(horizontal=4.dp))
@@ -219,7 +171,7 @@ internal fun ServerNote(vm:AccountModel,pl:Boolean) {
 }
 
 @Composable
-private fun Tile(modifier:Modifier,fill:Color=MaterialTheme.colorScheme.surfaceContainerHighest,click:(()->Unit)?=null,
+internal fun ProfileTile(modifier:Modifier,fill:Color=MaterialTheme.colorScheme.surfaceContainerHighest,click:(()->Unit)?=null,
                  content:@Composable ColumnScope.()->Unit) {
     Column(modifier.clip(menuShape).background(fill)
         .then(if(click==null)Modifier else Modifier.clickable(role=Role.Button,onClick=click)).padding(14.dp),content=content)

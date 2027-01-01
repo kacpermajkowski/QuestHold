@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,14 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,14 +39,6 @@ import org.json.JSONObject
 
 private data class Toast(val text:String,val bad:Boolean=false)
 
-// Sends a command and waits for its answer. Empty means that the server accepted it.
-internal suspend fun AccountModel.settled(op:String,args:JSONObject,h:String):String {
-    snapshotFlow { busy }.first { !it }
-    hold(op,args,h)
-    snapshotFlow { busy }.first { !it }
-    return if(error) notice.ifEmpty { "failed" } else notice.takeIf { it in setOf("queued","offline","update") }.orEmpty()
-}
-
 internal fun usesLeft(remaining:Int,pl:Boolean)=when(remaining) {
     -1 -> if(pl)"Bez limitu" else "No limit"
     1 -> if(pl)"Zostało: 1" else "1 invite left"
@@ -67,79 +53,6 @@ internal fun inviteEnd(expires:String,pl:Boolean,today:LocalDate=LocalDate.now()
         date==today.plusDays(1) -> if(pl)"jutra" else "tomorrow"
         else -> date.format(DateTimeFormatter.ofPattern((if(pl)"d.MM" else "d MMM")+
             if(date.year==today.year)"" else if(pl)".yyyy" else " yyyy",Locale.ENGLISH))
-    }
-}
-
-// People who wait for a decision. A person with a request only the Keeper can settle has no buttons.
-// Without 'report' the page around it shows problems.
-@Composable
-internal fun Requests(vm:AccountModel,pl:Boolean,h:String,people:List<JSONObject>,report:((String,String)->Unit)?=null) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val c=MaterialTheme.colorScheme
-    val scope=rememberCoroutineScope()
-    var deciding by remember(h) { mutableStateOf<Pair<String,String>?>(null) }
-    var opened by remember(h) { mutableStateOf("") }
-    val idle=!vm.busy && !vm.outdated && deciding==null
-    fun decide(op:String,member:JSONObject) {
-        val person=member.value("person")
-        opened=""
-        deciding=person to op
-        scope.launch {
-            try {
-                val problem=vm.settled(op,JSONObject().put("person",person),h)
-                if(problem.isNotEmpty() && report!=null) {
-                    vm.error=false
-                    vm.notice=""
-                    report(problem,member.value("nickname"))
-                }
-            } finally { deciding=null }
-        }
-    }
-    fun wish(member:JSONObject)=member.value("requestedTitle").let { role ->
-        if(role.isBlank())t("Chce dołączyć","Wants to join") else t("Prosi o rolę ","Asks for the role ")+role
-    }
-    Column(Modifier.fillMaxWidth()) {
-        people.forEach { member ->
-            val name=member.value("nickname")
-            val locked=member.optBoolean("keeperReview")
-            Row(Modifier.fillMaxWidth().clip(rowShape).clickable(onClickLabel=t("Szczegóły","Details")){opened=member.value("person")}.padding(vertical=8.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Face(member.value("person"),name,44)
-                Column(Modifier.weight(1f).padding(start=4.dp)) {
-                    Text(name,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Note(if(locked && member.optBoolean("hostReview"))t("Wymaga trybu Gospodarza","Needs Host mode") else if(locked)t("Czeka na Gospodarza","Waiting for the Host") else wish(member))
-                }
-                val now=deciding?.takeIf { it.first==member.value("person") }
-                if(now!=null) {
-                    CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)
-                    Note(if(now.second=="approve")t("Wpuszczanie","Letting in") else t("Odrzucanie","Declining"))
-                } else if(locked) Box(Modifier.size(48.dp),contentAlignment=Alignment.Center) { Glyph("lock",20,c.onSurfaceVariant) }
-                else {
-                    @Composable fun decision(symbol:String,label:String,fill:Color,ink:Color,op:String)=
-                        SolidIcon(symbol,"$label · $name",if(idle)fill else c.surfaceContainerHighest,if(idle)ink else c.onSurfaceVariant,idle){decide(op,member)}
-                    decision("close",t("Odrzuć","Decline"),c.surfaceContainerHighest,c.error,"reject")
-                    decision("check",t("Wpuść","Let in"),c.primary,c.onPrimary,"approve")
-                }
-            }
-        }
-    }
-    people.find { it.value("person")==opened }?.let { member ->
-        val name=member.value("nickname")
-        val role=member.value("requestedTitle")
-        Sheet({opened=""}) {
-            Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Face(member.value("person"),name,72)
-                Title(name,align=TextAlign.Center)
-                Detail(wish(member)+"."+if(member.optBoolean("keeperReview"))
-                    t(" Osoba, która zaprosiła, nie może już jej nadać, więc przyjąć lub odrzucić może tylko Gospodarz.",
-                        " The person who invited $name can no longer give it, so only the Host can accept or decline.") else "",align=TextAlign.Center)
-            }
-            if(member.optBoolean("keeperReview")) WideButton("OK",outline=true){opened=""}
-            else {
-                WideButton(if(role.isBlank())t("Wpuść","Let $name in") else t("Wpuść z rolą $role","Let $name in as $role"),idle){decide("approve",member)}
-                Action(t("Odrzuć","Decline"),enabled=idle,weight=Weight.PLAIN,danger=true,modifier=Modifier.fillMaxWidth()){decide("reject",member)}
-            }
-        }
     }
 }
 
@@ -288,7 +201,7 @@ internal fun Invites(vm:AccountModel,group:JSONObject,pl:Boolean) {
         }
     }
     // The form closes as soon as the link exists, so the request runs in the scope of the page.
-    if(vm.detail=="invite" && creates) NewLink(access,pl,{vm.detail="invites"}) { args,failed ->
+    if(vm.detail=="invite" && creates) NewInviteLink(access,pl,{vm.detail="invites"}) { args,failed ->
         scope.launch {
             val reason=vm.settled("invite",args,h)
             if(reason.isEmpty()) {
@@ -346,96 +259,3 @@ private fun LinkCard(invite:JSONObject,pl:Boolean,name:String,nickname:String,me
 
 
 // A slider for a quick choice and a box for an exact number.
-@Composable
-private fun Amount(label:String,value:String,most:Int,endless:String,change:(String)->Unit) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        AmountSlider(label,value,most,endless,Modifier.weight(1f),change)
-        HoldField(value,{ typed -> change(amountText(typed,most)) },Modifier.width(104.dp),label={Text(label,maxLines=1)},singleLine=true,
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done))
-    }
-}
-
-// The extra role for people who use the link. The menu opens at the row, so the form stays in view.
-@Composable
-private fun RoleMenu(roles:List<JSONObject>,people:List<JSONObject>,chosen:String,pl:Boolean,choose:(String)->Unit) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val c=MaterialTheme.colorScheme
-    var open by remember { mutableStateOf(false) }
-    val none=t("Brak","None")
-    fun color(role:JSONObject)=Color(role.optInt("color") or 0xff000000.toInt())
-    @Composable fun dot(role:JSONObject?,size:Int)=Box(Modifier.size(size.dp).then(
-        if(role==null)Modifier.border(2.dp,c.outline,CircleShape) else Modifier.background(color(role),CircleShape)))
-    val current=roles.find { it.value("id")==chosen }
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(rowShape).clickable(role=Role.DropdownList){open=true},
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text(t("Dodatkowa rola","Extra role"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-        // The value stands at the end of the row, like every other one.
-        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(current==null) Text(none,color=c.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
-                else Pill(current.value("title"),color(current).copy(alpha=.2f),c.onSurface,Modifier.weight(1f,false)) { dot(current,10) }
-                Glyph(if(open)"up" else "down",16,c.quiet,true)
-            }
-            HoldMenu(open,{open=false},Modifier.width(236.dp).heightIn(max=300.dp)) {
-                (listOf<JSONObject?>(null)+roles).forEach { role ->
-                    val id=role?.value("id").orEmpty()
-                    val on=role===current
-                    DropdownMenuItem(text={Text(role?.value("title") ?: none,fontSize=16.sp,fontWeight=if(on)FontWeight.Bold else FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)},
-                        onClick={choose(id);open=false},
-                        modifier=Modifier.background(if(!on)Color.Transparent else if(role==null)c.surfaceVariant else color(role).copy(alpha=.2f)).semantics { selected=on },
-                        leadingIcon={dot(role,14)},
-                        trailingIcon={
-                            if(on) ChosenMark()
-                            else if(role!=null) Note(people.count { id in it.strings("roles") }.toString())
-                        })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NewLink(access:HoldAccess,pl:Boolean,close:()->Unit,create:(JSONObject,(String)->Unit)->Unit) {
-    fun t(p:String,e:String)=if(pl)p else e
-    val c=MaterialTheme.colorScheme
-    var uses by rememberSaveable { mutableStateOf("1") }
-    var days by rememberSaveable { mutableStateOf("7") }
-    var role by rememberSaveable { mutableStateOf("") }
-    var review by rememberSaveable { mutableStateOf(true) }
-    var creating by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf("") }
-    val multi=access.can("multi")
-    val instant=access.can("instant")
-    val given=access.inviteRoles
-    val form=InviteForm(if(multi)uses.removePrefix(ENDLESS) else "1",days.removePrefix(ENDLESS),review || !instant,
-        role.takeIf { id -> given.any { it.value("id")==id } }.orEmpty())
-    // An empty box must not mean "no limit".
-    val complete=form.valid && !(multi && uses.isEmpty()) && days.isNotEmpty()
-    Sheet(close) {
-        Title(t("Nowy link","New link"))
-        Column(Modifier.guide(Tip.LIMITS,say=if(multi)"" else t("Wybierz, jak długo działa link","Choose how long the link works")),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        if(multi) Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Note(t("Liczba zaproszeń","Invites")+if(uses==ENDLESS)" · "+t("bez limitu","no limit") else "")
-            Amount(t("Osoby","People"),uses,32,t("Bez limitu","No limit")){uses=it}
-        }
-        Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Note(t("Działa przez","Works for")+if(days==ENDLESS)" · "+t("bez końca","no end") else "")
-            Amount(t("Dni","Days"),days,30,t("Bez końca","No end")){days=it}
-        }
-        }
-        if(given.isNotEmpty()) RoleMenu(given,access.active,form.role,pl){role=it}
-        if(instant) {
-            Toggle(t("Zatwierdzanie","Approval"),review){review=it}
-            Note(if(review)t("Prośby pojawią się w pierwszej karcie.","Requests appear in the first tab.")
-                else t("Wyłączone: każdy z linkiem wchodzi od razu.","Off: anyone with the link enters at once."))
-        }
-        if(!multi && !instant && given.isEmpty()) Note(t("Możesz tworzyć linki dla jednej osoby, z zatwierdzaniem. Gospodarz może zezwolić na więcej.",
-            "You can make links for one person, with approval. The Host can allow more."))
-        if(failure.isNotEmpty()) Detail(failure,Modifier.semantics { liveRegion=LiveRegionMode.Polite },c.error)
-        WideButton(if(creating)t("Tworzenie…","Creating…") else t("Utwórz link","Create link"),complete && !creating) {
-            creating=true
-            failure=""
-            create(form.args()) { failure=it;creating=false }
-        }
-    }
-}

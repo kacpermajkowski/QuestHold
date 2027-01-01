@@ -354,41 +354,25 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     LaunchedEffect(today) { if(dayNumber==lastToday)dayNumber=today.toEpochDay();lastToday=today.toEpochDay() }
     ConfirmDialog(confirm,pl){confirm=null}
     asking?.let { ask -> HandoverDialog(scene,ask){asking=null} }
-    upcoming.find(opened)?.let { e ->
-        fun ask(op:String,title:String){confirm=Confirmation("$title · "+e.title+"?",e.effect(op,pl)) { opened="";act(op,e) }}
-        fun run(block:()->Unit)={ opened="";block() }
-        val idle=scene.idle(e)
-        val own=scene.edits(e)
-        val readable=e.clear!=null
-        val editing=changes.any { it.id==e.id && it.command in setOf("new","edit") } || seriesChanging(e)
-        val actions=buildList {
-            fun change() {
-                add(CardAction(if(editing)t("Zapisywanie…","Saving…") else t("Edytuj","Edit"),!editing && !vm.outdated,side=true,run=run { edit(e) }))
-                add(CardAction(t("Przenieś","Move"),!editing && !busy(e) && !vm.outdated,side=true,run=run { if(!stuck(e,e.recipient)) { reveal(e);message=null;fresh="";drag.lift(e.id) } }))
-            }
-            if(e.upcoming.isNotEmpty()) {
-                if(own && readable)change()
-                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=true,run=run { act("complete",e) }))
-                if(own && scene.completes(e))add(CardAction(t("Pomiń ten dzień","Skip this day"),idle) {
-                    confirm=Confirmation(t("Pomiń ten dzień","Skip this day")+" · "+e.title+"?",
-                        t("Zadanie nie pojawi się tego dnia. Pozostałe dni zostają.","The quest will not appear on this day. The other days stay.")) { opened="";act("cancel",e) }
-                })
-            } else if(!e.closed) {
-                if(own && readable)change()
-                // Until this person volunteers, that is the main button of a quest for anyone.
-                val main=!scene.volunteers(e) || me in e.volunteers(me)
-                if(scene.completes(e))add(CardAction(t("Wykonaj","Mark done"),idle,main=main,side=!main,run=run { act("complete",e) }))
-                if(own)add(CardAction(t("Anuluj zadanie","Cancel quest"),idle){ask("cancel",t("Anuluj zadanie","Cancel quest"))})
-                if(can(if(e.row.value("creator")==me)"failOwn" else "failAll"))add(CardAction(t("Porażka","Fail"),idle){ask("fail",t("Porażka","Fail"))})
-            }
-            if(scene.undoable(e))add(CardAction(t("Cofnij","Undo"),main=true,run=run { undo(e) }))
-            if(can(if(e.row.value("creator")==me)"deleteOwn" else "deleteAll"))add(CardAction(t("Usuń","Delete"),idle,danger=true) {
-                if(!e.repeats)ask("remove",t("Usuń","Delete"))
-                else confirm=Confirmation(t("Usuń","Delete")+" · "+e.title+"?",t("To zadanie się powtarza. Zniknie wszystkim, a zdarzenia na czacie pozostaną.","This quest repeats. It disappears for everyone, and chat events remain."),
-                    choices=Span.values().map { span -> Choice(span.label(pl),span.effect(e,pl)) { opened="";act("remove",e,JSONObject().put("scope",span.key)) } }) {}
-            })
-        }
-        EntrySheet(scene,e,actions,{opened=""},if(scene.volunteers(e))({ volunteer(e) }) else null)
+    upcoming.find(opened)?.let { entry ->
+        val editing = changes.any { it.id == entry.id && it.command in setOf("new", "edit") } || seriesChanging(entry)
+        BoardEntryDetails(
+            scene, entry, vm.outdated, editing, { busy(entry) }, ::can,
+            close = { opened = "" },
+            confirm = { confirm = it },
+            edit = { edit(entry) },
+            move = {
+                if (!stuck(entry, entry.recipient)) {
+                    reveal(entry)
+                    message = null
+                    fresh = ""
+                    drag.lift(entry.id)
+                }
+            },
+            change = { op, args -> act(op, entry, args) },
+            undo = { undo(entry) },
+            volunteer = { volunteer(entry) },
+        )
     }
 
     if(draft!=null) {

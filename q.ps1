@@ -21,6 +21,11 @@ function Resolve-QuestSource([string]$Name) {
     foreach ($path in "$main/$Name.kt","$tests/$Name.kt","$migrations/$Name.sql") {
         if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
     }
+    if ($Name -match '^\w+$') {
+        $sources = @(rg --files -g "$Name.kt" -- $main)
+        if ($sources.Count -eq 1) { return $sources[0] }
+        if ($sources.Count -gt 1) { throw "Multiple sources named $Name. Supply the relative path." }
+    }
     throw "Source not found: $Name"
 }
 

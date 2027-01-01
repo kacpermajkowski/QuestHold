@@ -21,8 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -49,38 +47,34 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     fun label(id:String)=if(id.isEmpty() || id==defaultRole)t("Cały Dom","Entire House") else roles.find{it.value("id")==id}?.value("title") ?: t("Usunięta rola","Deleted role")
     val composer=remember { vm.composer(h) { ChatComposer(prefs.getString(h,"").orEmpty().takeUnless { it==defaultRole }.orEmpty()) } }
     val start=remember { vm.shown(h) }
-    var fetched by remember { mutableStateOf(start?.letters.orEmpty().take(composer.depth)) }
-    var window by remember { mutableStateOf<ChatCursor?>(null) }
+    val timeline = remember { ChatTimeline(start, composer.depth) }
+    var fetched by timeline.messages
+    val window by timeline.cursor
     val myName=g.rows("members").find { it.value("person")==me }?.value("nickname").orEmpty()
     val changes=vm.changes.filter { it.hold==h && it.kind=="chat" }
     val letters=remember(fetched,changes,window,myName) { fetched.with(changes,me,myName,defaultRole,window==null) }
-    var events by remember { mutableStateOf(start?.events ?: EventFeed()) }
-    var eventPages by remember { mutableIntStateOf(1) }
+    var events by timeline.feed
+    var eventPages by timeline.pages
     var openedEvent by remember { mutableStateOf("") }
-    var typing by remember { mutableStateOf("") }
-    var lastTyped by remember { mutableLongStateOf(0L) }
-    var limit by remember { mutableIntStateOf(composer.depth) }
+    val typing by timeline.presence
+    val typedAt = remember { mutableLongStateOf(0L) }
+    var lastTyped by typedAt
+    var limit by timeline.size
     // True until the server answers. Older saved content can already be on screen.
-    var loading by remember { mutableStateOf(true) }
-    var known by remember { mutableStateOf(start?.letters!=null) }
+    var loading by timeline.waiting
+    var known by timeline.cached
     var error by remember { mutableStateOf("") }
     val uploading=composer.upload.busy
     val voice=composer.voice
     val recording=voice.phase!=VoiceRecorder.Phase.IDLE
-    val dictation=remember { Dictation() }
-    LaunchedEffect(pl) { dictation.prepare(ctx,pl) }
-    fun warn(text:String)=android.widget.Toast.makeText(ctx,text,android.widget.Toast.LENGTH_LONG).show()
-    fun listen(record:Boolean) {
-        vm.voices.stop()
-        if(record) { if(!voice.start(ctx)) warn(t("Nie udało się nagrać.","Recording failed.")) }
-        else dictation.start(ctx,pl,(g.rows("members").map { it.value("nickname") }+g.value("title")).filter { it.isNotBlank() },{composer.draft}) { composer.draft=it;lastTyped=android.os.SystemClock.elapsedRealtime() }
+    fun warn(text: String) = android.widget.Toast.makeText(ctx, text, android.widget.Toast.LENGTH_LONG).show()
+    val speech = rememberChatSpeech(vm, g, pl, voice, { composer.draft }) {
+        composer.draft = it
+        lastTyped = android.os.SystemClock.elapsedRealtime()
     }
-    var wantsRecording by remember { mutableStateOf(true) }
-    val microphone=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
-        if(it) listen(wantsRecording) else warn(t("Zezwól na mikrofon w ustawieniach aplikacji.","Allow the microphone in the app settings."))
-    }
-    fun speak(record:Boolean) { wantsRecording=record;microphone.launch(android.Manifest.permission.RECORD_AUDIO) }
-    var unsynced by remember { mutableStateOf(false) }
+    val dictation = speech.dictation
+    val speak = speech.start
+    var unsynced by timeline.offline
     var selected by remember { mutableStateOf("") }
     var actions by remember { mutableStateOf(false) }
     val picker=remember { AudiencePicker() }
@@ -103,8 +97,8 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     // The person did not ask for this jump, so a message deleted meanwhile is not an error.
     var returning by remember { mutableStateOf(composer.place.isNotEmpty()) }
     val filter=HistoryFilter(query,pinsOnly,pl)
-    var refresh by remember { mutableIntStateOf(0) }
-    var rounds by remember { mutableIntStateOf(0) }
+    var refresh by timeline.requested
+    val rounds by timeline.completed
     val list=rememberLazyListState()
     fun keepPlace() {
         if(jumpTo.isNotEmpty() || letters.isEmpty()) return
@@ -126,10 +120,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         }
     }
     fun changeWindow(cursor:ChatCursor?,destination:String="") {
-        window=cursor
-        limit=if(cursor==null) CHAT_WINDOW else HISTORY_PAGE
-        fetched=emptyList()
-        loading=true;known=false
+        timeline.open(cursor)
         query=""
         pinsOnly=false
         jumpTo=destination;returning=false
@@ -142,7 +133,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val writing=composer.state(letters,access)
     val target=writing.target
     // The polling loop outlives audience changes.
-    val typingTarget by rememberUpdatedState(writing.typingTarget)
+    val typingTarget = rememberUpdatedState(writing.typingTarget)
     fun act(op:String,item:Letter,args:JSONObject=JSONObject(),before:Channel.()->Unit={}) {
         selected="";error=""
         vm.change(LocalChange(h,"chat",op,item.id,args,title=item.summary(pl).limitText(60)),{before();action(op,item.id,args).getString("job")})
@@ -169,48 +160,12 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         lifecycle.addObserver(observer)
         onDispose { voice.pause();dictation.release();vm.voices.stop();keepPlace();lifecycle.removeObserver(observer); if(Sync.openChat==h) Sync.openChat=null }
     }
-    LaunchedEffect(Unit) {
-        val saved=vm.shown(h) { it.takeIf { shown -> shown.letters!=null } }
-        if(loading && !known && window==null) { fetched=saved.letters.orEmpty().take(limit);events=saved.events;known=true }
-    }
-    LaunchedEffect(refresh,vm.answered,limit,window,eventPages,filter.active) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while(isActive) {
-                val previous=fetched
-                val cursor=window
-                var complete=true
-                try {
-                    val priorEvents=events
-                    vm.fetch(h,"chat",{
-                        val mail=inbox(previous,limit,cursor)
-                        val recent=android.os.SystemClock.elapsedRealtime()-lastTyped<2700
-                        typingTarget?.takeIf { recent }?.let { role -> runCatching {rpc("sync","typing",JSONObject().put("role",role.ifBlank{null}))} }
-                        val names=rpc("sync","presence",JSONObject()).strings("names").joinToString()
-                        // Search covers all events. Otherwise load only those next to the visible messages.
-                        val since=if(filter.active) java.time.Instant.EPOCH else mail.lastOrNull()?.sentAt
-                        val feed=timeline(priorEvents,since,eventPages)
-                        complete=feed.covers(since) || feed.pages==priorEvents.pages
-                        if(cursor==null) vm.keepChat(h,mail,feed)
-                        Triple(mail,feed,names)
-                    }) { (mail,feed,names) ->
-                        fetched=mail
-                        events=feed
-                        typing=names
-                    }
-                    loading=false;known=true
-                    unsynced=false
-                } catch(e:CancellationException){throw e}
-                catch(_:Exception){loading=false;unsynced=true}
-                rounds++
-                delay(if(!complete) 150 else if(vm.relay)1600 else 6000)
-            }
-        }
-    }
+    timeline.observe(vm, h, lifecycle, filter, typingTarget, typedAt)
     Column(Modifier.fillMaxSize().padding(horizontal=10.dp)) {
         LaunchedEffect(search) { if(!search){query="";pinsOnly=false} }
         LaunchedEffect(filter) {
             if(filter.active && window!=null) {
-                window=null;limit=CHAT_WINDOW;fetched=emptyList();loading=true;known=false;jumpTo=""
+                timeline.open(null);jumpTo=""
             }
             if(filter.active) list.scrollToItem(0)
         }
@@ -585,105 +540,13 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
         LaunchedEffect(picking) { if(!picking)emojiPanel.close() }
         if(emojiPanel.open && picking) EmojiPanel(emojiPanel,pl,!picker.open,{write(written().insert(it))}) { write(written().backspace()) }
     }
-    if(current!=null) {
-        val id=current.id
-        val own=current.author==me
-        val others=current.receipts
-        var findReader by remember(id,actions) { mutableStateOf("") }
-        val receipts=remember(current,findReader) { current.receiptGroups(findReader) }
-        val total=if(actions)others.size else others.count { it.optBoolean("seen") }
-        @Composable fun person(row:JSONObject) {
-            Row(full.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(row.value("name")+if(row.value("id")==me)t(" (Ty)"," (you)") else "",fontWeight=FontWeight.Medium)
-                    val tags=listOfNotNull(
-                        if(row.optBoolean("keeper")) t("Gospodarz","Host") else null,
-                        if(row.value("id")==current.author)t("Nadawca","Sender") else null
-                    )
-                    if(tags.isNotEmpty())Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        if(row.optBoolean("keeper"))Glyph("shield",15,colors.quiet,true)
-                        Caption(tags.joinToString(" · "),color=colors.subtle)
-                    }
-                }
-                if(row.value("emoji").isNotBlank())Text(row.value("emoji"),fontSize=18.sp)
-            }
-        }
-        Dialog(onDismissRequest={selected=""},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-          BoxWithConstraints(Modifier.padding(16.dp).imePadding()) {
-          Surface(Modifier.widthIn(max=480.dp).fillMaxWidth().heightIn(max=maxHeight*0.88f),
-              shape=cardShape,color=colors.surfaceContainer) {
-            Column(Modifier.padding(start=18.dp,top=10.dp,end=18.dp,bottom=14.dp)) {
-              Row(full,verticalAlignment=Alignment.CenterVertically) {
-                  Title(if(actions)t("Wiadomość","Message") else t("Wyświetlili","Seen by"),Modifier.weight(1f))
-                  RoundIcon("close",t("Zamknij","Close"),16){selected=""}
-              }
-              LazyColumn(full.weight(1f,fill=false)) {
-                if(actions) item("actions") { Column {
-                    if(can("react") && can("send")) {
-                        val mine=others.firstOrNull { it.value("id")==me }?.value("emoji")
-                        var expanded by remember(id) { mutableStateOf(false) }
-                        val choices=listOf("👍","❤️","😂","🎉","😮","😢","🔥","👏","🙏","👀",
-                            "✅","💪","🤔","😍","😅","👎","💯","🚀","🥳","😡")
-                        val quick=(listOfNotNull(mine?.takeIf { it in choices })+choices).distinct()
-                        FlowRow(full,horizontalArrangement=Arrangement.SpaceEvenly,verticalArrangement=Arrangement.spacedBy(6.dp),maxItemsInEachRow=5) {
-                                for(emoji in quick.take(if(expanded) choices.size else 4)) {
-                                    val active=mine==emoji
-                                    IconButton(onClick={
-                                        val read=current.readVersion(me)
-                                        act("react",current,JSONObject().put("emoji",if(active) "" else emoji)) {
-                                            if(read!=null) sendReceipts("read",mapOf(id to read))
-                                        }
-                                    },modifier=Modifier.background(colors.surfaceContainerHighest,CircleShape)
-                                        .then(if(active)Modifier.border(RING,colors.primary,CircleShape) else Modifier).semantics { this.selected=active }) {
-                                        Text(emoji,fontSize=20.sp)
-                                    }
-                                }
-                        }
-                        OtherAnswer(if(expanded)t("Zwiń","Show less") else t("Więcej reakcji","More reactions")){expanded=!expanded}
-                    }
-                    if(current.text.isNotBlank()) {
-                        var allText by remember(id){mutableStateOf(false)}
-                        var clipped by remember(current.text){mutableStateOf(false)}
-                        androidx.compose.foundation.text.selection.SelectionContainer {
-                            Text(current.text,full.padding(vertical=6.dp),fontSize=14.sp,lineHeight=19.sp,
-                                maxLines=if(allText)Int.MAX_VALUE else 3,overflow=TextOverflow.Ellipsis,
-                                onTextLayout={if(!allText)clipped=it.hasVisualOverflow})
-                        }
-                        if(clipped || allText)OtherAnswer(if(allText)t("Zwiń","Show less") else t("Pokaż całość","Show full message")){allText=!allText}
-                    }
-                    FlowRow(full,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if(can("send") && access.canSendTo(current.role))
-                        Action(t("Odpowiedz","Reply"),weight=Weight.TONE){composer.replyTo(current);selected=""}
-                    if(own && can("send") && can("editMessage")) Action(t("Edytuj","Edit"),enabled=!uploading && !recording,weight=Weight.PLAIN){composer.edit(current);selected=""}
-                    if(can("pin")) Action(if(current.raw.optBoolean("pin"))t("Odepnij","Unpin") else t("Przypnij","Pin"),weight=Weight.PLAIN){act("pin",current,JSONObject().put("on",!current.raw.optBoolean("pin")))}
-                    if(can(if(own)"removeMessage" else "moderate")) {
-                        var sure by remember { mutableStateOf(false) }
-                        Action(if(sure)t("Potwierdź usunięcie","Confirm deletion") else t("Usuń","Delete"),weight=Weight.PLAIN,danger=true){if(sure)act("delete",current) else sure=true}
-                    }
-                    }
-                } }
-                if(total>8 || findReader.isNotBlank())item("search") {
-                    HoldField(findReader,{findReader=it},full,singleLine=true,label={Text(t("Szukaj osoby","Find member"))})
-                }
-                if(receipts.seen.isNotEmpty()) {
-                    item("read"){SectionLabel("✓✓ "+t("Odczytano","Read")+" · "+receipts.seen.size)}
-                    items(receipts.seen,key={it.value("id")}) {person(it)}
-                }
-                if(actions && receipts.deliveredOnly.isNotEmpty()) {
-                    item("delivered"){SectionLabel("✓ "+t("Dostarczono, nie odczytano","Delivered, unread")+" · "+receipts.deliveredOnly.size)}
-                    items(receipts.deliveredOnly,key={it.value("id")}) {person(it)}
-                }
-                if(receipts.seen.isEmpty() && (!actions || receipts.deliveredOnly.isEmpty()))item("empty") {
-                    Text(when {
-                        findReader.isNotBlank() -> t("Brak wyników","No matches")
-                        actions -> t("Brak potwierdzeń dostarczenia","No delivery receipts yet")
-                        else -> t("Brak potwierdzeń odczytu","No read receipts yet")
-                    },color=colors.onSurfaceVariant)
-                }
-              }
-            }
-          }
-          }
-        }
+    if (current != null) {
+        ChatMessageDetails(
+            current, actions, me, pl, ::can, access.canSendTo(current.role), uploading, recording,
+            close = { selected = "" },
+            reply = { composer.replyTo(current) },
+            edit = { composer.edit(current) },
+            perform = { op, args, before -> act(op, current, args, before) },
+        )
     }
 }

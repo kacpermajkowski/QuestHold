@@ -1,10 +1,6 @@
 package app.questhold
 
-import android.content.Context
 import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,55 +8,10 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import org.signal.libsignal.protocol.IdentityKeyPair
 import java.net.URL
-import java.security.KeyStore
 import java.util.UUID
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import java.net.HttpURLConnection
 import java.io.IOException
 import org.json.JSONArray
-
-interface StateStore {
-    fun read():JSONObject
-    fun save(state:JSONObject)
-    fun invalidateFiles(revoked:Boolean) {}
-}
-class Vault(context: Context, name:String="device"):StateStore {
-    private val app=context.applicationContext
-    override fun invalidateFiles(revoked:Boolean) {
-        app.clearFilePreviews()
-        if(revoked) {
-            Reminders.retain(app,emptySet())
-            app.blobs().clear()
-        }
-    }
-    // Keep emulator-only sessions and pending local operations isolated from cloud accounts.
-    private val scope = if(BuildConfig.SUPABASE_URL.isBlank()) name else
-        name+"-"+fingerprint(BuildConfig.SUPABASE_URL.trimEnd('/')).take(16)
-    private val file = AtomicFile(context.noBackupFilesDir.resolve("$scope.bin"))
-    private val alias = "questhold.$scope.v1"
-    private val key by lazy {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        ks.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
-            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build())
-            generateKey()
-        }
-    }
-    override fun read(): JSONObject = if (!file.baseFile.exists()) JSONObject() else
-        JSONObject(String(Box.open(key,file.readFully(),alias),Charsets.UTF_8))
-    override fun save(state: JSONObject) {
-        val data = Box.seal(key,state.toString().toByteArray(),alias)
-        val out = file.startWrite()
-        try {
-            out.write(data)
-            file.finishWrite(out)
-        } catch (e: Exception) {
-            file.failWrite(out)
-            throw e
-        }
-    }
-}
 
 data class Device(val id:String,val name:String,val seen:String)
 data class Snapshot(val name:String, val avatar:String, val lang:String,
@@ -75,8 +26,8 @@ class SessionExpired:IllegalStateException("Session expired")
 // The server no longer accepts this version. Behaves like a lost connection, so saved content stays readable and queued work waits.
 class UpdateRequired:IOException("Update required")
 class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MODEL,
-    hardware:String=Build.HARDWARE, private val version:Int=BuildConfig.VERSION_CODE,
-    private val openConnection:(URL)->HttpURLConnection={ it.openConnection() as HttpURLConnection },
+    hardware:String=Build.HARDWARE, version:Int=BuildConfig.VERSION_CODE,
+    openConnection:(URL)->HttpURLConnection={ it.openConnection() as HttpURLConnection },
     private val now:()->Long=System::currentTimeMillis,
     private val connected:()->Boolean={true}) {
     private val local = vault.read()
@@ -87,12 +38,16 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     private val id get() = local.optString("id")
     private fun save() = vault.save(local)
+    private val cachedLists = RepositoryLists(local, ::save, ::call, ::dropLostEdits)
+    private val queue = RepositoryOutbox(local, ::save, ::authenticate, ::call, ::seal) { outdated }
     private var candidate: Pair<Invitation,String>? = null
     val relay = BuildConfig.DEBUG && BuildConfig.SUPABASE_URL.isBlank() &&
         hardware in setOf("ranchu","goldfish")
     val enabled = relay || (BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank())
     private val endpoint = if(relay) "http://127.0.0.1:"+(System.getProperty("questhold.test.port") ?: "17841").toInt()
         else BuildConfig.SUPABASE_URL.trimEnd('/')
+
+    private val http = RepositoryHttp(endpoint, version, openConnection, connected, local, ::save)
 
     fun snapshot(): Snapshot {
         val items = local.optJSONArray("devices")
@@ -117,63 +72,16 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if (!local.has("profileKey")) local.put("profileKey",randomKey().b64())
         save()
     }
-    // After a refusal nothing more is sent. The next start asks once again.
-    private var frozen=false
-    val outdated get()=frozen || local.has("refused") && local.optInt("refused")==version
-    private fun post(path:String, body:JSONObject, token:String? = null): JSONObject {
-        if(frozen) throw UpdateRequired().also(Diagnostics::skip)
-        if(!connected()) {
-            Diagnostics.note(Trace.OFFLINE)
-            throw IOException("Offline").also(Diagnostics::skip)
-        }
-        var status=0
-        val url = URL(endpoint + path)
-        val conn = openConnection(url)
-        try {
-            conn.instanceFollowRedirects = false
-            conn.connectTimeout = 10000
-            conn.readTimeout = 15000
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            conn.setRequestProperty("Content-Type","application/json")
-            conn.setRequestProperty("X-QuestHold-Version",version.toString())
-            if(token != null) conn.setRequestProperty("Authorization","Bearer $token")
-            conn.doOutput = true
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            status=conn.responseCode
-            if(conn.responseCode==426) {
-                frozen=true
-                local.put("refused",version)
-                save()
-                throw UpdateRequired()
-            }
-            if(conn.responseCode>=500 || conn.responseCode in setOf(408,429)) throw IOException("Temporary failure")
-            if(conn.responseCode==401 && token!=null) {
-                // Refresh the session before the next request.
-                local.put("until",0)
-                save()
-                throw SessionExpired()
-            }
-            if(conn.responseCode !in 200..299) {
-                val message = conn.errorStream?.bufferedReader()?.use { it.readText() }
-                throw IllegalStateException(runCatching { JSONObject(message ?: "{}").optString("message") }.getOrDefault(""))
-            }
-            // Signing in does not check the version.
-            if(local.has("refused") && path.startsWith("/rest/")) { local.remove("refused");save() }
-            return JSONObject(conn.inputStream.bufferedReader().use { it.readText() }.ifBlank { "{}" })
-        } catch(e:Exception) {
-            Diagnostics.request(path,body,status,e)
-            throw e
-        } finally { conn.disconnect() }
-    }
+    val outdated get() = http.outdated
+
     private fun authenticate() {
         check(enabled)
         require(local.optString("endpoint",endpoint)==endpoint)
         local.put("endpoint",endpoint)
         if(local.optLong("until") < now() + 60000) {
-            val session = if(local.has("refresh")) post("/auth/v1/token?grant_type=refresh_token",
+            val session = if(local.has("refresh")) http.post("/auth/v1/token?grant_type=refresh_token",
                 JSONObject().put("refresh_token",local.getString("refresh")))
-                else post("/auth/v1/signup",JSONObject().put("data",JSONObject()))
+                else http.post("/auth/v1/signup",JSONObject().put("data",JSONObject()))
             val nextId = session.getJSONObject("user").getString("id")
             require(id.isBlank() || id == nextId)
             // Validate the whole response before replacing any part of the saved session.
@@ -190,7 +98,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     private fun rpc(op:String, args:JSONObject = JSONObject()):JSONObject {
         authenticate()
-        return post("/rest/v1/rpc/qh_device",JSONObject().put("op",op).put("args",args),local.getString("access"))
+        return http.post("/rest/v1/rpc/qh_device",JSONObject().put("op",op).put("args",args),local.getString("access"))
     }
     // Last-seen times change on every check. They alone do not justify rewriting the vault.
     private fun roster()=local.value("owner") to local.rows("devices").map { device ->
@@ -227,7 +135,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 local.put("revoked",true)
                 shown.clear()
                 faces=emptyMap()
-                lists.clear()
+                cachedLists.clear()
                 save()
                 vault.invalidateFiles(true)
             }
@@ -271,15 +179,15 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun call(name:String,op:String,args:JSONObject):JSONObject {
         authenticate()
         val path=if(name=="blob" && !relay) "/functions/v1/media" else "/rest/v1/rpc/qh_"+name
-        return post(path,JSONObject().put("op",op).put("args",args),local.getString("access"))
+        return http.post(path,JSONObject().put("op",op).put("args",args),local.getString("access"))
     }
     // Reports are readable and have a function of their own. The local server takes them without the picture.
     internal fun sendReport(body:JSONObject) {
         check(!revoked)
         fun send() {
             authenticate()
-            if(relay) post("/rest/v1/rpc/qh_report",JSONObject().put("op","send").put("args",JSONObject(body.toString()).put("picture",false)),local.getString("access"))
-            else post("/functions/v1/report",body,local.getString("access"))
+            if(relay) http.post("/rest/v1/rpc/qh_report",JSONObject().put("op","send").put("args",JSONObject(body.toString()).put("picture",false)),local.getString("access"))
+            else http.post("/functions/v1/report",body,local.getString("access"))
         }
         try { send() } catch(_:SessionExpired) { send() }
     }
@@ -293,7 +201,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     }
     fun registerPush(token:String) {
         authenticate()
-        post("/rest/v1/rpc/qh_register_push",JSONObject().put("token",token),local.getString("access"))
+        http.post("/rest/v1/rpc/qh_register_push",JSONObject().put("token",token),local.getString("access"))
     }
     // Events since the last call. Without a Hold, news about Holds this person lost. The place is saved first,
     // so an event is shown at most once on each device.
@@ -324,13 +232,13 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             offlineCall(h,name,op,args.put("h",h))
         }
     }
-    val queued get()=local.optJSONArray("pendingOps")?.length() ?: 0
+    val queued get() = queue.queued
     internal val outgoing get()=Outbox(local).items()
     fun resolveSend(job:String,retry:Boolean) {
         check(!revoked)
         Outbox(local).resolve(job,retry)
         save()
-        if(retry) flush()
+        if(retry) queue.flush()
     }
     internal val savedEdits get()=Outbox(local).edits()
     fun discardEdit(job:String) {
@@ -340,12 +248,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     internal val waitingEntries get()=Outbox(local).waitingEntries()
     internal val queuedChanges get()=Outbox(local).changes()
     internal val queuedJobs get()=local.rows("pendingOps").map { it.value("job") }.toSet()
-    // Counts lists that came from the server, not from the copy on this device.
-    internal var refreshes=0L
-        private set
-    // The same for quest lists alone.
-    internal var questLists=0L
-        private set
+    internal val refreshes get() = cachedLists.refreshes
+    internal val questLists get() = cachedLists.questLists
     // Keeps a message the server refused, so it can be corrected or sent again.
     internal fun keepUnsent(change:LocalChange,reason:String) {
         val note=change.content ?: return
@@ -359,78 +263,6 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     val rejected get()=local.optInt("rejected")+rejections.size
     internal val rejections get()=Outbox(local).rejections()
     fun acknowledge(){local.remove("rejected");local.remove("rejections");save()}
-    private fun enqueue(item:JSONObject) {
-        val queue=local.optJSONArray("pendingOps") ?: JSONArray()
-        // Callers can reuse their input objects while this command waits for a connection.
-        local.put("pendingOps",queue.put(JSONObject(item.toString())))
-        save()
-    }
-    private fun queueReceipts(h:String,args:JSONObject) {
-        val pending=local.optJSONObject("receipts") ?: JSONObject()
-        val batch=pending.optJSONObject(h) ?: JSONObject().put("h",h)
-            .put("states",JSONObject()).put("versions",JSONObject())
-        val states=batch.getJSONObject("states")
-        val versions=batch.getJSONObject("versions")
-        val before=batch.toString()
-        val incoming=args.getJSONObject("states")
-        incoming.keys().forEach { id ->
-            val signature=args.getJSONObject("versions").getString(id)
-            if(versions.value(id)!=signature || states.value(id)!="read") {
-                states.put(id,incoming.getString(id))
-                versions.put(id,signature)
-            }
-        }
-        if(batch.toString()!=before) {
-            local.put("receipts",pending.put(h,batch))
-            save()
-        }
-    }
-    private fun flush() {
-        if(queued==0 && !local.has("receipts")) return
-        // A failed sign-in says nothing about the queued work.
-        authenticate()
-        local.optJSONObject("receipts")?.let { pending ->
-            for(h in pending.keys().asSequence().toList()) {
-                try { call("chat","receipts",pending.getJSONObject(h)) }
-                catch(e:SessionExpired) { throw e }
-                catch(_:IllegalStateException) { /* Access was revoked or the Hold was removed. */ }
-                pending.remove(h)
-                save()
-            }
-        }
-        val queue=local.optJSONArray("pendingOps") ?: return
-        var renewed=""
-        while(queue.length()>0) {
-            val item=queue.getJSONObject(0)
-            try {
-                // A message kept after a refusal is encrypted only when it is sent again.
-                if(item.value("kind")=="chat" && item.value("command") in setOf("send","edit") && !item.getJSONObject("data").has("signature")) seal(item)
-                call("sync","commit",item)
-                Outbox(local).forget(item.getString("job"))
-            } catch(e:SessionExpired) { throw e }
-            catch(e:IllegalStateException) {
-                val job=item.getString("job")
-                val reason=e.message.orEmpty()
-                val box=Outbox(local)
-                if(reason=="audience changed" && renewed!=job && renew(item)) {
-                    renewed=job
-                    save()
-                    continue
-                }
-                if(!box.reject(item,reason)) {
-                    box.report(item.getString("h"),item.value("kind"),item.value("command"),reason,box.note(job)?.value("title").orEmpty())
-                    box.forget(job)
-                }
-            }
-            queue.remove(0)
-            save()
-        }
-    }
-    // Someone joined, left or changed devices while the message waited. Encrypt it for the same role again.
-    private fun renew(item:JSONObject):Boolean {
-        if(item.value("kind")!="chat" || Outbox(local).note(item.getString("job"))==null) return false
-        return try { seal(item);true } catch(e:SessionExpired) { throw e } catch(_:IllegalStateException) { false }
-    }
     private fun seal(item:JSONObject) {
         val h=item.getString("h")
         val note=checkNotNull(Outbox(local).note(item.getString("job")))
@@ -439,121 +271,17 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     private fun offlineCall(h:String,name:String,op:String,args:JSONObject,copy:JSONObject?=null):JSONObject {
         val write=(name=="game" && op !in listOf("list","share")) ||
             (name=="chat" && op in setOf("send","edit","delete","pin","react"))
-        if(write) {
-            val job=UUID.randomUUID().toString()
-            val item=JSONObject().put("job",job).put("kind",name).put("h",h).put("command",op).put("data",args)
-            // A revised submission replaces the rejected edit once it is committed or safely queued.
-            val replaced=copy?.remove("replaces") as? String
-            try {
-                flush()
-                val result=call("sync","commit",item).put("job",job)
-                if(replaced!=null && Outbox(local).forget(replaced)) save()
-                return result
-            } catch(e:IOException) {
-                // A newer server may not understand work prepared by this version.
-                if(outdated) throw UpdateRequired()
-                if(copy!=null) Outbox(local).keep(item,copy)
-                if(replaced!=null) Outbox(local).forget(replaced)
-                enqueue(item)
-                return JSONObject().put("queued",true).put("job",job)
-            }
-        }
+        if (write) return queue.submit(h, name, op, args, copy)
         val list=op=="list" && !args.has("before") && !args.has("pending") && (name=="chat" || name=="game" || name=="events")
         try {
-            return if(list) refreshList(h,name,args) else call(name,op,args)
+            return if(list) cachedLists.refresh(h,name,args) else call(name,op,args)
         } catch(e:IOException) {
-            if(list) return savedList(h,name) ?: throw e
+            if(list) return cachedLists.saved(h,name) ?: throw e
             if(name=="chat" && op=="list" && args.has("before"))return JSONObject()
-            if(name=="chat" && op=="receipts" && args.has("versions"))queueReceipts(h,args)
+            if(name=="chat" && op=="receipts" && args.has("versions"))queue.queueReceipts(h,args)
             if(op in setOf("share","receipts","presence","typing","requests"))return JSONObject()
             throw e
         }
-    }
-    private fun savedList(h:String,name:String):JSONObject? {
-        val saved=local.optJSONObject("cached:$h:$name") ?: return null
-        return if(saved.has("history")) saved.withLive(local.optJSONObject("cached:$h:game") ?: return null) else saved
-    }
-    // The latest answer for each list. Its tag lets the server skip an unchanged list.
-    private val lists=object:LinkedHashMap<String,JSONObject>(16,.75f,true) {
-        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,JSONObject>)=size>32
-    }
-    // The saved chat may have another size. Quests and events always use the same request.
-    private fun known(h:String,name:String,limit:Int=0)=
-        lists["$h:$name:$limit"] ?: local.optJSONObject("cached:$h:$name")?.takeIf { name!="chat" }
-    private fun JSONObject.withLive(live:JSONObject)=
-        JSONObject(this,keys().asSequence().toList().toTypedArray()).put("live",live)
-
-    private fun refreshList(h:String,name:String,args:JSONObject):JSONObject {
-        val limit=args.optInt("limit")
-        val prior=known(h,name,limit)
-        args.put("tag",prior?.value("tag").orEmpty())
-        val quests=if(name=="events") known(h,"game") else null
-        if(name=="events") args.put("liveTag",quests?.value("tag").orEmpty())
-        val answer=call(name,"list",args)
-        refreshes++
-        if(name=="game") questLists++
-        // Events carry the complete quest list. Keep it once, shared with the quest screen.
-        val live=answer.remove("live") as? JSONObject
-        val data=if(answer.optBoolean("unchanged")) checkNotNull(prior) else answer
-        if(name=="chat" && data!==prior) {
-            val items=data.getJSONArray("items")
-            for(i in 0 until items.length()) {
-                val message=items.getJSONObject(i)
-                message.getString("id")
-                instant(message.getString("sent"))
-            }
-        }
-        // Check the whole snapshot before caching either half or dropping inaccessible drafts.
-        if(name=="events" && live==null) throw org.json.JSONException("Missing live quests")
-        if(name=="events" && data!==prior) {
-            data.getJSONArray("history")
-            for(row in data.rows("history")) {
-                row.getJSONObject("data")
-                Entry(row,null,null)
-            }
-            if(data.has("hidden")) {
-                data.getJSONArray("hidden")
-                for(row in data.rows("hidden")) {
-                    row.getString("id")
-                    instant(row.getString("sent"))
-                }
-            }
-            if(data.optBoolean("more")) {
-                val cursor=data.getJSONObject("cursor")
-                instant(cursor.getString("before"))
-                cursor.getString("beforeId")
-            }
-        }
-        val entries=if(live?.optBoolean("unchanged")==true) checkNotNull(quests) else live
-        val game=if(name=="game") data else entries
-        if(game!=null && game!==(if(name=="game")prior else quests)) {
-            game.getJSONArray("entries")
-            for(row in game.rows("entries")) {
-                row.getString("giver")
-                row.getJSONObject("data")
-                Entry(row,null,null)
-            }
-        }
-        var changed=remember(h,name,limit,data)
-        if(entries==null) {
-            if(changed) save()
-            if(name=="game") dropLostEdits(h,data)
-            return data
-        }
-        if(remember(h,"game",0,entries)) changed=true
-        if(changed) save()
-        dropLostEdits(h,entries)
-        return data.withLive(entries)
-    }
-    private fun remember(h:String,name:String,limit:Int,data:JSONObject):Boolean {
-        lists["$h:$name:$limit"]=data
-        val key="cached:$h:$name"
-        // Keep one bounded chat page offline. A one-row read or a longer scroll must not replace it.
-        if(name=="chat" && limit !in 2..CHAT_WINDOW && local.has(key)) return false
-        val saved=local.optJSONObject(key)
-        if(saved===data || saved?.toString()==data.toString()) return false
-        local.put(key,data)
-        return true
     }
     private fun dropLostEdits(h:String,data:JSONObject) {
         val me=local.getString("owner")
@@ -594,7 +322,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(revoked || !local.has("owner") || listOf("chat","game").none { local.has("cached:$h:$it") }) return
         val saved=Channel(h,chat,local.getString("owner"),{ _,_,_,_->throw IOException("Offline") },saved=true) { name,op,_->
             when(op) {
-                "list" -> savedList(h,name) ?: throw IOException("Not saved")
+                "list" -> cachedLists.saved(h,name) ?: throw IOException("Not saved")
                 "receipts" -> JSONObject()
                 else -> throw IOException("Offline")
             }
@@ -673,7 +401,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         check(!revoked)
         if(!local.has("owner")) sync()
         authenticate()
-        return post("/rest/v1/rpc/qh_board",JSONObject().put("op","preview")
+        return http.post("/rest/v1/rpc/qh_board",JSONObject().put("op","preview")
             .put("args",JSONObject().put("code",code)),local.getString("access"))
     }
     // These changes can wait for a connection. The server rechecks access and the replaced values.
@@ -685,11 +413,11 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val item=JSONObject().put("job",UUID.randomUUID().toString()).put("kind","hold").put("h",args.getString("h"))
             .put("command",op).put("data",args.put("nick",local.getString("name")))
         try {
-            flush()
+            queue.flush()
             call("sync","commit",item)
         } catch(_:IOException) {
             if(outdated) throw UpdateRequired()
-            enqueue(item)
+            queue.enqueue(item)
             return JSONObject().put("queued",true)
         }
         // The change is saved even if the refresh fails.
@@ -699,12 +427,12 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         if(!local.has("owner")) sync()
         publish()
         authenticate()
-        flush()
+        queue.flush()
         if(local.optBoolean("profileDirty") || now()-profileCheck>12000) syncProfile()
         val previous=cachedHolds()
         args.put("nick",local.getString("name"))
         if(op=="list") args.put("tag",previous.value("tag"))
-        val answer=post("/rest/v1/rpc/qh_board",JSONObject().put("op",op).put("args",args),local.getString("access"))
+        val answer=http.post("/rest/v1/rpc/qh_board",JSONObject().put("op",op).put("args",args),local.getString("access"))
         val response=if(answer.optBoolean("unchanged")) previous else answer
         // A missing list is not a revocation of every House.
         response.getJSONArray("holds")
@@ -723,7 +451,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
                 chat.forgetHold(h)
                 shown.remove(h)
                 accessChanged.add(h)
-                lists.keys.removeAll { it.startsWith("$h:") }
+                cachedLists.forget(h)
                 val me=response.value("me")
                 if(updated==null) chat.retainSessions(h,null)
                 else if(updated.value("keeper")!=me) {
@@ -770,7 +498,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
         val args=JSONObject().put("ticket",session.getString("qr").split(':')[1])
         try {
             authenticate()
-            post("/rest/v1/rpc/qh_cancel_pairing",JSONObject().put("op","cancel").put("args",args),local.getString("access"))
+            http.post("/rest/v1/rpc/qh_cancel_pairing",JSONObject().put("op","cancel").put("args",args),local.getString("access"))
         } catch(_:IOException) { }
           catch(_:IllegalStateException) { }
     }

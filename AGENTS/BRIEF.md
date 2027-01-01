@@ -33,32 +33,33 @@ Use real Compose screens in dark mode. Batch the requested views and share the p
 
 ## App
 
-Most files are in `app/src/main/java/app/questhold/`. Account view model collaborators are in `app/questhold/account/`. `.\q find <regex> [class, file, app, tests or db]` searches, `.\q read <Class> [from] [to]` prints lines. For account collaborators use `account/<Class>`. Where the name is not enough:
+Android sources are in `app/src/main/java/app/questhold/`. Feature folders include `account`, `chat`, `feedback`, `house`, `intro`, `media`, `profile`, `quest`, `repository`, `sync` and `ui`. `.\q find <regex> [class, file, app, tests or db]` searches and `.\q read <Class> [from] [to]` resolves file names inside feature folders. Use a relative path if names are ambiguous.
 
 | Task | Files |
 |---|---|
 | Android lifecycle and app shell | `MainActivity` (lifecycle), `QuestHold` (screen routing and overlays), `AppTopBar`, `DeviceLinkContent` |
-| Account state, drafts, quest changes | `AccountModel` (view model and background work), `account/AccountDrafts` (quest drafts and chat composers), `account/QuestChanges` (quest commands and pending revisions) |
-| First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards` (the cards), `IntroPractice` (practice on sample quests) |
+| Account state, drafts and local changes | `AccountModel` (view model and background work), `account/AccountDrafts` (quest drafts and chat composers), `account/QuestChanges` (quest commands and pending revisions), `account/ChatSending` (message and voice submission) |
+| First start, and the cover while notifications are off (`vm.introCard`) | `Introduction` (steps and rules), `IntroCards`, `IntroNotificationSamples`, `IntroPractice` (practice on sample quests) |
 | Tips the first time a place is opened | `Guides`: `Tip` has the places, order and texts, and the control marks itself with `Modifier.guide(Tip.X)`. Edit the card and spotlight in `GuideOverlay.kt` to reuse cached backgrounds. **A new function that is not self-explanatory gets a step.** What must not be interrupted calls `PauseGuides` |
-| Own profile, language, devices | `ProfilePanel` |
-| Reporting bugs and ideas, the offer after a screenshot. `Feedback` keeps the draft during delivery, including a picture alone. `FEEDBACK` turns reporting off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
+| Own profile, language, devices | `ProfilePanel` (profile and settings), `ProfileDevices` (linked devices), `DeviceLinkContent` (linking flow) |
+| Reporting bugs and ideas, the offer after a screenshot | `Feedback` owns the draft and `reportBody`. `FeedbackUi` listens for screenshots and shows the form and “What is shared.” Keep `SharedSheet` in sync with `reportBody`. `FeedbackPictures` captures and annotates pictures, and `FeedbackExamples` shows how to reopen reporting. `FEEDBACK` turns reporting off. |
 | Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |
-| Server requests, storage, offline queue | `DeviceRepository` (injectable clock and HTTP connection, snapshots queued jobs, validates sessions, profiles, rosters, timelines and notification batches before saving), `Outbox`, `Shown`. Calls for one House: `Channel` (chat, checks page epochs), `Entries` |
-| Instant results before the server answers | `LocalChange` checks deletion scope, current giver and assignee. `Repeats` matches existing days and checks the latest schedule before predicting a new occurrence |
-| Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
-| Chat | `ChatView`, `ChatComposer` (rechecks edit rights), `HistorySearch` (overlapping pages and Unicode previews), `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content, facts in the details), `EventLine` (drawing, details) |
-| Board selection and quest actions (`CardAction`) | `EntryView`, `AddField` (the new quest bar), `BoardBar` (tabs and month heading), `PeopleBar` (labels in `barLabel`) |
+| Server requests, storage, offline queue | `DeviceRepository` coordinates sessions, access and profiles. `RepositoryHttp` handles requests and version refusals, `DeviceVault` stores private data, and `RepositoryLists` validates and caches tagged lists. `RepositoryOutbox` sends or queues commands, `Outbox` owns saved edits and refusals, and `Shown` holds display-ready content. House calls use `Channel` and `Entries`. |
+| Instant results before the server answers | `LocalChange` checks deletion scope, current giver and assignee. `Repeats` applies local edits to repeating quests and identifies their occurrences. |
+| Background sync, push, reminders | `Sync` and `SyncCoordinator` coordinate refreshes, `SyncTriggers` starts them from jobs and push, and `Reminders` manages Android alarms. `Entry.concerns` in `Entries` determines who gets notifications. `stillNews` in `Notices` and `matchReminders` in `ReminderSchedule` determine which notifications stay. |
+| Chat | `ChatView` draws the conversation, `ChatTimeline` manages live pages and polling, `ChatMessageDetails` shows actions and receipts, `ChatComposer` checks edit rights, and `HistorySearch` searches older pages. `ChatSpeech` routes microphone permission, and `Dictation` and `DictationText` handle recognition and draft text. `EmojiPanel` uses `EmojiGrid` in `HoldIcons`. `EventFeed` prepares quest events and `EventLine` draws them. |
+| Attachments and recordings | `Media` picks and previews attachments, `AttachmentStorage` transfers and caches files, and `VoiceRecorder`, `VoicePlayer` and `Voice` handle recording, playback and controls. |
+| Board selection and quest actions (`CardAction`) | `EntryView` coordinates state and commands, `BoardEntryDetails` presents actions, `AddField` draws the new quest bar, `BoardBar` draws tabs and the month heading, and `PeopleBar` labels filters in `barLabel`. |
 | Board groups, search, archive and calendar | `BoardQuests` (filtering and grouping), `BoardQuestLists` (list UI), `BoardCalendarPage` (month and day pager), `BoardCalendarScroll` (`UnderScroll` scrolls the calendar and quests together), `BoardMonth`, `BoardLegend` (calendar and quest progress legends) |
 | Dragging quests | `BoardDrag` (gesture and hover state), `MovePanel` (drop targets and actions), `EntryView` (move and handover checks) |
 | Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
-| Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |
+| Repeating, moving, handing over | `Repeats` (local mutations), `Upcoming` (occurrence projection), `QuestMoves` (rules), `MovePanel` (interface) |
 | Board column, what an action explains before confirming | `BoardColumns`, `Effects` |
-| Entry form | `EntryEditor` (screen), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (state, drafts put away), `EntryForm` (checks and command) |
+| Entry form | `EntryEditor` (screen), `EntryAudiencePicker` (people and visibility), `EntryDue` (deadline, repeating and reminder rules), `DueWheels` and `ReminderPicker` (their choices), `EntryDraft` (form data), `EntryDrafts` (draft collection), `EntryForm` (checks and command) |
 | What the Host may do with Host mode off and on | `HostMode` (`vm.houses` has the rights to show now, `vm.groups` always the full ones) |
-| Houses, members, roles | `Holds`, `HoldAccess`, `HoldCommand`, `RoleAccess`, `Permissions` |
+| Houses, members, roles and invitations | `Holds` routes to `HouseForms`, `HouseMembers` and `HouseRoles`. `Invites` shows links and uses `JoinRequests` and `InviteFormSheet`. Access and commands use `HoldAccess`, `HoldCommand`, `RoleAccess` and `Permissions`. |
 | Encryption, linking devices | `ChatCrypto`, `SignalSessions`, `Transfer`, `HistoryTransfer` |
-| Theme and shared components (use them instead of plain Material ones), refusal texts | `Design`, `Problems` |
+| Theme and shared components (use them instead of plain Material ones), refusal texts | `Design` (theme and shared controls), `HoldInputs` (fields, switches and sliders), `Glyph` (icons), `HoldTabs` (main navigation), `Problems` |
 | Color of a person (`personColor`), avatars | `Faces` |
 | Swipe down to refresh, and when it may start (`PullRule`) | `PullToRefresh`. An open form inside it calls `PausePull` |
 | Logo | `drawable/mark` (in the app and the launcher icon `mipmap-anydpi/launcher`), `mark_plain` (the same cat in one color, for themed icons). Change both together |
