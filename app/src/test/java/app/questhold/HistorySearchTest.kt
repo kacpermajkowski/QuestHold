@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HistorySearchTest {
+    @Test fun overlapAtAPageBoundaryCannotDuplicateAnExistingResult()=kotlinx.coroutines.runBlocking {
+        val search=HistorySearch()
+        val start=ChatCursor(letter(0).raw)
+        val filter=HistoryFilter("plain",false,false)
+        search.scan(start,filter) { (1..HISTORY_PAGE).map { letter(it) } }
+        search.scan(start,filter) {
+            assertEquals("m$HISTORY_PAGE",it.id)
+            listOf(letter(HISTORY_PAGE),letter(HISTORY_PAGE+1),letter(HISTORY_PAGE+1))
+        }
+        assertEquals((1..HISTORY_PAGE+1).map { "m$it" },search.hits.map { it.id })
+        assertFalse(search.more || search.failed || search.busy)
+    }
 
     @Test fun previewBoundariesNeverSplitSupplementaryCharacters() {
         val filter=HistoryFilter("tea",false,false)

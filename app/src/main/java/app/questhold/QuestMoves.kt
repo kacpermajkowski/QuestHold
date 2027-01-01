@@ -2,6 +2,7 @@ package app.questhold
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
@@ -19,9 +20,15 @@ private fun Entry.draft(me:String)=EntryDraft(DraftKey(me,row.value("h")),this)
 
 internal fun Entry.handedTo(person:String,me:String)=draft(me).apply { target=person }
 
+// In the repeated hour the second occurrence can still be ahead when the first is over.
+internal fun LocalDateTime.afterOverlap(now:Instant,zone:ZoneId):Instant {
+    val time=atZone(zone)
+    return if(time.toInstant()>now)time.toInstant() else time.withLaterOffsetAtOverlap().toInstant()
+}
+
 // Keeps the time of day. Without one, or when it has already passed, the quest is due by the end of the day.
 internal fun dueOn(day:LocalDate,time:LocalTime?,now:Instant,zone:ZoneId):String {
-    val due=day.atTime(time ?: ANY_TIME).atZone(zone).toInstant()
+    val due=day.atTime(time ?: ANY_TIME).afterOverlap(now,zone)
     return (if(due>now) due else day.atTime(ANY_TIME).atZone(zone).toInstant()).toString()
 }
 
@@ -36,7 +43,7 @@ internal fun Entry.movedTo(day:LocalDate?,me:String,now:Instant,zone:ZoneId)=dra
 internal class LaterMove(val draft:EntryDraft,val start:String)
 internal fun Entry.movedLater(day:LocalDate,lead:Entry?,me:String,now:Instant,zone:ZoneId):LaterMove {
     val time=instant(slot).atZone(zone).toLocalTime()
-    val start=day.atTime(time).atZone(zone).toInstant().toString()
+    val start=day.atTime(time).afterOverlap(now,zone).toString()
     val draft=draft(me).apply {
         // It lost these together with its deadline.
         if(deadline.isBlank() && lead!=null) { fail=lead.cfg.optBoolean("autoFail");alarms=lead.cfg.reminders() }

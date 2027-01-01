@@ -35,9 +35,24 @@ private fun List<Entry>.with(change:LocalChange,me:String,boss:Boolean):List<Ent
     // remove_days rejects an unknown scope before creating a row for an upcoming day.
     if(change.command=="remove" && change.args.has("scope") &&
         Span.entries.none { it.key==change.args.value("scope") }) return all
-    // An upcoming day gets its own row first.
-    val list=if(all.any { it.id==change.id })all else all.find { it.id==change.args.value("source") }
-        ?.occurrence(change.id,change.args.optInt("step"),change.args.value("occurrence"),change.at)?.let { listOf(it)+all } ?: all
+    // Only the first successful action creates a row for an upcoming day.
+    var list=all
+    if(change.args.has("occurrence") && all.none { it.id==change.id }) {
+        if(change.command !in setOf("complete","cancel","edit","remove"))return all
+        val source=all.find { it.id==change.args.value("source") } ?: return all
+        val wanted=change.args.value("occurrence").takeIf { it.isNotBlank() }?.let(::instant) ?: return all
+        val existing=all.existingDay(source,wanted)
+        if(existing!=null) {
+            // The new content of an edit was encrypted for a different ID.
+            if(change.command=="edit")return all
+            if(change.command=="remove")return all.removedDays(change,existing.id)
+            return all.mapNotNull { if(it===existing)it.after(change,me,boss) else it }
+        }
+        val step=change.args.optInt("step")
+        if(step !in 1..20000)return all
+        val day=all.scheduledDay(source,change.id,step,wanted,change.at) ?: return all
+        list=listOf(day)+all
+    }
     val scoped=change.args.value("scope").isNotEmpty()
     val result=if(change.command=="edit" && scoped) list.editedAhead(change,me,boss)
     else if(change.command=="edit" && change.args.value("rest").isNotEmpty()) list.editedAlone(change,me,boss)

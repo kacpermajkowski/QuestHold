@@ -17,6 +17,24 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35])
 class MediaTest {
+    @Test fun incompleteFileVisibilityResponsesCannotEraseTheOnlyRecoveryCopy() {
+        val file=context.cacheDir.resolve(id())
+        file.writeBytes(byteArrayOf(21))
+        var response=JSONObject()
+        val source=channel { op,_ ->
+            when(op) {
+                "put" -> JSONObject()
+                "check" -> response
+                else -> error("Unexpected $op")
+            }
+        }
+        val meta=source.upload(context,Uri.fromFile(file))
+        for(page in listOf("""{"recover":[]}""","""{"visible":[]}""","""{"visible":{},"recover":[]}""")) {
+            response=JSONObject(page)
+            assertThrows(org.json.JSONException::class.java) { source.sweepFiles(context.blobs()) }
+            assertArrayEquals(byteArrayOf(21),source.download(context,meta))
+        }
+    }
     private val context get()=RuntimeEnvironment.getApplication()
     private fun id()=UUID.randomUUID().toString()
     private fun channel(rpc:(String,JSONObject)->JSONObject):Channel {
@@ -54,7 +72,7 @@ class MediaTest {
                 "requests" -> return@channel JSONObject().put("ids",requests)
                 "restore" -> assertEquals(stored,args.getString("cipher"))
                 "missing" -> assertEquals(requests.getString(1),args.getString("id"))
-                "check" -> return@channel JSONObject()
+                "check" -> return@channel JSONObject("""{"visible":[],"recover":[]}""")
                 "get" -> return@channel JSONObject().put("cipher",stored)
                 else -> error(op)
             }
@@ -116,7 +134,7 @@ class MediaTest {
         val source=channel { op,args ->
             when(op) {
                 "put" -> { stored=args.getString("cipher");JSONObject() }
-                "check" -> JSONObject()
+                "check" -> JSONObject("""{"visible":[],"recover":[]}""")
                 "get" -> when(++attempts) {
                     1 -> JSONObject()
                     2 -> JSONObject().put("missing",true)

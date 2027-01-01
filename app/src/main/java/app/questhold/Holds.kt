@@ -53,9 +53,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
     }
     if(screen=="join") {
         var code by remember(vm.incoming) { mutableStateOf(vm.incoming) }
-        val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.take(256) } }
+        val scan=rememberLauncherForActivityResult(ScanCode(pl)) { it?.let { value->code=value.limitText(256) } }
         Heading(t("Dołącz do Domu","Join a House"))
-        HoldField(code,{code=it.take(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
+        HoldField(code,{code=it.limitText(256)},full,label={Text(t("Link z zaproszeniem","Invite link"))},maxLines=4,enabled=!vm.busy)
         val token=InviteLink.code(code)
         if(token.isNotBlank()) {
             var preview by remember(token) { mutableStateOf<JSONObject?>(null) }
@@ -111,9 +111,9 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(create || can("edit")) {
             Row(full,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 HoldIconButton(icon,pl){icon=it}
-                HoldField(title,{title=it.take(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
+                HoldField(title,{title=it.limitText(60)},Modifier.weight(1f),singleLine=true,label={Text(t("Nazwa","Name"))})
             }
-            HoldField(info,{info=it.take(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
+            HoldField(info,{info=it.limitText(500)},full,maxLines=5,label={Text(t("Opis","Description"))})
         }
         if(create || can("limit")) Field(t("Limit osób","Capacity"),limit,t("Od ${HoldForm.SEATS.first} do ${HoldForm.SEATS.last}","From ${HoldForm.SEATS.first} to ${HoldForm.SEATS.last}"),true){limit=it.filter(Char::isDigit).take(2)}
         val form=HoldForm(title,icon,info,limit)
@@ -330,7 +330,7 @@ fun Holds(vm:AccountModel, pl:Boolean) {
         if(config) {
         PausePull()
         if(create || (access.canEdit(r))) {
-            Field(t("Nazwa roli","Role name"),title){title=it.take(40)}
+            Field(t("Nazwa roli","Role name"),title){title=it.limitText(40)}
             ColorChoice(color,pl){color=it}
             if(!create) {
                 if(boss) Toggle(t("Wszyscy poza wyjątkami","Everyone except exclusions"),automatic){automatic=it}

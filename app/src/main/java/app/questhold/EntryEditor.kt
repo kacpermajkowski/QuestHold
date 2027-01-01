@@ -324,7 +324,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                         if(target.isEmpty())Glyph("people",if(narrow)20 else 22,ink,true)
                         else if(facePicture(target)!=null)PersonMark(scene,target,RoundedCornerShape(11.dp),DpSize(34.dp,34.dp),17f)
                         else Box(Modifier.size(34.dp).background(darkInk.copy(alpha=.15f),RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center) {
-                            Text(scene.name(target).trim().take(1).uppercase(),color=ink,fontSize=fixedText(17f),fontWeight=FontWeight.Bold)
+                            Text(scene.name(target).initial(),color=ink,fontSize=fixedText(17f),fontWeight=FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f)) {
                             Text(if(chosen)scene.you(target) else t("Kto?","Who?"),color=ink,fontSize=if(target.isNotEmpty() || !chosen)16.sp else if(narrow)13.sp else 14.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -369,7 +369,7 @@ internal fun EntryEditor(vm:AccountModel,g:JSONObject,scene:BoardScene,draft:Ent
                         full.focusRequester(titleFocus).onFocusChanged { if(it.isFocused)writing() },true,hintColor=if(tried && title.isBlank())MissingColors.hint else c.onSurfaceVariant,most=if(open)2 else 6,
                         options=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences,imeAction=ImeAction.Done),actions=KeyboardActions(onDone={manager.clearFocus()})) { title=titleText(it) }
                     PlainField(description,t("Dodaj opis","Add a description"),t("Opis","Description"),16,
-                        full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.take(5000) }
+                        full.heightIn(min=40.dp).onFocusChanged { if(it.isFocused)writing() },most=if(open)1 else 6) { description=it.limitText(5000) }
                 }
                 }
                 if(remind)Box(Modifier.guide(Tip.REMIND,canRemind)) { ReminderRows(scene,canRemind) }

@@ -8,6 +8,22 @@ import org.signal.libsignal.protocol.IdentityKeyPair
 import java.util.UUID
 
 class TransferTest {
+    @Test fun restoredPairingSurvivesInvalidTransportAndAnUnexpectedSender() {
+        val identity=IdentityKeyPair.generate()
+        val receiver=Transfer(b,identity)
+        val snapshot=receiver.snapshot().toString()
+        val sender=JSONObject(from.bundle).getString("identity")
+        val content=JSONObject().put("name","Żaneta 🧶").put("rooms",org.json.JSONArray())
+        val envelope=from.send(receiver.bundle,fingerprint(receiver.bundle),content)
+        val restored=Transfer(b,identity,JSONObject(snapshot))
+        assertEquals(receiver.bundle,restored.bundle)
+        assertThrows(IllegalArgumentException::class.java) { restored.receive(a,"%%%",sender) }
+        assertThrows(IllegalArgumentException::class.java) { restored.receive(a,envelope,"wrong") }
+        val accepted=restored.receive(a,envelope,sender)
+        assertEquals("Żaneta 🧶",accepted.getString("name"))
+        assertEquals(0,accepted.getJSONArray("rooms").length())
+        assertThrows(IllegalStateException::class.java) { restored.receive(a,envelope,sender) }
+    }
     @Test fun vaultPayloadsRoundTripAndCannotBeOpenedUnderAnotherContext() {
         val key=javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() },"AES")
         for(bytes in listOf(byteArrayOf(),"👩‍🚀 łódź".toByteArray(),ByteArray(65536) { it.toByte() })) {

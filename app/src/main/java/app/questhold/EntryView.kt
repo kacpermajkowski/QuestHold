@@ -143,7 +143,7 @@ fun EntryView(vm:AccountModel,g:JSONObject,pl:Boolean,search:Boolean,closeSearch
     // The server took the change back, so there is nothing left to undo.
     LaunchedEffect(vm.refusal) { vm.refusal?.let { if(it.hold==h && it.kind=="game") { message=null;fresh="" } } }
     fun creates()=can("quest")
-    fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(today,zone)
+    fun columnOf(e:Entry)=stay[e.id] ?: if(e.closed)BoardColumn.DONE else e.column(today,zone,scene.now)
     fun pick(date:LocalDate){dayNumber=date.toEpochDay()}
     fun step(by:Int) {
         val next=selectedDay().withDayOfMonth(1).plusMonths(by.toLong())

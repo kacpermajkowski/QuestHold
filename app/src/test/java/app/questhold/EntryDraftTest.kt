@@ -6,6 +6,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EntryDraftTest {
+    @Test fun repeatedRestoreCannotOverwriteNewTypingOrDuplicateKeptWork() {
+        val saved=EntryDrafts()
+        val parked=EntryDraft(key,null).apply { title="Parked" }
+        saved.open(parked)
+        saved.keep(parked)
+        saved.open(EntryDraft(key,null).apply { title="First" })
+        val disk=saved.unsaved()
+        val next=EntryDrafts()
+        next.restore(disk,emptyList())
+        val current=next.current("alice","home")!!
+        current.title="Typing"
+        next.restore(disk,emptyList())
+        val item=next.kept("alice","home").single()
+        next.resume(item,emptyList())
+        assertSame(current,next.current("alice","home"))
+        assertEquals("Typing",current.title)
+        assertEquals("Parked",next.kept("alice","home").single().title)
+        next.close(current)
+        next.resume(item,emptyList())
+        next.resume(item,emptyList())
+        assertEquals("Parked",next.current("alice","home")!!.title)
+        assertTrue(next.kept("alice","home").isEmpty())
+    }
     private val key=DraftKey("alice","home")
     private fun quest(signature:String="original",visible:Boolean=true,giver:String="alice"):Entry {
         val row=JSONObject().put("id","q").put("giver",giver).put("state","active")

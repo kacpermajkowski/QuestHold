@@ -8,6 +8,102 @@ import org.junit.Test
 import java.util.UUID
 
 class ChatCryptoTest {
+    @Test fun cachedQuestKeysGoOnlyToMissingDevicesAndSharingHasABudget() {
+        val sender=Client()
+        val reader=Client()
+        val newcomer=Client()
+        val directory=JSONObject().put("devices",org.json.JSONArray().put(newcomer.directory).put(reader.directory))
+        val rows=org.json.JSONArray()
+        val previous=(1..10).map { index ->
+            val payload=sender.crypto.encrypt("h","entry","q$index","""{"title":"Title $index"}""","",listOf(reader.directory))
+            payload.put("source",sender.id).put("key",sender.public).put("origin",sender.id).put("originKey",sender.public)
+                .put("packet",payload.getJSONObject("packets").getString(reader.id))
+            val row=JSONObject().put("id","q$index").put("state","active").put("config",JSONObject())
+                .put("missing",org.json.JSONArray().put(newcomer.id)).put("data",payload)
+            if(index==2)row.put("revision","revision")
+            rows.put(row)
+            val (key,body)=reader.crypto.open("h",payload)
+            Entry(row,JSONObject(body.getString("text")),key)
+        }
+        val shares=mutableListOf<String>()
+        fun channel(saved:Boolean)=Channel("h",reader.crypto,"reader",{ _,_,_,_ -> error("submit") },saved) { name,op,args ->
+            when(name to op) {
+                "game" to "list" -> JSONObject().put("entries",rows)
+                "chat" to "list" -> { assertFalse(saved);directory }
+                "game" to "share","events" to "share" -> {
+                    shares.add("$name/"+args.value("id"))
+                    val packets=args.getJSONObject("packets")
+                    assertEquals(setOf(newcomer.id),packets.keys().asSequence().toSet())
+                    val envelope=Transfer(newcomer.id,newcomer.pair,newcomer.saved)
+                        .receive(reader.id,packets.getString(newcomer.id),reader.public)
+                    assertArrayEquals(previous[shares.lastIndex].secret,envelope.bytes("key"))
+                    JSONObject()
+                }
+                else -> error(op)
+            }
+        }
+        assertEquals(previous.map { it.title },channel(true).entries(emptyList()).map { it.title })
+        assertTrue(shares.isEmpty())
+        assertEquals(previous.map { it.title },channel(false).entries(previous).map { it.title })
+        assertEquals((1..8).map { if(it==2)"events/revision" else "game/q$it" },shares)
+    }
+    @Test fun retiredQuestRevisionIsSharedOnlyWithCurrentMissingDevices() {
+        val source=Client()
+        val reader=Client()
+        val newcomer=Client()
+        val directory=JSONObject().put("epoch","one").put("devices",org.json.JSONArray().put(newcomer.directory))
+        val data=source.crypto.encrypt("h","entry","q","""{"title":"秘密"}""","",listOf(reader.directory))
+        data.put("source",source.id).put("key",source.public).put("origin",source.id).put("originKey",source.public)
+            .put("packet",data.getJSONObject("packets").getString(reader.id))
+        val row=JSONObject().put("revision","r").put("data",data)
+            .put("missing",org.json.JSONArray().put("revoked").put(newcomer.id))
+        val history=org.json.JSONArray().put(row.with("missing" to org.json.JSONArray().put("revoked")))
+            .put(row.with("data" to data.with("packet" to "!"))).put(row)
+        val calls=mutableListOf<String>()
+        val channel=Channel("h",reader.crypto,"reader",{ _,_,_,_ -> error("write") }) { name,op,args ->
+            calls.add("$name/$op")
+            when(name to op) {
+                "history" to "pending" -> JSONObject().put("items",org.json.JSONArray())
+                "events" to "list" -> JSONObject().put("history",history)
+                "events" to "share" -> {
+                    assertEquals("r",args.getString("id"))
+                    val packets=args.getJSONObject("packets")
+                    assertEquals(setOf(newcomer.id),packets.keys().asSequence().toSet())
+                    val opened=data.with("origin" to reader.id,"originKey" to reader.public,"packet" to packets.getString(newcomer.id))
+                    assertEquals("秘密",JSONObject(newcomer.crypto.open("h",opened).second.getString("text")).value("title"))
+                    JSONObject()
+                }
+                else -> error(op)
+            }
+        }
+        assertFalse(HistoryTransfer().step(channel,directory))
+        assertEquals(listOf("history/pending","events/list","events/share"),calls)
+    }
+
+    @Test fun aLostPacketReportRetriesAfterDisconnectionAndStopsAfterAcknowledgement() {
+        val reader=Client()
+        val row=JSONObject().put("id","m").put("access",true).put("packet","qh2.invalid")
+            .put("signature","s").put("receipts",org.json.JSONArray().put(JSONObject().put("id","me")))
+        var lost=0
+        val channel=Channel("h",reader.crypto,"me",{ _,_,_,_ -> error("submit") }) { _,op,args ->
+            when(op) {
+                "list" -> JSONObject().put("items",org.json.JSONArray().put(row))
+                "lost" -> {
+                    assertEquals("m",args.value("id"))
+                    assertEquals("s",args.value("signature"))
+                    if(++lost==1)throw java.io.IOException()
+                    JSONObject()
+                }
+                else -> error(op)
+            }
+        }
+        repeat(3) {
+            val letter=channel.inbox(emptyList(),10).single()
+            assertNull(letter.payload)
+            assertNull(letter.readVersion("me"))
+        }
+        assertEquals(2,lost)
+    }
 
     @Test fun invalidMessagesNeverSubmitOrChangeTheDraftAndAnAttachmentCanStandAlone() {
         val sender=Client()

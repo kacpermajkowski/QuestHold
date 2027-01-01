@@ -516,7 +516,7 @@ private fun CirclePage(f:Feedback,pl:Boolean,send:()->Unit) {
                 }
                 // Large text and the keyboard leave little room, so this part scrolls and the picture stays.
                 Column(Modifier.fillMaxWidth().heightIn(max=most).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    HoldField(f.text,{f.text=it.take(REPORT_TEXT)},Modifier.fillMaxWidth(),maxLines=4){Text(reportHint(f.idea,pl))}
+                    HoldField(f.text,{f.text=it.limitText(REPORT_TEXT)},Modifier.fillMaxWidth(),maxLines=4){Text(reportHint(f.idea,pl))}
                     SharedRow(pl){f.sharing=true}
                     Problem(f,pl)
                     WideButton(t("Wyślij","Send"),f.ready,click=send)
@@ -557,7 +557,7 @@ private fun FormSheet(f:Feedback,pl:Boolean,pick:()->Unit,send:()->Unit) {
                 }
             }
         }
-        HoldField(f.text,{f.text=it.take(REPORT_TEXT)},Modifier.fillMaxWidth(),minLines=2,maxLines=6){Text(reportHint(f.idea,pl))}
+        HoldField(f.text,{f.text=it.limitText(REPORT_TEXT)},Modifier.fillMaxWidth(),minLines=2,maxLines=6){Text(reportHint(f.idea,pl))}
         val picture=f.picture
         if(picture==null)Row(Modifier.fillMaxWidth().clip(boxShape).clickable(role=Role.Button,onClick=pick).dashed(c.outline,22.dp).heightIn(min=56.dp).padding(horizontal=16.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {

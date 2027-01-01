@@ -92,7 +92,7 @@ fun Channel.upload(ctx:Context,uri:Uri,still:Boolean=false):JSONObject {
     val encrypted=Box.seal(SecretKeySpec(key,"AES"),raw,"$h/$id")
     rpc("blob","put",JSONObject().put("id",id).put("cipher",encrypted.b64()))
     ctx.blobs().write(h,id,encrypted)
-    return JSONObject().put("name",name.take(120)).put("mime",mime).put("id",id).put("key",key.b64())
+    return JSONObject().put("name",name.limitText(120)).put("mime",mime).put("id",id).put("key",key.b64())
 }
 fun Channel.download(ctx:Context,meta:JSONObject):ByteArray {
     val id=meta.getString("id")
@@ -114,6 +114,9 @@ fun Channel.restoreFiles(ctx:Context) {
 }
 internal fun Channel.sweepFiles(cache:BlobCache)=cache.sweep(h) { ids ->
     val answer=rpc("files","check",JSONObject().put("ids",org.json.JSONArray(ids)))
+    // Both arrays are mandatory. A broken response cannot authorize removal of local uploads.
+    answer.getJSONArray("visible")
+    answer.getJSONArray("recover")
     answer.strings("visible") to answer.strings("recover")
 }
 

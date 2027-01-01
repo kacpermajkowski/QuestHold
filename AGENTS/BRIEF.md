@@ -8,6 +8,10 @@ A **House** (in Polish „Dom”) is a group and its owner is the **Host** („G
 
 ## Test coverage
 
+- [TESTS](TESTS.md) maps each specification and app file to behavioral tests and to the checks that need integration or devices.
+- `InputBoundaryTest` covers invite fields, QR types, crops and `TextInput`. Use `limitText` for text fields and filenames and `initial` for avatars so cuts preserve supplementary characters.
+- `BlobCacheTest` and `MediaTest` check that unchecked uploads survive pressure and incomplete file checks. `RepeatsTest` checks `LocalChange` against existing slots and recalculated schedules. `BoardColumnTest` checks that the board, badge and calendar share the scene clock.
+
 - Run `.\q coverage` for JUnit, Robolectric and integration tests with a temporary local relay. `.\q coverage screens` adds automated screen journeys without saving preview images. Both print line and branch coverage and write JaCoCo HTML and XML to `app/build/reports/coverage/test/debug/`. The report measures Android app code only. Run SQL suites separately with `.\q sql all`.
 - `q.ps1` prints totals, `scripts/Integration.ps1` starts the relay, `scripts/Dev.ps1` selects the report task and `app/build.gradle.kts` instruments debug tests including Robolectric classes. See [DEVELOPMENT](DEVELOPMENT.md) for the first dependency download.
 - Begin each test file with a brief comment naming untested behavior and why. Tests live under `app/src/test/java/app/questhold/` and `tests/`.
@@ -39,10 +43,10 @@ Flat in `app/src/main/java/app/questhold/`, and most files are named after what 
 | Own profile, language, devices | `ProfilePanel` |
 | Reporting bugs and ideas, the offer after a screenshot. `Feedback` keeps the draft during delivery, including a picture alone. `FEEDBACK` turns reporting off. `reportBody` is all that is sent, and the page “What is shared” (`SharedSheet`) must say the same | `Feedback` |
 | Log for reports, kept on the phone: `Trace` has the only words it may hold. Never log a message of an exception, a URL, a body or an ID | `Diagnostics` |
-| Server requests, storage, offline queue | `DeviceRepository` (injectable clock and HTTP connection, validates sessions, profiles, rosters, lists and notification batches before saving), `Outbox`, `Shown`. Calls for one House: `Channel` (chat, checks page epochs), `Entries` |
-| Instant results before the server answers | `LocalChange` checks deletion scope, current giver and assignee, and discards predicted occurrences for refused actions |
+| Server requests, storage, offline queue | `DeviceRepository` (injectable clock and HTTP connection, snapshots queued jobs, validates sessions, profiles, rosters, timelines and notification batches before saving), `Outbox`, `Shown`. Calls for one House: `Channel` (chat, checks page epochs), `Entries` |
+| Instant results before the server answers | `LocalChange` checks deletion scope, current giver and assignee. `Repeats` matches existing days and checks the latest schedule before predicting a new occurrence |
 | Background sync, push, reminders | `Reminders` (also `Sync`), `ReminderSchedule`, `SyncCoordinator`, `Notices`. Who gets them: `Entry.concerns` in `Entries`. Whether a shown one stays: `stillNews` in `Notices`, `matchReminders` in `ReminderSchedule` |
-| Chat | `ChatView`, `ChatComposer`, `HistorySearch` (older pages and Unicode previews), `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content, facts in the details), `EventLine` (drawing, details) |
+| Chat | `ChatView`, `ChatComposer` (rechecks edit rights), `HistorySearch` (overlapping pages and Unicode previews), `EmojiPanel` (emoji in place of the keyboard, its grid is `EmojiGrid` in `HoldIcons`). Lines about quests: `EventFeed` (content, facts in the details), `EventLine` (drawing, details) |
 | Board: days, dragging, archive, actions of an entry (`CardAction`) | `EntryView` (`UnderScroll` scrolls the calendar and its quests as one), `AddField` (the bar that takes the name of a new quest, and its plus that opens the form), `BoardBar` (the tabs Quests, Calendar, Given and Archive, the month name), `PeopleBar` (its texts: `barLabel`), `BoardMonth`, `BoardLegend` (the Calendar legend and the shared quest status legend used in the daily progress guide) |
 | Row on the board, opened card | `EntryCard`, `EntrySheet`, `QuestDetails` |
 | Repeating, moving, handing over | `Repeats`, `QuestMoves` (rules), `MovePanel` (interface) |

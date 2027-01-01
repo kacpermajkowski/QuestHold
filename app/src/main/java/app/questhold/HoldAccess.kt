@@ -63,7 +63,7 @@ internal data class HoldForm(val title:String,val icon:String,val description:St
     companion object { val SEATS=8..32 }
 }
 internal data class InviteForm(val uses:String,val days:String,val review:Boolean,val role:String) {
-    val valid=uses.toIntOrNull()!=0 && days.toIntOrNull()!=0
+    val valid=(uses.isEmpty() || (uses.toIntOrNull() ?: 0) in 1..32) && (days.isEmpty() || (days.toIntOrNull() ?: 0) in 1..30)
     // No number of uses means unlimited.
     fun args()=JSONObject().put("uses",uses.toIntOrNull() ?: -1).put("days",days.toIntOrNull())
         .put("review",review).put("role",role.ifEmpty { null })

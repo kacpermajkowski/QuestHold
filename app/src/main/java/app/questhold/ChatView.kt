@@ -145,7 +145,7 @@ internal fun ChatView(vm:AccountModel,g:JSONObject,pl:Boolean,emojiPanel:EmojiPa
     val typingTarget by rememberUpdatedState(writing.typingTarget)
     fun act(op:String,item:Letter,args:JSONObject=JSONObject(),before:Channel.()->Unit={}) {
         selected="";error=""
-        vm.change(LocalChange(h,"chat",op,item.id,args,title=item.summary(pl).take(60)),{before();action(op,item.id,args).getString("job")})
+        vm.change(LocalChange(h,"chat",op,item.id,args,title=item.summary(pl).limitText(60)),{before();action(op,item.id,args).getString("job")})
     }
     DisposableEffect(lifecycle) {
         Sync.openChat=h

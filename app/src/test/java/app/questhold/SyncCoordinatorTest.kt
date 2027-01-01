@@ -10,6 +10,42 @@ import java.io.IOException
 import java.util.Collections
 
 class SyncCoordinatorTest {
+    @Test fun interruptionDuringHistorySharingReleasesTheLockAndDiscardsOldWork() {
+        val started=CompletableDeferred<Unit>()
+        val work=object:SyncWork {
+            override suspend fun holds()=listOf("a","b")
+            override suspend fun retain(holds:Set<String>) { assertTrue(lock.isLocked) }
+            override suspend fun refresh(hold:String):Boolean {
+                log.add(hold)
+                return hold!="new"
+            }
+            override suspend fun share(hold:String):Boolean {
+                log.add("share $hold")
+                started.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        test(work) { sync ->
+            val job=sync.request()
+            started.await()
+            job.cancelAndJoin()
+            assertFalse(lock.isLocked)
+            sync.request(listOf("new")).join()
+            assertEquals(listOf("a","b","share a","new"),log)
+        }
+    }
+
+    @Test fun aMembershipListIsASnapshotWhenItIsSubmitted() {
+        val work=Work(emptyList())
+        test(work) { sync ->
+            val houses=mutableListOf("first","first","second")
+            val job=sync.request(houses)
+            houses.clear()
+            job.join()
+            assertEquals(listOf("first","second"),log)
+            assertEquals(setOf("first","second"),work.retained.single())
+        }
+    }
 
     @Test fun cancellingWhileWaitingForTheLockNeverStartsTheCancelledRead() {
         val work=Work(listOf("old"))

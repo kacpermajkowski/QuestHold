@@ -14,6 +14,21 @@ class BoardColumnTest {
     private val today=LocalDate.parse("2026-12-23")
     private fun Entry.place(now:Instant=noon)=column(today,ZoneOffset.UTC,now)
 
+    @Test fun boardBadgeAndCalendarChangeTogetherAtTheSameInstant() {
+        val due=quest().let { it.copy(row=it.row.with("recipient" to "me","deadline" to noon.toString())) }
+        for(nanos in listOf(-1L,0L,1L)) {
+            val scene=BoardScene(false,"me",false,emptyMap(),emptyMap(),noon.plusNanos(nanos),ZoneOffset.UTC,emptyMap())
+            val late=if(nanos<0)0 else 1
+            assertEquals(nanos>=0,scene.late(due))
+            val badge=personLoad(listOf(due),"me",scene)
+            val ring=dayCount(listOf(due),scene)
+            assertEquals(late,badge.late)
+            assertEquals(late,ring.overdue)
+            assertEquals(1-late,badge.open)
+            assertEquals(1-late,ring.mine)
+        }
+    }
+
     @Test fun columnsGoByDay() {
         fun due(day:Int,state:String="active")=quest(state).apply { row.put("deadline","2026-12-${day}T12:00:00+00:00") }
         assertEquals(BoardColumn.OVERDUE,due(22).place())

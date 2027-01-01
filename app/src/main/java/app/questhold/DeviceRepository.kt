@@ -80,7 +80,7 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     private val now:()->Long=System::currentTimeMillis,
     private val connected:()->Boolean={true}) {
     private val local = vault.read()
-    private val model = deviceName.take(80).ifBlank { "Android" }
+    private val model = deviceName.limitText(80).ifBlank { "Android" }
     private val identity by lazy {
         if (local.has("identity")) IdentityKeyPair(local.bytes("identity"))
         else IdentityKeyPair.generate().also { local.put("identity",it.serialize().b64()); save() }
@@ -361,7 +361,8 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
     fun acknowledge(){local.remove("rejected");local.remove("rejections");save()}
     private fun enqueue(item:JSONObject) {
         val queue=local.optJSONArray("pendingOps") ?: JSONArray()
-        local.put("pendingOps",queue.put(item))
+        // Callers can reuse their input objects while this command waits for a connection.
+        local.put("pendingOps",queue.put(JSONObject(item.toString())))
         save()
     }
     private fun queueReceipts(h:String,args:JSONObject) {
@@ -499,17 +500,38 @@ class DeviceRepository(private val vault: StateStore, deviceName:String=Build.MO
             for(i in 0 until items.length()) {
                 val message=items.getJSONObject(i)
                 message.getString("id")
-                message.getString("sent")
+                instant(message.getString("sent"))
             }
         }
         // Check the whole snapshot before caching either half or dropping inaccessible drafts.
+        if(name=="events" && live==null) throw org.json.JSONException("Missing live quests")
+        if(name=="events" && data!==prior) {
+            data.getJSONArray("history")
+            for(row in data.rows("history")) {
+                row.getJSONObject("data")
+                Entry(row,null,null)
+            }
+            if(data.has("hidden")) {
+                data.getJSONArray("hidden")
+                for(row in data.rows("hidden")) {
+                    row.getString("id")
+                    instant(row.getString("sent"))
+                }
+            }
+            if(data.optBoolean("more")) {
+                val cursor=data.getJSONObject("cursor")
+                instant(cursor.getString("before"))
+                cursor.getString("beforeId")
+            }
+        }
         val entries=if(live?.optBoolean("unchanged")==true) checkNotNull(quests) else live
         val game=if(name=="game") data else entries
-        if(game!=null) {
+        if(game!=null && game!==(if(name=="game")prior else quests)) {
             game.getJSONArray("entries")
             for(row in game.rows("entries")) {
-                row.getString("id")
                 row.getString("giver")
+                row.getJSONObject("data")
+                Entry(row,null,null)
             }
         }
         var changed=remember(h,name,limit,data)

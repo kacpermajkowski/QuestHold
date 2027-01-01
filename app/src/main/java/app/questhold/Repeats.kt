@@ -24,6 +24,30 @@ internal val Entry.steady get()=cfg.value("unit").isNotEmpty() && cfg.value("sch
 private val Entry.anchor get()=row.value("series_anchor").ifBlank { row.value("deadline") }
 private fun Entry.scheduleZone():ZoneId=runCatching { ZoneId.of(cfg.value("zone").ifBlank { "UTC" }) }.getOrDefault(ZoneOffset.UTC)
 
+// Another device may already have given the same occurrence a different row ID.
+// Match the server's same_slot rule in the schedule's original time zone.
+internal fun List<Entry>.existingDay(source:Entry,wanted:Instant):Entry? {
+    val zone=source.scheduleZone()
+    return filter { row ->
+        if(row.root!=source.root || row.slot.isBlank()) return@filter false
+        val at=instant(row.slot)
+        if(source.cfg.value("unit")=="hour")Duration.between(at,wanted).abs()<=Duration.ofMinutes(1)
+        else at.atZone(zone).toLocalDate()==wanted.atZone(zone).toLocalDate()
+    }.maxWithOrNull(compareBy<Entry> { !it.closed }.thenBy { time(it.row.value("created")) })
+}
+
+// Match series_day against the current schedule, allowing the same two hours for a clock change.
+internal fun List<Entry>.scheduledDay(source:Entry,id:String,step:Int,wanted:Instant,at:Instant):Entry? {
+    for(tail in this) {
+        if(tail.root!=source.root || !tail.steady || tail.renewed || tail.row.optInt("series_index")>=step)continue
+        val start=time(tail.anchor) ?: continue
+        val due=start.later(tail.cfg.value("unit"),step*tail.cfg.optLong("every",1),tail.scheduleZone())
+        if(tail.end?.let { due>=it }==true || Duration.between(due,wanted).abs()>Duration.ofHours(2))continue
+        return tail.occurrence(id,step,due.toString(),at)
+    }
+    return null
+}
+
 // One day of the schedule as its own quest, as qh_game creates it.
 internal fun Entry.occurrence(id:String,step:Int,due:String,at:Instant)=copy(row=row.with("id" to id,"state" to "active","deadline" to due,
     "created" to at.toString(),"changed" to at.toString(),"overdue" to false,"overdue_at" to null,"completed_by" to null,"done_by" to null,
@@ -129,8 +153,8 @@ internal fun List<Entry>.editedAhead(change:LocalChange,me:String,boss:Boolean=f
 }
 
 // Mirrors remove_days.
-internal fun List<Entry>.removedDays(change:LocalChange):List<Entry> {
-    val day=find { it.id==change.id } ?: return this
+internal fun List<Entry>.removedDays(change:LocalChange,id:String=change.id):List<Entry> {
+    val day=find { it.id==id } ?: return this
     val from=day.place
     return when(change.args.value("scope")) {
         Span.ONE.key -> mapNotNull { e -> when {

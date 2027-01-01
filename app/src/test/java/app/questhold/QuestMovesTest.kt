@@ -74,7 +74,6 @@ class QuestMovesTest {
     }
 
     @Test fun ringCountsTodayAndBadgeCountsOverdue() {
-        // The board compares deadlines with the real clock, so this day must stay in the future.
         fun given(person:String="ann",due:String="2126-12-24T18:00:00Z",state:String="active",edit:JSONObject.()->Unit={})=
             quest(person,due,state=state) { put("creator","cid");edit() }
         val entries=listOf(given(),given(state="done"),given(due="2126-12-25T18:00:00Z"),given(due="2026-12-23T18:00:00Z"),

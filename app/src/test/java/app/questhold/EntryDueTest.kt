@@ -8,6 +8,25 @@ import org.junit.Test
 import java.time.*
 
 class EntryDueTest {
+    @Test fun choosingMinutesInTheSecondAutumnHourCannotPutTheDeadlineInThePast() {
+        val second=ZonedDateTime.parse("2028-10-29T02:10+01:00[Europe/Warsaw]")
+        val form=draft { deadline=second.plusMinutes(5).toInstant().toString() }
+        form.setDueMinute(20,second)
+        assertEquals(second.plusMinutes(10).toInstant(),instant(form.deadline))
+        assertEquals(9,form.reminderRoom(second))
+        assertEquals(form.deadline,dueOn(second.toLocalDate(),LocalTime.of(2,20),second.toInstant(),zone))
+        val first=second.withEarlierOffsetAtOverlap()
+        assertEquals(first.plusMinutes(10).toInstant().toString(),dueOn(first.toLocalDate(),LocalTime.of(2,20),first.toInstant(),zone))
+        assertEquals(69,form.reminderRoom(first))
+    }
+
+    @Test fun oneNanosecondBeforeTheReminderIsStillInTime() {
+        val due=now.plusMinutes(10)
+        val form=draft { deadline=due.toInstant().toString() }
+        assertEquals(9,form.reminderRoom(now))
+        assertEquals(10,form.reminderRoom(now.minusNanos(1)))
+        assertEquals(9,form.reminderRoom(now.plusNanos(1)))
+    }
     private val zone=ZoneId.of("Europe/Warsaw")
     private val now=ZonedDateTime.of(2026,12,25,12,0,0,0,zone)
     private fun draft(edit:EntryDraft.()->Unit={})=EntryDraft(DraftKey("me","h"),null).apply(edit)

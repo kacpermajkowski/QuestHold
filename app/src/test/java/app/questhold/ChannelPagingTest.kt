@@ -10,6 +10,22 @@ import java.io.IOException
 import java.util.UUID
 
 class ChannelPagingTest {
+    @Test fun hiddenEventsAtTheCursorRemainUnreadableEvenAtTheExactTimeBoundary() {
+        val hidden=JSONObject().put("id","hidden").put("sent",time).put("role","team")
+        val feed=EventFeed(hidden=listOf(hidden),cursor=ChatCursor(time,"last"))
+        assertFalse(feed.covers(instant(time)))
+        assertFalse(feed.covers(instant(time).minusNanos(1)))
+        assertTrue(feed.covers(instant(time).plusNanos(1)))
+        val letter=feed.letters(null,emptyMap(),false).single()
+        assertEquals("team",letter.role)
+        assertTrue(letter.raw.getBoolean("system"))
+        assertFalse(letter.raw.getBoolean("access"))
+        assertNull(letter.payload)
+        assertNull(letter.readVersion("me"))
+        assertFalse(HistoryFilter("team",false,false).accepts(letter))
+        assertEquals("09:00",letter.eventHour(false,java.time.ZoneId.of("Europe/Warsaw")))
+        assertFalse(hidden.has("system"))
+    }
 
     @Test fun extendingALargeWindowChecksEveryPageBeforeAcknowledgingAnything() {
         val first=JSONArray()

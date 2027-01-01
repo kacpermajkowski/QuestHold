@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 internal const val TITLE_LIMIT=100
-internal fun titleText(typed:String)=typed.replace("\n"," ").take(TITLE_LIMIT)
+internal fun titleText(typed:String)=typed.replace("\n"," ").limitText(TITLE_LIMIT)
 
 private val addShape=RoundedCornerShape(28.dp)
 private val plusWidth=68.dp

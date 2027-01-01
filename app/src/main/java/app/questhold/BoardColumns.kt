@@ -13,7 +13,7 @@ internal val Entry.postponed get()=row.optBoolean("overdue") && row.value("overd
     missed.isNotBlank() && (due.isBlank() || instant(due)>instant(missed))
 }
 
-internal fun Entry.column(today:LocalDate,zone:ZoneId,now:Instant=Instant.now()):BoardColumn {
+internal fun Entry.column(today:LocalDate,zone:ZoneId,now:Instant):BoardColumn {
     val due=row.value("deadline").takeIf { it.isNotBlank() }?.let(::instant) ?: return BoardColumn.UNDATED
     if(state!="done" && (due<=now || row.optBoolean("overdue") && !postponed))return BoardColumn.OVERDUE
     val date=due.atZone(zone).toLocalDate()

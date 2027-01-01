@@ -26,7 +26,7 @@ internal class SyncCoordinator(private val lock:Mutex,private val scope:Coroutin
     // Pass the Holds when they were just listed to avoid a second request.
     @Synchronized fun request(holds:List<String>?=null):Job {
         requested++
-        listed=holds
+        listed=holds?.toList()
         return running?.takeIf { it.isActive } ?: scope.launch { run() }.also { running=it }
     }
     @Synchronized private fun goal()=requested

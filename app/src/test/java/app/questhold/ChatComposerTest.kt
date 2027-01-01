@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatComposerTest {
-    private fun access(me:String="me",member:Boolean=true,rights:Set<String> = setOf("send","sendRole","attach"))=ChatAccess(JSONObject()
+    private fun access(me:String="me",member:Boolean=true,rights:Set<String> = setOf("send","sendRole","attach","editMessage"))=ChatAccess(JSONObject()
         .put("keeper","boss").put("rights",JSONObject().apply { rights.forEach { put(it,0) } })
         .put("roles",JSONArray().put(role("team",2)).put(role("other",1)).put(role("default",0)))
         .put("members",JSONArray().put(JSONObject().put("person","me").put("roles",JSONArray(if(member)listOf("team") else emptyList<String>())))),me)
@@ -15,6 +15,33 @@ class ChatComposerTest {
     private fun letter(id:String,role:String="",text:String?="hello",reply:String="")=Letter(JSONObject().put("id",id).put("role",role)
         .put("author","me").put("sent","2026-01-01T00:00:00Z"),text?.let { JSONObject().put("text",it).put("reply",reply) },null)
     private fun ChatComposer.now(letters:List<Letter> = emptyList(),access:ChatAccess=access())=state(letters,access)
+
+    @Test fun anEditRequiresContinuedOwnershipAndPermissionEvenForTheHost() {
+        val source=letter("m","team","Original")
+        val composer=ChatComposer("default").apply { edit(source);draft="Change" }
+        for(rights in listOf(access(me="boss"),access(rights=setOf("send","sendRole")))) {
+            val blocked=composer.now(listOf(source),rights)
+            assertNull(blocked.typingTarget)
+            assertNull(blocked.message)
+            assertEquals("Change",composer.draft)
+            assertNull(composer.store("h"))
+        }
+        assertEquals("Change",composer.now(listOf(source)).message!!.text)
+        assertEquals("Original",source.text)
+    }
+
+    @Test fun attachmentOnlyDraftSurvivesRestartButCannotBeSentAfterRoleLoss() {
+        val file=JSONObject().put("id","file").put("name","żółw.jpg")
+        val draft=ChatComposer("team").apply { attach(file) }
+        val restored=ChatComposer("").apply { restore(JSONObject(draft.store("h").toString())) }
+        assertNull(restored.now(access=access(member=false)).message)
+        assertNull(restored.now().typingTarget)
+        assertEquals("team",restored.now().message!!.role)
+        assertEquals("żółw.jpg",restored.now().message!!.file!!.value("name"))
+        restored.clear()
+        assertNull(restored.store("h"))
+        assertSame(file,draft.file)
+    }
 
     @Test fun typingFollowsTheCurrentAudience() {
         val composer=ChatComposer("team")

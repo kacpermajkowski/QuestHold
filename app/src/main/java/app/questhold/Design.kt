@@ -426,7 +426,7 @@ internal fun FitText(text:String,size:TextUnit,least:TextUnit,line:TextUnit,weig
 internal fun Initials(name:String,size:Int=30,color:Color?=null) {
     val c=MaterialTheme.colorScheme
     Box(Modifier.size(size.dp).background(color ?: c.surfaceVariant,personShape(size)),contentAlignment=Alignment.Center) {
-        Text(name.trim().take(1).uppercase(),color=if(color!=null)darkInk else c.quiet,fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.44f),
+        Text(name.initial(),color=if(color!=null)darkInk else c.quiet,fontWeight=FontWeight.Bold,fontSize=fixedText(size*0.44f),
             lineHeight=fixedText(size*0.57f),maxLines=1)
     }
 }

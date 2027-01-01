@@ -49,6 +49,7 @@ internal class HistorySearch {
     var more by mutableStateOf(false)
     private var cursor:ChatCursor?=null
     private val seen=mutableSetOf<String>()
+    private val found=mutableSetOf<String>()
 
     suspend fun scan(start:ChatCursor,filter:HistoryFilter,fetch:suspend (ChatCursor)->List<Letter>) {
         if(busy) return
@@ -68,7 +69,7 @@ internal class HistorySearch {
                     HistoryHit(before,it.id,it.raw.getString("sent"),it.raw.value("name"),
                         filter.preview(it),it.raw.value("signature"),it.raw.optBoolean("pin"))
                 }
-                if(matches.isNotEmpty()) hits=hits+matches
+                if(matches.isNotEmpty()) hits=hits+matches.filter { found.add(it.id) }
                 cursor=next
                 if(page.size<HISTORY_PAGE) return
                 if(hits.size>=stopAfter) { more=true;return }

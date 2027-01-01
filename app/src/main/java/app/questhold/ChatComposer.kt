@@ -73,7 +73,8 @@ internal class ComposerState(composer:ChatComposer,letters:List<Letter>,access:C
     val editing=letters.find { it.id==composer.edit }
     val quoted=composer.reply?.source(letters)
     val target=editing?.raw?.value("role") ?: composer.reply?.role ?: composer.audience
-    val valid=access.canSendTo(target) && (composer.edit.isEmpty() || editing?.payload!=null) &&
+    val valid=access.canSendTo(target) && (composer.edit.isEmpty() ||
+        editing?.payload!=null && editing.author==access.me && access.can("editMessage")) &&
         (composer.reply==null || quoted!=null)
     // Null means nothing may be announced.
     val typingTarget=target.takeIf { valid && access.can("send") && composer.draft.isNotBlank() }

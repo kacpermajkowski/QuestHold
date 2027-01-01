@@ -46,6 +46,157 @@ private class Phone(initial:JSONObject=JSONObject()) : StateStore {
 }
 
 class RepositoryProtocolTest {
+    @Test fun offlineStartupRecoversGoodListsEvenIfAnotherListIsUnreadable() {
+        val store=linked()
+        val channel=store.open().channel("h")
+        store.reply("qh_chat","""{"tag":"messages","items":[{"id":"m","sent":"2026-03-01T00:00:00Z"}]}""")
+        channel.recent()
+        store.reply("qh_game","""{"tag":"quests","entries":[{"id":"q","state":"active","config":{},"giver":"owner","data":{}}]}""")
+        channel.game("list")
+        val saved=store.data
+        store.online=false
+        val writes=store.saves
+        for(key in listOf("chat","game","none")) {
+            store.data=JSONObject(saved).put("cached:h:$key",JSONObject().put(if(key=="chat")"items" else "entries",JSONArray().put(JSONObject()))).toString()
+            val restored=store.open()
+            restored.openSaved("other")
+            assertTrue(restored.shown.isEmpty())
+            restored.openSaved("h")
+            val shown=restored.shown.getValue("h")
+            if(key=="chat")assertNull(shown.letters) else {
+                assertEquals("m",shown.letters!!.single().id)
+                assertNull(shown.letters.single().payload)
+            }
+            if(key=="game")assertNull(shown.entries) else assertEquals("q",shown.entries!!.single().id)
+            restored.openSaved("h")
+            assertEquals(writes,store.saves)
+        }
+        assertEquals(2,store.calls.size)
+    }
+
+    @Test fun refusedMessageIsStoredPrivatelyUntilDiscardAndNeverRetriedByDiscarding() {
+        val store=linked()
+        val phone=store.open()
+        val change=LocalChange("h","chat","send","m",content=JSONObject().put("role","team").put("text","private 🐈"))
+        phone.keepUnsent(change,"read only")
+        val restored=store.open()
+        val item=restored.outgoing.single()
+        assertTrue(item.failed)
+        assertEquals("private 🐈",item.content!!.value("text"))
+        assertEquals("team",item.role)
+        assertFalse(store.read().getJSONArray("failedChat").toString().contains("private"))
+        restored.resolveSend(item.job,false)
+        assertTrue(store.open().outgoing.isEmpty())
+        assertFalse(store.data.contains("private"))
+        assertTrue(store.calls.isEmpty())
+    }
+
+    @Test fun pushRegistrationRefreshesTheSessionWithoutSubmittingProfileOrDrafts() {
+        val store=linked()
+        store.data=store.read().put("until",0).toString()
+        val phone=store.open()
+        phone.saveDrafts(listOf(JSONObject().put("h","h").put("title","Secret")))
+        store.reply("token",session())
+        store.reply("qh_register_push","",503)
+        assertThrows(IOException::class.java) { phone.registerPush("temporary") }
+        store.reply("qh_register_push")
+        phone.registerPush("replacement")
+        assertEquals(3,store.calls.size)
+        assertEquals(listOf("temporary","replacement"),store.calls.drop(1).map { it.body.getString("token") })
+        assertTrue(store.calls.all { it.closed && !it.body.toString().contains("Secret") })
+        assertEquals("Secret",store.open().drafts.single().value("title"))
+    }
+    @Test fun cancellingAPairingIsPermanentEvenIfTheServerDoesNotAcknowledgeIt() {
+        for(status in listOf(200,409,503)) {
+            val store=Phone()
+            store.reply("signup",session())
+            store.reply("qh_device","""{"ticket":"$id"}""")
+            val phone=store.open()
+            val invite=phone.begin()
+            store.reply("qh_device","""{"envelope":null}""")
+            assertFalse(phone.collect())
+            assertEquals(invite,store.open().resumePairing())
+            store.reply("qh_cancel_pairing","{}",status)
+            phone.cancelPairing()
+            phone.cancelPairing()
+            assertNull(store.open().resumePairing())
+            assertFalse(phone.pending())
+            val cancellation=store.calls.single { it.body.value("op")=="cancel" }
+            assertEquals(id,cancellation.args.value("ticket"))
+            assertFalse(cancellation.body.toString().contains(invite.qr.split(':')[2]))
+            assertTrue(store.calls.all { it.closed })
+        }
+    }
+
+    @Test fun movingTheClockBackCannotProlongAOneTimeInvitation() {
+        val store=Phone()
+        store.reply("signup",session())
+        store.reply("qh_device","""{"ticket":"$id"}""")
+        val phone=store.open()
+        phone.begin()
+        store.now--
+        assertNull(phone.resumePairing())
+        store.now++
+        assertNull(store.open().resumePairing())
+        assertEquals(2,store.calls.size)
+    }
+    @Test fun brokenEventWindowsCannotAdvanceEitherListOrDropAnEditableDraft() {
+        val store=linked()
+        val phone=store.open()
+        val channel=phone.channel("h")
+        val draft=JSONObject().put("h","h").put("entry","q").put("title","Unsaved")
+        phone.saveDrafts(listOf(draft))
+        val good="""{"tag":"history","history":[],"hidden":[],"live":{"tag":"v1","entries":[{"id":"q","giver":"owner","state":"active","config":{},"data":{}}]}}"""
+        store.reply("qh_events",good)
+        channel.timeline(EventFeed())
+        val saved=store.data
+        val broken=listOf(
+            """{"tag":"bad","history":[]}""",
+            """{"history":{},"live":{"tag":"v2","entries":[]}}""",
+            """{"history":[{}],"live":{"tag":"v2","entries":[]}}""",
+            """{"history":[],"more":true,"live":{"tag":"v2","entries":[]}}""",
+            """{"history":[],"hidden":[null],"live":{"tag":"v2","entries":[]}}"""
+        )
+        for(page in broken) {
+            store.reply("qh_events",page)
+            assertThrows(page,JSONException::class.java) { channel.timeline(EventFeed()) }
+            assertEquals(saved,store.data)
+            assertEquals("Unsaved",phone.drafts.single().value("title"))
+        }
+        store.reply("qh_events","""{"unchanged":true,"live":{"unchanged":true}}""")
+        assertEquals("q",channel.timeline(EventFeed()).entries.single().id)
+        assertEquals("history",store.calls.last().args.value("tag"))
+        assertEquals("v1",store.calls.last().args.value("liveTag"))
+    }
+
+    @Test fun unparseableChatTimestampCannotBreakTheSavedInboxAfterARestart() {
+        val store=linked()
+        val channel=store.open().channel("h")
+        store.reply("qh_chat","""{"tag":"old","items":[]}""")
+        channel.recent()
+        val saved=store.data
+        for(date in listOf("","yesterday","2026-02-29T00:00:00Z","2026-12-30T00:00:00")) {
+            store.reply("qh_chat","""{"tag":"bad","items":[{"id":"m","sent":"$date"}]}""")
+            assertThrows(java.time.format.DateTimeParseException::class.java) { channel.recent() }
+            assertEquals(saved,store.data)
+        }
+        store.online=false
+        assertEquals("old",store.open().channel("h").recent().value("tag"))
+    }
+
+    @Test fun laterEditsByTheCallerCannotRewriteAnAlreadyQueuedCommand() {
+        val store=linked()
+        val phone=store.open()
+        store.online=false
+        val input=JSONObject().put("on",true)
+        val job=phone.channel("h").game("take","q",input).getString("job")
+        input.put("on",false).put("id","another")
+        phone.preferences("pl")
+        val pending=store.read().rows("pendingOps").single()
+        assertEquals(job,pending.value("job"))
+        assertEquals("q",pending.getJSONObject("data").value("id"))
+        assertTrue(pending.getJSONObject("data").getBoolean("on"))
+    }
 
     @Test fun malformedNewsCannotAdvanceTheCursorAndHideTheNextValidBatch() {
         val store=linked()
@@ -544,10 +695,13 @@ class RepositoryProtocolTest {
         val channel=phone.channel("h")
         val draft=JSONObject().put("h","h").put("entry","q").put("title","Unsaved")
         phone.saveDrafts(listOf(draft))
-        store.reply("qh_events","""{"tag":"history","history":[],"live":{"tag":"v1","entries":[{"id":"q","giver":"owner"}]}}""")
+        store.reply("qh_events","""{"tag":"history","history":[],"live":{"tag":"v1","entries":[{"id":"q","giver":"owner","state":"active","config":{},"data":{}}]}}""")
         channel.rpc("events","list",JSONObject())
         val before=store.data
-        for(broken in listOf("{}", """{"entries":null}""", """{"entries":[{"id":"q"}]}""")) {
+        for(broken in listOf("{}", """{"entries":null}""", """{"entries":[{"id":"q"}]}""",
+            """{"entries":[{"id":"other","giver":"owner","config":{},"data":{}}]}""",
+            """{"entries":[{"id":"other","giver":"owner","state":"active","config":null,"data":{}}]}""",
+            """{"entries":[{"id":"other","giver":"owner","state":"active","config":{},"data":false}]}""")) {
             store.reply("qh_game",broken)
             assertThrows(JSONException::class.java) { channel.game("list") }
             store.reply("qh_events","""{"tag":"broken","history":[],"live":$broken}""")

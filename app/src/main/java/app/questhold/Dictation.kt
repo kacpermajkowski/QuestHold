@@ -43,7 +43,7 @@ internal class DictationText(draft:String) {
         if(current!=shown) { base=current;skipped=heard }
         val words=fresh(phrase.trim().split(Regex("\\s+")).filter { it.isNotEmpty() },whole)
         heard=maxOf(skipped,words.size)
-        shown=join(base,words.drop(skipped).joinToString(" ")).take(MESSAGE_LIMIT)
+        shown=join(base,words.drop(skipped).joinToString(" ")).limitText(MESSAGE_LIMIT)
         if(final) { finished+=words;base=shown;heard=0;skipped=0 }
         return shown
     }

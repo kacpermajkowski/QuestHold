@@ -29,6 +29,59 @@ class RepeatsTest {
     private fun List<Entry>.remove(quest:Entry,span:Span,id:String=quest.id)=apply("remove",quest,id,JSONObject().put("scope",span.key))
     private fun List<Entry>.done(day:Int)=apply("complete",on(day)!!,"done$day",JSONObject())
 
+    @Test fun queuedOccurrenceNeedsACurrentScheduleAndUsesTheRecalculatedTime() {
+        val day=listOf(quest()).on(2)!!
+        fun replay(source:Entry)=listOf(source).apply("complete",day,"extra",JSONObject())
+        for(change in listOf("series_end" to due(2),"renewed" to true,"config" to rule(every=2),
+            "config" to rule(schedule="after"),"series_anchor" to instant(due(0)).plusSeconds(7201).toString())) {
+            val source=quest("q",0,change)
+            assertEquals(listOf(source),replay(source))
+        }
+        for(offset in listOf(-7200L,7200L)) {
+            val source=quest("q",0,"series_anchor" to instant(due(0)).plusSeconds(offset).toString())
+            val done=replay(source).single { it.completed }
+            assertEquals(instant(due(2)).plusSeconds(offset),instant(done.slot))
+        }
+    }
+
+    @Test fun twoPhonesCompletingTheSameUpcomingDayProduceOnlyOneResult() {
+        val original=listOf(quest())
+        val next=original.on(2)!!
+        val first=original.apply("complete",next,"first",JSONObject())
+        val result=first.apply("complete",next,"second",JSONObject())
+        assertEquals(first,result)
+        assertEquals("first",result.single { it.completed }.id)
+        assertEquals("Old Old Old! Old",result.days(0,1,2,3))
+    }
+
+    @Test fun aStaleUpcomingEditCannotReplaceContentSavedUnderAnotherId() {
+        val original=listOf(quest())
+        val next=original.on(2)!!
+        val first=original.edit(next,"first","Updated")
+        val second=first.edit(next,"second","Stale")
+        assertEquals(first,second)
+        assertEquals("Old Old Updated Updated",second.days(0,1,2,3))
+    }
+
+    @Test fun aRemovedDayCannotBeCompletedFromAnOldCalendar() {
+        val original=listOf(quest())
+        val next=original.on(1)!!
+        val removed=original.remove(next,Span.ONE,"deleted")
+        assertEquals(removed,removed.apply("complete",next,"late",JSONObject()))
+        assertEquals("Old - Old",removed.days(0,1,2))
+    }
+
+    @Test fun anUpcomingDayCannotBeCreatedByVolunteeringOrAnInvalidStep() {
+        val original=listOf(quest())
+        val day=original.on(1)!!
+        assertEquals(original,original.apply("take",day,"extra",JSONObject().put("on",true)))
+        for(step in listOf(-1,0,20001)) {
+            val args=JSONObject().apply { nameDay(day);put("step",step) }
+            val change=LocalChange("h","game","complete","extra",args,at=now)
+            assertEquals(original,original.with(listOf(change),"me"))
+        }
+    }
+
     @Test fun aNewRuleStartsOnTheChosenDay() {
         val list=listOf(quest())
         val changed=list.edit(list.on(3)!!,"new",config=rule(every=2))

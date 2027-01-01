@@ -33,7 +33,7 @@ private fun EntryDraft.placeDue(day:LocalDate,now:ZonedDateTime) {
     if(timeSet && wantedTime==null)wantedTime=dueAt(now.zone)?.toLocalTime()
     val on=maxOf(day,firstDay(clock))
     val at=wantedTime?.takeIf { timeSet }?.let(on::atTime)?.takeIf { it>clock } ?: defaultDue(on,clock)
-    deadline=at.atZone(now.zone).toInstant().toString()
+    deadline=at.afterOverlap(now.toInstant(),now.zone).toString()
     fitReminders(now.toInstant())
 }
 internal fun EntryDraft.setDueDay(day:LocalDate,now:ZonedDateTime) { wantedDay=0;placeDue(day,now) }
@@ -75,8 +75,10 @@ internal fun EntryDraft.setRepeat(next:String,count:Int,now:ZonedDateTime) {
 internal fun EntryDraft.clearRepeat(now:ZonedDateTime) { unit="";every="1";wantedEvery=0;fitReminders(now.toInstant()) }
 
 // Whole minutes left for a reminder before this moment.
-private fun minutesLeft(due:Instant,now:Instant)=((Duration.between(now,due).seconds+59)/60-1).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
-internal fun EntryDraft.reminderRoom(now:ZonedDateTime)=minutesLeft(dueShown(now).atZone(now.zone).toInstant(),now.toInstant())
+private fun minutesLeft(due:Instant,now:Instant)=
+    if(due<=now) 0 else Duration.between(now,due).minusNanos(1).toMinutes().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+internal fun EntryDraft.reminderRoom(now:ZonedDateTime)=
+    minutesLeft(if(deadline.isEmpty())dueShown(now).afterOverlap(now.toInstant(),now.zone) else instant(deadline),now.toInstant())
 // A reminder for a time that has passed steps aside. A repeating quest still needs it on its later days.
 internal fun EntryDraft.fitReminders(now:Instant) {
     val room=if(deadline.isEmpty())-1 else if(unit.isNotEmpty())Int.MAX_VALUE else minutesLeft(instant(deadline),now)

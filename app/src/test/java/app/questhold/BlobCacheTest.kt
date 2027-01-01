@@ -7,6 +7,38 @@ import org.junit.Test
 import java.util.UUID
 
 class BlobCacheTest {
+    @Test fun anUploadThatArrivesDuringTheCheckIsProtectedEvenUnderPressure() {
+        val pending=id()
+        val old=id()
+        cache.write(h,old,ByteArray(20))
+        cache.sweep(h) {
+            cache.write(h,pending,ByteArray(31))
+            it.toSet() to emptySet()
+        }
+        assertNotNull(cache.read(h,pending))
+        cache.sweep(other) { error("Empty House") }
+        assertNotNull(cache.read(h,pending))
+        cache.sweep(h) { it.toSet() to emptySet() }
+        assertNull(cache.read(h,pending))
+    }
+
+    @Test fun secondBatchFailureNeverCommitsPartialAccessLoss() {
+        val ids=List(501) { id() }
+        ids.forEach { cache.write(h,it,byteArrayOf(1)) }
+        val seen=mutableListOf<String>()
+        assertThrows(java.io.IOException::class.java) {
+            cache.sweep(h) { batch ->
+                assertTrue(batch.size in 1..500)
+                seen+=batch
+                if(seen.size>500) throw java.io.IOException()
+                emptySet<String>() to emptySet()
+            }
+        }
+        assertEquals(ids.sorted(),seen.sorted())
+        ids.forEach { assertArrayEquals(byteArrayOf(1),cache.read(h,it)) }
+        cache.sweep(h) { emptySet<String>() to emptySet() }
+        assertTrue(ids.all { cache.read(h,it)==null })
+    }
     private val root=kotlin.io.path.createTempDirectory("blobs").toFile()
     private var time=1_000_000_000_000L
     private val cache=BlobCache(root,30) { time.also { time+=10000 } }

@@ -8,8 +8,8 @@ import java.util.UUID
 internal class BlobCache(private val root:File,private val capacity:Long=200L*1024*1024,
                          private val now:()->Long=System::currentTimeMillis) {
     private val base=root.resolve("blobs")
-    // Uploads that others may still request. Until a Hold is checked, all of its files are protected.
-    private val recovery=mutableMapOf<String,Set<String>>()
+    // Until a file has been checked, it could be the only copy of an upload.
+    private val replaceable=mutableMapOf<String,Set<String>>()
 
     private fun name(id:String)=UUID.fromString(id).toString()
     private fun folder(h:String)=base.resolve(name(h))
@@ -42,11 +42,11 @@ internal class BlobCache(private val root:File,private val capacity:Long=200L*10
             recover+=uploaded
         }
         owned.filter { it !in visible && it !in recover }.forEach { folder(h).resolve(it).delete() }
-        recovery[name(h)]=recover
+        replaceable[name(h)]=owned.filterTo(mutableSetOf()) { it in visible && it !in recover }
         trim()
     }
     private fun trim() {
-        val copies=recovery.flatMap { (h,kept) -> files(h).filter { it.name !in kept } }
+        val copies=replaceable.flatMap { (h,checked) -> files(h).filter { it.name in checked } }
         var size=copies.sumOf { it.length() }
         for(file in copies.sortedBy { it.lastModified() }) {
             if(size<=capacity) return
@@ -55,7 +55,7 @@ internal class BlobCache(private val root:File,private val capacity:Long=200L*10
         }
     }
     fun retain(holds:Set<String>) {
-        recovery.keys.retainAll(holds)
+        replaceable.keys.retainAll(holds)
         base.listFiles().orEmpty().filter { it.name !in holds }.forEach { it.deleteRecursively() }
     }
     fun clear()=retain(emptySet())
