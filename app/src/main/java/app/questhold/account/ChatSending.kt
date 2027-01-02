@@ -1,17 +1,16 @@
 package app.questhold.account
 
-import android.app.Application
 import app.questhold.Channel
 import app.questhold.ChatMessage
 import app.questhold.LocalChange
 import app.questhold.VoiceNote
 import app.questhold.note
-import app.questhold.upload
 import app.questhold.uploadProblem
 import org.json.JSONObject
+import java.io.File
 
 internal class ChatSending(
-    private val app: Application,
+    private val uploadRecording: Channel.(File) -> JSONObject,
     private val accountDrafts: AccountDrafts,
     private val submit: (LocalChange, Channel.() -> String, ((Exception) -> Unit)?, () -> Unit) -> Unit,
     private val keepUnsent: (LocalChange, Exception) -> Unit,
@@ -27,7 +26,7 @@ internal class ChatSending(
         val item=LocalChange(h,"chat","send",java.util.UUID.randomUUID().toString(),content=message.note)
         var uploaded:JSONObject?=null
         submit(item,{
-            val file=note.described(upload(app,android.net.Uri.fromFile(note.recording.file)))
+            val file=note.described(uploadRecording(note.recording.file))
             uploaded=file
             send(item.id,false,message.note.put("file",file)).getString("job")
         },{ problem ->

@@ -20,6 +20,7 @@ A **House** (in Polish „Dom”) is a group and its owner is the **Host** („G
 - `ChatCryptoTest` checks packet audiences, attachment-only messages, faces and history transfer across epochs. `TransferTest` checks vault payloads and pairing envelopes. `ChatComposerTest` and `HostModeTest` check role changes. `IntroductionTest` and `GuidesTest` check on-device progress.
 - For interrupted paging, epoch changes, Unicode previews and search retries see `ChannelPagingTest` and `HistorySearchTest`. `MediaTest` covers links, attachment limits and recovery. `FeedbackTest` covers draft retention during delivery.
 - `LocalChangeTest` checks queued changes and undo, `QuestMovesTest` checks schedule changes, and `EffectsTest` checks confirmation text. `HoldAccessTest` checks delegated permissions and `RoleOrderTest` checks drag gestures. `NoticesTest` and `NotificationTrayTest` check eligibility and withdrawal.
+- `ChatSendingTest` checks text edits and voice retries, `ChatTimelineTest` checks cache and refresh transitions, `BoardQuestsTest` checks grouped and filtered quest projections, and `RepositoryOutboxTest` checks partial replay and receipts across Houses.
 
 ## Previews
 

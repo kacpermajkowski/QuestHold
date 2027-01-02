@@ -16,12 +16,15 @@ Read each row from the [product rule](SPEC.md) through its Android implementatio
 | Production | Rule, boundary or recovery | Unit evidence | Further verification |
 |---|---|---|---|
 | AccountModel, QuestHold, Shown, DeviceRepository, RepositoryHttp, RepositoryLists, DeviceVault, Json | Read before registration, show saved lists after restart, preserve prior tags on incomplete data, no write on unchanged polling, invalidate lost access | RepositoryProtocol, Time | ScreenTest for loading and refusal UI, Android for process death, AtomicFile and Keystore |
-| Outbox, SavedEdits, LocalChange | Preserve order, IDs, cipher and readable drafts through retries. Discard only the affected item. Redact lost Houses | Outbox, LocalChange, RepositoryProtocol, EntryDraft | RepositoryJourney and sync for exactly-once server commits and stale write conflicts |
+| RepositoryOutbox, Outbox, SavedEdits, LocalChange | Preserve order, IDs and readable drafts through partial replay and audience retries. Keep receipt versions separate by House. Redact lost Houses | RepositoryOutbox, Outbox, LocalChange, RepositoryProtocol, EntryDraft | RepositoryJourney and sync for exactly-once server commits and stale write conflicts |
 | Sync, SyncCoordinator, SyncTriggers, Reminders | Coalesce triggers, snapshot membership, release lock on cancellation, bound sharing and skip failed Houses | SyncCoordinator | Android scheduling, wakeups and concurrent processes |
 | Feedback, FeedbackUi, FeedbackPictures, Diagnostics | Explicit submission, photo-only draft, annotation replacement, interrupted send, bounded and redacted logs | Feedback, Diagnostics, RepositoryProtocol | feedback for access and retention, Android screenshot callbacks |
 | Design, HoldInputs, Glyph, TextInput, ColorPicker, Faces, HoldIcons | Preserve whole code points at field limits and in initials. Stable person colors, constrained crop, private avatars | InputBoundary, QuestMoves, ChatCrypto, EntryDue | Visual contrast, custom shade controls, dark theme, icons, translated layout, 48 dp targets and screen readers require rendering |
 | PullToRefresh, ConfirmDialog, Effects, Problems | One unused gesture at the top, explain destructive effects, hide arbitrary error details | PullToRefresh, Effects, Problems | Compose focus, dismissal order, accessible alternatives and swipe conflicts |
 | ProfilePanel, HoldCommand | No navigation into the wrong House after asynchronous commands. Retain account data on failed profile changes | HoldCommand, RepositoryProtocol | Activity Back order, language changes and device navigation |
+| ChatSending | Preserve text and edit identity, retain a recording after upload failure, and retain uploaded metadata after send refusal | ChatSending | Android picker, recorder and live blob transport |
+| ChatTimeline | Restore the live cache, isolate history windows, discard stale refresh results and recover after failures | ChatTimeline | ScreenTest for lifecycle-driven polling and rendering |
+| BoardQuests | Order quests, retain recently closed cards, project repeating days, and apply the same person filter to list views | BoardQuests | ScreenTest for drag, calendar and search interaction |
 
 ## Houses and permissions
 

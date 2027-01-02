@@ -96,7 +96,10 @@ class AccountModel(private val app:Application):AndroidViewModel(app) {
     private val accountDrafts = AccountDrafts()
     internal val drafts get() = accountDrafts.quests
     private val questChanges = QuestChanges(drafts, ::closeDraft, ::change)
-    private val chatSending = ChatSending(app, accountDrafts, ::change, ::keepUnsent)
+    private val chatSending = ChatSending(
+        { file -> upload(app, android.net.Uri.fromFile(file)) },
+        accountDrafts, ::change, ::keepUnsent,
+    )
     // Recordings left by a process that ended early.
     init { app.cacheDir.listFiles()?.filter { it.name.startsWith("voice-") }?.forEach { it.delete() } }
     internal fun composer(h:String,create:()->ChatComposer)=accountDrafts.composer(h,create)
